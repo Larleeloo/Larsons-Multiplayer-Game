@@ -157,6 +157,21 @@ public final class Shader implements AutoCloseable {
         glUniform4f(location(uniform), x, y, z, w);
     }
 
+    /** A 4x4 matrix, column-major (as the 3D renderer keeps them, {@code g3d/M4}). */
+    public void setMatrix(String uniform, float[] m) {
+        glUniformMatrix4fv(location(uniform), false, m);
+    }
+
+    /** A {@code vec4} array uniform, four floats an element. */
+    public void set4v(String uniform, float[] xyzw) {
+        glUniform4fv(location(uniform), xyzw);
+    }
+
+    /** The program's id (to bind its uniform blocks). */
+    public int id() {
+        return program;
+    }
+
     /** A {@code vec3} array uniform, {@code xyz} three floats an element. */
     public void set3v(String uniform, float[] xyz) {
         glUniform3fv(location(uniform), xyz);

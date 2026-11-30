@@ -38,10 +38,13 @@ dependencies {
     implementation("org.lwjgl:lwjgl-glfw")
     // The system's own "open file" dialog, for choosing a sound file (Pause > Sounds > Choose...).
     implementation("org.lwjgl:lwjgl-tinyfd")
+    // Decoding the 3D models' textures (PNG and JPEG inside .glb files) quickly, off the render thread.
+    implementation("org.lwjgl:lwjgl-stb")
     runtimeOnly("org.lwjgl:lwjgl::$lwjglNatives")
     runtimeOnly("org.lwjgl:lwjgl-opengl::$lwjglNatives")
     runtimeOnly("org.lwjgl:lwjgl-glfw::$lwjglNatives")
     runtimeOnly("org.lwjgl:lwjgl-tinyfd::$lwjglNatives")
+    runtimeOnly("org.lwjgl:lwjgl-stb::$lwjglNatives")
 
     testImplementation(platform("org.junit:junit-bom:5.10.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -352,4 +355,18 @@ tasks.register<JavaExec>("sampleSprites") {
     jvmArgs("-Djava.awt.headless=true")
     args(layout.buildDirectory.dir("sample-sprites").get().asFile.path,
             (findProperty("size") as String?) ?: "256")
+}
+
+// Look at a model (a check on what Blender exported): ./gradlew modelView -Pglb=<file.glb> [-Pargs="clip=... shot=..."]
+tasks.register<JavaExec>("modelView") {
+    group = "application"
+    description = "Opens a .glb model, plays one of its animations, and optionally saves a picture."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass = "com.larsons.game.tools.ModelView"
+    workingDir = projectDir
+    val model = (project.findProperty("glb") as String?) ?: "assets/models/feminine.glb"
+    val extra = ((project.findProperty("args") as String?) ?: "").split(" ").filter { it.isNotBlank() }
+    args = listOf(model) + extra
+    jvmArgs("-Djava.awt.headless=true")
+    if (isMac) jvmArgs("-XstartOnFirstThread")
 }
