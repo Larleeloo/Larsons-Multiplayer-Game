@@ -1,0 +1,15 @@
+{
+ "kind": "tree",
+ "frameWidth": 128,
+ "frameHeight": 128,
+ "frames": 48,
+ "fps": 12,
+ "frameWorldSize": 4.8,
+ "radius": 0.3,
+ "shadowRadius": 1.6,
+ "fell": {
+  "chops": 5,
+  "drops": "timber x2-4",
+  "regrow": 600
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "key": "wardrobe",
+ "label": "Wardrobe",
+ "group": "furniture",
+ "pixel": 0.01875,
+ "texel": 0.01875,
+ "elevations": {
+  "side": {
+   "width": 84,
+   "height": 130,
+   "anchorX": 42.0,
+   "anchorY": 125.02666666666669,
+   "angle": 0.0
+  },
+  "middle": {
+   "width": 84,
+   "height": 146,
+   "anchorX": 42.0,
+   "anchorY": 116.27255015225712,
+   "angle": 45.0
+  },
+  "top": {
+   "width": 84,
+   "height": 84,
+   "anchorX": 42.0,
+   "anchorY": 41.16491000324193,
+   "angle": 90.0
+  }
+ },
+ "depth": {
+  "min": -2.505808388047561,
+  "step": 0.019730774709035913
+ },
+ "parts": [
+  {
+   "key": "wood",
+   "label": "Wood",
+   "colour": "#6a4026",
+   "texture": "boards",
+   "glow": false
+  },
+  {
+   "key": "fronts",
+   "label": "Doors",
+   "colour": "#7a4c2c",
+   "texture": "timber",
+   "glow": false
+  },
+  {
+   "key": "knobs",
+   "label": "Knobs",
+   "colour": "#c8a050",
+   "texture": "metal",
+   "glow": false
+  }
+ ],
+ "footprint": [
+  [
+   "box",
+   0.0,
+   0.0,
+   1.21,
+   0.66
+  ]
+ ],
+ "door": null,
+ "interior": false,
+ "anim": null,
+ "steps": []
+}
