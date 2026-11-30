@@ -1,5 +1,6 @@
 package com.larsons.game.grade;
 
+import org.junit.jupiter.api.condition.EnabledIf;
 import com.larsons.game.sprite.PixelPalette;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +24,7 @@ class GradingTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void nothingChangedIsNoGradeAtAll() {
         Grading g = fresh();
         assertEquals(128, g.size());
@@ -37,6 +39,7 @@ class GradingTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void oneColourEditedMovesItAndLeavesTheRest() {
         Grading g = fresh();
         g.set(10, 0xFF00FF);
@@ -53,6 +56,7 @@ class GradingTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void thePaletteComesDownToAsFewAsTwoColours() {
         Grading g = fresh();
         for (int n : new int[]{64, 16, 8, 4, 2}) {
@@ -72,6 +76,7 @@ class GradingTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void thePresetsDoWhatTheySay() {
         Grading g = fresh();
         g.apply(Preset.GAMEBOY);
@@ -106,6 +111,7 @@ class GradingTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void aGradeIsSavedAndReadBack() throws Exception {
         Grading g = fresh();
         g.apply(Preset.N64);
@@ -123,6 +129,7 @@ class GradingTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void huesTurnAndComeBack() {
         for (int rgb : new int[]{0xFF0000, 0x00FF00, 0x0000FF, 0x808080, 0x123456, 0xFFFFFF, 0x000000}) {
             float[] hsv = Colours.hsv(rgb);

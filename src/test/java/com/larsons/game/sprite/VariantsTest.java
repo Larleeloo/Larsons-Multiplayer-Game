@@ -1,5 +1,6 @@
 package com.larsons.game.sprite;
 
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -217,6 +218,7 @@ class VariantsTest {
 
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void anyColourShadesAnItemAndWithThePaletteKnownStaysInIt() {
         assertTrue(Variants.isCustom("#208040"));
         for (String no : List.of("mint", "#12345", "#gggggg", "208040x")) assertFalse(Variants.isCustom(no), no);

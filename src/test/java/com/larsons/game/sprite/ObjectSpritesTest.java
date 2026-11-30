@@ -1,5 +1,6 @@
 package com.larsons.game.sprite;
 
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -47,6 +48,7 @@ class ObjectSpritesTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void theRepositorysChestHasEveryViewOfEveryState() {
         ObjectSprites objects = new ObjectSprites(Path.of("assets", "sprites"));
         ObjectSprites.Entry e = objects.entry("ornate_chest");

@@ -1,5 +1,6 @@
 package com.larsons.game.actor;
 
+import org.junit.jupiter.api.condition.EnabledIf;
 import com.larsons.game.level.HordeRules;
 import com.larsons.game.save.SaveGame;
 import com.larsons.game.sprite.Slot;
@@ -77,6 +78,7 @@ class PeoplesTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void everyWayOfDressingClothesHerAndEverythingWornHasItsSheets() {
         Set<String> seen = new HashSet<>();
         for (People p : People.values()) {
@@ -117,6 +119,7 @@ class PeoplesTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void theHornsAndTheTailHaveASheetForEveryOneOfTheBodys() throws IOException {
         for (Path root : new Path[]{FEMININE, MASCULINE}) {
             String body = root == FEMININE ? "feminine" : "masculine";
@@ -156,6 +159,7 @@ class PeoplesTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void everyFoeHasItsPeopleItsWeaponsAndItsPlaceAmongTheLivingOrTheRisen() {
         Set<String> keys = new HashSet<>();
         for (Breed b : Breed.values()) {

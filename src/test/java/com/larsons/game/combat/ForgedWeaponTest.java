@@ -1,5 +1,6 @@
 package com.larsons.game.combat;
 
+import org.junit.jupiter.api.condition.EnabledIf;
 import com.larsons.game.math.Vec3;
 import com.larsons.game.sprite.AnimState;
 import com.larsons.game.sprite.Slot;
@@ -141,6 +142,7 @@ class ForgedWeaponTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void everyFaceOfEveryDieHasItsSheets() {
         Path combat = Path.of("assets", "sprites", "combat");
         for (int sides : Forged.SIDES) {

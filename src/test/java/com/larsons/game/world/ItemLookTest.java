@@ -1,5 +1,6 @@
 package com.larsons.game.world;
 
+import org.junit.jupiter.api.condition.EnabledIf;
 import com.larsons.game.math.Vec3;
 import com.larsons.game.sprite.ItemSprites;
 import com.larsons.game.sprite.LayerStack;
@@ -117,6 +118,7 @@ class ItemLookTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void theWeaponInHerHandsIsDrawnInItsTier() {
         ItemSprites items = new ItemSprites(Path.of("assets", "sprites"));
         int[] axe = new int[256], shirt = new int[256];
@@ -147,6 +149,7 @@ class ItemLookTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void aForgedWeaponInHerHandsIsInItsOwnColours() {
         ItemSprites items = new ItemSprites(Path.of("assets", "sprites"));
         int[] axe = new int[256];

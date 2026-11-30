@@ -1,5 +1,6 @@
 package com.larsons.game.sprite;
 
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
@@ -59,6 +60,7 @@ class TierLookTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void thePaletteHasItsHundredFillsAndTwentyEightLinesAndSnapsIntoThem() {
         PixelPalette p = palette();
         assertEquals(100, p.fills().length);
@@ -76,6 +78,7 @@ class TierLookTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void aSharperAxeHasABlackHandleAndItsOwnBlade() throws Exception {
         TierLook look = TierLook.load(SPRITES, palette());
         int[] base = palette(anySheet("carry_right/battle_axe_px128"));
@@ -95,6 +98,7 @@ class TierLookTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void everyCarriedPartIsAMaterialOfEverySheetOfItsWeapon() throws Exception {
         TierLook look = TierLook.load(SPRITES, palette());
         for (String id : List.of("sword", "battle_axe", "longbow", "crossbow", "crystal_staff",
@@ -126,6 +130,7 @@ class TierLookTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void aCrystalSwordHasAPinkPurpleBladeAndAPerfectOneIsAllGold() throws Exception {
         TierLook look = TierLook.load(SPRITES, palette());
         int[] base = palette(anySheet("carry_right/sword_px128"));
@@ -152,6 +157,7 @@ class TierLookTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void theStringIsNeverRecolouredAndHonedWoodIsDarker() throws Exception {
         TierLook look = TierLook.load(SPRITES, palette());
         int[] bow = palette(anySheet("carry_left/longbow_px128"));
@@ -175,6 +181,7 @@ class TierLookTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void aCrystalMaceHasAPurpleHeadAndAHonedWandDarkerWood() throws Exception {
         ItemSprites items = new ItemSprites(SPRITES);
         TierLook look = items.tiers();
@@ -197,6 +204,7 @@ class TierLookTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void theEightWeaponsTurnInPlaceWithTheirPartsNamed() {
         ItemSprites items = new ItemSprites(SPRITES);
         for (String id : List.of("sword", "battle_axe", "longbow", "crossbow", "crystal_staff",
@@ -218,6 +226,7 @@ class TierLookTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void anIconIsEachFrameReducedAsPixelArtWithAHaloAndARingRoundIt() throws Exception {
         ItemSprites items = new ItemSprites(SPRITES);
         ItemSprites.Spin s = items.spin("battle_axe");

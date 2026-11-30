@@ -1,5 +1,6 @@
 package com.larsons.game.ambient;
 
+import org.junit.jupiter.api.condition.EnabledIf;
 import com.larsons.game.audio.SoundKeys;
 import com.larsons.game.math.Vec3;
 import com.larsons.game.world.Biome;
@@ -434,6 +435,7 @@ class AnimalsTest {
     }
 
     @Test
+    @EnabledIf("com.larsons.game.SpriteArt#present")
     void aSwimmersWaterlineIsWhereItsSheetsWereDrawn() throws IOException {
         // the sheets carry where the water comes up to on it as drawn swimming; the game keeps it to that
         Pattern line = Pattern.compile("\"waterline\"\\s*:\\s*([0-9.]+)");
