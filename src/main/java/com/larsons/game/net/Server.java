@@ -263,8 +263,10 @@ public final class Server implements AutoCloseable {
             }
             try {
                 Link link = new Link(s, linkListener);
-                link.start("lobby-" + link.remote());
+                // Opened goes in the queue before the link can read anything, so the hello that
+                // follows is never taken for a stranger's
                 events.add(new Opened(link));
+                link.start("lobby-" + link.remote());
             } catch (IOException e) {
                 try {
                     s.close();

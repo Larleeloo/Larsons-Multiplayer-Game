@@ -79,7 +79,15 @@ class LoopbackTest {
                 throw new RuntimeException(e);
             }
         }
-        if (done != null) fail("timed out");
+        if (done != null) {
+            StringBuilder why = new StringBuilder("timed out");
+            for (Session s : sessions) {
+                why.append("\n  ").append(s.status()).append(" joined=").append(s.joined()).append(" ended=")
+                        .append(s.ended()).append(" id=").append(s.myId()).append(" world=").append(s.world() != null)
+                        .append(" udp=").append(s.client().udp()).append(" snapshots=").append(s.client().snapshots());
+            }
+            fail(why.toString());
+        }
     }
 
     @Test
@@ -135,7 +143,8 @@ class LoopbackTest {
         ann.close();
         run(3, () -> ben.person(annId) == null, ben);
         run(1, () -> !ben.others().containsKey(annId), ben);
-        assertTrue(ben.chat().stream().anyMatch(l -> l.text().equals("Ann left.")));
+        // the host's line comes in its own message, maybe a frame after the one that took Ann away
+        run(2, () -> ben.chat().stream().anyMatch(l -> l.text().equals("Ann left.")), ben);
     }
 
     @Test
