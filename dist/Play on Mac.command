@@ -1,5 +1,5 @@
 #!/bin/bash
-# Larson's Game - double-click this file to play (macOS).
+# Larson's Arcade - double-click this file to play (macOS).
 # It needs Java 21 or newer: https://adoptium.net/temurin/releases/?version=21
 cd "$(dirname "$0")" || exit 1
 
@@ -10,10 +10,10 @@ pause_and_exit() {
     exit "$1"
 }
 
-if [ ! -f larsons-game.jar ]; then
+if [ ! -f larsons-arcade.jar ]; then
     echo
-    echo "  Unzip the game first (double-click Larsons-Game.zip), then double-click"
-    echo "  \"Play on Mac\" inside the Larsons-Game folder it makes."
+    echo "  Unzip the game first (double-click Larsons-Arcade.zip), then double-click"
+    echo "  \"Play on Mac\" inside the Larsons-Arcade folder it makes."
     pause_and_exit 1
 fi
 
@@ -46,7 +46,7 @@ done
 if [ -z "$JAVA" ]; then
     arch="x64"; [ "$(uname -m)" = "arm64" ] && arch="aarch64"
     echo
-    echo "  Larson's Game needs Java 21 (or newer), and it is not on this Mac yet."
+    echo "  Larson's Arcade needs Java 21 (or newer), and it is not on this Mac yet."
     echo
     echo "  1. A web page opens now: download \"Temurin 21\" for macOS - the .pkg file - and install it."
     echo "  2. Then double-click \"Play on Mac\" again."
@@ -54,7 +54,7 @@ if [ -z "$JAVA" ]; then
     pause_and_exit 1
 fi
 
-echo "Starting Larson's Game (Java: $JAVA)"
+echo "Starting Larson's Arcade (Java: $JAVA)"
 if [ -n "$apple_silicon" ] && "$JAVA" -XshowSettings:properties -version 2>&1 | grep -q 'os.arch = x86_64'; then
     echo
     echo "  This Java is the Intel version: on this Mac it runs translated by Rosetta, and the game is"
@@ -66,7 +66,7 @@ echo "If the game ever freezes, it writes what it was doing to a hang-....txt fi
 echo "  $(pwd)/logs"
 echo "after 10 seconds - please send Larson that file."
 echo
-"$JAVA" -jar larsons-game.jar "$@"
+"$JAVA" -jar larsons-arcade.jar "$@"
 status=$?
 if [ $status -ne 0 ]; then
     echo

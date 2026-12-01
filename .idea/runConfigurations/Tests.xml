@@ -1,5 +1,9 @@
 <component name="ProjectRunConfigurationManager">
-  <!-- The unit tests: sprite naming, view selection, fallback sprites, importer. No GPU needed. -->
+  <!--
+    The unit tests (no GPU needed): the lobby's networking (host, players,
+    shared movement, prediction), the room's layout, the cosmetics and
+    settings, the controls - and the engine carried over from Larson's Game.
+  -->
   <configuration default="false" name="Tests" type="GradleRunConfiguration" factoryName="Gradle">
     <ExternalSystemSettings>
       <option name="env">

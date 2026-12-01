@@ -26,12 +26,9 @@ val lwjglNatives: String by extra
 val lwjglVersion: String by extra
 
 dependencies {
-    // The whole game draws through OpenGL 3.3 core, so unlike the engine's core
-    // (which keeps LWJGL test-only and ships a Java2D fallback), LWJGL is a real
-    // runtime dependency here. That is what "GPU acceleration for the entire
-    // game" means in practice: the 3D void, every sprite layer and every menu
-    // are GPU draw calls. AWT is only used off-screen, to decode PNGs and to
-    // rasterise the font atlas and the fallback sprites.
+    // The whole game draws through OpenGL 3.3 core: the arcade, its players and
+    // every menu are GPU draw calls. AWT is only used off-screen, to decode PNGs
+    // and to rasterise the font atlas.
     implementation(platform("org.lwjgl:lwjgl-bom:$lwjglVersion"))
     implementation("org.lwjgl:lwjgl")
     implementation("org.lwjgl:lwjgl-opengl")
@@ -71,8 +68,7 @@ application {
     // Headless AWT is deliberate: GLFW owns the only window, and on macOS AWT
     // and GLFW cannot both have the first thread. Everything AWT does in this
     // game (ImageIO, Graphics2D into BufferedImages, font rasterisation) works
-    // headless. A heap proportional to the machine, as in the engine, because
-    // 512x512 sprite sheets are what memory is spent on.
+    // headless. A heap proportional to the machine, as in Larson's Game.
     applicationDefaultJvmArgs = buildList {
         add(if (lowMemory) "-XX:MaxRAMPercentage=50" else "-XX:MaxRAMPercentage=60")
         if (lowMemory && zgcSupported) {
@@ -81,7 +77,7 @@ application {
         }
         // A collector that never stops the game for more than a fraction of a
         // millisecond. The default (G1) paused the render thread for up to
-        // ~50 ms while sprite sheets decoded - six frames at 120 fps.
+        // ~50 ms in Larson's Game - six frames at 120 fps.
         // Generational ZGC is a flag on JDK 21-22 and the default after.
         if (zgcSupported) {
             add("-XX:+UseZGC")
@@ -102,15 +98,14 @@ tasks.test {
 
 // Every launched JVM sees the `-Dlarsons.*` flags on the Gradle command line.
 // Gradle forks the game and the fork inherits none of them, so without this
-//   ./gradlew run -Dlarsons.sprites.scale=0.5
+//   ./gradlew run -Dlarsons.gpu=required
 // would look like the flag did nothing. Same rule as the engine's build.
 tasks.withType<JavaExec>().configureEach {
     System.getProperties().forEach { key, value ->
         val name = key.toString()
         if (name.startsWith("larsons.")) systemProperty(name, value.toString())
     }
-    // Relative paths (assets/, config/, screenshots/) mean the repository root,
-    // which is what makes a drag-and-dropped sprite sheet land in the repo.
+    // Relative paths (assets/, config/, screenshots/) mean the repository root.
     workingDir = projectDir
 }
 
@@ -138,6 +133,7 @@ fun discreteGpuEnvironment(): Map<String, String> {
 
 // The launch the IntelliJ profile "Run Game (GPU)" uses:
 //   ./gradlew runGpu
+//   ./gradlew runGpu --args="--screen=lobby --bots=5"     (a lobby of your own, with players run by the game)
 //
 // Same game, same classpath as `run`, plus: the discrete GPU requested where
 // the OS lets us ask, and `larsons.gpu=required`, which
@@ -160,14 +156,31 @@ tasks.register<JavaExec>("runGpu") {
         println(
             """
             |
-            |  Larson's Game — GPU launch
+            |  Larson's Arcade — GPU launch
             |    renderer : OpenGL 3.3 core (LWJGL $lwjglVersion, $lwjglNatives)
             |    gpu hint : ${if (env.isEmpty()) "left to the OS" else env.entries.joinToString(" ")}
-            |    assets   : $projectDir/assets/sprites  (drop sprite sheets on the window to add more)
+            |    models   : $projectDir/assets/models
             |
             """.trimMargin()
         )
     }
+}
+
+// A lobby with no window, for a computer left running (the IntelliJ profile
+// "Run Dedicated Server"): the room from assets/models, players join it as
+// they would a lobby hosted from the game. Type help in the Run window for
+// its commands (players, say, kick, stop).
+//   ./gradlew runServer
+//   ./gradlew runServer --args="--port=7777 --name='Friday Night' --max=8"
+tasks.register<JavaExec>("runServer") {
+    group = "application"
+    description = "Run a lobby with no window (a dedicated server)"
+    mainClass = "com.larsons.game.Main"
+    classpath = sourceSets["main"].runtimeClasspath
+    jvmArgs("-Djava.awt.headless=true", "-Xmx512m")
+    args("--server")
+    // its commands are typed in the Run window
+    standardInput = System.`in`
 }
 
 tasks.jar {
@@ -184,7 +197,7 @@ tasks.jar {
 val shareNatives: Configuration by configurations.creating
 dependencies {
     for (os in listOf("windows", "windows-arm64", "macos", "macos-arm64", "linux", "linux-arm64")) {
-        for (module in listOf("lwjgl", "lwjgl-opengl", "lwjgl-glfw", "lwjgl-tinyfd")) {
+        for (module in listOf("lwjgl", "lwjgl-opengl", "lwjgl-glfw", "lwjgl-tinyfd", "lwjgl-stb")) {
             shareNatives("org.lwjgl:$module:$lwjglVersion:natives-$os")
         }
     }
@@ -192,20 +205,21 @@ dependencies {
 
 // A runnable jar with the game, LWJGL and its natives for Windows, macOS and
 // Linux (x64 and ARM64) inside:
-//   ./gradlew gameJar && java -jar build/libs/larsons-game.jar
+//   ./gradlew gameJar && java -jar build/libs/larsons-arcade.jar
+//   java -jar build/libs/larsons-arcade.jar --server      (a lobby with no window)
 // The game looks for `assets/` in the working directory, then beside the jar.
 // From a jar it relaunches itself once with the build's JVM flags, in the
 // jar's folder (core/Launcher), so a double-click runs it as runGpu does.
 val gameJar = tasks.register<Jar>("gameJar") {
     group = "distribution"
     description = "Runnable jar with the game, LWJGL and its natives for Windows, macOS and Linux"
-    archiveBaseName = "larsons-game"
+    archiveBaseName = "larsons-arcade"
     archiveVersion = ""
     manifest {
         attributes["Main-Class"] = "com.larsons.game.Main"
         // LWJGL's core jar has Java 9+ versions of some classes
         attributes["Multi-Release"] = "true"
-        attributes["Implementation-Title"] = "Larson's Game"
+        attributes["Implementation-Title"] = "Larson's Arcade"
         attributes["Implementation-Version"] = project.version
     }
     from(sourceSets["main"].output)
@@ -220,40 +234,20 @@ val gameJar = tasks.register<Jar>("gameJar") {
 
 // --- the copy of the game to share ---------------------------------------------------
 //
-//   ./gradlew shareZip     build/distributions/Larsons-Game.zip
+//   ./gradlew shareZip     build/distributions/Larsons-Arcade.zip
 //
-// One folder, Larsons-Game/, with the jar, a launcher to double-click for
-// Windows, macOS and Linux, HOW TO PLAY.txt (all three from dist/), and the
-// assets: every folder as it is, except that the sprites folders (some two
-// million small PNGs, which nobody wants to unzip) go into one file,
-// assets/sprites.pack, that the game reads in place (core/SpritePack). The
-// pack travels in parts of 1 GB (sprites.pack.001, .002 ... and the list of
-// them, sprites.pack.parts) - Windows' own unzip is not to be trusted with
-// one file of several gigabytes - and the game joins them the first time it
-// starts. The zip is stored, not compressed: the pack is nearly all of it
-// and PNGs are compressed already.
-
-// The pack, in a folder of its own that no other task writes to or cleans.
-// Not up-to-date checked: snapshotting two million files for Gradle would
-// cost about as much as packing them again.
-val spritePackDir = layout.buildDirectory.dir("sprite-pack")
-val spritePack = tasks.register<JavaExec>("spritePack") {
-    group = "distribution"
-    description = "Pack the sprites folders into build/sprite-pack/sprites.pack.001, .002 ... (1 GB parts)"
-    mainClass = "com.larsons.game.tools.PackSprites"
-    classpath = sourceSets["main"].runtimeClasspath
-    jvmArgs("-Djava.awt.headless=true")
-    args(file("assets").path, spritePackDir.get().file("sprites.pack").asFile.path, "1000")
-    outputs.dir(spritePackDir)
-    doNotTrackState("two million files; Gradle would hash every one to check")
-}
+// The IntelliJ profile "Build Game to Share (zip)" runs it. One folder,
+// Larsons-Arcade/, with the jar (the game, LWJGL and every system's natives),
+// a launcher to double-click for Windows, macOS and Linux, HOW TO PLAY.txt
+// (all three from dist/), and what the arcade needs of assets/: its models
+// and its sounds. Nobody needs an IDE, or anything but Java 21, to play it.
 
 tasks.register<Zip>("shareZip") {
     group = "distribution"
-    description = "build/distributions/Larsons-Game.zip: the game to share (unzip, double-click Play)"
-    archiveFileName = "Larsons-Game.zip"
+    description = "build/distributions/Larsons-Arcade.zip: the game to share (unzip, double-click Play)"
+    archiveFileName = "Larsons-Arcade.zip"
     destinationDirectory = layout.buildDirectory.dir("distributions")
-    into("Larsons-Game") {
+    into("Larsons-Arcade") {
         from(gameJar)
         // the launchers and the instructions with the line endings their
         // systems need, whatever git checked out; the scripts executable on
@@ -269,35 +263,23 @@ tasks.register<Zip>("shareZip") {
                 permissions { unix("rwxr-xr-x") }
             }
         }
+        // the arcade's own: its room, cabinet and players, and its sounds and music
         from("assets") {
             into("assets")
-            exclude("sprites", "sprites/**", "sprites_*", "sprites_*/**", "animations_v1", "animations_v1/**",
-                    "**/.gitkeep", "**/.DS_Store", "**/Thumbs.db")
+            include("models/**", "sounds/**")
+            exclude("**/.gitkeep", "**/.DS_Store", "**/Thumbs.db")
         }
-        from(spritePack) { into("assets") }
     }
-    isZip64 = true
-    entryCompression = ZipEntryCompression.STORED
     isPreserveFileTimestamps = true
-    // never a zip without its sprites: every part the list names, as long as it says
-    val packDir = spritePackDir
+    // never a zip without the arcade in it
+    val models = file("assets/models")
     doFirst {
-        val dir = packDir.get().asFile
-        val list = dir.resolve("sprites.pack.parts")
-        val again = "run shareZip again (without -x spritePack) to pack the sprites"
-        if (!list.isFile) throw GradleException("There is no sprite pack in $dir: $again")
-        val parts = list.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
-        if (parts.isEmpty()) throw GradleException("$list lists no parts: $again")
-        parts.forEach { line ->
-            val name = line.substringBeforeLast(' ').trim()
-            val bytes = line.substringAfterLast(' ').toLong()
-            val part = dir.resolve(name)
-            if (!part.isFile || part.length() != bytes) {
-                throw GradleException("The sprite pack in $dir is not complete ($name): $again")
-            }
+        val needed = listOf("arcade_room.glb", "arcade_cabinet.glb", "lobby_feminine.glb", "lobby_masculine.glb")
+        val missing = needed.filter { !models.resolve(it).isFile }
+        if (missing.isNotEmpty()) {
+            throw GradleException("assets/models is missing ${missing.joinToString()}: copy them from the "
+                    + "3D-Modeling repository's multiplayer_lobby/export folder")
         }
-        println("[share] the sprite pack: ${parts.size} parts, %.1f GB".format(
-                parts.sumOf { it.substringAfterLast(' ').toLong() } / 1e9))
     }
     // where it is, for whoever ran it from IntelliJ's run dropdown
     val zip = archiveFile
@@ -306,12 +288,12 @@ tasks.register<Zip>("shareZip") {
         println(
             """
             |
-            |  The game to share is ready (%.1f GB):
+            |  The game to share is ready (%.0f MB):
             |    %s
             |  Upload it to Google Drive, OneDrive or Dropbox and send your friends the link.
-            |  HOW TO PLAY.txt inside the zip tells them how to install Java and start it.
+            |  HOW TO PLAY.txt inside the zip tells them how to install Java, start it, and host or join.
             |
-            """.trimMargin().format(file.length() / 1e9, file.absolutePath)
+            """.trimMargin().format(file.length() / 1e6, file.absolutePath)
         )
     }
 }
@@ -364,7 +346,7 @@ tasks.register<JavaExec>("modelView") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass = "com.larsons.game.tools.ModelView"
     workingDir = projectDir
-    val model = (project.findProperty("glb") as String?) ?: "assets/models/feminine.glb"
+    val model = (project.findProperty("glb") as String?) ?: "assets/models/lobby_feminine.glb"
     val extra = ((project.findProperty("args") as String?) ?: "").split(" ").filter { it.isNotBlank() }
     args = listOf(model) + extra
     jvmArgs("-Djava.awt.headless=true")

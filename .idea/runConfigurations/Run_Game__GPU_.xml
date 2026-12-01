@@ -1,22 +1,19 @@
 <component name="ProjectRunConfigurationManager">
   <!--
-    Runs Larson's Game with GPU acceleration on: the Gradle task `runGpu`
-    (see build.gradle.kts). Every frame - the 3D void, each stacked sprite
-    layer, the menus - is drawn by OpenGL 3.3 on the graphics card.
+    Runs Larson's Arcade with GPU acceleration on: the Gradle task `runGpu`
+    (see build.gradle.kts). Everything - the arcade, its players and the
+    menus - is drawn by OpenGL 3.3 on the graphics card. It opens on the
+    launch prompt: Host a lobby, Connect to a host, or Host and play.
 
     What `runGpu` adds over a plain `run`:
       - asks for the discrete GPU on hybrid Linux laptops (DRI_PRIME / NVIDIA
         PRIME offload); on Windows set java.exe to "High performance" in
         Settings > System > Display > Graphics once, macOS switches by itself
-      - multisampling, vsync and the rest of the graphics are the game's own
-        settings (Settings > Display): Full, or Lite on a low-end machine
-        (a MacBook Air, built-in graphics, 8 GB of memory), picked by itself
       - larsons.gpu=required: if the driver turns out to be a software
-        rasteriser the console and the in-game HUD say so in red
+        rasteriser the console and the game say so
 
-    Tweak without editing this file: add e.g. -Dlarsons.graphics=lite,
-    -Dlarsons.gpu.msaa=8 or -Dlarsons.sprites.scale=0.5 to "Run" >
-    "Edit Configurations" > arguments.
+    Multisampling, vsync, the frame rate and the rest of the picture are the
+    game's own settings (Settings > Display, F10 anywhere).
   -->
   <configuration default="false" name="Run Game (GPU)" type="GradleRunConfiguration" factoryName="Gradle">
     <ExternalSystemSettings>

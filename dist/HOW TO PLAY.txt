@@ -1,19 +1,23 @@
-LARSON'S GAME - HOW TO PLAY
-===========================
+LARSON'S ARCADE - HOW TO PLAY
+=============================
 
-Thanks for trying the game! It is still in development, so anything that
-feels odd, confusing, slow or broken is exactly what Larson wants to hear.
+Larson's Arcade is a multiplayer lobby in a big retro arcade: walk around
+it with friends, chat, wave and dance, and change your look at the mirror.
+The arcade cabinets' own games come in later versions. It is still in
+development, so anything that feels odd, confusing, slow or broken is
+exactly what Larson wants to hear.
 
 
 WHAT YOU NEED
 -------------
 - Windows 10 or 11, macOS 11 (Big Sur) or newer, or Linux.
-- About 10 GB of free disk space while you unzip (4.3 GB for the zip,
-  4.3 GB for the game, and 1 GB more the first time it starts). You can
-  delete the zip afterwards.
-- 8 GB of memory (RAM) or more.
+- About 200 MB of free disk space.
+- 4 GB of memory (RAM) or more.
 - A graphics chip from the last ten years or so (it needs OpenGL 3.3).
 - Java 21 or newer (free, see step 1).
+- To host players from outside your home: a way into your router's
+  settings, to forward a port (see "Hosting" below). Players on the same
+  Wi-Fi or network as the host need nothing more.
 
 
 STEP 1 - INSTALL JAVA 21 (once)
@@ -40,26 +44,30 @@ Java is missing.
 
 STEP 2 - UNZIP THE GAME
 -----------------------
-  Windows: right-click Larsons-Game.zip and choose "Extract All...".
+  Windows: right-click Larsons-Arcade.zip and choose "Extract All...".
            Don't just open the zip and double-click inside it - the game
            has to be unzipped first.
-  Mac:     double-click Larsons-Game.zip.
-  Linux:   unzip Larsons-Game.zip
+  Mac:     double-click Larsons-Arcade.zip.
+  Linux:   unzip Larsons-Arcade.zip
 
-You get a folder called Larsons-Game. Keep everything in it together -
+You get a folder called Larsons-Arcade. Keep everything in it together -
 the game needs the "assets" folder next to it. You can move the whole
 folder anywhere you like (Documents, Desktop ...).
 
 
 STEP 3 - START IT
 -----------------
-Open the Larsons-Game folder and double-click the file for your computer.
-A small text window opens next to the game; leave it open while you play.
+Open the Larsons-Arcade folder and double-click the file for your
+computer. A small text window opens next to the game; leave it open
+while you play.
 
   Windows: "Play on Windows" (Play on Windows.bat)
            If Windows asks first ("Windows protected your PC", or "The
            publisher could not be verified"), click "More info" and then
            "Run anyway" (or just "Run"). It only asks the first time.
+           When you host a lobby, Windows may ask whether Java may use
+           the network: tick both Private and Public networks and click
+           "Allow access", or nobody will be able to join.
 
   Mac:     "Play on Mac" (Play on Mac.command)
            The first time, macOS says it can't check the file for
@@ -72,90 +80,131 @@ A small text window opens next to the game; leave it open while you play.
              On older macOS versions you can instead right-click the file
              (or Control-click it), choose Open, then Open again.
            After that it opens with a normal double-click. If macOS asks
-           whether Terminal may access your Downloads (or Documents)
-           folder, click OK - that is where the game's files are.
+           whether Java may accept incoming network connections, click
+           Allow (hosting needs it).
 
-  Linux:   in a terminal, in the Larsons-Game folder:
+  Linux:   in a terminal, in the Larsons-Arcade folder:
              ./"Play on Linux.sh"
 
-The very first time, the text window says "putting the sprite sheets
-together": the game's 2 million pictures come in a few big pieces, and
-it joins them into one file, once (anything from a few seconds to a
-couple of minutes). Then a loading screen shows for a few seconds while
-the game reads them. After that:
 
-  1. In the main menu, choose Play, pick one of the three save slots
-     and choose New game.
-  2. Make your character: a name, a people (Human, Drurinean, Half
-     Drurinean or Khorigale), a look, and a class (Mage, Knight, Rogue
-     ...). You can change the look and the class later in the pause menu.
-  3. You arrive on the map of the Brass Vale. Walk the roads with W A S D
-     (or click a place) and press Enter or E to go in. The roads past a
-     place open once it is cleared - the map says how. The game saves by
-     itself: Continue in the main menu takes you back to where you were.
-
-  The Horde tab of the main menu is a game of its own: the Risen come in
-  rounds until they take you. Blows and kills earn points, and points
-  buy the weapons chalked on the walls, a turn of the mystery box, and
-  the gates to the rest of the map.
-
-
-CONTROLS (the basics)
+STEP 4 - HOST OR JOIN
 ---------------------
-  W A S D              walk (relative to the camera)
-  Shift / Ctrl         run / sprint (while moving)
+The game opens on the arcade's front screen. Choose:
+
+  Host a lobby       run a lobby on your computer for others to join.
+                     You see the host's screen: who is in, what has
+                     happened, and the addresses players use to reach
+                     you. "Join the lobby" there steps you in as well.
+  Connect to a host  join a lobby someone else is hosting: type the
+                     address and port they give you. Places you joined
+                     before are listed, one click away.
+  Host and play      host a lobby and step straight into it yourself.
+
+"Your look" changes your name, body, skin, hair, clothes, hat, glasses
+and jewellery (you can also do that in the lobby, at the mirror by the
+entrance), and "Settings" has the display, gameplay, sound, colour and
+control settings.
+
+
+HOSTING
+-------
+A lobby takes up to 16 players. On the Host screen you choose its name,
+a welcome message, how many players it takes, and its port: a number of
+four digits (1024 to 9999; 7777 unless you change it).
+
+  Players on the same network as you (the same home Wi-Fi) use your
+  local address, which the host's screen shows (like 192.168.1.20).
+
+  Players anywhere else use your internet address (the host's screen
+  shows that too) - and your router has to send them on to your
+  computer. That is called port forwarding, and it is set up once:
+    1. Open your router's settings page (usually http://192.168.1.1 or
+       http://192.168.0.1 - the label on the router says which, and the
+       password).
+    2. Find "Port forwarding" (or "Virtual server", "NAT", "Applications
+       and gaming").
+    3. Add a rule: the port you chose, both TCP and UDP, to your
+       computer's local address (the one the host's screen shows).
+    4. Save. Some routers also need the computer's local address kept
+       the same ("DHCP reservation").
+  Your router's maker's website has a guide for your model; search for
+  its name and "port forwarding".
+
+The lobby is open while the game that hosts it is running. Closing the
+lobby (the host's screen, or the menu in the lobby) sends everyone back
+to their front screen.
+
+
+IN THE LOBBY - CONTROLS
+-----------------------
+Keyboard and mouse:
+  W A S D              walk
+  Mouse                look around
+  Shift (hold)         sprint
+  Left Alt (hold)      walk slowly
+  C or Ctrl (hold)     crouch
   Space                jump
-  C                    crouch / stand up
-  Left Alt or Z        dodge: tap to dash, hold to roll
-  Left click or F      attack (in the air: a jump attack)
-  X / R / Q            heavy attack / spin attack / parry
-  B (hold) / V         block / shield bash
-  L                    lock on to the nearest enemy (L again to let go)
-  1 - 5, mouse wheel   choose what is in your hands (the hotbar)
-  I                    inventory
-  J                    your class cards
-  U                    your missions (follow up to four at once)
-  E                    pick up, open chests, go through doors, talk,
-                       shop, use a workbench or a cauldron, ride a
-                       horse ... whatever is nearest
-  G                    drop what you are holding
-  Right mouse drag     turn the camera (also the arrow keys)
-  + / -                zoom in / out
-  Tab                  camera height: side, 45 degrees, top-down
+  E                    use what you are looking at: a cabinet, a
+                       machine, the mirror (change your look)
+  Enter or T           chat (Enter sends, Esc cancels)
+  Q (hold)             the emote wheel: move the mouse to one, let go
+  1 - 8                wave, dance, cheer, laugh, cry, surprise, anger,
+                       talk - at once
+  V                    first person / over the shoulder
+  Tab (hold)           who is here, and their ping
+  H                    hide the HUD
+  Esc                  the menu: your look, settings, the host's screen,
+                       leave (or close) the lobby, quit
   F10                  settings, from any screen
   F11                  full screen on / off (also Alt+Enter)
   F12                  screenshot (saved in the "screenshots" folder)
-  Esc                  pause menu: How to play, settings, colours,
-                       sounds, every control (each can be changed
-                       there), and quit
 
-  A gamepad (Xbox style) works too: plug it in and press a button. The
-  left stick walks, the right stick turns the camera, A jumps, B dodges,
-  X uses, RB attacks, Menu pauses. Pause > Controls lists the rest.
-  In menus the d-pad or left stick moves between buttons, A presses,
-  B goes back, LB / RB change tabs.
+An Xbox controller (or any controller laid out like one) works too: plug
+it in and press a button.
+  Left stick           walk (click it to sprint)
+  Right stick          look around
+  A                    jump
+  B                    crouch
+  X                    use
+  Y                    first person / over the shoulder
+  LB (hold)            the emote wheel: point with the right stick
+  RB                   chat (the on-screen keyboard comes up)
+  D-pad                wave (up), dance (right), cheer (down), laugh
+                       (left)
+  View                 who is here
+  Menu                 the menu
+In menus the d-pad or left stick moves between buttons, A presses, B goes
+back, LB / RB change tabs.
 
-  Coins and ammunition are picked up by walking over them: coins go in
-  your purse, arrows, bolts and the like in your pouch, so they never
-  fill the inventory. New to the game? Play > How to play explains
-  everything, and tips come up the first time something happens.
+Every key and button can be changed in Settings > Controls.
 
-  In deep water you swim: C dives under, Space comes back up.
-  Walk into vines on a cliff to climb them.
-  With a fishing rod in your hands, click at the water to cast, click
-  again when the float dips, then hold and let go of the attack button
-  to keep the fish in the marked part of the gauge.
+
+THE ARCADE
+----------
+- The mirror by the entrance (under the STYLE sign): change your look.
+- The cabinets: walk up and press E (X). Their games are coming.
+- The prize counter, the token machine, the snack machine, the claw
+  machine, the pinball tables and the air hockey table are there to look
+  at for now.
+
+
+A LOBBY WITH NO WINDOW (for a computer left running)
+-----------------------------------------------------
+In a terminal (Command Prompt on Windows), in the Larsons-Arcade folder:
+  java -jar larsons-arcade.jar --server
+  java -jar larsons-arcade.jar --server --port=7777 --name="Friday Night" --max=8
+It prints the addresses players use. Type help for its commands: players,
+say, kick, stop.
 
 
 SENDING FEEDBACK TO LARSON
 --------------------------
-- What you liked, what confused you, what felt too hard or too easy.
+- What you liked, what confused you, what felt off.
 - Screenshots: press F12 in the game. They are saved in the
-  "screenshots" folder inside the Larsons-Game folder.
+  "screenshots" folder inside the Larsons-Arcade folder.
 - If something went wrong, send the file "latest.log" from the "logs"
-  folder inside the Larsons-Game folder (the run before that one is
-  "previous.log"). It has everything the game printed, which helps
-  Larson find the problem.
+  folder inside the Larsons-Arcade folder (the run before that one is
+  "previous.log"). It has everything the game printed.
 - If the game froze or crashed, the "logs" folder also has a
   "hang-<date>.txt" or "crash-<date>.txt" file: it says exactly what
   the game was doing at that moment. Send that one too.
@@ -163,32 +212,33 @@ SENDING FEEDBACK TO LARSON
 
 IF SOMETHING GOES WRONG
 -----------------------
+Nobody can join my lobby:
+    - Players on your network: they use the local address, and the same
+      port. Check that Java is allowed through the firewall (Windows:
+      Settings > Privacy & security > Windows Security > Firewall >
+      "Allow an app through firewall", tick Java on Private and Public).
+    - Players elsewhere: they use the internet address; check the port
+      forward (TCP and UDP, the right port, to the right local address).
+      Some internet providers share one address between many homes
+      ("CGNAT"), and then forwarding cannot work: ask the provider for
+      a public address, or play on the same network.
+
+I can't join a lobby: check the address and port with the host, that the
+host's lobby is open, and that you both run the same version of the game.
+
 "needs Java 21" even though you installed it:
     restart the computer and try again. If it still says so, uninstall
     any old Java versions or install Temurin 21 from step 1.
 
-The game is slow or choppy on a low-end machine (a MacBook Air, a
-laptop without a graphics card of its own, 8 GB of memory):
-    the game notices such a machine and starts with the Lite graphics
-    on its own: no shadows, no Vibrant visuals or light rays, a shorter
-    view, fewer critters, 60 frames a second. Settings > Display >
-    Graphics switches between Auto, Full and Lite, and every setting
-    under it can still be changed one by one. On a Mac with an M1, M2
-    or newer chip, use the Apple Silicon Java (Temurin 21 "aarch64"):
-    the Intel one runs much slower there, and "Play on Mac" says so.
-
-The game freezes (stops moving) while it is loading or playing:
-    leave it 10 seconds, then send Larson the newest "hang-....txt"
-    file from the "logs" folder. If a loading step takes too long, the
-    game now starts without waiting for it.
-
-The game is slow or choppy on a Windows laptop:
-    many laptops have two graphics chips and give Java the slower one.
-    Open Settings > System > Display > Graphics, click "Browse" (or
-    "Add desktop app"), pick java.exe - usually in
-    C:\Program Files\Eclipse Adoptium\jdk-21...\bin (or jre-21...) -
-    then click it, choose Options > High performance, and restart the
-    game. Updating the graphics driver helps too.
+The game is slow or choppy:
+    Settings > Display: Resolution "3/4" or "Half", Smooth edges "Off",
+    Neon glow "Off". On a Windows laptop with two graphics chips, Java
+    may have the slower one: open Settings > System > Display >
+    Graphics, add java.exe (usually in C:\Program Files\Eclipse
+    Adoptium\jdk-21...\bin, or jre-21...), choose Options > High
+    performance, and restart the game. Updating the graphics driver
+    helps too. On a Mac with an M1, M2 or newer chip, use the Apple
+    Silicon Java (Temurin 21 "aarch64"): "Play on Mac" says so if not.
 
 A message about OpenGL, or a black window:
     update the graphics driver (from NVIDIA, AMD or Intel's website, or
@@ -196,18 +246,10 @@ A message about OpenGL, or a black window:
 
 The Mac says "Play on Mac" can't be opened:
     see step 3. Or open the Terminal app and type (with your folder):
-      cd ~/Downloads/Larsons-Game
-      java -jar larsons-game.jar
+      cd ~/Downloads/Larsons-Arcade
+      java -jar larsons-arcade.jar
 
-The Wardrobe has nothing to choose from (you stay a plain stand-in
-figure), or the text window says "could not put the sprite sheets
-together":
-    the game is missing its pictures. Check that the disk has a few GB
-    free, then delete the Larsons-Game folder, unzip the zip again (all
-    of it, with "Extract All..." on Windows) and start the game again.
-    If it still happens, send Larson "latest.log" from the "logs" folder.
-
-Start over with fresh settings:
-    delete the "config" folder inside the Larsons-Game folder.
+Start over with fresh settings (and look):
+    delete the "config" folder inside the Larsons-Arcade folder.
 
 Have fun!

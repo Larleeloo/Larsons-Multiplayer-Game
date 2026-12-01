@@ -1,0 +1,34 @@
+<component name="ProjectRunConfigurationManager">
+  <!--
+    Straight into a lobby of your own, hosted on this computer, with five
+    players the game runs (they wander, emote and chat) - for trying the
+    lobby out alone. Change the number after bots= in "Run" > "Edit
+    Configurations" > Run (up to 15); view=third there starts over the
+    shoulder.
+  -->
+  <configuration default="false" name="Try the Lobby (bots)" type="GradleRunConfiguration" factoryName="Gradle">
+    <ExternalSystemSettings>
+      <option name="env">
+        <map />
+      </option>
+      <option name="executionName" />
+      <option name="externalProjectPath" value="$PROJECT_DIR$" />
+      <option name="externalSystemIdString" value="GRADLE" />
+      <option name="scriptParameters" value="--args=&quot;--screen=lobby --bots=5&quot;" />
+      <option name="taskDescriptions">
+        <list />
+      </option>
+      <option name="taskNames">
+        <list>
+          <option value="runGpu" />
+        </list>
+      </option>
+      <option name="vmOptions" />
+    </ExternalSystemSettings>
+    <ExternalSystemDebugServerProcess>false</ExternalSystemDebugServerProcess>
+    <ExternalSystemReattachDebugProcess>true</ExternalSystemReattachDebugProcess>
+    <DebugAllEnabled>false</DebugAllEnabled>
+    <RunAsTest>false</RunAsTest>
+    <method v="2" />
+  </configuration>
+</component>

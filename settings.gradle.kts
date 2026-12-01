@@ -1,1 +1,1 @@
-rootProject.name = "Larsons-Game"
+rootProject.name = "Larsons-Multiplayer-Game"

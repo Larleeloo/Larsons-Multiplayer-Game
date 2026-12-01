@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Larson's Game - run this to play (Linux): ./"Play on Linux.sh"
+# Larson's Arcade - run this to play (Linux): ./"Play on Linux.sh"
 # It needs Java 21 or newer (OpenJDK 21 from your package manager is fine).
 cd "$(dirname "$0")" || exit 1
 
-if [ ! -f larsons-game.jar ]; then
-    echo "Unzip Larsons-Game.zip first, then run \"Play on Linux.sh\" inside the Larsons-Game folder." >&2
+if [ ! -f larsons-arcade.jar ]; then
+    echo "Unzip Larsons-Arcade.zip first, then run \"Play on Linux.sh\" inside the Larsons-Arcade folder." >&2
     exit 1
 fi
 
@@ -22,7 +22,7 @@ done
 
 if [ -z "$JAVA" ]; then
     cat >&2 <<'EOF'
-Larson's Game needs Java 21 (or newer). Install it, then run this again:
+Larson's Arcade needs Java 21 (or newer). Install it, then run this again:
   Ubuntu, Debian, Mint:  sudo apt install openjdk-21-jre
   Fedora:                sudo dnf install java-21-openjdk
   Arch:                  sudo pacman -S jre21-openjdk
@@ -31,8 +31,8 @@ EOF
     exit 1
 fi
 
-echo "Starting Larson's Game (Java: $JAVA)"
-"$JAVA" -jar larsons-game.jar "$@"
+echo "Starting Larson's Arcade (Java: $JAVA)"
+"$JAVA" -jar larsons-arcade.jar "$@"
 status=$?
 if [ $status -ne 0 ]; then
     echo >&2
