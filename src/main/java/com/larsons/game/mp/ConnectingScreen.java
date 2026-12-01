@@ -29,6 +29,22 @@ final class ConnectingScreen extends Screen {
         if (s.joined()) arcade.show(arcade.lobbyScreen());
     }
 
+    /** Joining {@code place} came to nothing ({@code why}): back where the player came from, saying so. */
+    void failed(String place, String why) {
+        String text = why.contains(place) ? why : "Could not join " + place + ". " + why;
+        if (back instanceof JoinScreen j) {
+            j.error(text);
+            arcade.show(j);
+        } else if (back instanceof ServerScreen) {
+            arcade.toast(text, Theme.WARNING);
+            arcade.show(back);
+        } else {
+            // (a lobby opened here only to be joined goes with it)
+            arcade.stopServer();
+            arcade.show(new LaunchScreen(arcade, text));
+        }
+    }
+
     @Override
     public void render(double dt) {
         backdrop.draw(dt, true);

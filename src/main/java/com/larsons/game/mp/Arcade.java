@@ -90,14 +90,16 @@ public final class Arcade implements AutoCloseable, Host {
      * {@code --port=7777}, {@code --look=<appearance>}, {@code --name=...},
      * {@code --view=first|third}, {@code --camera=x,y,z,yaw,pitch} (degrees:
      * the camera put there, the scene still running), {@code --bots=N}
-     * (players run by the program, to fill a lobby), {@code --shot=<png>} and
-     * {@code --frames=N} (a picture after N frames, then close).
+     * (players run by the program, to fill a lobby), {@code
+     * --open=pause|chat|wheel|players|settings[:tab]} (a menu opened at the
+     * start), {@code --shot=<png>} and {@code --frames=N} (a picture after N
+     * frames, then close).
      */
     public record Options(String screen, int port, String look, String name, String view, double[] camera,
-                          int bots, String shot, int frames, String join) {
+                          int bots, String shot, int frames, String join, String open) {
 
         public static Options parse(String[] args) {
-            String screen = "launch", look = null, name = null, view = null, shot = null, join = null;
+            String screen = "launch", look = null, name = null, view = null, shot = null, join = null, open = null;
             int port = -1, bots = 0, frames = 150;
             double[] camera = null;
             for (String a : args) {
@@ -111,6 +113,7 @@ public final class Arcade implements AutoCloseable, Host {
                 else if (a.startsWith("--shot=")) shot = v;
                 else if (a.startsWith("--frames=")) frames = Math.max(2, parseInt(v, 150));
                 else if (a.startsWith("--join=")) join = v;
+                else if (a.startsWith("--open=")) open = v;
                 else if (a.startsWith("--camera=")) {
                     String[] p = v.split(",");
                     if (p.length == 5) {
@@ -119,7 +122,7 @@ public final class Arcade implements AutoCloseable, Host {
                     }
                 }
             }
-            return new Options(screen, port, look, name, view, camera, bots, shot, frames, join);
+            return new Options(screen, port, look, name, view, camera, bots, shot, frames, join, open);
         }
 
         private static int parseInt(String s, int fallback) {
@@ -137,13 +140,16 @@ public final class Arcade implements AutoCloseable, Host {
         this.lobby = LobbySettings.load(settings.config.resolve("lobby.json"));
         if (options.look() != null) lobby.look = Cosmetics.clean(Appearance.parse(options.look()));
         if (options.name() != null) lobby.name = Protocol.cleanName(options.name());
-        if (options.view() != null) lobby.view = "third".equals(options.view()) ? "third" : "first";
         Watchdog.start(Path.of("logs"), this::about);
         Theme.arcade();
         // (the 3D is drawn multisampled into its own picture: the window itself needs none)
         window = new Window(TITLE, 1280, 720, 0, settings.vsync);
         pacer = new FramePacer(window, settings.fps, settings.vsync);
         System.out.println("[gpu] " + window.gpu().describe().replace('—', '-'));
+        if (window.gpu().software()) {
+            (settings.gpuRequired ? System.err : System.out).println("[gpu] WARNING: OpenGL is running on a software"
+                    + " rasteriser, not a GPU. Update or install the graphics driver.");
+        }
         System.out.println("[gpu] frame pacing: " + pacer.describe());
         batch = new Batch();
         ui = new Ui(window, batch, true);
@@ -193,12 +199,28 @@ public final class Arcade implements AutoCloseable, Host {
 
     /** The first screen once the models are in, as the command line asks. */
     void booted() {
-        if (options.bots() > 0 && !"lobby".equals(options.screen())) {
-            System.out.println("[arcade] --bots needs --screen=lobby");
+        if (window.gpu().software() && settings.gpuRequired) {
+            toast("Drawn without the graphics card (slow): update the graphics driver. Settings, Display says more.",
+                    Theme.WARNING);
+        }
+        if (options.bots() > 0 && !"lobby".equals(options.screen()) && !"server".equals(options.screen())) {
+            System.out.println("[arcade] --bots needs --screen=lobby or --screen=server");
+        }
+        String open = options.open() == null ? "" : options.open();
+        if (open.startsWith("settings")) {
+            String tab = open.contains(":") ? open.substring(open.indexOf(':') + 1) : "";
+            ArcadeSettings.Tab t = null;
+            for (ArcadeSettings.Tab x : ArcadeSettings.Tab.values()) if (x.label.equalsIgnoreCase(tab)) t = x;
+            settingsMenu.open(t);
         }
         switch (options.screen()) {
             case "host" -> show(new HostScreen(this, false));
-            case "server" -> show(new HostScreen(this, false));
+            case "server" -> {
+                String err = host(serverConfig(), false);
+                if (err != null) toast(err, Theme.WARNING);
+                show(err == null ? new ServerScreen(this) : new HostScreen(this, false));
+                if (err == null) addBots();
+            }
             case "join" -> show(new JoinScreen(this));
             case "wardrobe" -> show(new WardrobeScreen(this, new LaunchScreen(this)));
             case "lobby" -> {
@@ -213,14 +235,19 @@ public final class Arcade implements AutoCloseable, Host {
                     join(t.host(), t.port());
                 } else {
                     join("127.0.0.1", server.port());
-                    // (one after another: a lobby lets only a few in at once from one address)
-                    for (int i = 0; i < options.bots(); i++) {
-                        bots.add(new Bot("127.0.0.1", server.port(), i, stage.world(), 0.6 + i * 0.5));
-                    }
+                    addBots();
                 }
                 show(new ConnectingScreen(this, new LaunchScreen(this)));
             }
             default -> show(new LaunchScreen(this));
+        }
+    }
+
+    /** {@code --bots=N}: players the program runs, into the lobby hosted here. */
+    private void addBots() {
+        // (one after another: a lobby lets only a few in at once from one address)
+        for (int i = 0; i < options.bots(); i++) {
+            bots.add(new Bot("127.0.0.1", server.port(), i, stage.world(), 0.6 + i * 0.5));
         }
     }
 
@@ -325,7 +352,9 @@ public final class Arcade implements AutoCloseable, Host {
         if (ended != null) {
             String place = sessionPlace;
             closeSession();
-            if (server != null && server.running()) {
+            if (screen instanceof ConnectingScreen c) {
+                c.failed(place, ended);
+            } else if (server != null && server.running()) {
                 toast("You left the lobby: " + ended, Theme.WARNING);
                 show(new ServerScreen(this));
             } else {

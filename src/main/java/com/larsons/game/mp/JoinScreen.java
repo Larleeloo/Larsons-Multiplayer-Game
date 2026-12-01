@@ -26,6 +26,11 @@ final class JoinScreen extends Screen {
         name = Field.text(ls.name, Protocol.MAX_NAME);
     }
 
+    /** What went wrong the last time, to show under the fields. */
+    void error(String why) {
+        error = why;
+    }
+
     @Override
     public void render(double dt) {
         backdrop.draw(dt, true);

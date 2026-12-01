@@ -231,7 +231,17 @@ public final class ArcadeSettings {
                     Math.round(ls.bloomStrength / 0.3 * 100) + "%") * 100) / 100.0;
         }
         y += 42;
-        Neon.note(ui, "The glow round the neon signs, the screens and the lamps.", x, y, w);
+        y += Neon.note(ui, "The glow round the neon signs, the screens and the lamps.", x, y, w) + 14;
+
+        var gpu = window.gpu();
+        Neon.label(ui, "Graphics", x, y, 34);
+        ui.text(ui.small, Neon.fit(ui, gpu.describe(), w - 220), c, y + 9, gpu.software() ? Theme.WARNING : Theme.OK);
+        if (gpu.software()) {
+            y += 42;
+            Neon.note(ui, "Drawn without the graphics card: update the graphics driver"
+                    + (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")
+                    ? ", and set java.exe to High performance in Windows' graphics settings." : "."), x, y, w);
+        }
     }
 
     private static String in(Ui ui, Action a) {

@@ -13,12 +13,16 @@ import java.util.Random;
  * A player the program runs, for trying a lobby out alone ({@code
  * --bots=N}): it joins like anyone, in a look picked at random, and wanders
  * the arcade - walking to a spot, standing a while, now and then waving,
- * dancing or hopping.
+ * dancing, hopping or saying something.
  */
 final class Bot implements AutoCloseable {
 
     private static final String[] NAMES = {"Pixel", "Joy", "Neon", "Turbo", "Glitch", "Combo", "Arcadia", "Bit",
             "Chip", "Dash", "Echo", "Fizz", "Gizmo", "Hex", "Ion"};
+    private static final String[] HELLOS = {"hi all!", "hey everyone", "hello hello", "made it!", "evening, arcade"};
+    private static final String[] LINES = {"this carpet though", "anyone up for air hockey?", "the claw machine is rigged",
+            "need more tokens", "first one to the prizes wins", "nice look!", "who's hosting tonight?",
+            "I could live in here", "high score or bust", "brb, snacks", "gg", "love the neon"};
 
     private final String host, name;
     private final int port;
@@ -28,7 +32,7 @@ final class Bot implements AutoCloseable {
     private final World world;
     private final Random random;
     private final PlayerInput want = new PlayerInput();
-    private double tx, tz, wait, stuck, lastDist, yaw;
+    private double tx, tz, wait, stuck, lastDist, yaw, hello;
     private boolean walking, started;
 
     /** Player number {@code n}, joining {@code host}:{@code port} once {@code delay} seconds have gone by. */
@@ -42,6 +46,7 @@ final class Bot implements AutoCloseable {
         String body = random.nextBoolean() ? Appearance.FEMININE : Appearance.MASCULINE;
         this.look = Cosmetics.random(body, random);
         wait = 0.5 + random.nextDouble() * 2;
+        hello = random.nextDouble() < 0.6 ? 1 + random.nextDouble() * 3 : -1;
     }
 
     void update(double dt) {
@@ -60,6 +65,7 @@ final class Bot implements AutoCloseable {
             yaw = session.spawnYaw();
             started = true;
         }
+        if (hello > 0 && (hello -= dt) <= 0) session.say(HELLOS[random.nextInt(HELLOS.length)]);
         want.buttons = 0;
         if (!walking) {
             want.moveX = 0;
@@ -94,10 +100,16 @@ final class Bot implements AutoCloseable {
                     Emote[] all = Emote.values();
                     want.emote = all[random.nextInt(all.length)].id;
                 }
+                if (random.nextDouble() < 0.12) session.say(LINES[random.nextInt(LINES.length)]);
             }
         }
         want.yaw = (float) yaw;
         want.pitch = 0;
+    }
+
+    /** Its way into the lobby (null until it starts to join). */
+    Session session() {
+        return session;
     }
 
     @Override

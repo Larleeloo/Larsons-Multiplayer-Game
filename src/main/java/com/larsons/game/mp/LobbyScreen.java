@@ -51,10 +51,14 @@ final class LobbyScreen extends Screen {
     private int wheelPick = -1;
     private World.Usable usable;
     private double time;
+    /** A menu the command line opened ({@code --open=...}), kept open for its picture. */
+    private boolean opened, holdWheel, holdPlayers;
 
     LobbyScreen(Arcade arcade) {
         super(arcade);
-        third = arcade.lobby().thirdPerson();
+        // (--view picks it for this run alone)
+        String view = arcade.options().view();
+        third = view != null ? "third".equals(view) : arcade.lobby().thirdPerson();
     }
 
     @Override
@@ -102,6 +106,10 @@ final class LobbyScreen extends Screen {
         if (!lookSet) {
             yaw = arcade.lastInput().yaw;
             lookSet = true;
+        }
+        if (!opened) {
+            opened = true;
+            openAsAsked(arcade.options().open());
         }
         Input in = ui.input();
         LobbySettings ls = arcade.lobby();
@@ -163,11 +171,11 @@ final class LobbyScreen extends Screen {
                 : in.pressed(Action.CRY) ? Emote.SAD : in.pressed(Action.SURPRISE) ? Emote.SURPRISE
                 : in.pressed(Action.ANGER) ? Emote.ANGRY : in.pressed(Action.TALK) ? Emote.TALK : null;
         if (quick != null) want.emote = quick.id;
-        if (in.down(Action.EMOTE_WHEEL)) {
+        if (in.down(Action.EMOTE_WHEEL) || holdWheel) {
             if (!wheelOpen) {
                 wheelOpen = true;
                 wheelX = wheelY = 0;
-                wheelPick = -1;
+                wheelPick = holdWheel ? 2 : -1;
             }
         } else if (wheelOpen) {
             wheelOpen = false;
@@ -249,6 +257,22 @@ final class LobbyScreen extends Screen {
                     default -> u.label() + ": coming soon!";
                 }, Theme.BRASS_LIGHT);
             }
+        }
+    }
+
+    /** {@code --open=pause|chat|wheel|players}: that menu up from the start. */
+    private void openAsAsked(String what) {
+        if (what == null) return;
+        switch (what) {
+            case "pause" -> paused = true;
+            case "chat" -> {
+                chatOpen = true;
+                chat.focus(ui);
+                chat.text = "anyone up for air hockey?";
+            }
+            case "wheel" -> holdWheel = true;
+            case "players" -> holdPlayers = true;
+            default -> { }
         }
     }
 
@@ -429,7 +453,7 @@ final class LobbyScreen extends Screen {
         ui.text(ui.tiny, sub, 19, 40, Theme.HINT);
 
         chatBox(s, lines, now);
-        if (in.down(Action.PLAYERS) && !paused && !chatOpen) players(s);
+        if ((in.down(Action.PLAYERS) || holdPlayers) && !paused && !chatOpen) players(s);
 
         // the foot: what to press
         if (!chatOpen && !paused) {

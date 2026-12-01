@@ -27,7 +27,6 @@ final class HostScreen extends Screen {
     private String error;
     private final List<String> lan;
     private final CompletableFuture<String> internet;
-    private float scroll;
 
     HostScreen(Arcade arcade, boolean play) {
         super(arcade);

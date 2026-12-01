@@ -35,7 +35,6 @@ final class WardrobeScreen extends Screen {
     private final Field name;
     private double spin, zoom, zoomShown;
     private int section;
-    private float scroll;
     private boolean dragging;
     private final Random random = new Random();
 
@@ -88,15 +87,22 @@ final class WardrobeScreen extends Screen {
         // in front of the mirror: the character facing into the room, the camera a little way off
         double[] spot = spot(stage.world());
         double ax = spot[0], az = spot[1], face = spot[2];
+        // all of the character, hat to shoes (zoomed out), or the head and shoulders (in)
         double z = zoomShown;
-        double dist = 3.1 - 1.7 * z, height = 0.95 + 0.62 * z, eyeY = 1.15 + 0.4 * z;
+        double halfH = 1.15 - 0.69 * z, height = 0.9 + 0.67 * z, eyeY = 1.15 + 0.4 * z;
+        double want = 3.4 - 1.8 * z;
+        // (no further back than the room allows: a wider lens instead)
+        double free = Stage.cast(stage.world(), ax, eyeY, az, Math.sin(face), 0, Math.cos(face), want + 0.3);
+        double dist = Math.max(1.2, Math.min(want, free - 0.3));
+        double tanY = halfH / dist;
         double camX = ax + Math.sin(face) * dist, camZ = az + Math.cos(face) * dist;
         double camYaw = face + Math.PI;
-        // the character on the right of the picture, clear of the panel
-        double off = (0.9 - 0.45 * z) * (panelW / Math.max(1, ui.width())) * 2.2;
+        // the character in the middle of the picture right of the panel
+        double centre = (18 + panelW + ui.width()) / Math.max(1, ui.width()) - 1;
+        double off = centre * dist * tanY * aspect;
         double rx = -Math.cos(camYaw), rz = Math.sin(camYaw);
         stage.look(camX, eyeY, camZ, ax - rx * off, height, az - rz * off);
-        stage.camera.horizontalFov(58, aspect);
+        stage.camera.fovY = 2 * Math.atan(tanY);
         arcade.crowd().listener(stage.camera.x, stage.camera.y, stage.camera.z, stage.camera.yaw);
         stage.begin(dt, fw, fh);
         if (inLobby()) arcade.crowd().draw(stage.renderer(), arcade.session().myId(), -1, null);
