@@ -60,6 +60,7 @@ public final class Session implements AutoCloseable {
     private boolean refused;
     private double ticks;
     private int chatSeen;
+    private float spawnYaw;
 
     private Session(Client client) {
         this.client = client;
@@ -139,8 +140,12 @@ public final class Session implements AutoCloseable {
             else rest.put(en.id(), en.state());
         }
         if (mine != null) {
-            if (me == null) me = new Predictor(mine, 0);
-            else me.reconcile(world, s.ack(), mine);
+            if (me == null) {
+                me = new Predictor(mine, 0);
+                spawnYaw = mine.yaw;
+            } else {
+                me.reconcile(world, s.ack(), mine);
+            }
         }
         others.add(s.tick(), rest, received);
     }
@@ -194,6 +199,11 @@ public final class Session implements AutoCloseable {
     public PlayerState me() {
         if (me == null) return null;
         return me.drawn(ticks, drawnMe);
+    }
+
+    /** The way the host had the player face where they appeared (radians): where to start looking. */
+    public float spawnYaw() {
+        return spawnYaw;
     }
 
     /** The player as of the last tick played (for what the game decides, not for drawing). */

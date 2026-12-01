@@ -19,7 +19,9 @@ import java.util.Map;
  * config/controls.json}.
  *
  * <p>One input does one thing: binding it to an action takes it away from
- * whatever had it, on the same device.
+ * whatever had it, on the same device - among the actions in its {@link
+ * #scope} (the arcade's own, say: what the program does not use keeps its
+ * defaults and is no matter).
  */
 public final class Bindings {
 
@@ -28,9 +30,17 @@ public final class Bindings {
 
     private final Map<Action, List<Bind>> keys = new EnumMap<>(Action.class);
     private final Map<Action, List<Bind>> pads = new EnumMap<>(Action.class);
+    /** The actions an input can be taken from (the program's own). */
+    private java.util.function.Predicate<Action> scope = a -> true;
 
     public Bindings() {
         reset();
+    }
+
+    /** Only the actions {@code in} accepts take part: an input bound is taken from those alone. */
+    public Bindings scope(java.util.function.Predicate<Action> in) {
+        scope = in == null ? a -> true : in;
+        return this;
     }
 
     /** Every action back to the keys and buttons it comes with. */
@@ -61,7 +71,9 @@ public final class Bindings {
     public Action actionOf(Bind bind) {
         if (bind == null) return null;
         Map<Action, List<Bind>> map = bind.onPad() ? pads : keys;
-        for (Map.Entry<Action, List<Bind>> e : map.entrySet()) if (e.getValue().contains(bind)) return e.getKey();
+        for (Map.Entry<Action, List<Bind>> e : map.entrySet()) {
+            if (scope.test(e.getKey()) && e.getValue().contains(bind)) return e.getKey();
+        }
         return null;
     }
 
@@ -83,7 +95,7 @@ public final class Bindings {
         }
         Action had = null;
         for (Map.Entry<Action, List<Bind>> e : map.entrySet()) {
-            if (e.getValue().remove(bind) && e.getKey() != a) had = e.getKey();
+            if (scope.test(e.getKey()) && e.getValue().remove(bind) && e.getKey() != a) had = e.getKey();
         }
         List<Bind> list = map.get(a);
         if (slot >= 0 && slot < list.size()) list.set(slot, bind);
@@ -105,9 +117,10 @@ public final class Bindings {
         return true;
     }
 
-    /** Whether everything is as it comes. */
+    /** Whether everything (in scope) is as it comes. */
     public boolean isDefault() {
         for (Action a : Action.values()) {
+            if (!scope.test(a)) continue;
             if (!keys.get(a).equals(a.defaultKeys()) || !pads.get(a).equals(a.defaultPads())) return false;
         }
         return true;

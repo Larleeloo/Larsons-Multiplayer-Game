@@ -37,6 +37,44 @@ public final class Theme {
     public static final float[] INK = rgb(52, 34, 20, 1f);
     public static final float[] INK_FADED = rgb(112, 88, 62, 1f);
 
+    /**
+     * The arcade's colours instead (the multiplayer game, {@code mp/Arcade}):
+     * dark glass and neon - cyan edges, pink for what is chosen, white
+     * lettering. The same names, so every page drawn with them changes with
+     * them; set once, before anything is drawn.
+     */
+    public static void arcade() {
+        set(BACKGROUND, 8, 6, 20, 1f);
+        set(PANEL, 14, 12, 34, 0.93f);
+        set(PANEL_EDGE, 0, 214, 255, 1f);
+        set(SCRIM, 4, 2, 12, 0.62f);
+        set(TITLE, 255, 255, 255, 1f);
+        set(ITEM, 206, 212, 240, 1f);
+        set(ITEM_SELECTED, 255, 236, 120, 1f);
+        set(ITEM_DISABLED, 112, 114, 152, 1f);
+        set(ACCENT, 255, 84, 196, 1f);
+        set(WARNING, 255, 104, 104, 1f);
+        set(OK, 96, 255, 170, 1f);
+        set(HINT, 226, 230, 255, 1f);
+        set(BUTTON, 22, 18, 52, 0.96f);
+        set(BUTTON_HOVER, 54, 28, 98, 1f);
+        set(BRASS, 0, 196, 255, 1f);
+        set(BRASS_LIGHT, 150, 240, 255, 1f);
+        set(BRASS_DARK, 34, 64, 128, 1f);
+        set(COPPER, 255, 140, 60, 1f);
+        set(IRON, 60, 60, 82, 1f);
+        set(SOOT, 5, 4, 14, 1f);
+        set(INK, 30, 24, 60, 1f);
+        set(INK_FADED, 100, 96, 140, 1f);
+    }
+
+    private static void set(float[] c, int r, int g, int b, float a) {
+        c[0] = r / 255f;
+        c[1] = g / 255f;
+        c[2] = b / 255f;
+        c[3] = a;
+    }
+
     public static float[] rgb(int r, int g, int b, float a) {
         return new float[]{r / 255f, g / 255f, b / 255f, a};
     }

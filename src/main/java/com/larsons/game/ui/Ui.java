@@ -38,6 +38,8 @@ public final class Ui implements AutoCloseable {
     public final Font title;
 
     private boolean clickTaken;
+    /** The arcade's look ({@link #Ui(Window, Batch, boolean)}). */
+    public final boolean neon;
     /** Where drawing (and the pointer) is kept to - a scrolled panel - or none (w &lt; 0). */
     private float clipX, clipY, clipW = -1, clipH;
     /** The lowest point drawn since {@link #measure()}. */
@@ -46,17 +48,29 @@ public final class Ui implements AutoCloseable {
     private long dragging = Long.MIN_VALUE;
 
     public Ui(Window window, Batch batch) {
+        this(window, batch, false);
+    }
+
+    /**
+     * {@code neon}: the arcade's look - dark glass edged in neon light, plain
+     * lettering - instead of stained oak and brass (the colours are
+     * {@link Theme#arcade}'s).
+     */
+    public Ui(Window window, Batch batch, boolean neon) {
         this.window = window;
         this.batch = batch;
+        this.neon = neon;
         this.white = Texture.white();
         float s = window.scale();
         // the small print stays plain, to be read; what is said larger is in serif, as inked
+        // (in the arcade: plain throughout, the titles bold and square, as on a cabinet's marquee)
+        String words = neon ? java.awt.Font.SANS_SERIF : java.awt.Font.SERIF;
         tiny = new Font(12, false, s);
         small = new Font(14, false, s);
-        label = new Font(java.awt.Font.SERIF, 15, true, s);
-        body = new Font(java.awt.Font.SERIF, 18, false, s);
-        large = new Font(java.awt.Font.SERIF, 24, true, s);
-        title = new Font(java.awt.Font.SERIF, 56, true, s);
+        label = new Font(words, 15, true, s);
+        body = new Font(words, neon ? 17 : 18, false, s);
+        large = new Font(words, neon ? 23 : 24, true, s);
+        title = new Font(neon ? java.awt.Font.MONOSPACED : java.awt.Font.SERIF, 56, true, s);
         int n = Medieval.TILE;
         wood = Texture.tiled(com.larsons.game.gfx.PixelData.of(Medieval.woodPixels(n, 7), n, n));
         parchment = Texture.tiled(com.larsons.game.gfx.PixelData.of(Medieval.parchmentPixels(n, 11), n, n));
@@ -253,6 +267,14 @@ public final class Ui implements AutoCloseable {
      */
     public void panel(float x, float y, float w, float h) {
         lowest = Math.max(lowest, y + h);
+        if (neon) {
+            // dark glass, lighter toward its top, in a line of neon with its glow round it
+            rect(x, y, w, h, Theme.PANEL);
+            rect(x + 1, y + 1, w - 2, Math.min(h * 0.35f, 90), Theme.withAlpha(Theme.BRASS_LIGHT, 0.045f));
+            glow(x, y, w, h, Theme.PANEL_EDGE, 1);
+            corners(x, y, w, h, Theme.ACCENT);
+            return;
+        }
         // the oak, dark enough to read cream lettering on
         float t = Medieval.TILE * 1.5f;
         batch.rect(wood, x, y, w, h, x / t, y / t, (x + w) / t, (y + h) / t, 0.42f, 0.38f, 0.36f, 0.97f);
@@ -277,6 +299,10 @@ public final class Ui implements AutoCloseable {
      * and left, in shadow along its bottom and right, a dark line either side.
      */
     public void frame(float x, float y, float w, float h, float t) {
+        if (neon) {
+            glow(x, y, w, h, Theme.PANEL_EDGE, 1);
+            return;
+        }
         outline(x, y, w, h, 1, Theme.SOOT);
         outline(x + 1, y + 1, w - 2, h - 2, t, Theme.BRASS);
         rect(x + 1, y + 1, w - 2, 1, Theme.BRASS_LIGHT);
@@ -291,10 +317,42 @@ public final class Ui implements AutoCloseable {
      * prompt, a tooltip, a toast - what is said over the game.
      */
     public void plate(float x, float y, float w, float h, float[] edge) {
+        if (neon) {
+            rect(x, y, w, h, Theme.withAlpha(Theme.PANEL, 0.88f));
+            glow(x, y, w, h, edge == null ? Theme.PANEL_EDGE : edge, 0.7f);
+            return;
+        }
         rect(x, y, w, h, Theme.withAlpha(Theme.rgb(26, 19, 14, 1f), 0.9f));
         rect(x + 2, y + 2, w - 4, 1, Theme.withAlpha(Theme.BRASS_LIGHT, 0.10f));
         outline(x, y, w, h, 1, Theme.SOOT);
         outline(x + 1, y + 1, w - 2, h - 2, 1, edge == null ? Theme.BRASS : edge);
+    }
+
+    /**
+     * A line of neon light round the box, {@code strength} bright (0..1): the
+     * tube itself and the glow it throws either side of it.
+     */
+    public void glow(float x, float y, float w, float h, float[] c, float strength) {
+        float a = c[3] * strength;
+        outline(x - 3, y - 3, w + 6, h + 6, 1, Theme.withAlpha(c, 0.07f * a));
+        outline(x - 2, y - 2, w + 4, h + 4, 1, Theme.withAlpha(c, 0.14f * a));
+        outline(x - 1, y - 1, w + 2, h + 2, 1, Theme.withAlpha(c, 0.3f * a));
+        outline(x, y, w, h, 1, Theme.withAlpha(c, 0.95f * a));
+        outline(x + 1, y + 1, w - 2, h - 2, 1, Theme.withAlpha(c, 0.22f * a));
+    }
+
+    /** Short brackets of {@code c} at a box's corners, as on a screen's bezel. */
+    private void corners(float x, float y, float w, float h, float[] c) {
+        if (w < 120 || h < 80) return;
+        float l = 14, t = 2;
+        rect(x - 1, y - 1, l, t, c);
+        rect(x - 1, y - 1, t, l, c);
+        rect(x + w - l + 1, y - 1, l, t, c);
+        rect(x + w - t + 1, y - 1, t, l, c);
+        rect(x - 1, y + h - t + 1, l, t, c);
+        rect(x - 1, y + h - l + 1, t, l, c);
+        rect(x + w - l + 1, y + h - t + 1, l, t, c);
+        rect(x + w - t + 1, y + h - l + 1, t, l, c);
     }
 
     /** A sheet of parchment, a little darker at its edges: what is written on - a letter, a quest, a card's words. */
@@ -349,6 +407,15 @@ public final class Ui implements AutoCloseable {
      */
     public void bar(float x, float y, float w, float h, double filled, float[] colour) {
         float f = (float) Math.max(0, Math.min(1, filled));
+        if (neon) {
+            rect(x, y, w, h, Theme.withAlpha(Theme.SOOT, 0.85f * colour[3]));
+            if (f > 0) {
+                rect(x + 2, y + 2, (w - 4) * f, h - 4, colour);
+                rect(x + 2, y + 2, (w - 4) * f, Math.max(1, (h - 4) * 0.35f), new float[]{1, 1, 1, 0.25f * colour[3]});
+            }
+            outline(x, y, w, h, 1, Theme.withAlpha(colour, 0.7f * colour[3]));
+            return;
+        }
         rect(x, y, w, h, Theme.rgb(18, 13, 10, 0.92f));
         if (f > 0) {
             float fw = (w - 4) * f;
@@ -561,6 +628,20 @@ public final class Ui implements AutoCloseable {
             }
         }
         float v = (float) Math.max(0, Math.min(1, value));
+        if (neon) {
+            // a lit rail and a round knob riding on it
+            float track = Math.max(4, h * 0.26f), ty = y + (h - track) / 2;
+            rect(x, ty, w, track, Theme.withAlpha(Theme.SOOT, 0.9f));
+            rect(x, ty, w * v, track, Theme.BRASS);
+            rect(x, ty, w * v, 1, Theme.BRASS_LIGHT);
+            outline(x, ty, w, track, 1, Theme.withAlpha(Theme.BRASS_DARK, 0.9f));
+            boolean hot = dragging == id || hover(x - 6, y - 4, w + 12, h + 8);
+            float r = Math.max(6, h * 0.42f);
+            disc(x + w * v, y + h / 2, r + 4, Theme.withAlpha(hot ? Theme.ACCENT : Theme.BRASS, 0.25f));
+            disc(x + w * v, y + h / 2, r, hot ? Theme.ACCENT : Theme.BRASS_LIGHT);
+            disc(x + w * v, y + h / 2, r * 0.45f, Theme.withAlpha(Theme.SOOT, 0.55f));
+            return value;
+        }
         // a brass rail with a cog riding on it, turning as it goes
         float track = Math.max(4, h * 0.3f), ty = y + (h - track) / 2;
         rect(x, ty, w, track, Theme.rgb(18, 13, 10, 0.95f));
@@ -581,6 +662,15 @@ public final class Ui implements AutoCloseable {
     public boolean button(String label, float x, float y, float w, float h, boolean focused,
                           boolean enabled) {
         boolean hot = enabled && hover(x, y, w, h);
+        if (neon) {
+            // dark glass edged in neon: lit up, and glowing, under the pointer or the focus
+            rect(x, y, w, h, hot || focused ? Theme.BUTTON_HOVER : Theme.BUTTON);
+            rect(x + 1, y + 1, w - 2, Math.max(1, h * 0.45f), Theme.withAlpha(Theme.BRASS_LIGHT,
+                    hot || focused ? 0.08f : 0.035f));
+            float[] edge = focused ? Theme.ACCENT : !enabled ? Theme.BRASS_DARK : hot ? Theme.BRASS_LIGHT : Theme.BRASS;
+            if (hot || focused) glow(x, y, w, h, edge, 1);
+            else outline(x, y, w, h, 1, Theme.withAlpha(edge, 0.8f));
+        } else {
         // a plate of dark leather in a brass rim, lit along its top; gold when it is chosen
         rect(x, y, w, h, hot || focused ? Theme.BUTTON_HOVER : Theme.BUTTON);
         rect(x + 2, y + 2, w - 4, Math.max(1, h * 0.42f), new float[]{1, 0.9f, 0.7f, hot || focused ? 0.07f : 0.04f});
@@ -588,6 +678,7 @@ public final class Ui implements AutoCloseable {
         outline(x, y, w, h, 1, Theme.SOOT);
         outline(x + 1, y + 1, w - 2, h - 2, focused ? 2 : 1, focused ? Theme.ACCENT
                 : !enabled ? Theme.BRASS_DARK : hot ? Theme.BRASS_LIGHT : Theme.BRASS);
+        }
         float[] c = !enabled ? Theme.ITEM_DISABLED : (hot || focused) ? Theme.ITEM_SELECTED : Theme.ITEM;
         // the largest font the label fits in
         Font f = h >= 44 ? large : body;

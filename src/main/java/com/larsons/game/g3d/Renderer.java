@@ -77,7 +77,7 @@ public final class Renderer implements AutoCloseable {
 
     private final Shader scene, blob, down, up, composite;
     private final int emptyVao;
-    private final int[] boneUbos = new int[24];
+    private final int[] boneUbos = new int[48];
     private final FloatBuffer boneData = MemoryUtil.memAllocFloat(MAX_BONES * 16);
     private int bonesUsed;
     private final int dummyUbo;

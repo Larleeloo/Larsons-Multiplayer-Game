@@ -1,0 +1,585 @@
+package com.larsons.game.mp;
+
+import com.larsons.game.audio.SoundKeys;
+import com.larsons.game.audio.Sounds;
+import com.larsons.game.gfx.Window;
+import com.larsons.game.input.Action;
+import com.larsons.game.input.Input;
+import com.larsons.game.lobby.Emote;
+import com.larsons.game.lobby.Move;
+import com.larsons.game.lobby.PlayerInput;
+import com.larsons.game.lobby.PlayerState;
+import com.larsons.game.lobby.World;
+import com.larsons.game.net.Protocol;
+import com.larsons.game.net.Session;
+import com.larsons.game.ui.Theme;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Being in the lobby: walking round the arcade in first person (or from
+ * behind, V / Y), everyone else drawn where the host says they are, their
+ * names over their heads and what they say in the chat - emotes, the
+ * cabinets and machines to walk up to and use, the mirror to change one's
+ * look at, and the pause menu.
+ *
+ * <p>The keyboard and mouse: WASD to move, the mouse to look, Space to jump,
+ * C or Ctrl to crouch, Shift to sprint, Alt to walk, E to use, Enter or T to
+ * chat, Q (held) for the emote wheel, 1-8 for an emote at once, Tab (held)
+ * for who is here, Esc for the menu. An Xbox controller as first-person
+ * games lay it out: the left stick moves (click it to sprint), the right
+ * stick looks, A jumps, B crouches, X uses, Y switches the view, LB (held)
+ * the emote wheel, RB the chat, the d-pad four emotes, View who is here,
+ * Menu the menu. Every one can be changed in Settings, Controls.
+ */
+final class LobbyScreen extends Screen {
+
+    /** The emote wheel's emotes, clockwise from the top. */
+    static final Emote[] WHEEL = {Emote.WAVE, Emote.CHEER, Emote.DANCE, Emote.LAUGH, Emote.TALK, Emote.SAD,
+            Emote.ANGRY, Emote.SURPRISE};
+
+    private double yaw, pitch;
+    private boolean lookSet;
+    private boolean third;
+    private double eye = Move.EYE, bobPhase, bobAmount, fovKick, emoteView, camDist = 2.6;
+    private boolean paused, chatOpen, wheelOpen, confirmLeave;
+    private final Field chat = Field.text("", Protocol.MAX_CHAT);
+    private boolean sprintLatch;
+    private double wheelX, wheelY;
+    private int wheelPick = -1;
+    private World.Usable usable;
+    private double time;
+
+    LobbyScreen(Arcade arcade) {
+        super(arcade);
+        third = arcade.lobby().thirdPerson();
+    }
+
+    @Override
+    public void enter() {
+        // (coming back from the wardrobe or the host's screen: carry on looking where the player was)
+        if (lookSet) return;
+        Session s = arcade.session();
+        if (s != null && s.joined()) {
+            yaw = arcade.lastInput().yaw;
+            pitch = 0;
+            lookSet = true;
+        }
+        Sounds.play(SoundKeys.ui("round_start"), 0.7);
+    }
+
+    @Override
+    public void leave() {
+        wheelOpen = false;
+        chatOpen = false;
+    }
+
+    @Override
+    public boolean playing() {
+        return !paused && !chatOpen;
+    }
+
+    @Override
+    public boolean mouseLook() {
+        return !paused && !chatOpen && arcade.session() != null && arcade.session().joined();
+    }
+
+    @Override
+    public float toastLift() {
+        return 150;
+    }
+
+    // ------------------------------------------------------------------ input
+
+    @Override
+    public void update(double dt) {
+        time += dt;
+        Session s = arcade.session();
+        if (s == null || !s.joined()) return;
+        PlayerState now = s.meNow();
+        if (!lookSet) {
+            yaw = arcade.lastInput().yaw;
+            lookSet = true;
+        }
+        Input in = ui.input();
+        LobbySettings ls = arcade.lobby();
+        if (!Field.anyTyping()) {
+            if (in.pressed(Action.PAUSE)) {
+                in.consume(Action.PAUSE);
+                if (wheelOpen) {
+                    wheelOpen = false;
+                } else if (paused) {
+                    resume();
+                } else {
+                    paused = true;
+                    confirmLeave = false;
+                    Sounds.play(SoundKeys.ui("pause"));
+                }
+            }
+            if (!paused && !chatOpen && in.pressed(Action.CHAT)) {
+                in.consume(Action.CHAT);
+                chatOpen = true;
+                chat.text = "";
+                chat.focus(ui);
+            }
+            if (!paused && !chatOpen && in.pressed(Action.HIDE_HUD)) arcade.setHideHud(!arcade.hideHud());
+            if (!paused && !chatOpen && in.pressed(Action.VIEW_TOGGLE)) {
+                third = !third;
+                ls.view = third ? "third" : "first";
+                ls.save();
+            }
+        }
+        boolean menus = paused || chatOpen;
+        PlayerInput want = arcade.steer();
+        if (!menus) look(dt, in, ls);
+        want.yaw = (float) yaw;
+        want.pitch = (float) pitch;
+        if (menus) {
+            want.moveX = 0;
+            want.moveZ = 0;
+            want.buttons = 0;
+            wheelOpen = false;
+            return;
+        }
+        double mx = in.value(Action.MOVE_RIGHT) - in.value(Action.MOVE_LEFT);
+        double mz = in.value(Action.MOVE_FORWARD) - in.value(Action.MOVE_BACK);
+        want.moveX = (float) Math.max(-1, Math.min(1, mx));
+        want.moveZ = (float) Math.max(-1, Math.min(1, mz));
+        int b = 0;
+        if (in.down(Action.JUMP)) b |= PlayerInput.JUMP;
+        if (in.down(Action.LOBBY_CROUCH)) b |= PlayerInput.CROUCH;
+        // sprint: held on the keyboard; the left stick clicked on a gamepad, until the stick is let go
+        if (in.padPressed(Action.LOBBY_SPRINT)) sprintLatch = !sprintLatch;
+        if (Math.hypot(mx, mz) < 0.3) sprintLatch = false;
+        if (in.down(Action.LOBBY_SPRINT) || sprintLatch) b |= PlayerInput.SPRINT;
+        if (in.down(Action.LOBBY_WALK)) b |= PlayerInput.WALK;
+        want.buttons = b;
+
+        // emotes: one at once, or the wheel while it is held
+        Emote quick = in.pressed(Action.WAVE) ? Emote.WAVE : in.pressed(Action.DANCE) ? Emote.DANCE
+                : in.pressed(Action.CHEER) ? Emote.CHEER : in.pressed(Action.LAUGH) ? Emote.LAUGH
+                : in.pressed(Action.CRY) ? Emote.SAD : in.pressed(Action.SURPRISE) ? Emote.SURPRISE
+                : in.pressed(Action.ANGER) ? Emote.ANGRY : in.pressed(Action.TALK) ? Emote.TALK : null;
+        if (quick != null) want.emote = quick.id;
+        if (in.down(Action.EMOTE_WHEEL)) {
+            if (!wheelOpen) {
+                wheelOpen = true;
+                wheelX = wheelY = 0;
+                wheelPick = -1;
+            }
+        } else if (wheelOpen) {
+            wheelOpen = false;
+            if (wheelPick >= 0) want.emote = WHEEL[wheelPick].id;
+        }
+
+        // what is in reach and looked at, and using it
+        World w = s.world();
+        usable = w == null || now == null ? null : w.usableAt(now.x, now.z, yaw);
+        if (usable != null && in.pressed(Action.PLAY)) {
+            in.consume(Action.PLAY);
+            use(usable);
+        }
+    }
+
+    /** Turn the view: the mouse, the right stick, the arrow keys (and, with the wheel up, choose on it instead). */
+    private void look(double dt, Input in, LobbySettings ls) {
+        Window win = arcade.window();
+        double dx = win.mouseLook() ? in.mouseDX() : 0, dy = win.mouseLook() ? in.mouseDY() : 0;
+        double sx = in.value(Action.CAMERA_RIGHT) - in.value(Action.CAMERA_LEFT);
+        double sy = in.value(Action.CAMERA_UP) - in.value(Action.CAMERA_DOWN);
+        if (wheelOpen) {
+            // the wheel: the mouse moves a pointer on it, the right stick points
+            wheelX += dx;
+            wheelY += dy;
+            double r = Math.hypot(wheelX, wheelY);
+            if (r > 60) {
+                wheelX *= 60 / r;
+                wheelY *= 60 / r;
+            }
+            double px = wheelX, py = wheelY;
+            if (Math.hypot(sx, sy) > 0.5) {
+                px = sx;
+                py = -sy;
+            }
+            if (Math.hypot(px, py) > (px == wheelX ? 18 : 0.5)) {
+                double a = Math.atan2(px, -py);              // 0 at the top, clockwise
+                int pick = (int) Math.floorMod(Math.round(a / (2 * Math.PI / WHEEL.length)), WHEEL.length);
+                if (pick != wheelPick) Sounds.play(SoundKeys.ui("hover"), 0.6);
+                wheelPick = pick;
+            }
+            return;
+        }
+        double k = ls.mouseRadiansPerPixel();
+        double inv = ls.invertY ? -1 : 1;
+        yaw -= dx * k;
+        pitch -= dy * k * inv;
+        double rate = ls.padRadiansPerSecond();
+        yaw -= curve(sx) * rate * dt;
+        pitch += curve(sy) * rate * 0.7 * dt * inv;
+        pitch = Math.max(-1.45, Math.min(1.45, pitch));
+        yaw = Math.IEEEremainder(yaw, 2 * Math.PI);
+    }
+
+    /** A stick's push, gentle near the middle for aiming and full at the rim. */
+    private static double curve(double v) {
+        double a = Math.abs(v);
+        return Math.signum(v) * (0.35 * a + 0.65 * a * a * a);
+    }
+
+    private void use(World.Usable u) {
+        switch (u.kind()) {
+            case "wardrobe" -> {
+                Sounds.play(SoundKeys.ui("open"));
+                arcade.show(new WardrobeScreen(arcade, this));
+            }
+            case "cabinet" -> {
+                Sounds.play(SoundKeys.ui("select"));
+                arcade.toast(u.label() + ": its game is coming soon!", Theme.BRASS_LIGHT);
+            }
+            default -> {
+                Sounds.play(SoundKeys.ui("select"));
+                arcade.toast(switch (u.id()) {
+                    case "vending" -> "Clunk - a snack drops out. (For show, for now.)";
+                    case "claw" -> "The claw closes on a plush... and drops it. Of course.";
+                    case "tokens" -> "Tokens come with the cabinets' games, soon.";
+                    case "prizes" -> "Win tickets at the cabinets (soon) to spend here.";
+                    case "air_hockey" -> "Air hockey is coming soon - find someone to play.";
+                    default -> u.label() + ": coming soon!";
+                }, Theme.BRASS_LIGHT);
+            }
+        }
+    }
+
+    private void resume() {
+        paused = false;
+        confirmLeave = false;
+        Sounds.play(SoundKeys.ui("resume"));
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    @Override
+    public void render(double dt) {
+        Session s = arcade.session();
+        if (s == null || !s.joined()) return;
+        PlayerState me = s.me();
+        if (me == null) return;
+        Stage stage = arcade.stage();
+        Window win = arcade.window();
+        LobbySettings ls = arcade.lobby();
+        int fw = win.framebufferWidth(), fh = win.framebufferHeight();
+        double aspect = fw / (double) Math.max(1, fh);
+
+        // the eye: lower crouching, bobbing a little as the player walks
+        eye += ((me.crouching ? Move.CROUCH_EYE : Move.EYE) - eye) * Math.min(1, dt * 12);
+        double speed = Math.hypot(me.vx, me.vz);
+        boolean grounded = me.onGround;
+        bobAmount += ((grounded && speed > 0.5 && ls.headBob ? Math.min(1, speed / Move.RUN_SPEED) : 0) - bobAmount)
+                * Math.min(1, dt * 8);
+        bobPhase += speed * dt / 1.25;
+        fovKick += ((me.sprinting ? 7 : 0) - fovKick) * Math.min(1, dt * 6);
+        boolean emoting = me.emote != 0 && me.emoteLeft > 0;
+        emoteView += ((emoting && !third ? 1 : 0) - emoteView) * Math.min(1, dt * 4);
+
+        Avatar mine = arcade.crowd().avatar(s.myId());
+        double facing = mine == null ? yaw : mine.facing();
+        double fx = Math.sin(yaw) * Math.cos(pitch), fy = Math.sin(pitch), fz = Math.cos(yaw) * Math.cos(pitch);
+        double cx, cy, cz, cyaw = yaw, cpitch = pitch;
+        World world = stage.world();
+        if (third) {
+            // behind, over the right shoulder, pulled in short of the walls
+            double px = me.x, py = me.y + (me.crouching ? 1.15 : 1.55), pz = me.z;
+            double rx = -Math.cos(yaw) * 0.38, rz = Math.sin(yaw) * 0.38;
+            double ox = px + rx, oz = pz + rz;
+            double free = Stage.cast(world, ox, py, oz, -fx, -fy, -fz, 3.2);
+            camDist += (Math.max(0.4, Math.min(2.7, free - 0.25)) - camDist) * Math.min(1, dt * (free < camDist ? 20 : 4));
+            cx = ox - fx * camDist;
+            cy = py - fy * camDist;
+            cz = oz - fz * camDist;
+        } else {
+            double bob = Math.sin(bobPhase * Math.PI * 2) * 0.028 * bobAmount;
+            double sway = Math.cos(bobPhase * Math.PI) * 0.018 * bobAmount;
+            cx = me.x - Math.cos(yaw) * sway;
+            cy = me.y + eye + bob;
+            cz = me.z + Math.sin(yaw) * sway;
+            if (emoteView > 0.001) {
+                // an emote seen from in front, then back to the eyes
+                double e = emoteView * emoteView * (3 - 2 * emoteView);
+                double tx = me.x + Math.sin(facing) * 2.3, tz = me.z + Math.cos(facing) * 2.3, ty = me.y + 1.35;
+                double hit = Stage.cast(world, me.x, ty, me.z, Math.sin(facing), 0, Math.cos(facing), 2.3);
+                tx = me.x + Math.sin(facing) * Math.max(0.6, hit - 0.25);
+                tz = me.z + Math.cos(facing) * Math.max(0.6, hit - 0.25);
+                cx += (tx - cx) * e;
+                cy += (ty - cy) * e;
+                cz += (tz - cz) * e;
+                double lookYaw = facing + Math.PI;
+                cyaw = yaw + Math.IEEEremainder(lookYaw - yaw, 2 * Math.PI) * e;
+                cpitch = pitch + (-0.12 - pitch) * e;
+            }
+        }
+        stage.camera.x = cx;
+        stage.camera.y = Math.min(3.95, cy);
+        stage.camera.z = cz;
+        stage.camera.yaw = cyaw;
+        stage.camera.pitch = cpitch;
+        stage.camera.horizontalFov(ls.fov + fovKick, aspect);
+        double[] fixed = arcade.options().camera();
+        if (fixed != null) {
+            stage.camera.x = fixed[0];
+            stage.camera.y = fixed[1];
+            stage.camera.z = fixed[2];
+            stage.camera.yaw = Math.toRadians(fixed[3]);
+            stage.camera.pitch = Math.toRadians(fixed[4]);
+        }
+        arcade.crowd().listener(stage.camera.x, stage.camera.y, stage.camera.z, stage.camera.yaw);
+
+        boolean firstPerson = !third && emoteView < 0.3 && fixed == null;
+        stage.begin(dt, fw, fh);
+        arcade.crowd().draw(stage.renderer(), s.myId(), -1, null);
+        if (mine != null) {
+            if (firstPerson) {
+                // the body under the eyes, a little behind them, without its head
+                mine.draw(stage.renderer(), p -> !Avatar.headPart(p), 1, -Math.sin(facing) * 0.17,
+                        -Math.cos(facing) * 0.17);
+            } else {
+                mine.draw(stage.renderer(), null, 1);
+            }
+        }
+        stage.end(fw, fh);
+
+        ui.begin();
+        if (!arcade.hideHud()) hud(s, me, firstPerson);
+        if (wheelOpen) wheel();
+        if (paused) pauseMenu(s);
+        ui.end();
+    }
+
+    private void hud(Session s, PlayerState me, boolean firstPerson) {
+        Input in = ui.input();
+        float w = ui.width(), h = ui.height();
+        LobbySettings ls = arcade.lobby();
+        // names over heads, and what each has just said
+        List<Session.Line> lines = s.chat();
+        long now = System.currentTimeMillis();
+        if (ls.showNames) {
+            for (Session.Person p : s.people()) {
+                if (p.id == s.myId()) continue;
+                PlayerState st = arcade.crowd().state(p.id);
+                if (st == null) continue;
+                double dist = Math.hypot(st.x - me.x, st.z - me.z);
+                if (dist > 28) continue;
+                float[] at = arcade.stage().camera.project(st.x, st.y + (st.crouching ? 1.45 : 2.0), st.z, w, h);
+                if (at == null || at[2] > 1) continue;
+                float a = (float) Math.max(0.25, Math.min(1, 1.6 - dist / 14));
+                float nw = ui.small.width(p.name) + 16;
+                ui.rect(at[0] - nw / 2, at[1] - 22, nw, 22, Theme.withAlpha(Theme.SOOT, 0.55f * a));
+                ui.text(ui.small, p.name, at[0] - nw / 2 + 8, at[1] - 20, Theme.withAlpha(Theme.ITEM_SELECTED, a));
+                Session.Line said = null;
+                for (int i = lines.size() - 1; i >= 0; i--) {
+                    Session.Line l = lines.get(i);
+                    if (now - l.when() > 6000) break;
+                    if (l.from() == p.id) {
+                        said = l;
+                        break;
+                    }
+                }
+                if (said != null && dist < 16) {
+                    String t = Neon.fit(ui, said.text(), 300);
+                    float bw = ui.small.width(t) + 20;
+                    float by = at[1] - 54;
+                    ui.plate(at[0] - bw / 2, by, bw, 26, Theme.BRASS_LIGHT);
+                    ui.text(ui.small, t, at[0] - bw / 2 + 10, by + 4, Theme.withAlpha(Theme.TITLE, a));
+                }
+            }
+        }
+        // the middle: a dot to aim with, and what can be used
+        if (firstPerson && !paused) {
+            ui.disc(w / 2, h / 2, 3.5f, Theme.withAlpha(Theme.SOOT, 0.6f));
+            ui.disc(w / 2, h / 2, 2, Theme.withAlpha(Theme.TITLE, 0.85f));
+        }
+        if (usable != null && !paused && !chatOpen) {
+            String key = in.label(Action.PLAY);
+            String verb = switch (usable.kind()) {
+                case "cabinet" -> "Play";
+                case "wardrobe" -> "Change your look";
+                default -> "Use";
+            };
+            String what = "wardrobe".equals(usable.kind()) ? "" : usable.label();
+            float kw = ui.body.width(key) + 18;
+            float tw = ui.body.width(verb) + (what.isEmpty() ? 0 : ui.small.width("  " + what));
+            float pw = kw + tw + 28, px = (w - pw) / 2, py = h / 2 + 48;
+            ui.plate(px, py, pw, 38, Theme.ACCENT);
+            ui.rect(px + 8, py + 6, kw, 26, Theme.withAlpha(Theme.ACCENT, 0.25f));
+            ui.outline(px + 8, py + 6, kw, 26, 1, Theme.ACCENT);
+            ui.text(ui.body, key, px + 17, py + 8, Theme.TITLE);
+            ui.text(ui.body, verb, px + kw + 20, py + 8, Theme.ITEM_SELECTED);
+            if (!what.isEmpty()) ui.text(ui.small, what, px + kw + 20 + ui.body.width(verb) + 8, py + 11, Theme.HINT);
+        }
+
+        // the top left: where the player is
+        var welcome = s.welcome();
+        String place = welcome == null ? "Lobby" : welcome.serverName();
+        Session.Person self = s.person(s.myId());
+        String sub = s.people().size() + (s.people().size() == 1 ? " player" : " players")
+                + (self != null && self.pingMs >= 0 ? "  ·  ping " + self.pingMs + " ms" : "")
+                + (arcade.server() != null ? "  ·  hosting" : "");
+        Neon.text(ui, ui.body, place, 18, 14, Theme.BRASS_LIGHT);
+        ui.text(ui.tiny, sub, 19, 40, Theme.HINT);
+
+        chatBox(s, lines, now);
+        if (in.down(Action.PLAYERS) && !paused && !chatOpen) players(s);
+
+        // the foot: what to press
+        if (!chatOpen && !paused) {
+            String hints = in.usingPad()
+                    ? in.label(Action.PLAY) + " use  ·  " + in.label(Action.JUMP) + " jump  ·  "
+                    + in.label(Action.LOBBY_CROUCH) + " crouch  ·  " + in.label(Action.EMOTE_WHEEL) + " emotes  ·  "
+                    + in.label(Action.CHAT) + " chat  ·  " + in.label(Action.VIEW_TOGGLE) + " view  ·  "
+                    + in.label(Action.PAUSE) + " menu"
+                    : in.labels(Action.MOVE_FORWARD, Action.MOVE_LEFT, Action.MOVE_BACK, Action.MOVE_RIGHT)
+                    + " move  ·  " + in.label(Action.JUMP) + " jump  ·  " + in.label(Action.PLAY) + " use  ·  "
+                    + in.label(Action.CHAT) + " chat  ·  " + in.label(Action.EMOTE_WHEEL) + " emotes  ·  "
+                    + in.label(Action.VIEW_TOGGLE) + " view  ·  " + in.label(Action.PLAYERS) + " players  ·  "
+                    + in.label(Action.PAUSE) + " menu";
+            hints = Neon.fit(ui, hints, w - 40);
+            ui.text(ui.tiny, hints, (w - ui.tiny.width(hints)) / 2, h - 24, Theme.withAlpha(Theme.HINT, 0.75f));
+        }
+    }
+
+    /** The chat: the last few lines, fading; all of them, and a line to type, while it is open. */
+    private void chatBox(Session s, List<Session.Line> lines, long now) {
+        float w = Math.min(560, ui.width() * 0.42f), x = 16, foot = ui.height() - 52;
+        LobbySettings ls = arcade.lobby();
+        int most = chatOpen ? 14 : 7;
+        List<Session.Line> show = new ArrayList<>();
+        for (int i = lines.size() - 1; i >= 0 && show.size() < most; i--) {
+            Session.Line l = lines.get(i);
+            if (!chatOpen && now - l.when() > ls.chatSeconds * 1000) break;
+            show.add(0, l);
+        }
+        float lh = ui.small.lineHeight() + 4;
+        float boxH = show.size() * lh + (chatOpen ? 52 : 8);
+        float top = foot - boxH;
+        if (chatOpen || !show.isEmpty()) {
+            ui.rect(x, top, w, boxH, Theme.withAlpha(Theme.SOOT, chatOpen ? 0.72f : 0.35f));
+            if (chatOpen) ui.glow(x, top, w, boxH, Theme.PANEL_EDGE, 0.6f);
+        }
+        float y = top + 4;
+        for (Session.Line l : show) {
+            float a = chatOpen ? 1 : (float) Math.max(0, Math.min(1, (ls.chatSeconds * 1000 - (now - l.when())) / 1500.0));
+            boolean host = l.from() == Protocol.FROM_HOST;
+            String who = host ? "" : l.name() + ": ";
+            float[] wc = host ? Theme.ACCENT : l.from() == s.myId() ? Theme.BRASS_LIGHT : Theme.ITEM_SELECTED;
+            ui.text(ui.small, who, x + 8, y, Theme.withAlpha(wc, a));
+            ui.text(ui.small, Neon.fit(ui, l.text(), w - 20 - ui.small.width(who)), x + 8 + ui.small.width(who), y,
+                    Theme.withAlpha(host ? Theme.ACCENT : Theme.ITEM, a));
+            y += lh;
+        }
+        if (chatOpen) {
+            boolean sent = chat.draw(ui, x + 6, foot - 44, w - 12, 38, "Say something to everyone (Enter sends)");
+            if (sent) {
+                String text = chat.text.strip();
+                if (!text.isEmpty()) s.say(text);
+                chat.text = "";
+                chatOpen = false;
+            } else if (!chat.typing()) {
+                chatOpen = false;                       // Esc, or a click elsewhere
+            }
+        }
+    }
+
+    /** Who is here (held): each player's name and ping. */
+    private void players(Session s) {
+        List<Session.Person> people = new ArrayList<>(s.people());
+        float w = Math.min(440, ui.width() - 40), rh = 30, h = 70 + people.size() * rh;
+        float x = (ui.width() - w) / 2, y = Math.max(20, (ui.height() - h) / 2 - 40);
+        ui.panel(x, y, w, h);
+        var welcome = s.welcome();
+        Neon.text(ui, ui.body, welcome == null ? "Lobby" : welcome.serverName(), x + 18, y + 14, Theme.TITLE);
+        ui.text(ui.small, people.size() + " / " + (welcome == null ? "?" : String.valueOf(Protocol.MAX_PLAYERS)),
+                x + w - 70, y + 18, Theme.HINT);
+        float ry = y + 52;
+        for (Session.Person p : people) {
+            boolean me = p.id == s.myId();
+            ui.text(ui.body, p.name + (me ? "  (you)" : ""), x + 18, ry, me ? Theme.BRASS_LIGHT : Theme.ITEM);
+            String ping = p.pingMs < 0 ? "-" : p.pingMs + " ms";
+            ui.text(ui.small, ping, x + w - 18 - ui.small.width(ping), ry + 3,
+                    p.pingMs > 150 ? Theme.WARNING : p.pingMs >= 0 && p.pingMs < 60 ? Theme.OK : Theme.ITEM);
+            ry += rh;
+        }
+    }
+
+    /** The emote wheel: the emotes round a circle, the one pointed at lit. */
+    private void wheel() {
+        float cx = ui.width() / 2f, cy = ui.height() / 2f, r = 150;
+        ui.disc(cx, cy, r + 46, Theme.withAlpha(Theme.SOOT, 0.55f));
+        for (int i = 0; i < WHEEL.length; i++) {
+            double a = i * 2 * Math.PI / WHEEL.length;
+            float x = cx + (float) Math.sin(a) * r, y = cy - (float) Math.cos(a) * r;
+            boolean on = i == wheelPick;
+            ui.disc(x, y, 40, on ? Theme.withAlpha(Theme.ACCENT, 0.85f) : Theme.withAlpha(Theme.BUTTON, 0.92f));
+            if (on) ui.disc(x, y, 46, Theme.withAlpha(Theme.ACCENT, 0.2f));
+            String label = WHEEL[i].label;
+            ui.text(ui.small, label, x - ui.small.width(label) / 2, y - ui.small.lineHeight() / 2,
+                    on ? Theme.TITLE : Theme.ITEM);
+        }
+        String mid = wheelPick >= 0 ? WHEEL[wheelPick].label : "Emotes";
+        Neon.centred(ui, ui.body, mid, cx, cy - ui.body.lineHeight() / 2, Theme.BRASS_LIGHT);
+        String how = ui.input().usingPad() ? "Point with the right stick, let go to play" : "Move the mouse, let go to play";
+        ui.text(ui.tiny, how, cx - ui.tiny.width(how) / 2, cy + r + 56, Theme.HINT);
+    }
+
+    /** Esc / Menu: back to the game, the wardrobe, the settings, the host's screen, leaving, quitting. */
+    private void pauseMenu(Session s) {
+        ui.scrim();
+        boolean hosting = arcade.server() != null;
+        float w = 380, bh = 46, gap = 10;
+        int n = hosting ? 6 : 5;
+        float h = 96 + n * (bh + gap) + (confirmLeave ? 40 : 0);
+        float x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
+        ui.panel(x, y, w, h);
+        Neon.centred(ui, ui.large, "Paused", x + w / 2, y + 18, Theme.TITLE);
+        ui.text(ui.tiny, "The lobby carries on around you", x + (w - ui.tiny.width("The lobby carries on around you")) / 2,
+                y + 54, Theme.HINT);
+        float by = y + 82, bx = x + 30, bw = w - 60;
+        if (ui.button("Back to the arcade", bx, by, bw, bh)) resume();
+        by += bh + gap;
+        if (ui.button("Your look", bx, by, bw, bh)) {
+            paused = false;
+            arcade.show(new WardrobeScreen(arcade, this));
+        }
+        by += bh + gap;
+        if (ui.button("Settings", bx, by, bw, bh)) arcade.settingsMenu().open(null);
+        by += bh + gap;
+        if (hosting) {
+            if (ui.button("Host's screen", bx, by, bw, bh)) {
+                paused = false;
+                arcade.show(new ServerScreen(arcade));
+            }
+            by += bh + gap;
+        }
+        if (confirmLeave) {
+            String q = hosting ? "Close the lobby for everyone?" : "Leave the lobby?";
+            ui.text(ui.small, q, bx, by, Theme.WARNING);
+            by += 26;
+            if (ui.button(hosting ? "Yes, close it" : "Yes, leave", bx, by, bw / 2 - 5, bh)) {
+                arcade.leaveLobby();
+                if (hosting) arcade.stopServer();
+                arcade.show(new LaunchScreen(arcade, hosting ? "You closed the lobby." : null));
+                return;
+            }
+            if (ui.button("Stay", bx + bw / 2 + 5, by, bw / 2 - 5, bh)) confirmLeave = false;
+        } else if (ui.button(hosting ? "Close the lobby" : "Leave the lobby", bx, by, bw, bh)) {
+            confirmLeave = true;
+        }
+        by += bh + gap;
+        if (ui.button("Quit the game", bx, by, bw, bh)) arcade.quit();
+    }
+
+    @Override
+    public String toString() {
+        return String.format(Locale.ROOT, "lobby (yaw %.2f, pitch %.2f)", yaw, pitch);
+    }
+}

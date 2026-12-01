@@ -2,7 +2,7 @@ package com.larsons.game.scene;
 
 import com.larsons.game.audio.SoundKeys;
 import com.larsons.game.audio.Sounds;
-import com.larsons.game.core.Game;
+import com.larsons.game.core.Host;
 import com.larsons.game.input.Action;
 import com.larsons.game.input.Bind;
 import com.larsons.game.input.Bindings;
@@ -27,7 +27,9 @@ public final class ControlsPanel {
 
     private static final float ROW = 30, SLOT_W = 128;
 
-    private final Game game;
+    private final Host game;
+    /** Which actions the page lists (a program shows its own). */
+    private final java.util.function.Predicate<Action> shown;
     private float scroll;
     /** The slot waiting for an input: its action, which of its two, on the gamepad or not - or none. */
     private Action waiting;
@@ -36,12 +38,17 @@ public final class ControlsPanel {
     /** The frame the wait began does not count (the click that began it). */
     private boolean armed;
 
-    public ControlsPanel(Game game) {
+    public ControlsPanel(Host game) {
+        this(game, a -> true);
+    }
+
+    public ControlsPanel(Host game, java.util.function.Predicate<Action> shown) {
         this.game = game;
+        this.shown = shown;
     }
 
     /** Where the bindings are kept. */
-    public static Path file(Game game) {
+    public static Path file(Host game) {
         return game.settings().config.resolve("controls.json");
     }
 
@@ -79,19 +86,20 @@ public final class ControlsPanel {
         float viewH = h - (top - y) - 30;
 
         float total = 0;
-        for (Action.Group g : Action.Group.values()) total += ROW + count(g) * ROW;
+        for (Action.Group g : Action.Group.values()) if (count(g) > 0) total += ROW + count(g) * ROW;
         scroll = Math.max(0, Math.min(Math.max(0, total - viewH), scroll - (float) in.scroll() * 48));
         in.consumeScroll();
 
         ui.clip(x, top, w, viewH);
         float cy = top - scroll;
         for (Action.Group g : Action.Group.values()) {
+            if (count(g) == 0) continue;
             ui.text(ui.body, g.label(), x, cy + 4, Theme.TITLE);
             ui.rect(x + ui.body.width(g.label()) + 10, cy + 16, w - ui.body.width(g.label()) - 24, 1,
                     Theme.withAlpha(Theme.BRASS, 0.5f));
             cy += ROW;
             for (Action a : Action.values()) {
-                if (a.group() != g) continue;
+                if (a.group() != g || !shown.test(a)) continue;
                 if (cy > top - ROW && cy < top + viewH) row(ui, in, b, a, x, cy, labelW);
                 cy += ROW;
             }
@@ -109,9 +117,9 @@ public final class ControlsPanel {
         ui.text(ui.small, hint, x, y + h - 18, waiting != null ? Theme.ACCENT : Theme.ITEM_DISABLED);
     }
 
-    private static int count(Action.Group g) {
+    private int count(Action.Group g) {
         int n = 0;
-        for (Action a : Action.values()) if (a.group() == g) n++;
+        for (Action a : Action.values()) if (a.group() == g && shown.test(a)) n++;
         return n;
     }
 

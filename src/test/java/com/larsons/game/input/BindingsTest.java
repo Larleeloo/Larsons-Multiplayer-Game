@@ -22,16 +22,37 @@ class BindingsTest {
         assertEquals(Action.JUMP, b.actionOf(Bind.key(GLFW_KEY_SPACE)));
         assertEquals(Action.JUMP, b.actionOf(Bind.pad(Pad.A)));
         assertEquals(Action.PAUSE, b.actionOf(Bind.pad(Pad.MENU)));
-        for (boolean pad : new boolean[]{false, true}) {
-            java.util.Set<Bind> seen = new java.util.HashSet<>();
-            for (Action a : Action.values()) {
-                assertTrue(b.of(a, pad).size() <= Bindings.SLOTS, a + " has too many");
-                for (Bind bind : b.of(a, pad)) {
-                    assertEquals(pad, bind.onPad(), a.toString());
-                    assertTrue(seen.add(bind), bind.label() + " is two actions' (" + a + ")");
+        // within each program - the 2D game's actions, the arcade's - no input is two actions'
+        List<java.util.function.Predicate<Action>> programs = List.of(a -> !a.arcadeOnly(), Action::arcade);
+        for (java.util.function.Predicate<Action> program : programs) {
+            for (boolean pad : new boolean[]{false, true}) {
+                java.util.Set<Bind> seen = new java.util.HashSet<>();
+                for (Action a : Action.values()) {
+                    if (!program.test(a)) continue;
+                    assertTrue(b.of(a, pad).size() <= Bindings.SLOTS, a + " has too many");
+                    for (Bind bind : b.of(a, pad)) {
+                        assertEquals(pad, bind.onPad(), a.toString());
+                        assertTrue(seen.add(bind), bind.label() + " is two actions' (" + a + ")");
+                    }
                 }
             }
         }
+    }
+
+    @Test
+    void theArcadesBindingsTakeAKeyOnlyFromItsOwnActions() {
+        Bindings b = new Bindings().scope(Action::arcade);
+        // E is the 2D game's "use" and the arcade's "play": the arcade sees its own alone
+        assertEquals(Action.PLAY, b.actionOf(Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_E)));
+        // G is the 2D game's "drop", nothing of the arcade's: free to take, taken from no one
+        assertNull(b.set(Action.WAVE, 0, Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_G)));
+        assertTrue(b.keys(Action.DROP).contains(Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_G)), "out of scope: left alone");
+        // within the arcade, taken as ever
+        assertEquals(Action.PLAY, b.set(Action.WAVE, 1, Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_E)));
+        assertTrue(b.keys(Action.PLAY).isEmpty());
+        assertFalse(b.isDefault());
+        assertTrue(Action.ARCADE.contains(Action.PAUSE) && Action.PAUSE.required());
+        for (Action a : Action.values()) if (a.arcadeOnly()) assertTrue(a.arcade(), a + " is the arcade's");
     }
 
     @Test

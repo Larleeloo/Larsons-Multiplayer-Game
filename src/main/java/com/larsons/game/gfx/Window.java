@@ -360,6 +360,28 @@ public final class Window implements AutoCloseable {
         glfwSetWindowTitle(handle, title);
     }
 
+    private boolean mouseLook;
+
+    /**
+     * Mouse look on: the pointer hidden and held in the window, the mouse
+     * read as raw movement where the system offers it (a first-person view);
+     * off: the pointer back, free, where it was. Only while the window has
+     * the focus - another window clicked takes the pointer back.
+     */
+    public void setMouseLook(boolean on) {
+        boolean want = on && focused;
+        if (want == mouseLook) return;
+        mouseLook = want;
+        glfwSetInputMode(handle, GLFW_CURSOR, want ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+        if (glfwRawMouseMotionSupported()) {
+            glfwSetInputMode(handle, GLFW_RAW_MOUSE_MOTION, want ? GLFW_TRUE : GLFW_FALSE);
+        }
+        input.skipMouseMove();
+    }
+
+    /** Whether the pointer is held for looking round ({@link #setMouseLook}). */
+    public boolean mouseLook() { return mouseLook; }
+
     public Input input() { return input; }
 
     public GpuInfo gpu() { return gpu; }

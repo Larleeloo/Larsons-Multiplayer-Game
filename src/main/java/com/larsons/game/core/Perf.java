@@ -45,7 +45,7 @@ public final class Perf {
      * {@code renderNs}; {@code dt} seconds went by. What was counted becomes
      * what is shown.
      */
-    static void endFrame(long updateNs, long renderNs, double dt, boolean log) {
+    public static void endFrame(long updateNs, long renderNs, double dt, boolean log) {
         double u = updateNs / 1e6, r = renderNs / 1e6;
         updateMs += (u - updateMs) * FOLLOW;
         renderMs += (r - renderMs) * FOLLOW;

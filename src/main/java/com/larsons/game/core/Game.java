@@ -61,7 +61,7 @@ import static org.lwjgl.opengl.GL33C.*;
  * sprite importer, which opens whenever files are dropped on the window, and
  * short notifications ("toasts").
  */
-public final class Game implements AutoCloseable {
+public final class Game implements AutoCloseable, Host {
 
     public static final String TITLE = "Larson's Game";
 
@@ -175,7 +175,8 @@ public final class Game implements AutoCloseable {
         ui = new Ui(window, batch);
         pointers = new com.larsons.game.ui.Pointers(settings.assets);
         settingsMenu = new com.larsons.game.scene.SettingsMenu(this);
-        window.input().setBindings(com.larsons.game.input.Bindings.load(settings.config.resolve("controls.json")));
+        window.input().setBindings(com.larsons.game.input.Bindings.load(settings.config.resolve("controls.json"))
+                .scope(a -> !a.arcadeOnly()));
         long uiNs = System.nanoTime() - t1;
 
         // From here on the loading screen is up, showing each step as it runs.
@@ -918,6 +919,7 @@ public final class Game implements AutoCloseable {
 
     // --- shared services -------------------------------------------------------------
 
+    @Override
     public void toast(String text, float[] color) {
         toasts.add(new Toast(text, color, new double[]{3.2}));
         if (toasts.size() > 4) toasts.remove(0);
@@ -929,6 +931,7 @@ public final class Game implements AutoCloseable {
      * took them; what it does not take goes to the sprite importer. Null:
      * everything goes to the importer.
      */
+    @Override
     public void setDropTarget(java.util.function.Predicate<List<Path>> target) {
         dropTarget = target;
     }
@@ -952,6 +955,7 @@ public final class Game implements AutoCloseable {
     }
 
     /** A path relative to the working directory (the repository), for messages. */
+    @Override
     public String relative(Path p) {
         if (SpritePack.isPacked(p)) return "assets/" + SpritePack.FILE + p.toAbsolutePath();
         Path abs = p.toAbsolutePath().normalize();
@@ -963,8 +967,10 @@ public final class Game implements AutoCloseable {
         wardrobe.save(settings.wardrobeFile());
     }
 
+    @Override
     public Settings settings() { return settings; }
 
+    @Override
     public Window window() { return window; }
 
     public Ui ui() { return ui; }

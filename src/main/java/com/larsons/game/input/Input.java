@@ -61,6 +61,14 @@ public final class Input {
         }
     }
 
+    /**
+     * The pointer's next move is a jump, not the mouse moving (the window
+     * took or gave back the pointer): it is not counted as movement.
+     */
+    public void skipMouseMove() {
+        mouseSeen = false;
+    }
+
     public void mouseMoved(double x, double y) {
         if (!mouseSeen) {
             lastMouseX = x;

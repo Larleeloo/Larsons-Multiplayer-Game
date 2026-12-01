@@ -9,6 +9,11 @@ import static org.lwjgl.glfw.GLFW.*;
  * than what is pressed for it: the game asks {@link Input#pressed(Action)},
  * and {@link Bindings} says which keys, mouse buttons and gamepad inputs
  * that is - the defaults here, or the player's own (Pause, Controls).
+ *
+ * <p>The arcade (the multiplayer game) uses those in {@link #ARCADE}: some
+ * shared with the 2D game's, some its own - an Xbox controller laid out as
+ * a first-person game's is (A jump, B crouch, X use, Y the view, the
+ * sticks to move and look, the d-pad for quick emotes).
  */
 public enum Action {
 
@@ -68,11 +73,37 @@ public enum Action {
     PERF("Performance overlay", Group.OTHER, keys(GLFW_KEY_F8), pads()),
     SETTINGS("Settings (anywhere)", Group.OTHER, keys(GLFW_KEY_F10), pads()),
     FULLSCREEN("Full screen / windowed", Group.OTHER, keys(GLFW_KEY_F11), pads()),
-    PAUSE("Pause menu", Group.OTHER, keys(GLFW_KEY_ESCAPE), pads(Pad.MENU));
+    PAUSE("Pause menu", Group.OTHER, keys(GLFW_KEY_ESCAPE), pads(Pad.MENU)),
+
+    // --- the arcade's own -------------------------------------------------------------
+    LOBBY_SPRINT("Sprint (hold)", Group.MOVING, keys(GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT), pads(Pad.LS)),
+    LOBBY_WALK("Walk slowly (hold)", Group.MOVING, keys(GLFW_KEY_LEFT_ALT), pads()),
+    LOBBY_CROUCH("Crouch (hold)", Group.MOVING, keys(GLFW_KEY_C, GLFW_KEY_LEFT_CONTROL), pads(Pad.B)),
+    VIEW_TOGGLE("First / third person", Group.CAMERA, keys(GLFW_KEY_V), pads(Pad.Y)),
+    PLAY("Use / play a cabinet", Group.LOBBY, keys(GLFW_KEY_E), pads(Pad.X)),
+    CHAT("Chat", Group.LOBBY, keys(GLFW_KEY_ENTER, GLFW_KEY_T), pads(Pad.RB)),
+    PLAYERS("Who is here (hold)", Group.LOBBY, keys(GLFW_KEY_TAB), pads(Pad.VIEW)),
+    EMOTE_WHEEL("Emotes (hold)", Group.LOBBY, keys(GLFW_KEY_Q), pads(Pad.LB)),
+    WAVE("Wave", Group.LOBBY, keys(GLFW_KEY_1), pads(Pad.DPAD_UP)),
+    DANCE("Dance", Group.LOBBY, keys(GLFW_KEY_2), pads(Pad.DPAD_RIGHT)),
+    CHEER("Cheer", Group.LOBBY, keys(GLFW_KEY_3), pads(Pad.DPAD_DOWN)),
+    LAUGH("Laugh", Group.LOBBY, keys(GLFW_KEY_4), pads(Pad.DPAD_LEFT)),
+    CRY("Cry", Group.LOBBY, keys(GLFW_KEY_5), pads()),
+    SURPRISE("Surprise", Group.LOBBY, keys(GLFW_KEY_6), pads()),
+    ANGER("Anger", Group.LOBBY, keys(GLFW_KEY_7), pads()),
+    TALK("Talk", Group.LOBBY, keys(GLFW_KEY_8), pads());
+
+    /** What the arcade uses (its Controls page lists these alone, and binding one takes a key from these alone). */
+    public static final java.util.Set<Action> ARCADE = java.util.Collections.unmodifiableSet(java.util.EnumSet.of(
+            MOVE_FORWARD, MOVE_BACK, MOVE_LEFT, MOVE_RIGHT, JUMP, LOBBY_SPRINT, LOBBY_WALK, LOBBY_CROUCH,
+            CAMERA_LEFT, CAMERA_RIGHT, CAMERA_UP, CAMERA_DOWN, VIEW_TOGGLE,
+            PLAY, CHAT, PLAYERS, EMOTE_WHEEL, WAVE, DANCE, CHEER, LAUGH, CRY, SURPRISE, ANGER, TALK,
+            HIDE_HUD, PERF, SETTINGS, FULLSCREEN, PAUSE));
 
     /** The Controls page's sections. */
     public enum Group {
-        MOVING("Moving"), FIGHTING("Fighting"), THINGS("Things"), CAMERA("Camera"), OTHER("Other");
+        MOVING("Moving"), FIGHTING("Fighting"), THINGS("Things"), CAMERA("Camera"), LOBBY("In the arcade"),
+        OTHER("Other");
 
         private final String label;
 
@@ -116,4 +147,10 @@ public enum Action {
 
     /** Whether it must always have a key (the pause menu: there would be no way back to rebind it). */
     public boolean required() { return this == PAUSE; }
+
+    /** Whether the arcade uses it ({@link #ARCADE}). */
+    public boolean arcade() { return ARCADE.contains(this); }
+
+    /** Whether only the arcade has it (the 2D game's Controls page leaves it out). */
+    public boolean arcadeOnly() { return ordinal() > PAUSE.ordinal(); }
 }

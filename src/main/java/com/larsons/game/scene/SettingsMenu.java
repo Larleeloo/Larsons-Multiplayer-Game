@@ -47,7 +47,7 @@ public final class SettingsMenu {
     public SettingsMenu(Game game) {
         this.game = game;
         this.sounds = new SoundsPanel(game);
-        this.controls = new ControlsPanel(game);
+        this.controls = new ControlsPanel(game, a -> !a.arcadeOnly());
         this.colours = new ColoursPanel(game);
     }
 

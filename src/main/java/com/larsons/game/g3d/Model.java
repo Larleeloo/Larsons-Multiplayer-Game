@@ -194,8 +194,7 @@ public final class Model implements AutoCloseable {
             materials.add(new Material(m, tex(m.baseColorTexture), tex(m.emissiveTexture), tex(m.normalTexture)));
         }
 
-        nodeWorld = new float[g.nodes.size()][];
-        for (int r : g.roots) world(g, r, M4.identity());
+        nodeWorld = worldMatrices(g);
 
         skeleton = g.skins.isEmpty() ? null : new Skeleton(g, 0);
         if (skeleton != null) {
@@ -222,11 +221,19 @@ public final class Model implements AutoCloseable {
         return i >= 0 && i < textures.length ? textures[i] : 0;
     }
 
-    private void world(Gltf g, int n, float[] parent) {
+    /** Each node's matrix in the file's space (its parents' and its own), without the GPU (a server reads markers). */
+    public static float[][] worldMatrices(Gltf g) {
+        float[][] out = new float[g.nodes.size()][];
+        for (int r : g.roots) world(g, r, M4.identity(), out);
+        for (int i = 0; i < out.length; i++) if (out[i] == null) out[i] = M4.identity();
+        return out;
+    }
+
+    private static void world(Gltf g, int n, float[] parent, float[][] out) {
         Gltf.Node node = g.nodes.get(n);
         float[] m = M4.mul(parent, M4.fromTRS(node.t, node.r, node.s));
-        nodeWorld[n] = m;
-        for (int c : node.children) world(g, c, m);
+        out[n] = m;
+        for (int c : node.children) world(g, c, m, out);
     }
 
     private Part uploadPart(int node, String name, Gltf.Primitive p, boolean skinned) {

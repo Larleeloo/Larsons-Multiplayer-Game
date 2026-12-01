@@ -11,7 +11,9 @@ import org.lwjgl.opengl.GL;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Looks at a model: opens a window, lights the model from three sides,
@@ -24,7 +26,10 @@ import java.util.List;
  * Arguments: the model, then {@code clip=<name>}, {@code time=<seconds>},
  * {@code yaw=<degrees>}, {@code shot=<png>}, {@code hide=<part,part>},
  * {@code show=<part,part>}, {@code size=<w>x<h>}, {@code dist=<metres>},
- * {@code height=<metres>}.
+ * {@code height=<metres>}, {@code tint=<name>:<rrggbb>,...} (a player's
+ * colours for the materials that take them; a few are filled in to begin with),
+ * {@code look=<appearance>} (a player's whole look, {@code body=...;shirt=tee;...}:
+ * the parts and colours the game would draw, what is covered left out).
  */
 public final class ModelView {
 
@@ -36,6 +41,10 @@ public final class ModelView {
         double time = 0.5, yaw = 200, dist = 0, height = -1;
         int w = 960, h = 720;
         List<String> hide = new ArrayList<>(), show = new ArrayList<>();
+        String lookLine = null;
+        Map<String, float[]> tints = new HashMap<>();
+        tint(tints, "skin:c58c6e,hair:3b2a1e,shirt:2f6fd6,pants:33466b,shoes:f2f2f2,socks:ffffff,"
+                + "underwear:e8e8e8,hat:c0392b,glasses:222222,jewelry:e0b040");
         for (int i = 1; i < args.length; i++) {
             String a = args[i];
             String v = a.substring(a.indexOf('=') + 1);
@@ -47,6 +56,8 @@ public final class ModelView {
             else if (a.startsWith("height=")) height = Double.parseDouble(v);
             else if (a.startsWith("hide=")) hide.addAll(List.of(v.split(",")));
             else if (a.startsWith("show=")) show.addAll(List.of(v.split(",")));
+            else if (a.startsWith("tint=")) tint(tints, v);
+            else if (a.startsWith("look=")) lookLine = v;
             else if (a.startsWith("size=")) {
                 w = Integer.parseInt(v.split("x")[0]);
                 h = Integer.parseInt(v.split("x")[1]);
@@ -73,6 +84,16 @@ public final class ModelView {
             System.out.printf("  part %-40s %,7d triangles%n", p, tris);
         }
         for (Clip c : model.clips.values()) System.out.printf("  clip %-32s %.2f s%n", c.name, c.duration);
+        if (lookLine != null) {
+            // as the game draws a player: what is worn, in their colours, what it covers left out
+            com.larsons.game.lobby.Appearance look = com.larsons.game.mp.Cosmetics.clean(
+                    com.larsons.game.lobby.Appearance.parse(lookLine));
+            com.larsons.game.mp.Avatar.Body b = new com.larsons.game.mp.Avatar.Body(model);
+            show.clear();
+            show.addAll(com.larsons.game.mp.Cosmetics.parts(look, b.parts, b.covers));
+            tints.putAll(com.larsons.game.mp.Avatar.tints(look));
+            System.out.println("look " + look + " -> " + show);
+        }
         Clip clip = clipName == null ? null : model.clip(clipName);
         if (clipName != null && clip == null) System.out.println("no clip " + clipName);
 
@@ -153,7 +174,7 @@ public final class ModelView {
                 model.skeleton.skin(pose, world, skin);
             }
             r.draw(model, M4.identity(), skin,
-                    p -> (show.isEmpty() || show.contains(p.name)) && !hide.contains(p.name), null, 1);
+                    p -> (show.isEmpty() || show.contains(p.name)) && !hide.contains(p.name), tints::get, 1);
             r.end(fw[0], fh[0]);
             frames++;
             if (shot != null && frames >= 3) {
@@ -168,5 +189,20 @@ public final class ModelView {
         model.close();
         GLFW.glfwDestroyWindow(win);
         GLFW.glfwTerminate();
+    }
+
+    /** "skin:c58c6e,hair:3b2a1e" into linear colours. */
+    private static void tint(Map<String, float[]> into, String list) {
+        for (String pair : list.split(",")) {
+            String[] kv = pair.split(":");
+            if (kv.length != 2) continue;
+            int rgb = Integer.parseInt(kv[1].trim(), 16);
+            into.put(kv[0].trim(), new float[]{lin((rgb >> 16) & 255), lin((rgb >> 8) & 255), lin(rgb & 255)});
+        }
+    }
+
+    private static float lin(int c) {
+        double s = c / 255.0;
+        return (float) (s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4));
     }
 }

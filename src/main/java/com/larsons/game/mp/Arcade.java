@@ -1,0 +1,620 @@
+package com.larsons.game.mp;
+
+import com.larsons.game.audio.Music;
+import com.larsons.game.audio.SoundCategory;
+import com.larsons.game.audio.SoundKeys;
+import com.larsons.game.audio.SoundPack;
+import com.larsons.game.audio.Songs;
+import com.larsons.game.audio.Sounds;
+import com.larsons.game.core.FramePacer;
+import com.larsons.game.core.Host;
+import com.larsons.game.core.Screenshot;
+import com.larsons.game.core.Settings;
+import com.larsons.game.core.Watchdog;
+import com.larsons.game.g3d.Renderer;
+import com.larsons.game.gfx.Batch;
+import com.larsons.game.gfx.Window;
+import com.larsons.game.input.Action;
+import com.larsons.game.input.Bindings;
+import com.larsons.game.input.Input;
+import com.larsons.game.lobby.Appearance;
+import com.larsons.game.lobby.PlayerInput;
+import com.larsons.game.net.Protocol;
+import com.larsons.game.net.Server;
+import com.larsons.game.net.Session;
+import com.larsons.game.ui.Theme;
+import com.larsons.game.ui.Ui;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import static org.lwjgl.glfw.GLFW.*;
+import static org.lwjgl.opengl.GL33C.*;
+
+/**
+ * The multiplayer game: its window, its screens, and the lobby it hosts or
+ * has joined.
+ *
+ * <p>It starts at the launch prompt ({@link LaunchScreen}): host a lobby,
+ * connect to one, or host and play. Hosting runs the lobby's {@link Server}
+ * in this program, on a port of the player's choosing; playing - whether in
+ * one's own lobby or someone else's - is a {@link Session}, which this
+ * class moves on every frame whatever screen is up, so a player in the
+ * wardrobe or the settings stays in the lobby.
+ *
+ * <p>Anywhere: F10 the settings ({@link ArcadeSettings}), F11 full screen,
+ * F12 a screenshot, F8 the performance numbers (each rebindable).
+ */
+public final class Arcade implements AutoCloseable, Host {
+
+    public static final String TITLE = "Larson's Arcade";
+
+    private final Settings settings;
+    private final LobbySettings lobby;
+    private final Options options;
+    private final Window window;
+    private final Batch batch;
+    private final Ui ui;
+    private final FramePacer pacer;
+    private final Renderer renderer;
+    private final Assets assets;
+    private final Stage stage;
+    private final Crowd crowd;
+    private final ArcadeSettings settingsMenu;
+    private Screen screen;
+    private LobbyScreen lobbyScreen;
+
+    private Server server;
+    private Session session;
+    private String sessionPlace = "";
+    private final PlayerInput want = new PlayerInput();
+    private boolean steered;
+    private int chatHeard;
+    private final List<Bot> bots = new ArrayList<>();
+
+    private boolean quit;
+    private Path pendingShot;
+    private int frames;
+    private boolean hideHud;
+
+    private record Toast(String text, float[] color, double[] life) {}
+
+    private final List<Toast> toasts = new ArrayList<>();
+
+    /**
+     * What the command line asks for (mostly for trying things out and taking
+     * the README's pictures): {@code --screen=launch|host|join|lobby|wardrobe},
+     * {@code --port=7777}, {@code --look=<appearance>}, {@code --name=...},
+     * {@code --view=first|third}, {@code --camera=x,y,z,yaw,pitch} (degrees:
+     * the camera put there, the scene still running), {@code --bots=N}
+     * (players run by the program, to fill a lobby), {@code --shot=<png>} and
+     * {@code --frames=N} (a picture after N frames, then close).
+     */
+    public record Options(String screen, int port, String look, String name, String view, double[] camera,
+                          int bots, String shot, int frames, String join) {
+
+        public static Options parse(String[] args) {
+            String screen = "launch", look = null, name = null, view = null, shot = null, join = null;
+            int port = -1, bots = 0, frames = 150;
+            double[] camera = null;
+            for (String a : args) {
+                String v = a.contains("=") ? a.substring(a.indexOf('=') + 1) : "";
+                if (a.startsWith("--screen=")) screen = v;
+                else if (a.startsWith("--port=")) port = parseInt(v, -1);
+                else if (a.startsWith("--look=")) look = v;
+                else if (a.startsWith("--name=")) name = v;
+                else if (a.startsWith("--view=")) view = v;
+                else if (a.startsWith("--bots=")) bots = Math.max(0, Math.min(15, parseInt(v, 0)));
+                else if (a.startsWith("--shot=")) shot = v;
+                else if (a.startsWith("--frames=")) frames = Math.max(2, parseInt(v, 150));
+                else if (a.startsWith("--join=")) join = v;
+                else if (a.startsWith("--camera=")) {
+                    String[] p = v.split(",");
+                    if (p.length == 5) {
+                        camera = new double[5];
+                        for (int i = 0; i < 5; i++) camera[i] = Double.parseDouble(p[i].trim());
+                    }
+                }
+            }
+            return new Options(screen, port, look, name, view, camera, bots, shot, frames, join);
+        }
+
+        private static int parseInt(String s, int fallback) {
+            try {
+                return Integer.parseInt(s.trim());
+            } catch (NumberFormatException e) {
+                return fallback;
+            }
+        }
+    }
+
+    public Arcade(Settings settings, Options options) {
+        this.settings = settings;
+        this.options = options;
+        this.lobby = LobbySettings.load(settings.config.resolve("lobby.json"));
+        if (options.look() != null) lobby.look = Cosmetics.clean(Appearance.parse(options.look()));
+        if (options.name() != null) lobby.name = Protocol.cleanName(options.name());
+        if (options.view() != null) lobby.view = "third".equals(options.view()) ? "third" : "first";
+        Watchdog.start(Path.of("logs"), this::about);
+        Theme.arcade();
+        // (the 3D is drawn multisampled into its own picture: the window itself needs none)
+        window = new Window(TITLE, 1280, 720, 0, settings.vsync);
+        pacer = new FramePacer(window, settings.fps, settings.vsync);
+        System.out.println("[gpu] " + window.gpu().describe().replace('—', '-'));
+        System.out.println("[gpu] frame pacing: " + pacer.describe());
+        batch = new Batch();
+        ui = new Ui(window, batch, true);
+        window.input().setBindings(Bindings.load(settings.config.resolve("controls.json")).scope(Action::arcade));
+        renderer = new Renderer();
+        assets = new Assets(settings.assets.resolve("models"));
+        stage = new Stage(renderer, assets);
+        crowd = new Crowd(assets);
+        settingsMenu = new ArcadeSettings(this);
+        startSound();
+        Window.Mode mode = Window.Mode.of(settings.displayMode, Window.Mode.WINDOWED);
+        window.show();
+        if (mode != Window.Mode.WINDOWED) {
+            window.setMode(mode);
+            pacer.recheck();
+        }
+        show(new BootScreen(this));
+    }
+
+    private void startSound() {
+        try {
+            SoundPack.useDir(settings.soundsDir());
+            try {
+                SoundPack.scaffold(settings.soundsDir());
+            } catch (IOException | RuntimeException e) {
+                System.err.println("[sound] cannot set up " + settings.soundsDir() + ": " + e.getMessage());
+            }
+            Sounds.useStore(settings.config);
+            Sounds.load();
+            Sounds.setMasterVolume(settings.masterVolume);
+            for (SoundCategory c : SoundCategory.values()) {
+                Sounds.setCategoryVolume(c, settings.soundVolumes.getOrDefault(c.key(), 1.0));
+            }
+            Sounds.preload();
+            Music.shuffle(Songs.keys(), 0.5);
+        } catch (RuntimeException e) {
+            System.err.println("[sound] no sound: " + e.getMessage());
+        }
+    }
+
+    /** What the watchdog's report says about the game. */
+    private String about() {
+        return TITLE + " - screen " + (screen == null ? "none" : screen.getClass().getSimpleName())
+                + (server != null ? ", hosting on port " + server.port() : "")
+                + (session != null ? ", in a lobby (" + sessionPlace + ")" : "");
+    }
+
+    /** The first screen once the models are in, as the command line asks. */
+    void booted() {
+        if (options.bots() > 0 && !"lobby".equals(options.screen())) {
+            System.out.println("[arcade] --bots needs --screen=lobby");
+        }
+        switch (options.screen()) {
+            case "host" -> show(new HostScreen(this, false));
+            case "server" -> show(new HostScreen(this, false));
+            case "join" -> show(new JoinScreen(this));
+            case "wardrobe" -> show(new WardrobeScreen(this, new LaunchScreen(this)));
+            case "lobby" -> {
+                String err = options.join() != null ? null : host(serverConfig(), true);
+                if (err != null) {
+                    toast(err, Theme.WARNING);
+                    show(new LaunchScreen(this));
+                    return;
+                }
+                if (options.join() != null) {
+                    var t = com.larsons.game.net.Addresses.parse(options.join(), Protocol.DEFAULT_PORT);
+                    join(t.host(), t.port());
+                } else {
+                    join("127.0.0.1", server.port());
+                    // (one after another: a lobby lets only a few in at once from one address)
+                    for (int i = 0; i < options.bots(); i++) {
+                        bots.add(new Bot("127.0.0.1", server.port(), i, stage.world(), 0.6 + i * 0.5));
+                    }
+                }
+                show(new ConnectingScreen(this, new LaunchScreen(this)));
+            }
+            default -> show(new LaunchScreen(this));
+        }
+    }
+
+    /** The lobby as the host screen would open it, from the saved settings. */
+    Server.Config serverConfig() {
+        int port = options.port() > 0 && Protocol.validPort(options.port()) ? options.port() : lobby.hostPort;
+        return new Server.Config(port, lobby.serverName, lobby.welcome, lobby.maxPlayers, 60);
+    }
+
+    // ------------------------------------------------------------------ the loop
+
+    public void run() {
+        while (!window.shouldClose() && !quit) {
+            Watchdog.beat();
+            window.pollEvents();
+            double dt = pacer.beginFrame();
+            Input in = window.input();
+            boolean overlay = settingsMenu.open();
+            in.setUiMode(overlay || !screen.playing());
+            if (in.pressed(GLFW_KEY_F12)) {
+                pendingShot = Screenshot.defaultPath();
+                Sounds.play(SoundKeys.ui("screenshot"));
+            }
+            if (in.pressed(Action.FULLSCREEN) || in.pressed(GLFW_KEY_F11)
+                    || (in.pressed(GLFW_KEY_ENTER) && (in.down(GLFW_KEY_LEFT_ALT) || in.down(GLFW_KEY_RIGHT_ALT)))) {
+                in.consumeKey(GLFW_KEY_F11);
+                in.consumeKey(GLFW_KEY_ENTER);
+                toggleFullscreen();
+            }
+            if (in.pressed(Action.PERF)) {
+                settings.perfOverlay = !settings.perfOverlay;
+                settings.save();
+            }
+            ui.newFrame();
+            Music.update(dt);
+            assets.pump();
+            stage.options(settings, lobby);
+            if (!overlay && in.pressed(Action.SETTINGS) && !Field.anyTyping()) {
+                in.consume(Action.SETTINGS);
+                settingsMenu.open(null);
+                overlay = true;
+            }
+
+            long t0 = System.nanoTime();
+            in.setMuted(overlay);
+            screen.update(dt);
+            in.setMuted(false);
+            network(dt);
+            for (Bot b : bots) b.update(dt);
+            window.setMouseLook(!overlay && screen.mouseLook() && window.focused());
+            long t1 = System.nanoTime();
+
+            glViewport(0, 0, window.framebufferWidth(), window.framebufferHeight());
+            glClearColor(Theme.BACKGROUND[0], Theme.BACKGROUND[1], Theme.BACKGROUND[2], 1);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            in.setMuted(overlay);
+            screen.render(dt);
+            in.setMuted(false);
+            overlays(dt);
+            ui.drawFocus();
+            if (!(screen instanceof BootScreen)) frames++;          // (--frames counts from the first real screen)
+            if (options.shot() != null && frames == options.frames()) pendingShot = Path.of(options.shot());
+            takeShot();
+            if (options.shot() != null && frames > options.frames()) quit = true;
+            com.larsons.game.core.Perf.endFrame(t1 - t0, System.nanoTime() - t1, dt, settings.logPerf);
+            window.swapBuffers();
+            in.endFrame();
+            pacer.endFrame();
+        }
+    }
+
+    /** The lobby moved on a frame: what the player asks for sent, everyone moved, the end of it noticed. */
+    private void network(double dt) {
+        if (session == null) {
+            crowd.clear();
+            return;
+        }
+        if (!steered) {
+            // nobody is steering (a menu is up): stand still, looking where the player was
+            want.moveX = 0;
+            want.moveZ = 0;
+            want.buttons = 0;
+            want.emote = 0;
+        }
+        steered = false;
+        boolean was = session.joined();
+        session.update(dt, want);
+        if (!was && session.joined()) {
+            // in: look the way the host stood the player
+            want.yaw = session.spawnYaw();
+            want.pitch = 0;
+        }
+        crowd.hear(!settingsMenu.open());
+        crowd.update(dt, session);
+        if (session.chatCount() > chatHeard) {
+            List<Session.Line> lines = session.chat();
+            Session.Line last = lines.isEmpty() ? null : lines.get(lines.size() - 1);
+            if (last != null && last.from() != session.myId() && chatHeard > 0) Sounds.play(SoundKeys.ui("talk"), 0.6);
+            chatHeard = session.chatCount();
+        }
+        String ended = session.ended();
+        if (ended != null) {
+            String place = sessionPlace;
+            closeSession();
+            if (server != null && server.running()) {
+                toast("You left the lobby: " + ended, Theme.WARNING);
+                show(new ServerScreen(this));
+            } else {
+                stopServer();
+                show(new LaunchScreen(this, "Left " + place + ": " + ended));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ hosting and joining
+
+    /**
+     * Open a lobby with {@code config} in this program (the room from the
+     * arcade's model). Null when it opened, else why not (fit to show).
+     */
+    String host(Server.Config config, boolean quietly) {
+        stopServer();
+        try {
+            server = Server.start(config, stage.world());
+            lobby.hostPort = config.port();
+            lobby.save();
+            if (!quietly) Sounds.play(SoundKeys.ui("round_start"));
+            window.setTitle(TITLE + " - hosting \"" + config.name() + "\" on port " + config.port());
+            return null;
+        } catch (IOException | RuntimeException e) {
+            server = null;
+            return e.getMessage();
+        }
+    }
+
+    /** Start joining {@code host}:{@code port} as the player is (their name, their look). */
+    void join(String host, int port) {
+        closeSession();
+        session = Session.join(host, port, lobby.name, lobby.look);
+        sessionPlace = place(host, port);
+        chatHeard = 0;
+        if (!"127.0.0.1".equals(host)) {
+            lobby.joined(host, port);
+            lobby.save();
+        }
+    }
+
+    /** Leave the lobby the player is in (the lobby hosted here stays open). */
+    void leaveLobby() {
+        closeSession();
+        lobbyScreen = null;
+        Sounds.play(SoundKeys.ui("back"));
+    }
+
+    /** Close the lobby hosted here (everyone in it is told). */
+    void stopServer() {
+        if (server != null) {
+            for (Bot b : bots) b.close();
+            bots.clear();
+            server.close();
+            server = null;
+            window.setTitle(TITLE);
+        }
+    }
+
+    private void closeSession() {
+        if (session != null) {
+            session.close();
+            session = null;
+        }
+        crowd.clear();
+    }
+
+    /** The player's input this frame, for the lobby to fill in (it is sent as the player steers). */
+    PlayerInput steer() {
+        steered = true;
+        return want;
+    }
+
+    /** The input last sent: where the player looks while nobody steers. */
+    PlayerInput lastInput() {
+        return want;
+    }
+
+    // ------------------------------------------------------------------ screens
+
+    /** Show {@code next} in place of the screen up now. */
+    public void show(Screen next) {
+        if (next == screen) return;
+        if (screen != null) screen.leave();
+        Field.stopTyping();
+        screen = next;
+        if (next instanceof LobbyScreen l) lobbyScreen = l;
+        next.enter();
+    }
+
+    /** The lobby's screen (made once a lobby is joined, kept while the player is in it). */
+    LobbyScreen lobbyScreen() {
+        if (lobbyScreen == null) lobbyScreen = new LobbyScreen(this);
+        return lobbyScreen;
+    }
+
+    public Screen screen() {
+        return screen;
+    }
+
+    public void quit() {
+        quit = true;
+    }
+
+    // ------------------------------------------------------------------ overlays
+
+    private void overlays(double dt) {
+        ui.begin();
+        float y = ui.height() - screen.toastLift();
+        for (int i = toasts.size() - 1; i >= 0; i--) {
+            Toast t = toasts.get(i);
+            t.life()[0] -= dt;
+            if (t.life()[0] <= 0) {
+                toasts.remove(i);
+                continue;
+            }
+            float a = (float) Math.min(1, t.life()[0] / 0.4);
+            String text = Ui.fit(ui.body, t.text(), ui.width() - 80);
+            float w = ui.body.width(text) + 32;
+            float x = (ui.width() - w) / 2;
+            ui.rect(x, y, w, 34, Theme.withAlpha(Theme.PANEL, 0.9f * a));
+            ui.glow(x, y, w, 34, Theme.withAlpha(t.color(), a), 0.8f);
+            ui.text(ui.body, text, x + 16, y + (34 - ui.body.lineHeight()) / 2, Theme.withAlpha(t.color(), a));
+            y -= 42;
+        }
+        if (settings.perfOverlay) drawPerf();
+        settingsMenu.draw(ui);
+        ui.end();
+    }
+
+    private void drawPerf() {
+        List<String> lines = new ArrayList<>();
+        lines.add(String.format(Locale.ROOT, "%.0f fps  ·  %.1f ms  ·  longest %.1f ms", pacer.fps(), pacer.averageMs(),
+                pacer.worstMs()));
+        lines.add(String.format(Locale.ROOT, "3D: %d draws, %,d triangles, %d x %d", renderer.drawCalls(),
+                renderer.triangles(), renderer.width(), renderer.height()));
+        if (session != null && session.joined()) {
+            var me = session.person(session.myId());
+            lines.add("Lobby: " + session.people().size() + " here" + (me != null && me.pingMs >= 0
+                    ? ", ping " + me.pingMs + " ms" : "") + (session.client() != null ? ", " + session.status() : ""));
+        }
+        if (server != null) {
+            lines.add(String.format(Locale.ROOT, "Hosting: tick %.2f ms (worst %.2f), %d players, %s",
+                    server.tickMs(), server.worstTickMs(), server.players().size(), server.udpOpen() ? "UDP" : "TCP"));
+        }
+        float w = 0;
+        for (String l : lines) w = Math.max(w, ui.small.width(l));
+        w += 24;
+        float h = 12 + 18 * lines.size(), x = ui.width() - w - 12, y = 12;
+        ui.plate(x, y, w, h, null);
+        double budget = 1000.0 / Math.max(30, pacer.target() > 0 ? pacer.target() : pacer.refresh());
+        float[] first = pacer.averageMs() > budget ? Theme.WARNING : Theme.OK;
+        for (int i = 0; i < lines.size(); i++) {
+            ui.text(ui.small, lines.get(i), x + 12, y + 6 + 18 * i, i == 0 ? first : Theme.HINT);
+        }
+    }
+
+    private void takeShot() {
+        if (pendingShot == null) return;
+        Path saved = Screenshot.capture(window.framebufferWidth(), window.framebufferHeight(), pendingShot);
+        if (saved != null) {
+            System.out.println("[screenshot] " + saved.toAbsolutePath());
+            if (options.shot() == null) toast("Screenshot saved: " + relative(saved), Theme.HINT);
+        }
+        pendingShot = null;
+    }
+
+    /** F11: full screen and back. */
+    public void toggleFullscreen() {
+        Window.Mode full = Window.Mode.of(settings.fullscreenKind, Window.Mode.BORDERLESS);
+        if (full == Window.Mode.WINDOWED) full = Window.Mode.BORDERLESS;
+        setDisplayMode(window.fullscreen() ? Window.Mode.WINDOWED : full);
+    }
+
+    /** Show the window as {@code mode}, and keep it so for the next start. */
+    public void setDisplayMode(Window.Mode mode) {
+        int hz = window.setMode(mode);
+        pacer.recheck();
+        Window.Mode now = window.mode();
+        settings.displayMode = now.name().toLowerCase(Locale.ROOT);
+        if (now != Window.Mode.WINDOWED) settings.fullscreenKind = settings.displayMode;
+        settings.save();
+        String key = window.input().label(Action.FULLSCREEN);
+        if (now != mode) {
+            toast("The display would not switch to " + mode.label.toLowerCase(Locale.ROOT), Theme.WARNING);
+        } else {
+            toast(now == Window.Mode.WINDOWED ? "Windowed (" + key + ": full screen)"
+                    : now.label + (hz > 0 ? ", " + hz + " Hz" : "") + " (" + key + ": back to the window)", Theme.HINT);
+        }
+    }
+
+    // ------------------------------------------------------------------ what the screens share
+
+    @Override
+    public Settings settings() {
+        return settings;
+    }
+
+    public LobbySettings lobby() {
+        return lobby;
+    }
+
+    @Override
+    public Window window() {
+        return window;
+    }
+
+    public Ui ui() {
+        return ui;
+    }
+
+    public FramePacer pacer() {
+        return pacer;
+    }
+
+    public Assets assets() {
+        return assets;
+    }
+
+    public Stage stage() {
+        return stage;
+    }
+
+    public Crowd crowd() {
+        return crowd;
+    }
+
+    public Server server() {
+        return server;
+    }
+
+    public Session session() {
+        return session;
+    }
+
+    /** "the lobby at 192.168.1.20:7777", as the player typed it. */
+    public String sessionPlace() {
+        return sessionPlace;
+    }
+
+    public ArcadeSettings settingsMenu() {
+        return settingsMenu;
+    }
+
+    public Options options() {
+        return options;
+    }
+
+    public boolean hideHud() {
+        return hideHud;
+    }
+
+    public void setHideHud(boolean on) {
+        hideHud = on;
+    }
+
+    @Override
+    public void toast(String text, float[] color) {
+        toasts.add(new Toast(text, color, new double[]{3.6}));
+        if (toasts.size() > 4) toasts.remove(0);
+    }
+
+    /** The player's look changed (the wardrobe): kept, and shown to the lobby. */
+    public void wear(Appearance look) {
+        lobby.look = Cosmetics.clean(look);
+        lobby.save();
+        if (session != null && session.joined()) session.wear(lobby.look);
+    }
+
+    @Override
+    public void close() {
+        for (Bot b : bots) b.close();
+        bots.clear();
+        closeSession();
+        stopServer();
+        lobby.save();
+        settings.save();
+        Music.stop();
+        Sounds.dispose();
+        assets.close();
+        renderer.close();
+        ui.close();
+        batch.close();
+        window.close();
+    }
+
+    /** {@code host:port} as the player reads it ({@code [::1]:7777} for an IPv6 address). */
+    static String place(String host, int port) {
+        return (host.contains(":") ? "[" + host + "]" : host) + ":" + port;
+    }
+}
