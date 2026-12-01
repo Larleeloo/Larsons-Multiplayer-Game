@@ -1,0 +1,307 @@
+package com.larsons.game.mp;
+
+import com.larsons.game.audio.SoundKeys;
+import com.larsons.game.audio.Sounds;
+import com.larsons.game.gfx.Window;
+import com.larsons.game.input.Input;
+import com.larsons.game.input.Pad;
+import com.larsons.game.lobby.Appearance;
+import com.larsons.game.lobby.PlayerState;
+import com.larsons.game.lobby.World;
+import com.larsons.game.net.Protocol;
+import com.larsons.game.net.Session;
+import com.larsons.game.ui.Theme;
+
+import java.util.List;
+import java.util.Random;
+
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
+import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT;
+
+/**
+ * The wardrobe, at the arcade's mirror: the body (feminine or masculine),
+ * the skin, and each thing that can be worn - its style and its colour -
+ * with the character turning in front of the mirror as it changes. Drag
+ * (or the right stick) to turn them, the wheel (or the triggers) to look
+ * closer. Done keeps the look and shows it to everyone in the lobby.
+ */
+final class WardrobeScreen extends Screen {
+
+    private final Screen back;
+    private final Appearance before;
+    private Appearance look;
+    private Avatar avatar;
+    private final PlayerState pose = new PlayerState();
+    private final Field name;
+    private double spin, zoom, zoomShown;
+    private int section;
+    private boolean dragging;
+    private final Random random = new Random();
+
+    /** What the list down the side holds: the body's skin, then each slot. */
+    private static final int SKIN = 0;
+
+    WardrobeScreen(Arcade arcade, Screen back) {
+        super(arcade);
+        this.back = back;
+        this.before = arcade.lobby().look;
+        this.look = before;
+        this.name = Field.text(arcade.lobby().name, Protocol.MAX_NAME);
+    }
+
+    private boolean inLobby() {
+        Session s = arcade.session();
+        return s != null && s.joined();
+    }
+
+    @Override
+    public float toastLift() {
+        return 60;
+    }
+
+    @Override
+    public void update(double dt) {
+        Input in = ui.input();
+        int tab = in.takeTab();
+        if (tab != 0) {
+            section = Math.floorMod(section + tab, Cosmetics.Slot.values().length + 1);
+            Sounds.play(SoundKeys.ui("tab"));
+        }
+        // turning the character: the right stick, or dragging beside the panel
+        double rs = in.padValue(Pad.RS_RIGHT) - in.padValue(Pad.RS_LEFT);
+        spin += rs * dt * 2.6;
+        double zoomPad = in.padValue(Pad.RT) - in.padValue(Pad.LT);
+        zoom = Math.max(0, Math.min(1, zoom + zoomPad * dt * 1.5));
+        zoomShown += (zoom - zoomShown) * Math.min(1, dt * 8);
+    }
+
+    @Override
+    public void render(double dt) {
+        Window win = arcade.window();
+        Stage stage = arcade.stage();
+        int fw = win.framebufferWidth(), fh = win.framebufferHeight();
+        double aspect = fw / (double) Math.max(1, fh);
+        Input in = ui.input();
+        float panelW = Math.min(620, ui.width() * 0.5f);
+
+        // in front of the mirror: the character facing into the room, the camera a little way off
+        double[] spot = spot(stage.world());
+        double ax = spot[0], az = spot[1], face = spot[2];
+        // all of the character, hat to shoes (zoomed out), or the head and shoulders (in)
+        double z = zoomShown;
+        double halfH = 1.15 - 0.69 * z, height = 0.9 + 0.67 * z, eyeY = 1.15 + 0.4 * z;
+        double want = 3.4 - 1.8 * z;
+        // (no further back than the room allows: a wider lens instead)
+        double free = Stage.cast(stage.world(), ax, eyeY, az, Math.sin(face), 0, Math.cos(face), want + 0.3);
+        double dist = Math.max(1.2, Math.min(want, free - 0.3));
+        double tanY = halfH / dist;
+        double camX = ax + Math.sin(face) * dist, camZ = az + Math.cos(face) * dist;
+        double camYaw = face + Math.PI;
+        // the character in the middle of the picture right of the panel
+        double centre = (18 + panelW + ui.width()) / Math.max(1, ui.width()) - 1;
+        double off = centre * dist * tanY * aspect;
+        double rx = -Math.cos(camYaw), rz = Math.sin(camYaw);
+        stage.look(camX, eyeY, camZ, ax - rx * off, height, az - rz * off);
+        stage.camera.fovY = 2 * Math.atan(tanY);
+        arcade.crowd().listener(stage.camera.x, stage.camera.y, stage.camera.z, stage.camera.yaw);
+        stage.begin(dt, fw, fh);
+        if (inLobby()) arcade.crowd().draw(stage.renderer(), arcade.session().myId(), -1, null);
+        Avatar.Body body = arcade.assets().body(look.body());
+        if (body != null) {
+            if (avatar == null || avatar.body() != body) avatar = new Avatar(body, look);
+            avatar.setLook(look);
+            pose.x = ax;
+            pose.y = 0;
+            pose.z = az;
+            pose.onGround = true;
+            pose.yaw = (float) (face + spin);
+            avatar.update(dt, pose);
+            avatar.draw(stage.renderer(), null, 1);
+        }
+        stage.end(fw, fh);
+
+        ui.begin();
+        float x = 18, y = 18, h = ui.height() - 36;
+        ui.panel(x, y, panelW, h);
+        float cx = x + 22, cw = panelW - 44, cy = y + 16;
+        Neon.text(ui, ui.large, "Your look", cx, cy, Theme.TITLE);
+        cy += ui.large.lineHeight() + 12;
+
+        // the name, and the body
+        Neon.label(ui, "Name", cx, cy, 36);
+        name.draw(ui, cx + 90, cy, cw - 90, 36, "Player");
+        cy += 44;
+        if (inLobby() && !name.text.strip().equals(arcade.lobby().name)) {
+            ui.text(ui.tiny, "A new name shows the next time you join a lobby.", cx + 90, cy - 6, Theme.HINT);
+            cy += 12;
+        }
+        Neon.label(ui, "Body", cx, cy, 36);
+        float bw = (cw - 90 - 8) / 2;
+        boolean fem = !Appearance.MASCULINE.equals(look.body());
+        if (ui.button("Feminine", cx + 90, cy, bw, 36, fem, true) && !fem) setBody(Appearance.FEMININE);
+        if (ui.button("Masculine", cx + 90 + bw + 8, cy, bw, 36, !fem, true) && fem) setBody(Appearance.MASCULINE);
+        cy += 48;
+
+        // the list of what can be changed, and the chosen one's styles and colours
+        float listW = 150, footH = 64, listH = y + h - footH - cy;
+        Cosmetics.Slot[] slots = Cosmetics.Slot.values();
+        float ly = cy;
+        float rowH = Math.min(34, (listH - 6) / (slots.length + 1));
+        if (ui.button("Skin", cx, ly, listW, rowH - 4, section == SKIN, true)) section = SKIN;
+        ly += rowH;
+        for (int i = 0; i < slots.length; i++) {
+            Cosmetics.Slot s = slots[i];
+            String worn = Cosmetics.worn(look, s);
+            String label = s.label + (worn == null ? "" : "");
+            if (ui.button(label, cx, ly, listW, rowH - 4, section == i + 1, true)) section = i + 1;
+            if (worn != null) ui.disc(cx + listW - 10, ly + (rowH - 4) / 2, 3, Theme.BRASS_LIGHT);
+            ly += rowH;
+        }
+        float ox = cx + listW + 16, ow = cw - listW - 16;
+        options(ox, cy, ow, listH);
+
+        // the foot
+        float by = y + h - 52;
+        boolean done = ui.button("Done", cx, by, 140, 40);
+        if (ui.button("Undo changes", cx + 150, by, 150, 40)) {
+            look = before;
+            Sounds.play(SoundKeys.ui("undo"));
+        }
+        if (ui.button("Surprise me", cx + 310, by, Math.min(150, cw - 310), 40)) {
+            look = Cosmetics.random(look.body(), random);
+            Sounds.play(SoundKeys.ui("wear"));
+        }
+
+        // turning and zooming with the mouse, beside the panel
+        boolean overView = in.mouseX() > x + panelW + 10;
+        if (overView && in.mousePressed(GLFW_MOUSE_BUTTON_LEFT)) dragging = true;
+        if (!in.mouseDown(GLFW_MOUSE_BUTTON_LEFT)) dragging = false;
+        if (dragging) spin += in.mouseDX() * 0.012;
+        if (overView && in.scroll() != 0) {
+            zoom = Math.max(0, Math.min(1, zoom + in.scroll() * 0.12));
+            in.consumeScroll();
+        }
+        String how = in.usingPad() ? "Right stick: turn  ·  triggers: closer / farther  ·  LB / RB: what to change"
+                : "Drag to turn  ·  wheel: closer / farther";
+        ui.text(ui.tiny, how, x + panelW + 24, ui.height() - 30, Theme.withAlpha(Theme.HINT, 0.85f));
+
+        if (!Field.anyTyping() && in.pressed(GLFW_KEY_ESCAPE)) {
+            in.consumeKey(GLFW_KEY_ESCAPE);
+            done = true;
+        }
+        if (done) finish();
+        ui.end();
+    }
+
+    /** The styles and colours of what is chosen in the list. */
+    private void options(float x, float y, float w, float h) {
+        float cy = y;
+        if (section == SKIN) {
+            ui.text(ui.body, "Skin", x, cy, Theme.TITLE);
+            cy += 30;
+            int now = Cosmetics.color(look, "skin");
+            for (int c : swatches(Cosmetics.SKIN, now, x, cy, w)) look = look.with("skin", hex(c));
+            return;
+        }
+        Cosmetics.Slot slot = Cosmetics.Slot.values()[section - 1];
+        String worn = Cosmetics.worn(look, slot);
+        ui.text(ui.body, slot.label, x, cy, Theme.TITLE);
+        cy += 30;
+        List<Cosmetics.Style> styles = slot.styles;
+        boolean none = !slot.required(look.body());
+        int n = styles.size() + (none ? 1 : 0);
+        float sw = (w - 8) / 2, sh = 34;
+        for (int i = 0; i < n; i++) {
+            float bx = x + (i % 2) * (sw + 8), by = cy + (i / 2) * (sh + 6);
+            boolean isNone = none && i == 0;
+            Cosmetics.Style st = isNone ? null : styles.get(i - (none ? 1 : 0));
+            String label = isNone ? (slot.none == null ? "None" : slot.none) : st.label();
+            boolean on = isNone ? worn == null : st.key().equals(worn);
+            if (ui.button(label, bx, by, sw, sh, on, true) && !on) {
+                look = Cosmetics.clean(look.with(slot.key, isNone ? null : st.key()));
+                Sounds.play(SoundKeys.ui("wear"));
+            }
+        }
+        cy += ((n + 1) / 2) * (sh + 6) + 16;
+        if (worn == null && Cosmetics.worn(look, slot) == null) {
+            Neon.note(ui, "Choose a style to pick its colour.", x, cy, w);
+            return;
+        }
+        String tint = slot.tint;
+        ui.text(ui.body, Cosmetics.tintLabel(tint), x, cy, Theme.TITLE);
+        if (!slot.key.equals(tint)) {
+            ui.text(ui.tiny, "(shared with the " + shares(slot) + ")", x + ui.body.width(Cosmetics.tintLabel(tint)) + 10,
+                    cy + 6, Theme.HINT);
+        }
+        cy += 30;
+        int now = Cosmetics.color(look, tint);
+        for (int c : swatches(Cosmetics.swatches(tint), now, x, cy, w)) look = look.withColor(tint, c);
+    }
+
+    /** The other slots that share {@code slot}'s colour. */
+    private static String shares(Cosmetics.Slot slot) {
+        StringBuilder sb = new StringBuilder();
+        for (Cosmetics.Slot s : Cosmetics.Slot.values()) {
+            if (s == slot || !s.tint.equals(slot.tint)) continue;
+            sb.append(sb.isEmpty() ? "" : ", ").append(s.label.toLowerCase(java.util.Locale.ROOT));
+        }
+        return sb.toString();
+    }
+
+    /** A grid of colours, {@code now} marked; the one clicked this frame (none: empty). */
+    private int[] swatches(List<Cosmetics.Swatch> list, int now, float x, float y, float w) {
+        float size = 38, gap = 8;
+        int per = Math.max(1, (int) ((w + gap) / (size + gap)));
+        int[] picked = new int[0];
+        for (int i = 0; i < list.size(); i++) {
+            Cosmetics.Swatch s = list.get(i);
+            float sx = x + (i % per) * (size + gap), sy = y + (i / per) * (size + gap);
+            float[] c = {(s.rgb() >> 16 & 255) / 255f, (s.rgb() >> 8 & 255) / 255f, (s.rgb() & 255) / 255f, 1};
+            boolean on = s.rgb() == now;
+            boolean hot = ui.hover(sx, sy, size, size);
+            ui.rect(sx, sy, size, size, c);
+            if (on) ui.glow(sx - 2, sy - 2, size + 4, size + 4, Theme.ACCENT, 1);
+            else ui.outline(sx, sy, size, size, 1, hot ? Theme.BRASS_LIGHT : Theme.withAlpha(Theme.SOOT, 0.8f));
+            if (hot) ui.text(ui.tiny, s.name(), x, y + ((list.size() - 1) / per + 1) * (size + gap) + 2, Theme.HINT);
+            if (ui.clicked(sx, sy, size, size) && !on) {
+                picked = new int[]{s.rgb()};
+                Sounds.play(SoundKeys.ui("brush"));
+            }
+        }
+        return picked;
+    }
+
+    private void setBody(String body) {
+        look = Cosmetics.clean(look.with("body", body));
+        Sounds.play(SoundKeys.ui("wear"));
+    }
+
+    private static String hex(int rgb) {
+        return String.format("%06x", rgb & 0xffffff);
+    }
+
+    /** Where the character stands to be dressed (before the mirror), and the way it faces. */
+    private double[] spot(World w) {
+        for (World.Usable u : w.usables()) {
+            if ("wardrobe".equals(u.kind())) {
+                // the mirror is ahead of whoever uses it: stand there, turned round to face the room
+                return new double[]{u.x(), u.z(), u.facing() + Math.PI};
+            }
+        }
+        return new double[]{Backdrop.AT_X, Backdrop.AT_Z, 0};
+    }
+
+    private void finish() {
+        Field.stopTyping();
+        String n = Protocol.cleanName(name.text);
+        if (!n.isEmpty()) arcade.lobby().name = n;
+        if (!look.equals(before)) {
+            arcade.wear(look);
+            arcade.toast("Looking good!", Theme.OK);
+        } else {
+            arcade.lobby().save();
+        }
+        Sounds.play(SoundKeys.ui("close"));
+        arcade.show(back);
+    }
+}

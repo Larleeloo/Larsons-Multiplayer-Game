@@ -1,0 +1,385 @@
+package com.larsons.game.g3d;
+
+import org.lwjgl.opengl.GL;
+import org.lwjgl.stb.STBImage;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.lwjgl.opengl.GL33C.*;
+
+/**
+ * A glTF model on the GPU: every mesh primitive in a vertex array, every
+ * texture uploaded with its mipmaps, the materials, and - for a character -
+ * its skeleton and animation clips.
+ *
+ * <p>Loading is in two halves. {@link #read} parses the file and decodes the
+ * textures (the slow part) and can run on any thread; {@link #upload} puts
+ * what was read on the GPU, on the GL thread, in a few milliseconds.
+ */
+public final class Model implements AutoCloseable {
+
+    /** One primitive on the GPU: what one draw call draws. */
+    public static final class Part {
+        public final int node;
+        public final String name;
+        public final int material;
+        public final boolean skinned;
+        /** Its bounds in the model's space (before skinning), and the centre and radius of a sphere round them. */
+        public final float[] min, max;
+        public final float cx, cy, cz, radius;
+        final int vao, vbo, ebo, count;
+        final boolean shortIndices;
+
+        Part(int node, String name, int material, boolean skinned, float[] min, float[] max, int vao, int vbo,
+             int ebo, int count, boolean shortIndices) {
+            this.node = node;
+            this.name = name;
+            this.material = material;
+            this.skinned = skinned;
+            this.min = min;
+            this.max = max;
+            this.vao = vao;
+            this.vbo = vbo;
+            this.ebo = ebo;
+            this.count = count;
+            this.shortIndices = shortIndices;
+            cx = (min[0] + max[0]) / 2;
+            cy = (min[1] + max[1]) / 2;
+            cz = (min[2] + max[2]) / 2;
+            radius = (float) Math.sqrt(sq(max[0] - min[0]) + sq(max[1] - min[1]) + sq(max[2] - min[2])) / 2;
+        }
+
+        private static float sq(float v) {
+            return v * v;
+        }
+
+        public int triangles() {
+            return count / 3;
+        }
+    }
+
+    /** A material as drawn. */
+    public static final class Material {
+        public final Gltf.Material src;
+        public final int baseTexture, emissiveTexture, normalTexture;
+        public final boolean blend, mask;
+        /** Which colour of a player's look tints it ("hair", "shirt" ... from the material's custom property "tint"). */
+        public final String tint;
+
+        Material(Gltf.Material src, int base, int emissive, int normal) {
+            this.src = src;
+            this.baseTexture = base;
+            this.emissiveTexture = emissive;
+            this.normalTexture = normal;
+            blend = "BLEND".equals(src.alphaMode);
+            mask = "MASK".equals(src.alphaMode);
+            Object t = src.extras.get("tint");
+            tint = t instanceof String s ? s : null;
+        }
+    }
+
+    /** A decoded image, ready to upload (RGBA, off the heap). */
+    record Pixels(int width, int height, ByteBuffer rgba) {}
+
+    /** What {@link #read} makes off the GL thread. */
+    public static final class Data {
+        final Gltf gltf;
+        final Pixels[] images;
+        final String name;
+
+        Data(String name, Gltf gltf, Pixels[] images) {
+            this.name = name;
+            this.gltf = gltf;
+            this.images = images;
+        }
+
+        public Gltf gltf() {
+            return gltf;
+        }
+    }
+
+    public final String name;
+    public final Gltf gltf;
+    public final List<Part> parts = new ArrayList<>();
+    public final List<Material> materials = new ArrayList<>();
+    /** Each node's matrix in the model's space, as it stands in the file. */
+    public final float[][] nodeWorld;
+    public final Skeleton skeleton;
+    public final Map<String, Clip> clips = new LinkedHashMap<>();
+    private final int[] textures;
+    private final int[] meshVaos;
+    private boolean closed;
+
+    /** Read and decode {@code file} (any thread). */
+    public static Data read(Path file) throws IOException {
+        Gltf g = Gltf.load(file);
+        Pixels[] images = new Pixels[g.images.size()];
+        for (int i = 0; i < images.length; i++) images[i] = decode(g.images.get(i));
+        String name = file.getFileName().toString().replaceFirst("\\.(glb|gltf)$", "");
+        return new Data(name, g, images);
+    }
+
+    private static Pixels decode(Gltf.Image img) {
+        if (img.bytes().length == 0) return null;
+        ByteBuffer src = MemoryUtil.memAlloc(img.bytes().length);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            src.put(img.bytes()).flip();
+            IntBuffer w = stack.mallocInt(1), h = stack.mallocInt(1), c = stack.mallocInt(1);
+            ByteBuffer px = STBImage.stbi_load_from_memory(src, w, h, c, 4);
+            if (px == null) {
+                System.err.println("[model] cannot decode image " + img.name() + ": " + STBImage.stbi_failure_reason());
+                return null;
+            }
+            return new Pixels(w.get(0), h.get(0), px);
+        } finally {
+            MemoryUtil.memFree(src);
+        }
+    }
+
+    /** Put {@code d} on the GPU (the GL thread). */
+    public static Model upload(Data d) {
+        return new Model(d);
+    }
+
+    /** Read and upload at once (the GL thread). */
+    public static Model load(Path file) throws IOException {
+        return upload(read(file));
+    }
+
+    private Model(Data d) {
+        name = d.name;
+        gltf = d.gltf;
+        Gltf g = d.gltf;
+        // textures: colour ones in sRGB (the shader works in linear light), the rest as they are
+        boolean[] srgb = new boolean[g.textures.size()];
+        for (Gltf.Material m : g.materials) {
+            if (m.baseColorTexture >= 0) srgb[m.baseColorTexture] = true;
+            if (m.emissiveTexture >= 0) srgb[m.emissiveTexture] = true;
+        }
+        textures = new int[g.textures.size()];
+        float aniso = GL.getCapabilities().GL_EXT_texture_filter_anisotropic
+                ? Math.min(8f, glGetFloat(0x84FF)) : 0;          // GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT
+        for (int i = 0; i < textures.length; i++) {
+            Gltf.Texture t = g.textures.get(i);
+            Pixels px = t.image() >= 0 && t.image() < d.images.length ? d.images[t.image()] : null;
+            if (px == null) continue;
+            int id = glGenTextures();
+            glBindTexture(GL_TEXTURE_2D, id);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            glTexImage2D(GL_TEXTURE_2D, 0, srgb[i] ? GL_SRGB8_ALPHA8 : GL_RGBA8, px.width(), px.height(), 0,
+                    GL_RGBA, GL_UNSIGNED_BYTE, px.rgba());
+            glGenerateMipmap(GL_TEXTURE_2D);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, t.nearest() ? GL_NEAREST_MIPMAP_LINEAR
+                    : GL_LINEAR_MIPMAP_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, t.nearest() ? GL_NEAREST : GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, t.repeatS() ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, t.repeatT() ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+            if (aniso > 1) glTexParameterf(GL_TEXTURE_2D, 0x84FE, aniso);   // GL_TEXTURE_MAX_ANISOTROPY_EXT
+            textures[i] = id;
+        }
+        glBindTexture(GL_TEXTURE_2D, 0);
+        for (Pixels px : d.images) if (px != null) STBImage.stbi_image_free(px.rgba());
+
+        for (Gltf.Material m : g.materials) {
+            materials.add(new Material(m, tex(m.baseColorTexture), tex(m.emissiveTexture), tex(m.normalTexture)));
+        }
+
+        nodeWorld = worldMatrices(g);
+
+        skeleton = g.skins.isEmpty() ? null : new Skeleton(g, 0);
+        if (skeleton != null) {
+            for (Gltf.Animation a : g.animations) clips.put(a.name, Clip.of(g, a, skeleton));
+        }
+
+        // one vertex array per primitive of every node that has a mesh
+        List<Integer> vaos = new ArrayList<>();
+        for (int n = 0; n < g.nodes.size(); n++) {
+            Gltf.Node node = g.nodes.get(n);
+            if (node.mesh < 0) continue;
+            Gltf.Mesh mesh = g.meshes.get(node.mesh);
+            for (Gltf.Primitive p : mesh.primitives) {
+                Part part = uploadPart(n, node.name.isEmpty() ? mesh.name : node.name, p,
+                        node.skin >= 0 && p.joints != null && skeleton != null);
+                parts.add(part);
+                vaos.add(part.vao);
+            }
+        }
+        meshVaos = vaos.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    private int tex(int i) {
+        return i >= 0 && i < textures.length ? textures[i] : 0;
+    }
+
+    /** Each node's matrix in the file's space (its parents' and its own), without the GPU (a server reads markers). */
+    public static float[][] worldMatrices(Gltf g) {
+        float[][] out = new float[g.nodes.size()][];
+        for (int r : g.roots) world(g, r, M4.identity(), out);
+        for (int i = 0; i < out.length; i++) if (out[i] == null) out[i] = M4.identity();
+        return out;
+    }
+
+    private static void world(Gltf g, int n, float[] parent, float[][] out) {
+        Gltf.Node node = g.nodes.get(n);
+        float[] m = M4.mul(parent, M4.fromTRS(node.t, node.r, node.s));
+        out[n] = m;
+        for (int c : node.children) world(g, c, m, out);
+    }
+
+    private Part uploadPart(int node, String name, Gltf.Primitive p, boolean skinned) {
+        int n = p.vertexCount;
+        int stride = skinned ? 60 : 40;      // pos 12, normal 12, uv 8, colour 4, other 4 | joints 4, weights 16
+        ByteBuffer vb = MemoryUtil.memAlloc(n * stride);
+        float[] min = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE};
+        float[] max = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        float[] normals = p.normals != null ? p.normals : flatNormals(p);
+        try {
+            for (int i = 0; i < n; i++) {
+                float x = p.positions[i * 3], y = p.positions[i * 3 + 1], z = p.positions[i * 3 + 2];
+                vb.putFloat(x).putFloat(y).putFloat(z);
+                min[0] = Math.min(min[0], x);
+                min[1] = Math.min(min[1], y);
+                min[2] = Math.min(min[2], z);
+                max[0] = Math.max(max[0], x);
+                max[1] = Math.max(max[1], y);
+                max[2] = Math.max(max[2], z);
+                vb.putFloat(normals[i * 3]).putFloat(normals[i * 3 + 1]).putFloat(normals[i * 3 + 2]);
+                if (p.uvs != null) vb.putFloat(p.uvs[i * 2]).putFloat(p.uvs[i * 2 + 1]);
+                else vb.putFloat(0).putFloat(0);
+                if (p.colors != null) {
+                    for (int c = 0; c < 4; c++) vb.put((byte) Math.round(Math.max(0, Math.min(1, p.colors[i * 4 + c])) * 255));
+                } else {
+                    vb.putInt(-1);
+                }
+                vb.putInt(0);
+                if (skinned) {
+                    float sum = 0;
+                    for (int k = 0; k < 4; k++) sum += p.weights[i * 4 + k];
+                    for (int k = 0; k < 4; k++) vb.put((byte) Math.min(255, Math.max(0, p.joints[i * 4 + k])));
+                    for (int k = 0; k < 4; k++) vb.putFloat(sum > 0 ? p.weights[i * 4 + k] / sum : (k == 0 ? 1 : 0));
+                }
+            }
+            vb.flip();
+            int vao = glGenVertexArrays(), vbo = glGenBuffers(), ebo = glGenBuffers();
+            glBindVertexArray(vao);
+            glBindBuffer(GL_ARRAY_BUFFER, vbo);
+            glBufferData(GL_ARRAY_BUFFER, vb, GL_STATIC_DRAW);
+            glVertexAttribPointer(0, 3, GL_FLOAT, false, stride, 0);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(1, 3, GL_FLOAT, false, stride, 12);
+            glEnableVertexAttribArray(1);
+            glVertexAttribPointer(2, 2, GL_FLOAT, false, stride, 24);
+            glEnableVertexAttribArray(2);
+            glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, true, stride, 32);
+            glEnableVertexAttribArray(3);
+            if (skinned) {
+                glVertexAttribIPointer(4, 4, GL_UNSIGNED_BYTE, stride, 40);
+                glEnableVertexAttribArray(4);
+                glVertexAttribPointer(5, 4, GL_FLOAT, false, stride, 44);
+                glEnableVertexAttribArray(5);
+            }
+            boolean shortIdx = n <= 65535;
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+            if (shortIdx) {
+                ByteBuffer ib = MemoryUtil.memAlloc(p.indices.length * 2);
+                for (int v : p.indices) ib.putShort((short) v);
+                ib.flip();
+                glBufferData(GL_ELEMENT_ARRAY_BUFFER, ib, GL_STATIC_DRAW);
+                MemoryUtil.memFree(ib);
+            } else {
+                IntBuffer ib = MemoryUtil.memAllocInt(p.indices.length);
+                ib.put(p.indices).flip();
+                glBufferData(GL_ELEMENT_ARRAY_BUFFER, ib, GL_STATIC_DRAW);
+                MemoryUtil.memFree(ib);
+            }
+            glBindVertexArray(0);
+            return new Part(node, name, p.material, skinned, min, max, vao, vbo, ebo, p.indices.length, shortIdx);
+        } finally {
+            MemoryUtil.memFree(vb);
+        }
+    }
+
+    /** Normals for a mesh exported without them: each triangle's own. */
+    private static float[] flatNormals(Gltf.Primitive p) {
+        float[] n = new float[p.vertexCount * 3];
+        for (int t = 0; t + 2 < p.indices.length; t += 3) {
+            int a = p.indices[t], b = p.indices[t + 1], c = p.indices[t + 2];
+            float ux = p.positions[b * 3] - p.positions[a * 3], uy = p.positions[b * 3 + 1] - p.positions[a * 3 + 1],
+                    uz = p.positions[b * 3 + 2] - p.positions[a * 3 + 2];
+            float vx = p.positions[c * 3] - p.positions[a * 3], vy = p.positions[c * 3 + 1] - p.positions[a * 3 + 1],
+                    vz = p.positions[c * 3 + 2] - p.positions[a * 3 + 2];
+            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            for (int v : new int[]{a, b, c}) {
+                n[v * 3] += nx;
+                n[v * 3 + 1] += ny;
+                n[v * 3 + 2] += nz;
+            }
+        }
+        for (int i = 0; i < p.vertexCount; i++) {
+            float l = (float) Math.sqrt(n[i * 3] * n[i * 3] + n[i * 3 + 1] * n[i * 3 + 1] + n[i * 3 + 2] * n[i * 3 + 2]);
+            if (l > 0) {
+                n[i * 3] /= l;
+                n[i * 3 + 1] /= l;
+                n[i * 3 + 2] /= l;
+            } else {
+                n[i * 3 + 1] = 1;
+            }
+        }
+        return n;
+    }
+
+    // ------------------------------------------------------------------ asking
+
+    /** The parts whose node is named {@code name}. */
+    public List<Part> parts(String name) {
+        List<Part> out = new ArrayList<>();
+        for (Part p : parts) if (p.name.equals(name)) out.add(p);
+        return out;
+    }
+
+    public Clip clip(String name) {
+        return clips.get(name);
+    }
+
+    public int triangles() {
+        int t = 0;
+        for (Part p : parts) t += p.triangles();
+        return t;
+    }
+
+    /** The names of the nodes with meshes, each once, in order. */
+    public List<String> partNames() {
+        List<String> out = new ArrayList<>();
+        for (Part p : parts) if (!out.contains(p.name)) out.add(p.name);
+        return out;
+    }
+
+    /** Nodes by name (the room's markers, the cabinet's screen). */
+    public Map<String, Integer> nodesByName() {
+        Map<String, Integer> m = new HashMap<>();
+        for (int i = 0; i < gltf.nodes.size(); i++) m.put(gltf.nodes.get(i).name, i);
+        return m;
+    }
+
+    @Override
+    public void close() {
+        if (closed) return;
+        closed = true;
+        for (Part p : parts) {
+            glDeleteBuffers(p.vbo);
+            glDeleteBuffers(p.ebo);
+        }
+        for (int v : meshVaos) glDeleteVertexArrays(v);
+        for (int t : textures) if (t != 0) glDeleteTextures(t);
+    }
+}

@@ -1,0 +1,152 @@
+package com.larsons.game.mp;
+
+import com.larsons.game.g3d.Model;
+import com.larsons.game.lobby.Appearance;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+/**
+ * The arcade's models - the room, its cabinet and the two bodies - read and
+ * decoded on background threads while the window is already up, then put on
+ * the graphics card one a frame ({@link #pump}, on the window's thread).
+ *
+ * <p>A model that is missing or cannot be read is reported and left out: the
+ * room falls back to the plain one ({@link RoomLayout#fallback}), a body that
+ * is missing draws nothing.
+ */
+public final class Assets implements AutoCloseable {
+
+    public static final String ROOM = "arcade_room.glb", CABINET = "arcade_cabinet.glb";
+
+    /** The model each body is drawn with. */
+    public static String bodyFile(String body) {
+        return Appearance.MASCULINE.equals(body) ? "lobby_masculine.glb" : "lobby_feminine.glb";
+    }
+
+    private final Path dir;
+    private final ExecutorService pool;
+    private final Map<String, Future<Model.Data>> reading = new LinkedHashMap<>();
+    private final Map<String, Model> models = new HashMap<>();
+    private final List<String> problems = new ArrayList<>();
+    private final Map<String, Avatar.Body> bodies = new HashMap<>();
+    private final int total;
+    private RoomLayout layout;
+    private long started = System.nanoTime();
+
+    /** Start reading the models in {@code dir} ({@code assets/models}). */
+    public Assets(Path dir) {
+        this.dir = dir;
+        this.pool = Executors.newFixedThreadPool(2, r -> {
+            Thread t = new Thread(r, "model-reader");
+            t.setDaemon(true);
+            return t;
+        });
+        List<String> files = List.of(ROOM, CABINET, bodyFile(Appearance.FEMININE), bodyFile(Appearance.MASCULINE));
+        for (String f : files) {
+            Path p = dir.resolve(f);
+            if (!Files.isRegularFile(p)) {
+                problems.add(f + " is missing from " + dir);
+                continue;
+            }
+            reading.put(f, pool.submit(() -> Model.read(p)));
+        }
+        total = files.size();
+        if (!reading.containsKey(ROOM)) layout = RoomLayout.fallback();
+    }
+
+    /**
+     * Put on the graphics card the next model that has been read (one a
+     * call: a frame each, so the window keeps answering). Returns whether
+     * everything is in.
+     */
+    public boolean pump() {
+        if (reading.isEmpty()) return true;
+        var it = reading.entrySet().iterator();
+        while (it.hasNext()) {
+            var e = it.next();
+            if (!e.getValue().isDone()) continue;
+            it.remove();
+            String file = e.getKey();
+            try {
+                Model.Data d = e.getValue().get();
+                if (file.equals(ROOM)) layout = RoomLayout.of(d.gltf());
+                Model m = Model.upload(d);
+                models.put(file, m);
+                if (file.startsWith("lobby_")) {
+                    bodies.put(file.contains("masculine") ? Appearance.MASCULINE : Appearance.FEMININE,
+                            new Avatar.Body(m));
+                }
+                System.out.printf("[arcade] %s: %d parts, %,d triangles%n", file, m.parts.size(), m.triangles());
+            } catch (ExecutionException | RuntimeException ex) {
+                Throwable why = ex instanceof ExecutionException ee && ee.getCause() != null ? ee.getCause() : ex;
+                problems.add(file + ": " + why.getMessage());
+                System.err.println("[arcade] cannot load " + dir.resolve(file) + ": " + why);
+                if (file.equals(ROOM)) layout = RoomLayout.fallback();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            break;
+        }
+        if (reading.isEmpty()) {
+            if (layout == null) layout = RoomLayout.fallback();
+            System.out.printf("[arcade] models ready in %.1f s%n", (System.nanoTime() - started) / 1e9);
+            pool.shutdown();
+        }
+        return reading.isEmpty();
+    }
+
+    public boolean ready() {
+        return reading.isEmpty();
+    }
+
+    /** How far along, 0..1. */
+    public double progress() {
+        return total == 0 ? 1 : (total - reading.size()) / (double) total;
+    }
+
+    /** What is still being read ("" when nothing is). */
+    public String loading() {
+        return reading.isEmpty() ? "" : reading.keySet().iterator().next();
+    }
+
+    /** What went wrong, fit to show (empty when nothing did). */
+    public List<String> problems() {
+        return List.copyOf(problems);
+    }
+
+    public Model room() {
+        return models.get(ROOM);
+    }
+
+    public Model cabinet() {
+        return models.get(CABINET);
+    }
+
+    /** The room's layout: where it is solid, the spawns, the cabinets, the lamps (once read). */
+    public RoomLayout layout() {
+        return layout;
+    }
+
+    /** The body a look is built on (its model), or null while it is loading or when it is missing. */
+    public Avatar.Body body(String body) {
+        Avatar.Body b = bodies.get(Appearance.MASCULINE.equals(body) ? Appearance.MASCULINE : Appearance.FEMININE);
+        return b != null ? b : bodies.values().stream().findFirst().orElse(null);
+    }
+
+    @Override
+    public void close() {
+        pool.shutdownNow();
+        for (Model m : models.values()) m.close();
+        models.clear();
+    }
+}

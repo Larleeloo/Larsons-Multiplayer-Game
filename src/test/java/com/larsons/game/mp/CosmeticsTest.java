@@ -1,0 +1,153 @@
+package com.larsons.game.mp;
+
+import com.larsons.game.g3d.Gltf;
+import com.larsons.game.lobby.Appearance;
+import com.larsons.game.lobby.Emote;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** The wardrobe's catalogue, the looks it makes, and the two characters' models it has to match. */
+class CosmeticsTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {Appearance.FEMININE, Appearance.MASCULINE})
+    void aNewPlayerIsDressedAndNeedsNoCleaning(String body) {
+        Appearance a = Cosmetics.defaults(body);
+        assertEquals(body, a.body());
+        assertEquals(a, Cosmetics.clean(a));
+        assertNotNull(Cosmetics.worn(a, Cosmetics.Slot.SHIRT));
+        assertNotNull(Cosmetics.worn(a, Cosmetics.Slot.PANTS));
+        assertNotNull(Cosmetics.worn(a, Cosmetics.Slot.UNDERWEAR));
+    }
+
+    @Test
+    void cleaningTakesOffWhatIsNotInTheCatalogueAndPutsOnWhatMustBeWorn() {
+        Appearance sent = Appearance.parse("body=feminine;skin=zzzzzz;hat=crown;shirt=tee;shirt.color=nothex;"
+                + "glasses=round");
+        Appearance a = Cosmetics.clean(sent);
+        assertNull(a.get("hat"), "no such hat");
+        assertEquals("round", a.get("glasses"));
+        assertEquals("tee", a.get("shirt"));
+        assertNull(a.get("shirt.color"), "not a colour");
+        assertNull(a.get("skin"), "not a colour");
+        // underwear always; on the feminine body a top under nothing
+        assertEquals(Cosmetics.Slot.UNDERWEAR.styles.get(0).key(), a.get("underwear"));
+        assertEquals(Cosmetics.Slot.UNDERTOP.styles.get(0).key(), a.get("undertop"));
+        Appearance m = Cosmetics.clean(Appearance.parse("body=masculine"));
+        assertNull(m.get("undertop"));
+        assertNotNull(m.get("underwear"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {Appearance.FEMININE, Appearance.MASCULINE})
+    void surpriseMeLooksAreWearableAndTheSameForTheSameSeed(String body) {
+        for (int seed = 0; seed < 60; seed++) {
+            Appearance a = Cosmetics.random(body, new Random(seed));
+            assertEquals(a, Cosmetics.clean(a), "seed " + seed);
+            assertEquals(body, a.body());
+            assertEquals(a, Cosmetics.random(body, new Random(seed)));
+            assertTrue(a.toLine().length() <= Appearance.MAX_LENGTH, "fits on the wire: " + a.toLine().length());
+        }
+    }
+
+    @Test
+    void underwearStaysOffUnderTrousersAndWhatIsWornCoversTheSkin() {
+        Appearance a = Cosmetics.defaults(Appearance.MASCULINE);
+        Map<String, List<String>> covers = Map.of("shirt_tee", List.of("chest", "belly"),
+                "pants_jeans", List.of("hips", "groin"));
+        Set<String> show = Cosmetics.parts(a, Cosmetics.allParts(), covers);
+        assertTrue(show.contains("shirt_tee"));
+        assertTrue(show.contains("pants_jeans"));
+        assertFalse(show.contains("underwear_boxers"), "under the jeans");
+        assertFalse(show.contains("body_chest"), "under the tee");
+        assertFalse(show.contains("body_groin"), "under the jeans");
+        assertTrue(show.contains("body_head"));
+        assertTrue(show.containsAll(Cosmetics.FACE));
+
+        Appearance noPants = a.with("pants", null);
+        Set<String> show2 = Cosmetics.parts(noPants, Cosmetics.allParts(), covers);
+        assertTrue(show2.contains("underwear_boxers"));
+        // a part the model lacks is never asked for
+        Set<String> few = Cosmetics.parts(a, List.of("body_head", "shirt_tee"), covers);
+        assertEquals(Set.of("body_head", "shirt_tee"), few);
+    }
+
+    /** The models from 3D-Modeling and this catalogue have to agree, part for part and clip for clip. */
+    @ParameterizedTest
+    @ValueSource(strings = {Appearance.FEMININE, Appearance.MASCULINE})
+    void theCharacterModelHasEveryPartAndAnimation(String body) throws Exception {
+        Gltf g = Gltf.load(Path.of("assets", "models", Assets.bodyFile(body)));
+        Set<String> parts = new HashSet<>();
+        Map<String, Object> coversOf = new HashMap<>();
+        for (Gltf.Node n : g.nodes) {
+            if (n.mesh < 0) continue;
+            String name = n.name.isEmpty() ? g.meshes.get(n.mesh).name : n.name;
+            parts.add(name);
+            if (n.extras.get("covers") != null) coversOf.put(name, n.extras.get("covers"));
+        }
+        List<String> catalogue = Cosmetics.allParts();
+        for (String p : catalogue) assertTrue(parts.contains(p), body + " model has no " + p);
+        for (String p : parts) assertTrue(catalogue.contains(p), body + " model's " + p + " is not in the catalogue");
+        // clothes say what they hide
+        assertTrue(coversOf.containsKey("shirt_tee"), "shirt_tee covers nothing");
+        assertTrue(coversOf.containsKey("pants_jeans"), "pants_jeans covers nothing");
+
+        Set<String> clips = new HashSet<>();
+        for (Gltf.Animation a : g.animations) clips.add(a.name);
+        for (String c : List.of("idle", "walk", "run", "sprint", "crouch_idle", "crouch_walk", "jump", "fall")) {
+            assertTrue(clips.contains(c), body + " has no " + c + " animation");
+        }
+        for (Emote e : Emote.values()) assertTrue(clips.contains(e.clip), body + " has no " + e.clip + " animation");
+    }
+
+    /**
+     * Each shoe and sock follows its own foot: no triangle has a corner
+     * moved mostly by a left bone and another moved mostly by a right one,
+     * or the pair stretches into a sheet between the feet as the legs part;
+     * and the half on the character's left (+x) follows the left foot, the
+     * half on the right the right one, so neither foot drags the whole pair.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {Appearance.FEMININE, Appearance.MASCULINE})
+    void shoesAndSocksFollowTheirOwnFoot(String body) throws Exception {
+        Gltf g = Gltf.load(Path.of("assets", "models", Assets.bodyFile(body)));
+        int checked = 0;
+        for (Gltf.Node n : g.nodes) {
+            if (n.mesh < 0 || n.skin < 0 || !(n.name.startsWith("shoes_") || n.name.startsWith("socks_"))) continue;
+            int[] bones = g.skins.get(n.skin).joints;
+            for (Gltf.Primitive p : g.meshes.get(n.mesh).primitives) {
+                int[] side = new int[p.vertexCount];
+                for (int v = 0; v < p.vertexCount; v++) {
+                    int best = 0;
+                    for (int k = 1; k < 4; k++) if (p.weights[v * 4 + k] > p.weights[v * 4 + best]) best = k;
+                    String bone = g.nodes.get(bones[p.joints[v * 4 + best]]).name;
+                    side[v] = bone.contains("Left") ? 1 : bone.contains("Right") ? -1 : 0;
+                    // 4 cm either side of the middle: clearly one foot's
+                    float x = p.positions[v * 3];
+                    if (Math.abs(x) > 0.04f) {
+                        assertEquals(x > 0 ? 1 : -1, side[v], body + " " + n.name + ": a vertex at x " + x
+                                + " follows " + bone);
+                    }
+                }
+                for (int t = 0; t < p.indices.length; t += 3) {
+                    int a = side[p.indices[t]], b = side[p.indices[t + 1]], c = side[p.indices[t + 2]];
+                    boolean both = Math.min(a, Math.min(b, c)) < 0 && Math.max(a, Math.max(b, c)) > 0;
+                    assertFalse(both, body + " " + n.name + ": a triangle tied to both feet");
+                }
+            }
+            checked++;
+        }
+        assertEquals(6, checked, "three shoes and three socks");
+    }
+}

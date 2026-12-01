@@ -1,0 +1,41 @@
+<component name="ProjectRunConfigurationManager">
+  <!--
+    Builds the copy of Larson's Arcade to send to friends: the Gradle task
+    `shareZip` (see build.gradle.kts and README "Sharing the game").
+
+    Pick "Build Game to Share (zip)" in the run-configuration dropdown and
+    press Run. It takes under a minute, then the Run window prints where the
+    zip is:
+      build/distributions/Larsons-Arcade.zip   (about 60 MB)
+    Inside: the game as one jar (with what it needs for Windows, macOS and
+    Linux), a launcher to double-click for each, HOW TO PLAY.txt and the
+    arcade's models and sounds. Upload the zip to Google Drive, OneDrive or
+    Dropbox and send friends the link; they need Java 21 and nothing else
+    (no IDE).
+  -->
+  <configuration default="false" name="Build Game to Share (zip)" type="GradleRunConfiguration" factoryName="Gradle">
+    <ExternalSystemSettings>
+      <option name="env">
+        <map />
+      </option>
+      <option name="executionName" />
+      <option name="externalProjectPath" value="$PROJECT_DIR$" />
+      <option name="externalSystemIdString" value="GRADLE" />
+      <option name="scriptParameters" value="" />
+      <option name="taskDescriptions">
+        <list />
+      </option>
+      <option name="taskNames">
+        <list>
+          <option value="shareZip" />
+        </list>
+      </option>
+      <option name="vmOptions" />
+    </ExternalSystemSettings>
+    <ExternalSystemDebugServerProcess>false</ExternalSystemDebugServerProcess>
+    <ExternalSystemReattachDebugProcess>true</ExternalSystemReattachDebugProcess>
+    <DebugAllEnabled>false</DebugAllEnabled>
+    <RunAsTest>false</RunAsTest>
+    <method v="2" />
+  </configuration>
+</component>

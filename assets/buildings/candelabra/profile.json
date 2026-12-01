@@ -1,0 +1,43 @@
+{
+ "key": "candelabra",
+ "label": "Candelabra",
+ "group": "fixture",
+ "pixel": 0.01875,
+ "texel": 0.01875,
+ "height": 0.565,
+ "model": true,
+ "parts": [
+  {
+   "key": "metal",
+   "label": "Metal",
+   "colour": "#b08a3a",
+   "texture": "metal",
+   "glow": false
+  },
+  {
+   "key": "wax",
+   "label": "Candle",
+   "colour": "#efe6cc",
+   "texture": "smooth",
+   "glow": false
+  },
+  {
+   "key": "flame",
+   "label": "Flame",
+   "colour": "#ffc850",
+   "texture": "smooth",
+   "glow": "always"
+  }
+ ],
+ "footprint": [],
+ "steps": [],
+ "door": null,
+ "interior": false,
+ "anim": null,
+ "flame": [
+  0.0,
+  0.0,
+  0.537
+ ],
+ "stands": false
+}

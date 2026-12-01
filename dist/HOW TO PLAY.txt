@@ -1,0 +1,255 @@
+LARSON'S ARCADE - HOW TO PLAY
+=============================
+
+Larson's Arcade is a multiplayer lobby in a big retro arcade: walk around
+it with friends, chat, wave and dance, and change your look at the mirror.
+The arcade cabinets' own games come in later versions. It is still in
+development, so anything that feels odd, confusing, slow or broken is
+exactly what Larson wants to hear.
+
+
+WHAT YOU NEED
+-------------
+- Windows 10 or 11, macOS 11 (Big Sur) or newer, or Linux.
+- About 200 MB of free disk space.
+- 4 GB of memory (RAM) or more.
+- A graphics chip from the last ten years or so (it needs OpenGL 3.3).
+- Java 21 or newer (free, see step 1).
+- To host players from outside your home: a way into your router's
+  settings, to forward a port (see "Hosting" below). Players on the same
+  Wi-Fi or network as the host need nothing more.
+
+
+STEP 1 - INSTALL JAVA 21 (once)
+-------------------------------
+The game runs on Java. If you already have Java 21 or newer, skip this.
+The launchers in step 3 check for you, and open the download page if
+Java is missing.
+
+  Windows: go to https://adoptium.net/temurin/releases/?version=21
+           choose Windows, x64, and download the .msi. Run it and click
+           Next through it (the default choices are fine).
+
+  Mac:     go to https://adoptium.net/temurin/releases/?version=21
+           choose macOS, and the .pkg for your Mac:
+             - aarch64 for an Apple chip (M1, M2, M3, M4 ...)
+             - x64 for an Intel Mac
+           (Apple menu > About This Mac shows which one you have.)
+           Open the .pkg and follow the installer.
+
+  Linux:   Ubuntu, Debian, Mint:  sudo apt install openjdk-21-jre
+           Fedora:                sudo dnf install java-21-openjdk
+           Arch:                  sudo pacman -S jre21-openjdk
+
+
+STEP 2 - UNZIP THE GAME
+-----------------------
+  Windows: right-click Larsons-Arcade.zip and choose "Extract All...".
+           Don't just open the zip and double-click inside it - the game
+           has to be unzipped first.
+  Mac:     double-click Larsons-Arcade.zip.
+  Linux:   unzip Larsons-Arcade.zip
+
+You get a folder called Larsons-Arcade. Keep everything in it together -
+the game needs the "assets" folder next to it. You can move the whole
+folder anywhere you like (Documents, Desktop ...).
+
+
+STEP 3 - START IT
+-----------------
+Open the Larsons-Arcade folder and double-click the file for your
+computer. A small text window opens next to the game; leave it open
+while you play.
+
+  Windows: "Play on Windows" (Play on Windows.bat)
+           If Windows asks first ("Windows protected your PC", or "The
+           publisher could not be verified"), click "More info" and then
+           "Run anyway" (or just "Run"). It only asks the first time.
+           When you host a lobby, Windows may ask whether Java may use
+           the network: tick both Private and Public networks and click
+           "Allow access", or nobody will be able to join.
+
+  Mac:     "Play on Mac" (Play on Mac.command)
+           The first time, macOS says it can't check the file for
+           malicious software. That is normal for a game shared between
+           friends. To open it anyway:
+             1. Click Done (or OK) on that message.
+             2. Open System Settings > Privacy & Security, scroll down to
+                the message about "Play on Mac.command" and click
+                "Open Anyway" (then enter your password if it asks).
+             On older macOS versions you can instead right-click the file
+             (or Control-click it), choose Open, then Open again.
+           After that it opens with a normal double-click. If macOS asks
+           whether Java may accept incoming network connections, click
+           Allow (hosting needs it).
+
+  Linux:   in a terminal, in the Larsons-Arcade folder:
+             ./"Play on Linux.sh"
+
+
+STEP 4 - HOST OR JOIN
+---------------------
+The game opens on the arcade's front screen. Choose:
+
+  Host a lobby       run a lobby on your computer for others to join.
+                     You see the host's screen: who is in, what has
+                     happened, and the addresses players use to reach
+                     you. "Join the lobby" there steps you in as well.
+  Connect to a host  join a lobby someone else is hosting: type the
+                     address and port they give you. Places you joined
+                     before are listed, one click away.
+  Host and play      host a lobby and step straight into it yourself.
+
+"Your look" changes your name, body, skin, hair, clothes, hat, glasses
+and jewellery (you can also do that in the lobby, at the mirror by the
+entrance), and "Settings" has the display, gameplay, sound, colour and
+control settings.
+
+
+HOSTING
+-------
+A lobby takes up to 16 players. On the Host screen you choose its name,
+a welcome message, how many players it takes, and its port: a number of
+four digits (1024 to 9999; 7777 unless you change it).
+
+  Players on the same network as you (the same home Wi-Fi) use your
+  local address, which the host's screen shows (like 192.168.1.20).
+
+  Players anywhere else use your internet address (the host's screen
+  shows that too) - and your router has to send them on to your
+  computer. That is called port forwarding, and it is set up once:
+    1. Open your router's settings page (usually http://192.168.1.1 or
+       http://192.168.0.1 - the label on the router says which, and the
+       password).
+    2. Find "Port forwarding" (or "Virtual server", "NAT", "Applications
+       and gaming").
+    3. Add a rule: the port you chose, both TCP and UDP, to your
+       computer's local address (the one the host's screen shows).
+    4. Save. Some routers also need the computer's local address kept
+       the same ("DHCP reservation").
+  Your router's maker's website has a guide for your model; search for
+  its name and "port forwarding".
+
+The lobby is open while the game that hosts it is running. Closing the
+lobby (the host's screen, or the menu in the lobby) sends everyone back
+to their front screen.
+
+
+IN THE LOBBY - CONTROLS
+-----------------------
+Keyboard and mouse:
+  W A S D              walk
+  Mouse                look around
+  Shift (hold)         sprint
+  Left Alt (hold)      walk slowly
+  C or Ctrl (hold)     crouch
+  Space                jump
+  E                    use what you are looking at: a cabinet, a
+                       machine, the mirror (change your look)
+  Enter or T           chat (Enter sends, Esc cancels)
+  Q (hold)             the emote wheel: move the mouse to one, let go
+  1 - 8                wave, dance, cheer, laugh, cry, surprise, anger,
+                       talk - at once
+  V                    first person / over the shoulder
+  Tab (hold)           who is here, and their ping
+  H                    hide the HUD
+  Esc                  the menu: your look, settings, the host's screen,
+                       leave (or close) the lobby, quit
+  F10                  settings, from any screen
+  F11                  full screen on / off (also Alt+Enter)
+  F12                  screenshot (saved in the "screenshots" folder)
+
+An Xbox controller (or any controller laid out like one) works too: plug
+it in and press a button.
+  Left stick           walk (click it to sprint)
+  Right stick          look around
+  A                    jump
+  B                    crouch
+  X                    use
+  Y                    first person / over the shoulder
+  LB (hold)            the emote wheel: point with the right stick
+  RB                   chat (the on-screen keyboard comes up)
+  D-pad                wave (up), dance (right), cheer (down), laugh
+                       (left)
+  View                 who is here
+  Menu                 the menu
+In menus the d-pad or left stick moves between buttons, A presses, B goes
+back, LB / RB change tabs.
+
+Every key and button can be changed in Settings > Controls.
+
+
+THE ARCADE
+----------
+- The mirror by the entrance (under the STYLE sign): change your look.
+- The cabinets: walk up and press E (X). Their games are coming.
+- The prize counter, the token machine, the snack machine, the claw
+  machine, the pinball tables and the air hockey table are there to look
+  at for now.
+
+
+A LOBBY WITH NO WINDOW (for a computer left running)
+-----------------------------------------------------
+In a terminal (Command Prompt on Windows), in the Larsons-Arcade folder:
+  java -jar larsons-arcade.jar --server
+  java -jar larsons-arcade.jar --server --port=7777 --name="Friday Night" --max=8
+It prints the addresses players use. Type help for its commands: players,
+say, kick, stop.
+
+
+SENDING FEEDBACK TO LARSON
+--------------------------
+- What you liked, what confused you, what felt off.
+- Screenshots: press F12 in the game. They are saved in the
+  "screenshots" folder inside the Larsons-Arcade folder.
+- If something went wrong, send the file "latest.log" from the "logs"
+  folder inside the Larsons-Arcade folder (the run before that one is
+  "previous.log"). It has everything the game printed.
+- If the game froze or crashed, the "logs" folder also has a
+  "hang-<date>.txt" or "crash-<date>.txt" file: it says exactly what
+  the game was doing at that moment. Send that one too.
+
+
+IF SOMETHING GOES WRONG
+-----------------------
+Nobody can join my lobby:
+    - Players on your network: they use the local address, and the same
+      port. Check that Java is allowed through the firewall (Windows:
+      Settings > Privacy & security > Windows Security > Firewall >
+      "Allow an app through firewall", tick Java on Private and Public).
+    - Players elsewhere: they use the internet address; check the port
+      forward (TCP and UDP, the right port, to the right local address).
+      Some internet providers share one address between many homes
+      ("CGNAT"), and then forwarding cannot work: ask the provider for
+      a public address, or play on the same network.
+
+I can't join a lobby: check the address and port with the host, that the
+host's lobby is open, and that you both run the same version of the game.
+
+"needs Java 21" even though you installed it:
+    restart the computer and try again. If it still says so, uninstall
+    any old Java versions or install Temurin 21 from step 1.
+
+The game is slow or choppy:
+    Settings > Display: Resolution "3/4" or "Half", Smooth edges "Off",
+    Neon glow "Off". On a Windows laptop with two graphics chips, Java
+    may have the slower one: open Settings > System > Display >
+    Graphics, add java.exe (usually in C:\Program Files\Eclipse
+    Adoptium\jdk-21...\bin, or jre-21...), choose Options > High
+    performance, and restart the game. Updating the graphics driver
+    helps too. On a Mac with an M1, M2 or newer chip, use the Apple
+    Silicon Java (Temurin 21 "aarch64"): "Play on Mac" says so if not.
+
+A message about OpenGL, or a black window:
+    update the graphics driver (from NVIDIA, AMD or Intel's website, or
+    Windows Update). The game needs OpenGL 3.3.
+
+The Mac says "Play on Mac" can't be opened:
+    see step 3. Or open the Terminal app and type (with your folder):
+      cd ~/Downloads/Larsons-Arcade
+      java -jar larsons-arcade.jar
+
+Start over with fresh settings (and look):
+    delete the "config" folder inside the Larsons-Arcade folder.
+
+Have fun!

@@ -1,0 +1,37 @@
+<component name="ProjectRunConfigurationManager">
+  <!--
+    A lobby with no window (the Gradle task `runServer`), for a computer left
+    running: players join it with Connect to a host, as they would a lobby
+    hosted from the game. Its port, name, welcome message and size come from
+    config/lobby.json (what the game's Host screen saved last), or can be
+    given in "Run" > "Edit Configurations" > Run as README.md's "A lobby
+    with no window" shows. Type help in the Run window for its commands
+    (players, say, kick, stop). Players outside your home need the port
+    forwarded on your router (TCP and UDP) to this computer.
+  -->
+  <configuration default="false" name="Run Dedicated Server" type="GradleRunConfiguration" factoryName="Gradle">
+    <ExternalSystemSettings>
+      <option name="env">
+        <map />
+      </option>
+      <option name="executionName" />
+      <option name="externalProjectPath" value="$PROJECT_DIR$" />
+      <option name="externalSystemIdString" value="GRADLE" />
+      <option name="scriptParameters" value="" />
+      <option name="taskDescriptions">
+        <list />
+      </option>
+      <option name="taskNames">
+        <list>
+          <option value="runServer" />
+        </list>
+      </option>
+      <option name="vmOptions" />
+    </ExternalSystemSettings>
+    <ExternalSystemDebugServerProcess>false</ExternalSystemDebugServerProcess>
+    <ExternalSystemReattachDebugProcess>true</ExternalSystemReattachDebugProcess>
+    <DebugAllEnabled>false</DebugAllEnabled>
+    <RunAsTest>false</RunAsTest>
+    <method v="2" />
+  </configuration>
+</component>

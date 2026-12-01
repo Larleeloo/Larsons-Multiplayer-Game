@@ -1,0 +1,359 @@
+package com.larsons.game.mp;
+
+import com.larsons.game.g3d.Clip;
+import com.larsons.game.g3d.M4;
+import com.larsons.game.g3d.Model;
+import com.larsons.game.g3d.Renderer;
+import com.larsons.game.g3d.Skeleton;
+import com.larsons.game.lobby.Appearance;
+import com.larsons.game.lobby.Emote;
+import com.larsons.game.lobby.Move;
+import com.larsons.game.lobby.PlayerState;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/**
+ * One player's character as it is drawn: the body their look is built on,
+ * the parts they wear in their colours ({@link Cosmetics}), and the
+ * animation their movement calls for - standing, walking, running and
+ * sprinting blended by speed with the feet kept in step, crouching, in the
+ * air, or playing an emote - with a short cross-fade whenever it changes.
+ *
+ * <p>The body turns toward where the player moves (walking backward, it
+ * keeps facing ahead and the walk plays in reverse), and when the player
+ * stands and looks far enough round, it turns on the spot to follow.
+ */
+public final class Avatar {
+
+    /**
+     * The skin's textures are evened out to this brightness when the models
+     * are made ({@code glb_finish.py}, SKIN_LEVEL), so that a tint of the
+     * skin's colour divided by it shows that colour.
+     */
+    public static final double SKIN_LEVEL = 0.68;
+
+    /** How long a change of animation takes to blend in, seconds. */
+    static final double FADE = 0.2;
+
+    /** A character model and what is known about it: its parts, what each covers, its clips. */
+    public static final class Body {
+        public final Model model;
+        public final Set<String> parts;
+        public final Map<String, List<String>> covers = new HashMap<>();
+        final Clip idle, walk, run, sprint, crouchIdle, crouchWalk, jump, fall;
+        final Map<Emote, Clip> emotes = new LinkedHashMap<>();
+        final int hips;
+
+        public Body(Model model) {
+            this.model = model;
+            this.parts = Set.copyOf(model.partNames());
+            for (Model.Part p : model.parts) {
+                if (covers.containsKey(p.name)) continue;
+                Object c = p.node >= 0 && p.node < model.gltf.nodes.size()
+                        ? model.gltf.nodes.get(p.node).extras.get("covers") : null;
+                List<String> list = new ArrayList<>();
+                if (c instanceof String s) for (String r : s.split(",")) if (!r.isBlank()) list.add(r.trim());
+                covers.put(p.name, list);
+            }
+            idle = model.clip("idle");
+            walk = model.clip("walk");
+            run = model.clip("run");
+            sprint = model.clip("sprint");
+            crouchIdle = model.clip("crouch_idle");
+            crouchWalk = model.clip("crouch_walk");
+            jump = model.clip("jump");
+            fall = model.clip("fall");
+            for (Emote e : Emote.values()) {
+                Clip c = model.clip(e.clip);
+                if (c != null) emotes.put(e, c);
+            }
+            hips = model.skeleton == null ? -1 : model.skeleton.bone("Hips");
+        }
+    }
+
+    private enum Mode { MOVE, CROUCH, AIR, EMOTE }
+
+    private final Body body;
+    private final Skeleton sk;
+    private Appearance look;
+    private Set<String> show = Set.of();
+    private final Map<String, float[]> tints = new HashMap<>();
+    private final float[] pose, target, a, b, from, world, skin;
+    private final float[] matrix = new float[16];
+
+    private Mode mode = Mode.MOVE;
+    private double fade;
+    /** The walk cycle's place, 0..1: the same for every gait, so the feet stay in step as they blend. */
+    private double phase;
+    private double idleTime, crouchTime, airTime, emoteTime, groundTime;
+    private Emote emote;
+    private int emoteSeq = -1;
+    private double bodyYaw;
+    private boolean placed;
+    /** Where it was last drawn and how fast it moved (worked out from where it was drawn, frame to frame). */
+    private double x, y, z, speed, moveYaw;
+
+    public Avatar(Body body, Appearance look) {
+        this.body = body;
+        this.sk = body.model.skeleton;
+        int n = sk == null ? 0 : sk.size();
+        pose = sk == null ? null : sk.newPose();
+        target = sk == null ? null : sk.newPose();
+        a = sk == null ? null : sk.newPose();
+        b = sk == null ? null : sk.newPose();
+        from = sk == null ? null : sk.newPose();
+        world = new float[n * 16];
+        skin = new float[n * 16];
+        setLook(look);
+    }
+
+    public Body body() {
+        return body;
+    }
+
+    public Appearance look() {
+        return look;
+    }
+
+    /** Wear {@code look} (cleaned: what the catalogue does not know is left off). */
+    public void setLook(Appearance look) {
+        Appearance clean = Cosmetics.clean(look);
+        if (clean.equals(this.look)) return;
+        this.look = clean;
+        show = Cosmetics.parts(clean, body.parts, body.covers);
+        tints.clear();
+        tints.putAll(tints(clean));
+    }
+
+    /** The linear colours {@code look} tints the model's materials with, by tint name. */
+    public static Map<String, float[]> tints(Appearance look) {
+        Map<String, float[]> m = new HashMap<>();
+        int skinRgb = Cosmetics.color(look, "skin");
+        float[] s = linear(skinRgb);
+        for (int i = 0; i < 3; i++) s[i] /= (float) SKIN_LEVEL;
+        m.put("skin", s);
+        for (String t : Cosmetics.TINTS) m.put(t, linear(Cosmetics.color(look, t)));
+        return m;
+    }
+
+    /** 0xRRGGBB (sRGB) as linear RGB. */
+    public static float[] linear(int rgb) {
+        return new float[]{lin(rgb >> 16 & 255), lin(rgb >> 8 & 255), lin(rgb & 255)};
+    }
+
+    private static float lin(int c) {
+        double v = c / 255.0;
+        return (float) (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    }
+
+    /** Whether the part named {@code name} is drawn (worn, or skin nothing covers). */
+    public boolean shows(String name) {
+        return show.contains(name);
+    }
+
+    /** The parts of the head and what is worn on it: left out when the player looks through these eyes. */
+    public static boolean headPart(String name) {
+        return name.equals("body_head") || name.startsWith("face_") || name.startsWith("hair_")
+                || name.startsWith("hat_") || name.startsWith("glasses_") || name.startsWith("earrings_");
+    }
+
+    // ------------------------------------------------------------------ animation
+
+    /**
+     * Move on by {@code dt} seconds, drawn as {@code s} says (where it is,
+     * where it looks, on the ground or not, crouching, an emote).
+     */
+    public void update(double dt, PlayerState s) {
+        if (dt <= 0) dt = 1e-4;
+        // how fast it really moves: from where it is drawn (smooth for others, whatever the network did)
+        if (!placed) {
+            x = s.x;
+            y = s.y;
+            z = s.z;
+            bodyYaw = s.yaw;
+            placed = true;
+        }
+        double dx = s.x - x, dz = s.z - z;
+        double measured = Math.hypot(dx, dz) / dt;
+        if (measured > 12) measured = Math.hypot(s.vx, s.vz);          // a teleport (a spawn): not a speed
+        speed += (measured - speed) * Math.min(1, dt * 12);
+        if (Math.hypot(dx, dz) > 1e-5) moveYaw = Math.atan2(dx, dz);
+        x = s.x;
+        y = s.y;
+        z = s.z;
+
+        groundTime = s.onGround ? groundTime + dt : 0;
+        airTime = s.onGround ? 0 : airTime + dt;
+        Emote e = s.emote != 0 && s.emoteLeft > 0 ? Emote.of(s.emote) : null;
+        if (e != null && (e != emote || s.emoteSeq != emoteSeq)) {
+            emoteTime = 0;
+            emoteSeq = s.emoteSeq;
+        }
+        emote = e;
+        Mode want = !s.onGround && airTime > 0.06 ? Mode.AIR
+                : emote != null && body.emotes.containsKey(emote) && speed < 0.6 ? Mode.EMOTE
+                : s.crouching ? Mode.CROUCH : Mode.MOVE;
+        if (want != mode) {
+            if (pose != null) System.arraycopy(pose, 0, from, 0, pose.length);
+            fade = FADE;
+            mode = want;
+        }
+        fade = Math.max(0, fade - dt);
+        turn(dt, s);
+        if (sk == null) return;
+
+        idleTime += dt;
+        crouchTime += dt;
+        emoteTime += dt;
+        boolean backward = speed > 0.3 && Math.abs(wrap(moveYaw - s.yaw)) > Math.toRadians(100);
+        sk.rest(target);
+        switch (mode) {
+            case MOVE -> gait(dt, backward, body.idle, idleTime, new Clip[]{body.walk, body.run, body.sprint},
+                    new double[]{Move.WALK_SPEED, Move.RUN_SPEED, Move.SPRINT_SPEED});
+            case CROUCH -> gait(dt, backward, body.crouchIdle != null ? body.crouchIdle : body.idle, crouchTime,
+                    new Clip[]{body.crouchWalk != null ? body.crouchWalk : body.walk},
+                    new double[]{Move.CROUCH_SPEED});
+            case AIR -> air();
+            case EMOTE -> {
+                Clip c = body.emotes.get(emote);
+                boolean loop = c.duration < emote.seconds - 0.05;
+                c.sample((float) emoteTime, loop, target);
+            }
+        }
+        float w = (float) (1 - fade / FADE);
+        Skeleton.blend(from, target, w * w * (3 - 2 * w), pose);
+        sk.skin(pose, world, skin);
+    }
+
+    /**
+     * Standing at {@code speed} 0, then each gait in turn, blended between
+     * the two either side of the speed; all of them at one place in the
+     * cycle ({@link #phase}), which moves on at the speed the feet must.
+     */
+    private void gait(double dt, boolean backward, Clip rest, double restTime, Clip[] gaits, double[] speeds) {
+        double v = speed;
+        int i = 0;
+        while (i < gaits.length - 1 && v > speeds[i]) i++;
+        // the gaits either side: (rest, gait 0) below the first speed, else (gait i-1, gait i)
+        Clip lo = i == 0 ? null : gaits[i - 1], hi = gaits[i];
+        double vLo = i == 0 ? 0 : speeds[i - 1], vHi = speeds[i];
+        double t = Math.max(0, Math.min(1, (v - vLo) / Math.max(1e-6, vHi - vLo)));
+        if (hi == null) {
+            if (rest != null) rest.sample((float) restTime, true, target);
+            return;
+        }
+        // the cycle's pace: the gaits' own, scaled to the speed they are played at
+        double durLo = lo == null ? hi.duration : lo.duration;
+        double cycle = durLo + (hi.duration - durLo) * t;
+        double natural = lo == null ? vHi : vLo + (vHi - vLo) * t;
+        double pace = (lo == null ? Math.max(0.35, Math.min(1, v / vHi)) : Math.max(0.6, Math.min(1.6, v / natural)));
+        phase += (backward ? -1 : 1) * dt / Math.max(0.1, cycle) * pace;
+        phase -= Math.floor(phase);
+        hi.sample((float) (phase * hi.duration), true, b);
+        if (lo == null) {
+            if (rest != null) {
+                rest.sample((float) restTime, true, a);
+                Skeleton.blend(a, b, (float) smooth(t), target);
+            } else {
+                System.arraycopy(b, 0, target, 0, b.length);
+            }
+        } else {
+            lo.sample((float) (phase * lo.duration), true, a);
+            Skeleton.blend(a, b, (float) t, target);
+        }
+    }
+
+    /** Off the ground: the jump's take-off, then falling - the hips kept where they stand (the physics lifts it). */
+    private void air() {
+        if (body.jump != null && airTime < body.jump.duration * 0.55) {
+            body.jump.sample((float) (body.jump.duration * 0.25 + airTime), false, target);
+        } else if (body.fall != null) {
+            body.fall.sample((float) airTime, true, target);
+        } else if (body.idle != null) {
+            body.idle.sample((float) idleTime, true, target);
+        }
+        if (body.hips >= 0) {
+            float[] rest = sk.restPose();
+            int o = body.hips * Skeleton.STRIDE + Skeleton.T;
+            target[o + 1] = Math.max(target[o + 1], rest[o + 1]) * 0.3f + rest[o + 1] * 0.7f;
+        }
+    }
+
+    /** Which way the body faces: where it moves (backward: ahead), or, standing, where it looks once that is far round. */
+    private void turn(double dt, PlayerState s) {
+        double want;
+        double rate;
+        if (speed > 0.4 && mode != Mode.EMOTE) {
+            double rel = wrap(moveYaw - s.yaw);
+            want = Math.abs(rel) > Math.toRadians(100) ? moveYaw + Math.PI : moveYaw;
+            // strafing: half toward the side, the rest of the way the legs' business
+            if (Math.abs(rel) > Math.toRadians(35) && Math.abs(rel) < Math.toRadians(145)) {
+                want = s.yaw + wrap(want - s.yaw) * 0.55;
+            }
+            rate = 10;
+        } else {
+            double off = wrap(s.yaw - bodyYaw);
+            want = Math.abs(off) > Math.toRadians(65) || mode == Mode.CROUCH ? s.yaw : bodyYaw;
+            rate = 5;
+        }
+        double d = wrap(want - bodyYaw);
+        bodyYaw += d * Math.min(1, dt * rate);
+        bodyYaw = wrap(bodyYaw);
+    }
+
+    private static double wrap(double a) {
+        a = (a + Math.PI) % (2 * Math.PI);
+        if (a < 0) a += 2 * Math.PI;
+        return a - Math.PI;
+    }
+
+    private static double smooth(double t) {
+        return t * t * (3 - 2 * t);
+    }
+
+    /** The way the body faces, radians (yaw 0: +Z). */
+    public double facing() {
+        return bodyYaw;
+    }
+
+    /** How fast it moves, metres a second (as drawn). */
+    public double speed() {
+        return speed;
+    }
+
+    /** The world position of {@code bone} as last posed (null: no such bone). */
+    public double[] bone(String name) {
+        if (sk == null) return null;
+        int i = sk.bone(name);
+        if (i < 0) return null;
+        M4.placement(x, y, z, bodyYaw, 1, matrix, 0);
+        float[] p = M4.transform(matrix, world[i * 16 + 12], world[i * 16 + 13], world[i * 16 + 14]);
+        return new double[]{p[0], p[1], p[2]};
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    /**
+     * Draw it where it was last updated; {@code also} picks among the parts
+     * shown (null: all of them) - the player's own head is left out when
+     * they look through its eyes.
+     */
+    public void draw(Renderer r, Predicate<String> also, float alpha) {
+        draw(r, also, alpha, 0, 0);
+    }
+
+    /** {@link #draw(Renderer, Predicate, float)}, moved {@code (dx, dz)} along the floor (the body under a first-person camera). */
+    public void draw(Renderer r, Predicate<String> also, float alpha, double dx, double dz) {
+        if (!placed) return;
+        M4.placement(x + dx, y, z + dz, bodyYaw, 1, matrix, 0);
+        r.draw(body.model, matrix, sk == null ? null : skin,
+                p -> show.contains(p.name) && (also == null || also.test(p.name)), tints::get, alpha);
+        r.shadow(x, y, z, 0.42, 0.55);
+    }
+}

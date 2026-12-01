@@ -1,0 +1,82 @@
+package com.larsons.game.g3d;
+
+/**
+ * Where the picture is taken from: an eye, a yaw and a pitch (the game's
+ * convention: yaw 0 looks toward +Z, pitch up is positive), a field of view.
+ */
+public final class Camera {
+
+    public double x, y, z;
+    public double yaw, pitch;
+    /** Vertical field of view, radians. */
+    public double fovY = Math.toRadians(70);
+    public double near = 0.05, far = 200;
+
+    private float[] view = M4.identity(), proj = M4.identity(), viewProj = M4.identity();
+    /** The six planes of what can be seen (a, b, c, d each), for culling. */
+    private final float[] planes = new float[24];
+
+    /** Work out the matrices for a picture {@code aspect} wide per tall. */
+    public void update(double aspect) {
+        view = M4.view(x, y, z, yaw, pitch);
+        proj = M4.perspective(fovY, aspect, near, far);
+        viewProj = M4.mul(proj, view);
+        float[] m = viewProj;
+        // Gribb-Hartmann: rows of the matrix added and taken away
+        for (int i = 0; i < 6; i++) {
+            int row = i / 2;
+            float s = (i % 2 == 0) ? 1 : -1;
+            float a = m[3] + s * m[row], b = m[7] + s * m[4 + row], c = m[11] + s * m[8 + row],
+                    d = m[15] + s * m[12 + row];
+            float l = (float) Math.sqrt(a * a + b * b + c * c);
+            planes[i * 4] = a / l;
+            planes[i * 4 + 1] = b / l;
+            planes[i * 4 + 2] = c / l;
+            planes[i * 4 + 3] = d / l;
+        }
+    }
+
+    /** The horizontal field of view in degrees made the vertical one for {@code aspect}. */
+    public void horizontalFov(double degrees, double aspect) {
+        double h = Math.toRadians(degrees);
+        fovY = 2 * Math.atan(Math.tan(h / 2) / Math.max(0.1, aspect));
+    }
+
+    public float[] view() {
+        return view;
+    }
+
+    public float[] projection() {
+        return proj;
+    }
+
+    public float[] viewProj() {
+        return viewProj;
+    }
+
+    /** Whether a sphere at (x, y, z) of radius r may be in the picture. */
+    public boolean sees(double cx, double cy, double cz, double r) {
+        for (int i = 0; i < 6; i++) {
+            double d = planes[i * 4] * cx + planes[i * 4 + 1] * cy + planes[i * 4 + 2] * cz + planes[i * 4 + 3];
+            if (d < -r) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Where the point (x, y, z) lands on a screen {@code w} x {@code h}
+     * (top-left origin): {x, y, depth}, or null when it is behind the eye.
+     */
+    public float[] project(double px, double py, double pz, float w, float h) {
+        float[] c = M4.transform(viewProj, px, py, pz);
+        if (c[3] <= 1e-4f) return null;
+        float nx = c[0] / c[3], ny = c[1] / c[3];
+        return new float[]{(nx * 0.5f + 0.5f) * w, (1 - (ny * 0.5f + 0.5f)) * h, c[2] / c[3]};
+    }
+
+    /** The direction looked in. */
+    public double[] forward() {
+        double cp = Math.cos(pitch);
+        return new double[]{Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp};
+    }
+}
