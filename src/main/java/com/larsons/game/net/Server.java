@@ -1,10 +1,19 @@
 package com.larsons.game.net;
 
+import com.larsons.game.GameVersion;
+import com.larsons.game.account.Account;
+import com.larsons.game.account.Pins;
+import com.larsons.game.account.SignInSeal;
+import com.larsons.game.account.Vault;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.Move;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
+import com.larsons.game.tokens.LuckyDraw;
+import com.larsons.game.tokens.Match;
+import com.larsons.game.tokens.Reward;
+import com.larsons.game.tokens.Tokens;
 
 import java.io.IOException;
 import java.net.BindException;
@@ -15,7 +24,11 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketAddress;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
 import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
@@ -27,6 +40,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 
@@ -38,14 +55,29 @@ import java.util.concurrent.locks.LockSupport;
  * chat, a change of clothes) stays on TCP, while inputs and snapshots go by UDP
  * when it gets through and by TCP when it does not ({@link Protocol}).
  *
+ * <p><b>Accounts.</b> Nobody is let in without signing in: after the hello
+ * (same version of the game, or a kind refusal) the host asks for an account's
+ * name and six-digit PIN, or a new account; the accounts live in the host's
+ * encrypted {@link Vault}. Checking a PIN is slow on purpose, so it is done on
+ * a worker thread, and an account that gets five wrong PINs rests for five
+ * minutes. The first sign-in of each day (the host's calendar) brings 50 to
+ * 200 tokens.
+ *
+ * <p><b>Cabinets.</b> At each cabinet a {@link Match} gathers players, takes
+ * their wagers, plays its game and pays out by the reward table.
+ *
+ * <p><b>Addresses.</b> A player's internet address is used only while they are
+ * connected, never written down - not in the log, not on the host's screen -
+ * except in a ban the host places on a player who is in the lobby.
+ *
  * <p><b>One thread decides.</b> The connections' own threads only read and
  * write bytes; what they read goes into a queue, and the tick thread takes it
  * from there 60 times a second: it plays each player's inputs through
  * {@link Move} in the order they were made (never more than one a tick on
  * average, so a player cannot move faster by sending faster), then sends every
  * player a snapshot of everyone. Nothing about the lobby is touched by two
- * threads, so nothing needs a lock; the host's screen reads {@link #players}
- * and {@link #log}, which are copies made for it.
+ * threads, so nothing needs a lock; the host's screen reads {@link #players},
+ * {@link #accounts}, {@link #bans} and {@link #log}, which are copies made for it.
  */
 public final class Server implements AutoCloseable {
 
@@ -68,9 +100,16 @@ public final class Server implements AutoCloseable {
         }
     }
 
-    /** One player as the host's screen lists them. */
-    public record PlayerInfo(int id, String name, String address, int pingMs, boolean udp, double seconds,
-                             long bytesIn, long bytesOut) {}
+    /** One player as the host's screen lists them (their address is not among it: see the class's note). */
+    public record PlayerInfo(int id, String name, int pingMs, boolean udp, double seconds, long bytesIn, long bytesOut,
+                             long tokens, String cabinet) {}
+
+    /** An account as the host's screen lists it. */
+    public record AccountInfo(String name, long tokens, long tickets, int prizes, int games, int wins, String lastSeen,
+                              boolean online, boolean pinReset, boolean banned) {}
+
+    /** A ban as the host's screen lists it: which one ({@link #unban} takes it), whose, and why. */
+    public record BanInfo(int index, String account, boolean address, String why, String when) {}
 
     // ------------------------------------------------------------------ events for the tick thread
 
@@ -86,9 +125,15 @@ public final class Server implements AutoCloseable {
 
     private record Command(Runnable run) implements Event {}
 
-    /** A connection that has not said hello yet. */
+    /** A connection that has not signed in yet. */
     private static final class Guest {
         final long since = System.nanoTime();
+        /** Its hello (null until it says it), and the key its sign-in is sealed for. */
+        Protocol.Hello hello;
+        KeyPair key;
+        int tries = Protocol.SIGN_IN_TRIES;
+        /** A PIN of its is being checked off the tick thread. */
+        boolean checking;
     }
 
     /** Someone in the lobby. */
@@ -96,7 +141,10 @@ public final class Server implements AutoCloseable {
         final int id;
         final Link link;
         final String name;
+        final Account account;
         final int token;
+        /** The cabinet they sit at (null: none). */
+        String cabinet;
         final long joined = System.nanoTime();
         final PlayerState state = new PlayerState();
         final ArrayDeque<PlayerInput> pending = new ArrayDeque<>();
@@ -117,10 +165,11 @@ public final class Server implements AutoCloseable {
         double chatAllowance = 4;
         long lastBytesIn;
 
-        Player(int id, Link link, String name, int token, Appearance look) {
+        Player(int id, Link link, Account account, int token, Appearance look) {
             this.id = id;
             this.link = link;
-            this.name = name;
+            this.name = account.name();
+            this.account = account;
             this.token = token;
             this.look = look;
         }
@@ -132,8 +181,11 @@ public final class Server implements AutoCloseable {
     static final int MAX_PENDING = 24;
     /** Ticks without any input before the host stands the player still itself (a frozen game). */
     static final int IDLE_TICKS = 30;
-    /** Seconds a connection may stay silent, and a newcomer may take to say hello. */
-    static final double TIMEOUT = 20, HELLO_TIMEOUT = 10;
+    /** Seconds a connection may stay silent, a newcomer may take to say hello, and then to sign in. */
+    static final double TIMEOUT = 20, HELLO_TIMEOUT = 10, SIGN_IN_TIMEOUT = 300;
+    /** Wrong PINs in a row before an account rests, and for how long (seconds). */
+    static final int LOCK_AFTER = 5;
+    static final long LOCK_SECONDS = 300;
     /** Bytes a second a player may send before it is taken for a flood. */
     static final long FLOOD = 1 << 20;
     /** Connections at once, players and newcomers, and newcomers from one address. */
@@ -143,6 +195,7 @@ public final class Server implements AutoCloseable {
 
     private final Config config;
     private final World world;
+    private final Vault vault;
     private final byte[] worldFrame;
     private final ServerSocket tcp;
     private final DatagramSocket udp;
@@ -160,15 +213,65 @@ public final class Server implements AutoCloseable {
         }
     };
 
+    /** Where PINs are checked (slow on purpose), and where the vault is written: off the tick thread. */
+    private final ExecutorService pinWork = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "lobby-pins");
+        t.setDaemon(true);
+        return t;
+    });
+    private final ExecutorService vaultWriter = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "lobby-vault");
+        t.setDaemon(true);
+        return t;
+    });
+    private final AtomicInteger connections = new AtomicInteger();
+    private final Match.Bank bank = new Match.Bank() {
+        @Override
+        public long tokens(int player) {
+            Player p = players.get(player);
+            return p == null ? 0 : p.account.tokens();
+        }
+
+        @Override
+        public void stake(int player, long amount, String why) {
+            Player p = players.get(player);
+            if (p == null || amount <= 0) return;
+            p.account.addTokens(-amount);
+            wallet(p, -amount, 0, 0, Protocol.WALLET_STAKE, why);
+            vaultChanged();
+        }
+
+        @Override
+        public void pay(int player, int place, long staked, Reward reward, String why) {
+            Player p = players.get(player);
+            if (p == null) return;
+            p.account.addTokens(reward.tokens());
+            p.account.addTickets(reward.tickets());
+            p.account.addPrizes(reward.prizes());
+            p.account.played(staked, place == 1);
+            wallet(p, reward.tokens(), reward.tickets(), reward.prizes(), Protocol.WALLET_REWARD, why);
+            vaultChanged();
+        }
+    };
+
     // the tick thread's own
     private final Map<Link, Guest> guests = new HashMap<>();
     private final Map<Integer, Player> players = new LinkedHashMap<>();
+    private final Map<String, World.Usable> cabinets = new LinkedHashMap<>();
+    private final Map<String, Match> matches = new LinkedHashMap<>();
+    /** Wrong PINs in a row by account, and until when (System.nanoTime) an account rests. */
+    private final Map<String, Integer> wrongPins = new HashMap<>();
+    private final Map<String, Long> resting = new HashMap<>();
+    private volatile Clock clock = Clock.systemDefaultZone();
+    private boolean vaultDirty;
     private int tick;
     private int arrivals;
     private boolean stopping;
 
     // for the host's screen
     private volatile List<PlayerInfo> roster = List.of();
+    private volatile List<AccountInfo> accountList = List.of();
+    private volatile List<BanInfo> banList = List.of();
     private final Deque<String> log = new ArrayDeque<>();
     private volatile boolean running = true;
     private volatile double tickMs, worstTickMs;
@@ -176,11 +279,13 @@ public final class Server implements AutoCloseable {
     private final long started = System.nanoTime();
     private final Thread tickThread;
 
-    private Server(Config config, World world, ServerSocket tcp, DatagramSocket udp) {
+    private Server(Config config, World world, Vault vault, ServerSocket tcp, DatagramSocket udp) {
         this.config = config;
         this.world = world;
+        this.vault = vault;
         this.tcp = tcp;
         this.udp = udp;
+        for (World.Usable u : world.usables()) if ("cabinet".equals(u.kind())) cabinets.put(u.id(), u);
         Wire.Writer w = new Wire.Writer(4096);
         world.write(w);
         worldFrame = Protocol.frame(Protocol.S_WORLD, w);
@@ -189,13 +294,19 @@ public final class Server implements AutoCloseable {
         tickThread.setPriority(Thread.MAX_PRIORITY);
     }
 
+    /** A lobby whose accounts are kept nowhere ({@link Vault#inMemory}): for the tests. */
+    public static Server start(Config config, World world) throws IOException {
+        return start(config, world, Vault.inMemory());
+    }
+
     /**
      * Open a lobby on {@code config.port} (TCP and UDP, every network the
-     * computer is on) with {@code world} as its room.
+     * computer is on) with {@code world} as its room and the accounts in
+     * {@code vault} (the lobby owns it until it closes, and writes it as it goes).
      *
      * @throws IOException with a message fit to show, when the port cannot be had
      */
-    public static Server start(Config config, World world) throws IOException {
+    public static Server start(Config config, World world, Vault vault) throws IOException {
         ServerSocket tcp = new ServerSocket();
         try {
             tcp.setReuseAddress(true);
@@ -219,10 +330,12 @@ public final class Server implements AutoCloseable {
             if (udp != null) udp.close();
             udp = null;       // TCP alone still works: the players fall back to it
         }
-        Server s = new Server(config, world.quantized(), tcp, udp);
+        Server s = new Server(config, world.quantized(), vault, tcp, udp);
         s.log("Lobby \"" + config.name() + "\" open on port " + config.port()
                 + (udp == null ? " (TCP only: UDP port " + config.port() + " is taken, so movement is a little"
-                + " less smooth)" : " (TCP and UDP)") + ".");
+                + " less smooth)" : " (TCP and UDP)") + ", Larson's Arcade " + GameVersion.NUMBER + ", "
+                + Tokens.count(vault.size(), "account") + ".");
+        s.updateAccounts();
         Thread.ofVirtual().name("lobby-accept").start(s::acceptLoop);
         if (udp != null) Thread.ofPlatform().daemon().name("lobby-udp").start(s::udpLoop);
         s.tickThread.start();
@@ -266,7 +379,7 @@ public final class Server implements AutoCloseable {
                 // Opened goes in the queue before the link can read anything, so the hello that
                 // follows is never taken for a stranger's
                 events.add(new Opened(link));
-                link.start("lobby-" + link.remote());
+                link.start("lobby-" + connections.incrementAndGet());
             } catch (IOException e) {
                 try {
                     s.close();
@@ -351,6 +464,7 @@ public final class Server implements AutoCloseable {
             return;
         }
         for (Player p : players.values()) simulate(p);
+        matches();
         int every = Math.max(1, Move.TICK_RATE / config.snapshotRate());
         if (tick % every == 0) snapshots();
         for (Player p : players.values()) {
@@ -363,6 +477,7 @@ public final class Server implements AutoCloseable {
         if (tick % (Move.TICK_RATE * 2) == 0) sendPings();
         if (tick % Move.TICK_RATE == 0) housekeeping();
         if (tick % 15 == 0) updateRoster();
+        if (vaultDirty && tick % 30 == 0) saveVault(false);
     }
 
     private void handle(Event e) {
@@ -381,6 +496,14 @@ public final class Server implements AutoCloseable {
             return;
         }
         InetAddress from = link.remoteAddress();
+        Vault.Ban ban = vault.banned(from);
+        if (ban != null) {
+            // (the address is in the ban already; it is not written anywhere else)
+            log("A banned player was turned away" + (ban.account() == null ? "." : " (" + ban.account() + ")."));
+            link.send(Protocol.reject(banMessage(ban)));
+            link.closeAfterSending("banned");
+            return;
+        }
         long same = guests.keySet().stream().filter(l -> from != null && from.equals(l.remoteAddress())).count();
         if (guests.size() + players.size() >= MAX_CONNECTIONS || same >= MAX_GUESTS_PER_ADDRESS) {
             link.send(Protocol.reject("The lobby is busy - try again in a moment."));
@@ -396,31 +519,39 @@ public final class Server implements AutoCloseable {
             Wire.Reader r = new Wire.Reader(body);
             if (link.owner instanceof Player p) {
                 fromPlayer(p, type, r);
-            } else if (guests.containsKey(link)) {
-                if (type != Protocol.C_HELLO) {
-                    link.close("spoke before saying hello");
-                    return;
+            } else if (guests.get(link) instanceof Guest g) {
+                if (g.hello == null) {
+                    if (type != Protocol.C_HELLO) {
+                        guests.remove(link);
+                        link.close("spoke before saying hello");
+                        return;
+                    }
+                    hello(link, g, Protocol.Hello.decode(r));
+                } else if (type == Protocol.C_SIGN_IN) {
+                    signIn(link, g, Protocol.SignIn.decode(r));
+                } else if (type == Protocol.C_BYE) {
+                    guests.remove(link);
+                    link.close("left");
                 }
-                hello(link, Protocol.Hello.decode(r));
+                // (nothing else before signing in)
             }
         } catch (Wire.Malformed ex) {
-            String who = link.owner instanceof Player p ? p.name : link.remote();
+            String who = link.owner instanceof Player p ? p.name : "A newcomer";
             log(who + " sent a broken message (" + ex.getMessage() + ") and was disconnected.");
+            guests.remove(link);
             link.close("sent a broken message");
         }
     }
 
-    private void hello(Link link, Protocol.Hello h) {
-        guests.remove(link);
+    private void hello(Link link, Guest g, Protocol.Hello h) {
         if (h.magic() != Protocol.MAGIC) {
+            guests.remove(link);
             link.close("not this game");
             return;
         }
-        if (h.version() != Protocol.VERSION) {
-            String why = "The host has a " + (h.version() < Protocol.VERSION ? "newer" : "older")
-                    + " version of the game (network version " + Protocol.VERSION + ", yours is " + h.version()
-                    + "). Both need the same version to play together.";
-            refuse(link, why, "has another version of the game (" + h.build() + ")");
+        if (h.version() != Protocol.VERSION || !GameVersion.NUMBER.equals(h.build().strip())) {
+            refuse(link, versionMessage(h.build()), "has version " + Protocol.cleanChat(h.build()) + " of the game, not "
+                    + GameVersion.NUMBER);
             return;
         }
         if (players.size() >= config.maxPlayers()) {
@@ -428,48 +559,243 @@ public final class Server implements AutoCloseable {
                     "found the lobby full");
             return;
         }
-        int id = 1;
-        while (players.containsKey(id)) id++;
-        String name = uniqueName(Protocol.cleanName(h.name()));
-        Player p = new Player(id, link, name, random.nextInt(), Appearance.parse(h.appearance()));
-        link.owner = p;
-        Move.place(p.state, freeSpawn());
-        p.state.quantize();
-        arrivals++;
+        g.hello = h;
+        g.key = SignInSeal.hostKey();
+        link.send(new Protocol.SignInPrompt(config.name(), GameVersion.NUMBER, SignInSeal.publicBytes(g.key), g.tries)
+                .encode());
+    }
 
-        List<Protocol.Member> members = new ArrayList<>();
-        for (Player o : players.values()) members.add(new Protocol.Member(o.id, o.name, o.look.toLine()));
-        players.put(id, p);
-        members.add(new Protocol.Member(id, name, p.look.toLine()));
-        link.send(new Protocol.Welcome(id, p.token, Move.TICK_RATE, config.snapshotRate(), config.name(),
-                config.motd(), members).encode());
-        link.send(worldFrame);
-        sendSnapshotTo(p, Protocol.snapshotEntries(entries()));
-        broadcast(Protocol.joined(new Protocol.Member(id, name, p.look.toLine())), p);
-        hostSays(name + " joined the lobby.");
-        log(name + " joined from " + link.remote() + " (" + players.size() + " of " + config.maxPlayers() + ").");
-        updateRoster();
+    /** Why a player of another version cannot come in, and what to do about it. */
+    static String versionMessage(String theirs) {
+        String t = theirs == null || theirs.isBlank() ? "an older version" : "version " + Protocol.cleanChat(theirs);
+        boolean older = GameVersion.compare(theirs, GameVersion.NUMBER) < 0;
+        return "This lobby runs Larson's Arcade version " + GameVersion.NUMBER + ", and you have " + t + ". Both need"
+                + " the same version to play together: " + (older ? "get version " + GameVersion.NUMBER + " (ask the host"
+                + " for the zip)." : "the host needs to update to yours.");
     }
 
     private void refuse(Link link, String why, String logged) {
-        log(link.remote() + " " + logged + ".");
+        guests.remove(link);
+        log("A newcomer " + logged + ".");
         link.send(Protocol.reject(why));
         link.closeAfterSending("refused");
     }
 
-    private String uniqueName(String name) {
-        String n = name;
-        for (int i = 2; taken(n); i++) {
-            String suffix = " " + i;
-            n = (name.length() + suffix.length() > Protocol.MAX_NAME
-                    ? name.substring(0, Protocol.MAX_NAME - suffix.length()) : name) + suffix;
-        }
-        return n;
+    private static String banMessage(Vault.Ban ban) {
+        return "You are banned from this lobby" + (ban.why() == null || ban.why().isBlank() ? "." : ": " + ban.why());
     }
 
-    private boolean taken(String name) {
-        for (Player p : players.values()) if (p.name.equalsIgnoreCase(name)) return true;
+    // ------------------------------------------------------------------ signing in
+
+    private void signIn(Link link, Guest g, Protocol.SignIn s) {
+        if (g.checking) return;                 // (one at a time: the last one is still being checked)
+        SignInSeal.Opened o;
+        try {
+            o = SignInSeal.open(g.key, new SignInSeal.Sealed(s.key(), s.nonce(), s.box()), new byte[]{(byte) s.mode()});
+        } catch (GeneralSecurityException | RuntimeException e) {
+            log("A newcomer's sign-in could not be opened, and they were disconnected.");
+            guests.remove(link);
+            link.close("broken sign-in");
+            return;
+        }
+        String name = o.name().strip().replaceAll("\\s+", " ");
+        if (s.mode() == Protocol.CREATE) create(link, g, name, o.pin());
+        else check(link, g, name, o.pin());
+    }
+
+    /** Signing in to an account there is. */
+    private void check(Link link, Guest g, String name, String pin) {
+        Account a = vault.find(name);
+        if (a == null) {
+            fail(link, g, Protocol.NO_ACCOUNT, "There is no account called \"" + Protocol.cleanChat(name) + "\" in this"
+                    + " lobby. To play here the first time, create one.");
+            return;
+        }
+        Vault.Ban ban = vault.bannedAccount(a.name());
+        if (ban != null) {
+            refuse(link, banMessage(ban), "was turned away: " + a.name() + " is banned");
+            return;
+        }
+        long rest = restingSeconds(a);
+        if (rest > 0) {
+            fail(link, g, Protocol.LOCKED, "Too many wrong PINs for " + a.name() + ". Try again in "
+                    + (rest > 90 ? (rest + 59) / 60 + " minutes." : rest + " seconds."));
+            return;
+        }
+        if (inLobby(a)) {
+            fail(link, g, Protocol.IN_USE, a.name() + " is in the lobby already.");
+            return;
+        }
+        if (a.pinUnreadable()) {
+            fail(link, g, Protocol.WRONG_PIN, a.name() + "'s PIN was set in a newer version of the game, which this"
+                    + " lobby cannot check: the host can open the lobby with that version, or reset the PIN.");
+            return;
+        }
+        g.checking = true;
+        if (a.pinReset()) {
+            // the host cleared the PIN: the one given now becomes it
+            String problem = Pins.problem(pin);
+            if (problem != null) {
+                g.checking = false;
+                fail(link, g, Protocol.BAD_PIN, "The host reset this account's PIN: choose a new one. " + problem);
+                return;
+            }
+            pinWork.execute(() -> {
+                Pins.Hash h = Pins.hash(pin, random);
+                events.add(new Command(() -> {
+                    g.checking = false;
+                    if (link.isClosed() || !guests.containsKey(link)) return;
+                    a.setPin(h);
+                    vaultChanged();
+                    log(a.name() + " set a new PIN (the host had reset it).");
+                    admit(link, g, a, "Your new PIN is set.");
+                }));
+            });
+            return;
+        }
+        Pins.Hash h = a.pin();
+        pinWork.execute(() -> {
+            boolean ok = Pins.matches(pin, h);
+            events.add(new Command(() -> checked(link, g, a, ok)));
+        });
+    }
+
+    private void checked(Link link, Guest g, Account a, boolean ok) {
+        g.checking = false;
+        if (link.isClosed() || !guests.containsKey(link)) return;
+        if (!ok) {
+            int wrong = wrongPins.merge(a.key(), 1, Integer::sum);
+            if (wrong >= LOCK_AFTER) {
+                wrongPins.remove(a.key());
+                resting.put(a.key(), System.nanoTime() + LOCK_SECONDS * 1_000_000_000L);
+                log(a.name() + "'s account rests for " + LOCK_SECONDS / 60 + " minutes after " + LOCK_AFTER
+                        + " wrong PINs.");
+                fail(link, g, Protocol.LOCKED, "That PIN is not right either. After " + LOCK_AFTER + " wrong PINs "
+                        + a.name() + " rests for " + LOCK_SECONDS / 60 + " minutes: try again then.");
+            } else {
+                fail(link, g, Protocol.WRONG_PIN, "That PIN is not right. " + (LOCK_AFTER - wrong) + " more wrong"
+                        + " and the account rests for " + LOCK_SECONDS / 60 + " minutes.");
+            }
+            return;
+        }
+        wrongPins.remove(a.key());
+        if (inLobby(a)) {
+            fail(link, g, Protocol.IN_USE, a.name() + " is in the lobby already.");
+            return;
+        }
+        admit(link, g, a, null);
+    }
+
+    /** Making an account. */
+    private void create(Link link, Guest g, String name, String pin) {
+        String clean = Protocol.cleanName(name);
+        if (name.isEmpty() || !clean.equals(name)) {
+            fail(link, g, Protocol.BAD_NAME, "A name is 1 to " + Protocol.MAX_NAME + " letters, digits, spaces or"
+                    + " _ - . ' (no other marks).");
+            return;
+        }
+        Account existing = vault.find(clean);
+        if (existing != null || vault.bannedAccount(clean) != null) {
+            fail(link, g, Protocol.TAKEN, "There is already an account called " + (existing == null ? clean
+                    : existing.name()) + " here. Sign in to it if it is yours, or pick another name.");
+            return;
+        }
+        String problem = Pins.problem(pin);
+        if (problem != null) {
+            fail(link, g, Protocol.BAD_PIN, problem);
+            return;
+        }
+        g.checking = true;
+        pinWork.execute(() -> {
+            Pins.Hash h = Pins.hash(pin, random);
+            events.add(new Command(() -> {
+                g.checking = false;
+                if (link.isClosed() || !guests.containsKey(link)) return;
+                Account a = vault.add(clean, h, clock.instant());
+                if (a == null) {
+                    fail(link, g, Protocol.TAKEN, "Someone made an account called " + clean + " just now. Pick another"
+                            + " name.");
+                    return;
+                }
+                vaultChanged();
+                log("New account: " + clean + ".");
+                admit(link, g, a, "Your account is made: welcome, " + clean + "!");
+            }));
+        });
+    }
+
+    /** A sign-in turned down: the player may try again, a few times. */
+    private void fail(Link link, Guest g, int code, String why) {
+        g.tries--;
+        if (g.tries <= 0) {
+            refuse(link, "Too many tries. Connect again to try once more.", "ran out of tries to sign in");
+            return;
+        }
+        link.send(new Protocol.SignInFailed(code, why, g.tries).encode());
+    }
+
+    private long restingSeconds(Account a) {
+        Long until = resting.get(a.key());
+        if (until == null) return 0;
+        long left = (until - System.nanoTime()) / 1_000_000_000L;
+        if (left <= 0) {
+            resting.remove(a.key());
+            return 0;
+        }
+        return left + 1;
+    }
+
+    private boolean inLobby(Account a) {
+        for (Player p : players.values()) if (p.account == a) return true;
         return false;
+    }
+
+    /** Signed in: into the lobby, with what the account has (and today's tokens, the first time today). */
+    private void admit(Link link, Guest g, Account account, String note) {
+        guests.remove(link);
+        if (players.size() >= config.maxPlayers()) {
+            refuse(link, "The lobby is full (" + players.size() + " of " + config.maxPlayers() + " players).",
+                    "found the lobby full");
+            return;
+        }
+        int id = 1;
+        while (players.containsKey(id)) id++;
+        Player p = new Player(id, link, account, random.nextInt(), Appearance.parse(g.hello.appearance()));
+        link.owner = p;
+        Move.place(p.state, freeSpawn());
+        p.state.quantize();
+        arrivals++;
+        account.seen(clock.instant().toString());
+
+        List<Protocol.Member> members = new ArrayList<>();
+        for (Player o : players.values()) members.add(new Protocol.Member(o.id, o.name, o.look.toLine()));
+        players.put(id, p);
+        members.add(new Protocol.Member(id, p.name, p.look.toLine()));
+        link.send(new Protocol.Welcome(id, p.token, Move.TICK_RATE, config.snapshotRate(), config.name(),
+                config.motd(), members).encode());
+        link.send(worldFrame);
+        sendSnapshotTo(p, Protocol.snapshotEntries(entries()));
+        wallet(p, 0, 0, 0, Protocol.WALLET_BALANCE, note == null ? "" : note);
+        String today = LocalDate.now(clock).toString();
+        if (Tokens.dailyDue(account.dailyDay(), LocalDate.now(clock))) {
+            int n = Tokens.daily(random);
+            account.addTokens(n);
+            account.daily(today);
+            wallet(p, n, 0, 0, Protocol.WALLET_DAILY, "Today's tokens: +" + n);
+        }
+        for (Match m : matches.values()) link.send(matchState(m).encode());
+        broadcast(Protocol.joined(new Protocol.Member(id, p.name, p.look.toLine())), p);
+        hostSays(p.name + " joined the lobby.");
+        log(p.name + " signed in and joined (" + players.size() + " of " + config.maxPlayers() + ").");
+        vaultChanged();
+        updateRoster();
+    }
+
+    /** Tell {@code p} what their account has now, and what changed and why. */
+    private void wallet(Player p, long tokens, long tickets, int prizes, int kind, String why) {
+        Account a = p.account;
+        p.link.send(new Protocol.Wallet(a.tokens(), a.tickets(), a.prizes(), tokens, tickets, prizes, kind,
+                Protocol.cleanChat(why)).encode());
     }
 
     /** The spawn farthest from everyone already in (so nobody appears inside someone). */
@@ -514,8 +840,86 @@ public final class Server implements AutoCloseable {
             }
             case Protocol.C_BYE -> p.link.close("left");
             case Protocol.C_HELLO -> p.link.close("said hello twice");
+            case Protocol.C_MATCH_JOIN -> sitDown(p, r.str(64));
+            case Protocol.C_MATCH_LEAVE -> getUp(p);
+            case Protocol.C_MATCH_WAGER -> {
+                long amount = r.i64();
+                Match m = p.cabinet == null ? null : matches.get(p.cabinet);
+                if (m != null) m.wager(p.id, amount, bank);
+            }
+            case Protocol.C_MATCH_READY -> {
+                boolean ready = r.bool();
+                Match m = p.cabinet == null ? null : matches.get(p.cabinet);
+                if (m != null) m.ready(p.id, ready);
+            }
+            case Protocol.C_SIGN_IN -> { /* signed in already */ }
             default -> { /* a newer player's message: not for this host */ }
         }
+    }
+
+    // ------------------------------------------------------------------ the cabinets
+
+    /** {@code p} sits down at cabinet {@code id} (getting up from any other first). */
+    private void sitDown(Player p, String id) {
+        World.Usable u = cabinets.get(id);
+        if (u == null || id.equals(p.cabinet)) return;
+        if (p.cabinet != null) {
+            Match old = matches.get(p.cabinet);
+            Match.Seat seat = old == null ? null : old.seat(p.id);
+            if (seat != null && seat.playing && !seat.forfeited && old.phase() == Match.Phase.PLAYING) {
+                p.link.send(Protocol.chat(Protocol.FROM_HOST, "Your round at " + old.label() + " is still on."));
+                return;
+            }
+            getUp(p);
+        }
+        Match m = matches.computeIfAbsent(id, k -> new Match(k, u.label(), new LuckyDraw(), random));
+        String why = m.join(p.id);
+        if (why != null) {
+            p.link.send(Protocol.chat(Protocol.FROM_HOST, why));
+            if (m.empty()) dropMatch(m);
+            return;
+        }
+        p.cabinet = id;
+    }
+
+    /** {@code p} gets up from their cabinet (forfeiting a round being played). */
+    private void getUp(Player p) {
+        if (p.cabinet == null) return;
+        Match m = matches.get(p.cabinet);
+        p.cabinet = null;
+        if (m != null) m.leave(p.id);
+    }
+
+    /** Every cabinet's game moved on a tick; everyone told of each that changed. */
+    private void matches() {
+        if (matches.isEmpty()) return;
+        for (Match m : new ArrayList<>(matches.values())) {
+            m.update(1.0 / Move.TICK_RATE, bank);
+            if (m.empty() && m.phase() == Match.Phase.GATHERING) {
+                dropMatch(m);
+            } else if (m.takeChanged()) {
+                broadcast(matchState(m).encode(), null);
+            }
+        }
+    }
+
+    /** Nobody is at {@code m}'s cabinet any more: gone, and everyone told. */
+    private void dropMatch(Match m) {
+        matches.remove(m.cabinet());
+        broadcast(new Protocol.MatchState(m.cabinet(), m.label(), m.game().id(), m.game().title(), m.game().blurb(),
+                Match.Phase.GATHERING.ordinal(), 0, 0, m.round(), List.of()).encode(), null);
+    }
+
+    private Protocol.MatchState matchState(Match m) {
+        List<Protocol.Seat> seats = new ArrayList<>(m.seats().size());
+        boolean showing = m.phase() == Match.Phase.PLAYING || m.phase() == Match.Phase.RESULTS;
+        for (Match.Seat s : m.seats()) {
+            seats.add(new Protocol.Seat(s.player, s.wager, s.ready, s.playing, s.forfeited, s.staked, s.place,
+                    showing && s.playing ? m.game().shown(s.player) : -1, s.reward.tokens(), s.reward.tickets(),
+                    s.reward.prizes()));
+        }
+        return new Protocol.MatchState(m.cabinet(), m.label(), m.game().id(), m.game().title(), m.game().blurb(),
+                m.phase().ordinal(), m.left(), m.players(), m.round(), seats);
     }
 
     private void chat(Player p, String text) {
@@ -567,6 +971,7 @@ public final class Server implements AutoCloseable {
     private void closed(Link link, String why) {
         guests.remove(link);
         if (!(link.owner instanceof Player p) || players.get(p.id) != p) return;
+        gone(p);
         players.remove(p.id);
         String told = switch (why) {
             case "left", "closed the connection" -> "left";
@@ -647,10 +1052,24 @@ public final class Server implements AutoCloseable {
         broadcast(Protocol.frame(Protocol.S_PINGS, w), null);
     }
 
+    /** {@code p} is leaving the lobby: up from their cabinet, and their account noted as seen. */
+    private void gone(Player p) {
+        getUp(p);
+        p.account.seen(clock.instant().toString());
+        vaultChanged();
+    }
+
     private void housekeeping() {
         long now = System.nanoTime();
         for (var g : new ArrayList<>(guests.entrySet())) {
-            if ((now - g.getValue().since) / 1e9 > HELLO_TIMEOUT) g.getKey().close("did not say hello");
+            Guest guest = g.getValue();
+            double waited = (now - guest.since) / 1e9;
+            if (guest.hello == null ? waited > HELLO_TIMEOUT : waited > SIGN_IN_TIMEOUT && !guest.checking) {
+                guests.remove(g.getKey());
+                g.getKey().send(Protocol.reject(guest.hello == null ? "The game did not say hello in time."
+                        : "Signing in took too long. Connect again to try once more."));
+                g.getKey().closeAfterSending(guest.hello == null ? "did not say hello" : "did not sign in");
+            }
         }
         for (Player p : new ArrayList<>(players.values())) {
             p.chatAllowance = Math.min(4, p.chatAllowance + 0.5);
@@ -679,10 +1098,48 @@ public final class Server implements AutoCloseable {
         List<PlayerInfo> list = new ArrayList<>(players.size());
         long now = System.nanoTime();
         for (Player p : players.values()) {
-            list.add(new PlayerInfo(p.id, p.name, p.link.remote(), p.pingMs, p.udpOk, (now - p.joined) / 1e9,
-                    p.link.bytesIn(), p.link.bytesOut()));
+            World.Usable at = p.cabinet == null ? null : cabinets.get(p.cabinet);
+            list.add(new PlayerInfo(p.id, p.name, p.pingMs, p.udpOk, (now - p.joined) / 1e9, p.link.bytesIn(),
+                    p.link.bytesOut(), p.account.tokens(), at == null ? null : at.label()));
         }
         roster = List.copyOf(list);
+    }
+
+    /** The accounts and bans as the host's screen lists them (copies). */
+    private void updateAccounts() {
+        List<AccountInfo> list = new ArrayList<>(vault.size());
+        for (Account a : vault.accounts()) {
+            list.add(new AccountInfo(a.name(), a.tokens(), a.tickets(), a.prizes(), a.games(), a.wins(), a.lastSeen(),
+                    inLobby(a), a.pinReset(), vault.bannedAccount(a.name()) != null));
+        }
+        accountList = List.copyOf(list);
+        List<BanInfo> bl = new ArrayList<>();
+        for (int i = 0; i < vault.bans().size(); i++) {
+            Vault.Ban b = vault.bans().get(i);
+            bl.add(new BanInfo(i, b.account(), b.address() != null, b.why(), b.when()));
+        }
+        banList = List.copyOf(bl);
+    }
+
+    /** Something in the vault changed: written soon (within half a second), not on every change. */
+    private void vaultChanged() {
+        vaultDirty = true;
+    }
+
+    /** Write the vault: its snapshot made here, sealed and written by the vault's own thread (or now, closing). */
+    private void saveVault(boolean now) {
+        vaultDirty = false;
+        String snapshot = vault.snapshot();
+        updateAccounts();
+        Runnable write = () -> {
+            try {
+                vault.write(snapshot);
+            } catch (IOException e) {
+                log("Could not save the accounts: " + e.getMessage());
+            }
+        };
+        if (now) write.run();
+        else vaultWriter.execute(write);
     }
 
     private void log(String line) {
@@ -751,6 +1208,7 @@ public final class Server implements AutoCloseable {
             if (p == null) return;
             p.link.send(Protocol.reject("The host removed you from the lobby" + (why == null || why.isBlank()
                     ? "." : ": " + Protocol.cleanChat(why))));
+            gone(p);
             players.remove(id);
             broadcast(Protocol.left(id, "was removed by the host"), null);
             hostSays(p.name + " was removed by the host.");
@@ -758,6 +1216,94 @@ public final class Server implements AutoCloseable {
             p.link.closeAfterSending("kicked");
             updateRoster();
         }));
+    }
+
+    /**
+     * Ban a player who is in the lobby: their account, and the internet
+     * address they are connected from (unless it is one of this computer's
+     * own), so neither comes back. The only time the host keeps anyone's
+     * address.
+     */
+    public void ban(int id, String why) {
+        events.add(new Command(() -> {
+            Player p = players.get(id);
+            if (p == null) return;
+            InetAddress a = p.link.remoteAddress();
+            boolean keepAddress = a != null && !thisComputer(a);
+            String reason = why == null ? "" : Protocol.cleanChat(why);
+            vault.ban(new Vault.Ban(p.account.name(), keepAddress ? a.getHostAddress() : null, reason,
+                    clock.instant().toString()));
+            p.link.send(Protocol.reject("You were banned from this lobby" + (reason.isBlank() ? "." : ": " + reason)));
+            gone(p);
+            players.remove(id);
+            broadcast(Protocol.left(id, "was banned by the host"), null);
+            hostSays(p.name + " was banned by the host.");
+            log(p.name + " was banned" + (keepAddress ? ", their account and address" : ", their account") + ".");
+            p.link.closeAfterSending("banned");
+            saveVault(false);
+            updateRoster();
+        }));
+    }
+
+    /** Whether {@code a} is one of this computer's own addresses (never kept in a ban: it would shut out the host). */
+    static boolean thisComputer(InetAddress a) {
+        if (a.isLoopbackAddress() || a.isAnyLocalAddress()) return true;
+        try {
+            return java.net.NetworkInterface.getByInetAddress(a) != null;
+        } catch (java.net.SocketException e) {
+            return false;
+        }
+    }
+
+    /** Lift ban {@code index} (as {@link #bans} lists them). */
+    public void unban(int index) {
+        events.add(new Command(() -> {
+            Vault.Ban b = vault.unban(index);
+            if (b == null) return;
+            log("The ban on " + (b.account() == null ? "an address" : b.account()) + " was lifted.");
+            saveVault(false);
+        }));
+    }
+
+    /** Clear {@code name}'s PIN: the next sign-in to it sets a new one (for a player who forgot theirs). */
+    public void resetPin(String name) {
+        events.add(new Command(() -> {
+            Account a = vault.find(name);
+            if (a == null) {
+                log("No account called " + Protocol.cleanChat(name) + ".");
+                return;
+            }
+            a.setPin(null);
+            wrongPins.remove(a.key());
+            resting.remove(a.key());
+            log(a.name() + "'s PIN was reset: the next sign-in to it sets a new one.");
+            saveVault(false);
+        }));
+    }
+
+    /** Every account (a copy, refreshed as they change). */
+    public List<AccountInfo> accounts() {
+        return accountList;
+    }
+
+    /** Every ban (a copy). */
+    public List<BanInfo> bans() {
+        return banList;
+    }
+
+    /** Where the accounts are kept (null when nowhere). */
+    public java.nio.file.Path vaultFolder() {
+        return vault.folder();
+    }
+
+    /** The PIN the arcade's own bots use for {@code name} here ({@link Vault#botPin}). */
+    public String botPin(String name) {
+        return vault.botPin(name);
+    }
+
+    /** The clock the daily tokens go by (the tests set one; before anyone joins). */
+    void useClock(Clock c) {
+        clock = c;
     }
 
     /** Close the lobby: everyone is told, then the ports are let go. */
@@ -785,10 +1331,28 @@ public final class Server implements AutoCloseable {
     /** Tell everyone, close every connection and let the ports go (on the tick thread, as it ends). */
     private void shutDown() {
         byte[] bye = Protocol.reject("The host closed the lobby.");
-        for (Player p : players.values()) {
+        // a round cut short by the lobby closing: everyone's stake back
+        for (Match m : matches.values()) {
+            if (m.phase() != Match.Phase.PLAYING) continue;
+            for (Match.Seat seat : m.seats()) {
+                Player p = players.get(seat.player);
+                if (p != null && seat.staked > 0 && !seat.forfeited) p.account.addTokens(seat.staked);
+            }
+        }
+        matches.clear();
+        for (Player p : new ArrayList<>(players.values())) {
+            gone(p);
             p.link.send(bye);
             p.link.closeAfterSending("the lobby closed");
         }
+        pinWork.shutdownNow();
+        vaultWriter.shutdown();
+        try {
+            vaultWriter.awaitTermination(3, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        saveVault(true);
         for (Link l : guests.keySet()) l.close("the lobby closed");
         try {
             tcp.close();

@@ -19,6 +19,18 @@ import java.util.List;
  * forwarding only TCP), both fall back to the TCP connection by themselves.
  * The host forwards one port: TCP and UDP.
  *
+ * <p><b>Signing in.</b> A player's hello says which version of the game they
+ * have; a host lets in only its own version. Then the host asks the player to
+ * sign in to their account there, or make one: a name and a six-digit PIN,
+ * sealed for that connection alone ({@code account/SignInSeal}) so the PIN
+ * never crosses the line as typed. Only once signed in is the player let into
+ * the lobby, with what their account has: tokens, tickets and prizes.
+ *
+ * <p><b>Wagers.</b> At a cabinet, players sit down to a game, each with a
+ * wager (or none), and the host plays the round and pays out by the reward
+ * table ({@code tokens/Match}); everyone in the lobby is told how each
+ * cabinet's game stands.
+ *
  * <p><b>Who decides.</b> The host simulates every player ({@code lobby/Move})
  * from their inputs and is the only word on where anyone is. A client plays
  * its own inputs at once on its own copy (so moving and looking never wait
@@ -32,8 +44,13 @@ public final class Protocol {
 
     /** "LMG1": the first bytes of every hello and datagram, so strays are ignored. */
     public static final int MAGIC = 0x4C4D4731;
-    /** Bumped whenever a message changes: a host and a player of different versions refuse each other kindly. */
-    public static final int VERSION = 1;
+    /**
+     * Bumped whenever a message changes. The game's own version ({@code
+     * GameVersion}) must match as well; this one is what a host of an older
+     * version understands enough of to refuse a newer player kindly (and the
+     * other way round). The hello's first fields never change for it.
+     */
+    public static final int VERSION = 2;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -54,10 +71,12 @@ public final class Protocol {
 
     // --- TCP, player to host
     public static final int C_HELLO = 1, C_CHAT = 2, C_APPEARANCE = 3, C_PING = 4, C_BYE = 5, C_INPUTS = 6,
-            C_UDP_OK = 7, C_UDP_LOST = 8;
+            C_UDP_OK = 7, C_UDP_LOST = 8, C_SIGN_IN = 9, C_MATCH_JOIN = 10, C_MATCH_LEAVE = 11, C_MATCH_WAGER = 12,
+            C_MATCH_READY = 13;
     // --- TCP, host to player
     public static final int S_WELCOME = 20, S_REJECT = 21, S_JOINED = 22, S_LEFT = 23, S_APPEARANCE = 24,
-            S_CHAT = 25, S_PONG = 26, S_SNAPSHOT = 27, S_PINGS = 28, S_WORLD = 29;
+            S_CHAT = 25, S_PONG = 26, S_SNAPSHOT = 27, S_PINGS = 28, S_WORLD = 29, S_SIGN_IN = 30,
+            S_SIGN_IN_FAILED = 31, S_WALLET = 32, S_MATCH = 33;
     // --- UDP (both ways)
     public static final int U_HELLO = 40, U_HELLO_ACK = 41, U_INPUTS = 42, U_SNAPSHOT = 43;
 
@@ -75,6 +94,105 @@ public final class Protocol {
 
         public static Hello decode(Wire.Reader r) {
             return new Hello(r.i32(), r.u16(), r.str(MAX_NAME * 4), r.str(MAX_TEXT * 2), r.str(64));
+        }
+    }
+
+    // ------------------------------------------------------------------ signing in
+
+    /** How a player answers the host's sign-in: with an account they have, or a new one. */
+    public static final int SIGN_IN = 0, CREATE = 1;
+    /** Why a sign-in was turned down (the player may try again). */
+    public static final int NO_ACCOUNT = 1, WRONG_PIN = 2, LOCKED = 3, TAKEN = 4, BAD_NAME = 5, BAD_PIN = 6,
+            IN_USE = 7;
+    /** The most PINs a connection may try before the host lets it go. */
+    public static final int SIGN_IN_TRIES = 8;
+
+    /** The host asks the player to sign in: where they are, its version, and its key for sealing the PIN. */
+    public record SignInPrompt(String lobby, String version, byte[] key, int triesLeft) {
+        public byte[] encode() {
+            return frame(S_SIGN_IN, new Wire.Writer(160).str(lobby, MAX_NAME * 4 + 20).str(version, 64).blob(key)
+                    .u8(triesLeft));
+        }
+
+        public static SignInPrompt decode(Wire.Reader r) {
+            return new SignInPrompt(r.str(MAX_NAME * 4 + 20), r.str(64), r.blob(256), r.u8());
+        }
+    }
+
+    /** The player's answer: sign in or create ({@link #SIGN_IN}, {@link #CREATE}), the name and PIN sealed. */
+    public record SignIn(int mode, byte[] key, byte[] nonce, byte[] box) {
+        public byte[] encode() {
+            return frame(C_SIGN_IN, new Wire.Writer(200).u8(mode).blob(key).blob(nonce).blob(box));
+        }
+
+        public static SignIn decode(Wire.Reader r) {
+            return new SignIn(r.u8(), r.blob(256), r.blob(64), r.blob(512));
+        }
+    }
+
+    /** A sign-in turned down: why (one of {@link #NO_ACCOUNT} ...), in words, and the tries left. */
+    public record SignInFailed(int code, String why, int triesLeft) {
+        public byte[] encode() {
+            return frame(S_SIGN_IN_FAILED, new Wire.Writer(200).u8(code).str(why, MAX_TEXT).u8(triesLeft));
+        }
+
+        public static SignInFailed decode(Wire.Reader r) {
+            return new SignInFailed(r.u8(), r.str(MAX_TEXT), r.u8());
+        }
+    }
+
+    // ------------------------------------------------------------------ tokens
+
+    /** What a wallet message is about. */
+    public static final int WALLET_BALANCE = 0, WALLET_DAILY = 1, WALLET_STAKE = 2, WALLET_REWARD = 3;
+
+    /** What the player's account has now, what changed and why (a toast says so). */
+    public record Wallet(long tokens, long tickets, int prizes, long tokensChange, long ticketsChange,
+                         int prizesChange, int kind, String why) {
+        public byte[] encode() {
+            return frame(S_WALLET, new Wire.Writer(96).i64(tokens).i64(tickets).i32(prizes).i64(tokensChange)
+                    .i64(ticketsChange).i32(prizesChange).u8(kind).str(why, MAX_TEXT));
+        }
+
+        public static Wallet decode(Wire.Reader r) {
+            return new Wallet(r.i64(), r.i64(), r.i32(), r.i64(), r.i64(), r.i32(), r.u8(), r.str(MAX_TEXT));
+        }
+    }
+
+    /** One player at a cabinet, as everyone is told: their wager, how they stand, and what the round gave them. */
+    public record Seat(int id, long wager, boolean ready, boolean playing, boolean forfeited, long staked, int place,
+                       int shown, long tokens, long tickets, int prizes) {}
+
+    /** How a cabinet's game stands: its phase ({@code Match.Phase}), seconds left in it, and who is there. */
+    public record MatchState(String cabinet, String label, String game, String title, String blurb, int phase,
+                             double left, int players, int round, List<Seat> seats) {
+        public byte[] encode() {
+            Wire.Writer w = new Wire.Writer(256 + seats.size() * 48).str(cabinet, 64).str(label, 120).str(game, 64)
+                    .str(title, 120).str(blurb, MAX_TEXT).u8(phase)
+                    .i16((int) Math.round(Math.max(0, Math.min(655, left)) * 100)).u8(players).i32(round)
+                    .u8(seats.size());
+            for (Seat s : seats) {
+                w.u8(s.id).i64(s.wager).u8((s.ready ? 1 : 0) | (s.playing ? 2 : 0) | (s.forfeited ? 4 : 0))
+                        .i64(s.staked).u8(s.place).i16(s.shown).i64(s.tokens).i64(s.tickets).i16(s.prizes);
+            }
+            return frame(S_MATCH, w);
+        }
+
+        public static MatchState decode(Wire.Reader r) {
+            String cabinet = r.str(64), label = r.str(120), game = r.str(64), title = r.str(120), blurb = r.str(MAX_TEXT);
+            int phase = r.u8();
+            double left = r.u16() / 100.0;
+            int players = r.u8(), round = r.i32(), n = r.u8();
+            if (n > MAX_PLAYERS) throw new Wire.Malformed("too many at one cabinet");
+            List<Seat> seats = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                int id = r.u8();
+                long wager = r.i64();
+                int flags = r.u8();
+                seats.add(new Seat(id, wager, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, r.i64(), r.u8(),
+                        r.i16(), r.i64(), r.i64(), r.u16()));
+            }
+            return new MatchState(cabinet, label, game, title, blurb, phase, left, players, round, seats);
         }
     }
 

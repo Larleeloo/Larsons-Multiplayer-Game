@@ -1,5 +1,8 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.GameVersion;
+import com.larsons.game.account.SaveFolder;
+import com.larsons.game.account.Vault;
 import com.larsons.game.core.Settings;
 import com.larsons.game.net.Addresses;
 import com.larsons.game.net.Protocol;
@@ -10,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * A lobby with no window: {@code --server} on the command line (the
@@ -18,9 +22,11 @@ import java.util.List;
  * happens; type {@code help} for its commands.
  *
  * <pre>
- *   --server [--port=7777] [--name="Larson's Arcade"] [--welcome="Hi!"] [--max=16]
+ *   --server [--port=7777] [--name="Larson's Arcade"] [--welcome="Hi!"] [--max=16] [--saves=folder]
  * </pre>
  * What is not given comes from {@code config/lobby.json} (the host screen's last choices).
+ * The players' accounts are kept encrypted in the save folder's {@code host}
+ * folder (see {@link SaveFolder}), the same one the host screen uses.
  */
 public final class DedicatedServer {
 
@@ -50,14 +56,18 @@ public final class DedicatedServer {
         RoomLayout room = RoomLayout.readOrFallback(settings.assets.resolve("models").resolve(Assets.ROOM));
         Server server;
         try {
-            server = Server.start(new Server.Config(port, name, welcome, max, 60), room.world);
+            Vault vault = Vault.open(SaveFolder.hostFolder());
+            server = Server.start(new Server.Config(port, name, welcome, max, 60), room.world, vault);
         } catch (IOException e) {
             System.err.println(e.getMessage());
             System.exit(1);
             return;
         }
         Runtime.getRuntime().addShutdownHook(new Thread(server::close, "lobby-close"));
-        System.out.println("Larson's Arcade - a lobby with no window. Type help for the commands.");
+        System.out.println("Larson's Arcade " + GameVersion.label() + " - a lobby with no window. Type help for the"
+                + " commands.");
+        System.out.println("  Players need version " + GameVersion.NUMBER + " to join. Their accounts are kept"
+                + " encrypted in " + server.vaultFolder());
         List<String> lan = Addresses.lan();
         System.out.println("  On your network: " + (lan.isEmpty() ? "(none found)" : String.join(", ", lan)) + "  port "
                 + port);
@@ -89,17 +99,66 @@ public final class DedicatedServer {
                 String rest = l.contains(" ") ? l.substring(l.indexOf(' ') + 1).strip() : "";
                 switch (cmd) {
                     case "help", "?" -> System.out.println("""
-                              players          who is here (id, name, address, ping)
-                              say <text>       a line to everyone, from the host
-                              kick <id> [why]  send a player away
-                              stop             close the lobby (quit, exit too)""");
+                              players             who is here (id, name, tokens, ping)
+                              say <text>          a line to everyone, from the host
+                              kick <id> [why]     send a player away
+                              ban <id> [why]      send a player away for good: their account, and the address
+                                                  they are on (the only address the lobby ever keeps)
+                              bans                the bans, numbered
+                              unban <number>      lift a ban (its number from bans)
+                              accounts            every account: tokens, tickets, prizes, last seen
+                              resetpin <name>     clear an account's PIN, for a player who forgot it: the next
+                                                  sign-in to it sets a new one
+                              stop                close the lobby (quit, exit too)""");
                     case "players", "who", "list" -> {
                         var ps = server.players();
                         if (ps.isEmpty()) System.out.println("No one is here.");
                         for (Server.PlayerInfo p : ps) {
-                            System.out.printf("  %2d  %-20s %-22s %s%n", p.id(), p.name(), p.address(),
-                                    p.pingMs() < 0 ? "-" : p.pingMs() + " ms" + (p.udp() ? "" : " (TCP)"));
+                            System.out.printf(Locale.ROOT, "  %2d  %-20s %,9d tokens  %s%s%n", p.id(), p.name(),
+                                    p.tokens(), p.pingMs() < 0 ? "-" : p.pingMs() + " ms" + (p.udp() ? "" : " (TCP)"),
+                                    p.cabinet() == null ? "" : "  at " + p.cabinet());
                         }
+                    }
+                    case "accounts" -> {
+                        var as = server.accounts();
+                        if (as.isEmpty()) System.out.println("No accounts yet: each player makes one when they first"
+                                + " join.");
+                        for (Server.AccountInfo a : as) {
+                            System.out.printf(Locale.ROOT, "  %-20s %,9d tokens %,9d tickets %3d prizes  %s%s%s%n",
+                                    a.name(), a.tokens(), a.tickets(), a.prizes(), ServerScreen.seen(a.lastSeen()),
+                                    a.online() ? "  (in)" : "", a.banned() ? "  (banned)" : a.pinReset()
+                                            ? "  (PIN reset)" : "");
+                        }
+                    }
+                    case "ban" -> {
+                        String[] parts = rest.split("\\s+", 2);
+                        try {
+                            server.ban(Integer.parseInt(parts[0]), parts.length > 1 ? parts[1] : "");
+                        } catch (NumberFormatException e) {
+                            System.out.println("ban <id> [why] - the id from players");
+                        }
+                    }
+                    case "bans" -> {
+                        var bs = server.bans();
+                        if (bs.isEmpty()) System.out.println("No bans.");
+                        for (Server.BanInfo b : bs) {
+                            System.out.printf(Locale.ROOT, "  %2d  %-20s %s%s  %s%n", b.index(),
+                                    b.account() == null ? "(an address)" : b.account(),
+                                    b.address() ? "and their address" : "",
+                                    b.why() == null || b.why().isBlank() ? "" : ": " + b.why(),
+                                    ServerScreen.seen(b.when()));
+                        }
+                    }
+                    case "unban" -> {
+                        try {
+                            server.unban(Integer.parseInt(rest.strip()));
+                        } catch (NumberFormatException e) {
+                            System.out.println("unban <number> - the number from bans");
+                        }
+                    }
+                    case "resetpin" -> {
+                        if (rest.isBlank()) System.out.println("resetpin <name> - the account's name");
+                        else server.resetPin(rest);
                     }
                     case "say" -> server.say(rest);
                     case "kick" -> {

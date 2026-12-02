@@ -2,10 +2,14 @@ LARSON'S ARCADE - HOW TO PLAY
 =============================
 
 Larson's Arcade is a multiplayer lobby in a big retro arcade: walk around
-it with friends, chat, wave and dance, and change your look at the mirror.
-The arcade cabinets' own games come in later versions. It is still in
-development, so anything that feels odd, confusing, slow or broken is
+it with friends, chat, wave and dance, change your look at the mirror, and
+wager tokens at the cabinets. The cabinets' own games come in later
+versions (for now they all run the same quick one, Lucky Draw). It is still
+in development, so anything that feels odd, confusing, slow or broken is
 exactly what Larson wants to hear.
+
+The front screen shows the game's version under its name. To play
+together, everyone needs the same version: the lobby says so if not.
 
 
 WHAT YOU NEED
@@ -106,6 +110,67 @@ entrance), and "Settings" has the display, gameplay, sound, colour and
 control settings.
 
 
+STEP 5 - SIGN IN
+----------------
+Every lobby keeps its own accounts: your tokens, tickets and prizes there
+are kept by its host. So when you join a lobby it asks who you are:
+
+  The first time:  "I'm new here" - pick a name (everyone sees you by it)
+                   and a PIN of 6 digits, typed twice. That is your
+                   account in that lobby.
+  After that:      "I have an account here" - your name and your PIN.
+                   The game fills in the name you used there last time
+                   (never the PIN).
+
+!! KEEP YOUR PIN TO THIS GAME !!
+  Use a PIN for this game alone. NOT one you use anywhere else - a bank
+  card, a phone, a door or an alarm - and nothing personal or sensitive:
+  no birthday, phone number, address or ID number. It only guards a
+  game's tokens, and it is the host's computer that keeps the accounts.
+  (The PIN is sent sealed and the host keeps only a scrambled "hash" of
+  it, never the PIN itself - but still: a PIN for this game alone.)
+
+  - 111111 or 123456 and the like are refused: everyone guesses those.
+  - Five wrong PINs in a row and the account rests for five minutes.
+  - Forgot your PIN? Ask the host: they can reset it (Accounts, on the
+    host's screen), and the next time you sign in you choose a new one.
+
+
+TOKENS, TICKETS AND PRIZES
+--------------------------
+  Tokens   The first time you sign in each day you get 50 to 200 tokens.
+           Wager them at the cabinets.
+  Tickets  Won at the cabinets. They will unlock cosmetics.
+  Prizes   Won at the cabinets too, for the prize counter (opening soon).
+Your tokens and tickets show at the top left of the screen in a lobby.
+
+At a cabinet (walk up, press E or X): set a wager - or none, that is
+fine - and press Ready. When everyone sitting there is ready, a short
+countdown, then the wagers are taken and the round is played. What each
+place wins depends on how many played (the more players, the more for
+the top places):
+
+  2-3 players   1st: the wager back, and 10 tickets for each token wagered
+  4-5 players   1st: 1.3 x the wager, 15 tickets a token, and a prize
+                2nd: the wager back, 10 tickets a token
+                3rd: 0.7 x the wager, 5 tickets a token
+  6-10 players  1st: 2.5 x the wager, 35 tickets a token, 2 prizes
+                2nd: 1.3 x, 15 tickets a token, 1 prize
+                3rd: the wager back, 10 tickets a token
+                4th: 0.7 x, 5 tickets a token
+  11 or more    1st: 6 x the wager + 50, 200 tickets a token + 200, 4 prizes
+                2nd: 3 x + 25, 100 tickets a token + 100, 2 prizes
+                3rd: 1.5 x + 12, 50 tickets a token + 50, 1 prize
+                4th: 1 x + 5, 10 tickets a token + 10
+                5th: 0.7 x, 5 tickets a token
+                6th: 0.5 x, 2 tickets a token
+  Any other place loses the wager. Every amount is rounded up.
+
+  - Leaving during a round loses what you wagered on it.
+  - Alone at a cabinet you play just for fun: nothing is wagered or won.
+  - If the lobby closes during a round, everyone gets their wager back.
+
+
 HOSTING
 -------
 A lobby takes up to 16 players. On the Host screen you choose its name,
@@ -133,6 +198,16 @@ four digits (1024 to 9999; 7777 unless you change it).
 The lobby is open while the game that hosts it is running. Closing the
 lobby (the host's screen, or the menu in the lobby) sends everyone back
 to their front screen.
+
+Everyone's accounts (for every lobby you host) are kept on your computer,
+encrypted, in two files that belong together: accounts.vault and
+accounts.key (see "Your saves" below). On the host's screen:
+  Accounts     everyone's tokens and tickets, and "Reset PIN" for a
+               player who forgot theirs.
+  Ban          (pressed twice, to be sure) sends a player away for good:
+               their account, and the internet address they are on. That
+               is the only time the lobby keeps anyone's address.
+  Bans         the bans, and "Lift the ban".
 
 
 IN THE LOBBY - CONTROLS
@@ -182,10 +257,12 @@ Every key and button can be changed in Settings > Controls.
 THE ARCADE
 ----------
 - The mirror by the entrance (under the STYLE sign): change your look.
-- The cabinets: walk up and press E (X). Their games are coming.
-- The prize counter, the token machine, the snack machine, the claw
-  machine, the pinball tables and the air hockey table are there to look
-  at for now.
+- The cabinets: walk up and press E (X): sit down, wager and play (see
+  "Tokens, tickets and prizes" above).
+- The token machine tells you your tokens, the prize counter your
+  tickets and prizes.
+- The snack machine, the claw machine, the pinball tables and the air
+  hockey table are there to look at for now.
 
 
 A LOBBY WITH NO WINDOW (for a computer left running)
@@ -193,8 +270,27 @@ A LOBBY WITH NO WINDOW (for a computer left running)
 In a terminal (Command Prompt on Windows), in the Larsons-Arcade folder:
   java -jar larsons-arcade.jar --server
   java -jar larsons-arcade.jar --server --port=7777 --name="Friday Night" --max=8
-It prints the addresses players use. Type help for its commands: players,
-say, kick, stop.
+It prints the addresses players use, and where the accounts are kept (the
+same place the game's host screen keeps them). Type help for its commands:
+players, say, kick, ban, bans, unban, accounts, resetpin, stop.
+
+
+YOUR SAVES
+----------
+Your save and the accounts of the lobbies you host are kept outside the
+Larsons-Arcade folder, so a new version of the game (a new zip, unzipped
+anywhere) finds them by itself:
+  Windows: %APPDATA%\Larsons Arcade     (paste that into File Explorer)
+  Mac:     ~/Library/Application Support/Larsons Arcade
+  Linux:   ~/.local/share/larsons-arcade
+In it:
+  player.json          your name and look, and the lobbies you have
+                       accounts in (never a PIN)
+  host/accounts.vault  the accounts of the lobbies you host, encrypted,
+  host/accounts.key    and the key to them. Keep these two together:
+                       copy both to move the accounts to another
+                       computer. Without the key they cannot be read.
+                       Do not share the key.
 
 
 SENDING FEEDBACK TO LARSON
@@ -224,7 +320,17 @@ Nobody can join my lobby:
       a public address, or play on the same network.
 
 I can't join a lobby: check the address and port with the host, that the
-host's lobby is open, and that you both run the same version of the game.
+host's lobby is open, and that you both run the same version of the game
+(the lobby says both numbers when they differ).
+
+"That PIN is not right": the account is the lobby's, so check the name
+    too. After five wrong PINs it rests for five minutes. Forgot it? The
+    host can reset it.
+
+"The accounts ... cannot be read" when hosting: accounts.key is missing
+    or is another computer's. Put the right one back beside
+    accounts.vault (see "Your saves"). The game never starts the
+    accounts over on top of the old ones.
 
 "needs Java 21" even though you installed it:
     restart the computer and try again. If it still says so, uninstall
@@ -249,7 +355,8 @@ The Mac says "Play on Mac" can't be opened:
       cd ~/Downloads/Larsons-Arcade
       java -jar larsons-arcade.jar
 
-Start over with fresh settings (and look):
-    delete the "config" folder inside the Larsons-Arcade folder.
+Start over with fresh settings:
+    delete the "config" folder inside the Larsons-Arcade folder. (Your
+    look and name are in your save: see "Your saves".)
 
 Have fun!

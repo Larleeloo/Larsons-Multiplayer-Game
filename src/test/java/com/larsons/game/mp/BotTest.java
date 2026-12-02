@@ -1,7 +1,12 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.lobby.Appearance;
+import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.World;
+import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Server;
+import com.larsons.game.net.Session;
+import com.larsons.game.tokens.Match;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -13,7 +18,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Players the program runs join a real lobby in the arcade room, and get about. */
+/** Players the program runs join a real lobby in the arcade room, get about, and play at the cabinets. */
 @Timeout(60)
 class BotTest {
 
@@ -23,7 +28,7 @@ class BotTest {
         int port = freePort();
         List<Bot> bots = new ArrayList<>();
         try (Server server = Server.start(new Server.Config(port, "Bot Test", "Hi", 16, 60), room)) {
-            for (int i = 0; i < 3; i++) bots.add(new Bot("127.0.0.1", port, i, room, i * 0.4));
+            for (int i = 0; i < 3; i++) bots.add(new Bot("127.0.0.1", port, i, room, i * 0.4, server::botPin));
             long end = System.nanoTime() + 20_000_000_000L;
             long last = System.nanoTime();
             double walked = 0;
@@ -49,6 +54,66 @@ class BotTest {
             assertEquals(3, server.players().size(), "all three joined");
             assertTrue(walked > 1.5, "a bot walked " + walked + " m");
             for (Server.PlayerInfo p : server.players()) assertFalse(p.name().isBlank());
+        } finally {
+            for (Bot b : bots) b.close();
+        }
+    }
+
+    @Test
+    void botsSitDownWhereARealPlayerPlaysAndWager() throws Exception {
+        World room = RoomLayout.readOrFallback(Path.of("assets", "models", Assets.ROOM)).world;
+        World.Usable cabinet = room.usables().stream().filter(u -> "cabinet".equals(u.kind())).findFirst().orElseThrow();
+        int port = freePort();
+        List<Bot> bots = new ArrayList<>();
+        try (Server server = Server.start(new Server.Config(port, "Bot Test", "Hi", 16, 60), room);
+             Session me = Session.join("127.0.0.1", port, Appearance.defaults(),
+                     new Session.Credentials("Larson", "418293"))) {
+            for (int i = 0; i < 3; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
+            boolean sat = false, ready = false;
+            long before = 0;
+            Session.Cabinet played = null;
+            long end = System.nanoTime() + 45_000_000_000L, last = System.nanoTime();
+            while (System.nanoTime() < end && played == null) {
+                long now = System.nanoTime();
+                double dt = (now - last) / 1e9;
+                last = now;
+                for (Bot b : bots) b.update(dt);
+                me.update(dt, new PlayerInput());
+                if (!sat && me.joined() && me.wallet() != null && me.wallet().tokens() > 0) {
+                    me.sitDown(cabinet.id());
+                    sat = true;
+                }
+                Session.Cabinet c = me.cabinet(cabinet.id());
+                if (!ready && c != null && c.seat(me.myId()) != null && c.state().seats().size() >= 2) {
+                    // a bot came over: a wager of five, and ready
+                    before = me.wallet().tokens();
+                    me.wager(5);
+                    me.ready(true);
+                    ready = true;
+                }
+                if (c != null && c.state().phase() == Match.Phase.RESULTS.ordinal() && c.state().players() >= 2) {
+                    played = c;
+                }
+                Thread.sleep(8);
+            }
+            assertNotNull(played, "a round with the bots was played");
+            Protocol.Seat mine = played.seat(me.myId());
+            assertNotNull(mine);
+            assertEquals(5, mine.staked());
+            assertTrue(mine.place() >= 1, "placed");
+            for (Protocol.Seat s : played.state().seats()) {
+                if (s.id() == me.myId()) continue;
+                String name = me.person(s.id()) == null ? "" : me.person(s.id()).name;
+                assertTrue(bots.stream().anyMatch(b -> b.name().equals(name)), "a bot sat down: " + name);
+            }
+            // what came back is what the table says for the place
+            long expected = before - 5 + mine.tokens();
+            long stop = System.nanoTime() + 3_000_000_000L;
+            while (System.nanoTime() < stop && me.wallet().tokens() != expected) {
+                me.update(0.008, new PlayerInput());
+                Thread.sleep(8);
+            }
+            assertEquals(expected, me.wallet().tokens());
         } finally {
             for (Bot b : bots) b.close();
         }

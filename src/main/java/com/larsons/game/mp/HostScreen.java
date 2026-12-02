@@ -16,13 +16,17 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
  * computer's addresses, for the players: the one on the home network, and
  * the one the internet sees once the port is forwarded. "Host a lobby" goes
  * on to the host's dashboard ({@link ServerScreen}); "Host and play" steps
- * into the lobby.
+ * into the lobby, signing in to an account there like anyone.
+ *
+ * <p>The players' accounts are kept on this computer, encrypted, in the save
+ * folder ({@link com.larsons.game.account.SaveFolder}): the same ones each
+ * time a lobby is opened here, whatever the version of the game.
  */
 final class HostScreen extends Screen {
 
     private final boolean play;
     private final Backdrop backdrop;
-    private final Field name, welcome, port, player;
+    private final Field name, welcome, port;
     private int maxPlayers;
     private String error;
     private final List<String> lan;
@@ -37,7 +41,6 @@ final class HostScreen extends Screen {
         welcome = Field.text(ls.welcome, Protocol.MAX_CHAT);
         int p = arcade.options().port() > 0 ? arcade.options().port() : ls.hostPort;
         port = Field.digits(String.valueOf(p), 4);
-        player = Field.text(ls.name, Protocol.MAX_NAME);
         maxPlayers = ls.maxPlayers;
         lan = Addresses.lan();
         internet = Addresses.publicAddress();
@@ -80,11 +83,6 @@ final class HostScreen extends Screen {
         maxPlayers = 2 + (int) Math.round(v * (Protocol.MAX_PLAYERS - 2));
         ui.text(ui.body, String.valueOf(maxPlayers), fx + fw - 50, cy + 8, Theme.ITEM);
         cy += rh + gap;
-        if (play) {
-            Neon.label(ui, "Your name", cx, cy, rh);
-            go |= player.draw(ui, fx, cy, fw, rh, "Player");
-            cy += rh + gap;
-        }
 
         // where players find this computer
         cy += 6;
@@ -147,10 +145,6 @@ final class HostScreen extends Screen {
         ls.welcome = welcome.text.strip();
         ls.maxPlayers = maxPlayers;
         ls.hostPort = p;
-        if (play) {
-            String n = Protocol.cleanName(player.text);
-            ls.name = n.isEmpty() ? "Player" : n;
-        }
         ls.save();
         String why = arcade.host(new Server.Config(p, ls.serverName, ls.welcome, maxPlayers, 60), false);
         if (why != null) {

@@ -4,6 +4,7 @@ import com.larsons.game.net.Addresses;
 import com.larsons.game.net.Server;
 import com.larsons.game.ui.Theme;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
@@ -12,9 +13,11 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
 
 /**
  * The host's dashboard while a lobby is open here: who is in it (their
- * address, ping, how long they have been in, and a button to remove them),
- * what has happened, a line to say to everyone, where players find this
- * computer - and the way into the lobby, or to close it.
+ * tokens, ping, how long they have been in, and buttons to remove or ban
+ * them), what has happened, the accounts kept here (with a way to reset a
+ * forgotten PIN) and the bans, a line to say to everyone, where players find
+ * this computer - and the way into the lobby, or to close it. Players'
+ * addresses are not shown: the host never keeps them, except in a ban.
  */
 final class ServerScreen extends Screen {
 
@@ -24,14 +27,24 @@ final class ServerScreen extends Screen {
     private final CompletableFuture<String> internet = Addresses.publicAddress();
     private float logScroll;
     private boolean confirmClose;
+    /** The lower list: what has happened, the accounts, or the bans. */
+    private int tab;
+    /** A button waiting to be pressed again to be sure ("ban:3", "pin:Larson"), and until when. */
+    private String sure;
+    private double sureUntil, time;
 
     ServerScreen(Arcade arcade) {
         super(arcade);
         this.backdrop = new Backdrop(arcade);
+        // (--open=accounts or bans: that list showing, as the README's pictures were taken)
+        String open = arcade.options().open();
+        if ("accounts".equals(open)) tab = 1;
+        else if ("bans".equals(open)) tab = 2;
     }
 
     @Override
     public void update(double dt) {
+        time += dt;
         Server s = arcade.server();
         if (s == null || !s.running()) {
             arcade.stopServer();
@@ -67,8 +80,8 @@ final class ServerScreen extends Screen {
         List<Server.PlayerInfo> players = s.players();
         ui.text(ui.body, "Players  " + players.size() + " / " + s.config().maxPlayers(), cx, cy, Theme.TITLE);
         float ty = cy + 30;
-        float[] col = {0, leftW * 0.30f, leftW * 0.60f, leftW * 0.72f, leftW * 0.85f};
-        String[] head = {"Name", "Address", "Ping", "In for", ""};
+        float[] col = {0, leftW * 0.30f, leftW * 0.47f, leftW * 0.59f, leftW * 0.70f, leftW * 0.85f};
+        String[] head = {"Name", "Tokens", "Ping", "In for", "", ""};
         for (int i = 0; i < head.length; i++) ui.text(ui.tiny, head[i], cx + col[i], ty, Theme.HINT);
         ty += 20;
         if (players.isEmpty()) {
@@ -77,40 +90,58 @@ final class ServerScreen extends Screen {
         }
         int shown = 0;
         for (Server.PlayerInfo p : players) {
-            if (shown++ >= 10) {
-                ui.text(ui.small, "and " + (players.size() - 10) + " more", cx, ty, Theme.ITEM_DISABLED);
+            if (shown++ >= 8) {
+                ui.text(ui.small, "and " + (players.size() - 8) + " more", cx, ty, Theme.ITEM_DISABLED);
                 ty += 24;
                 break;
             }
             ui.rect(cx, ty - 2, leftW, 30, Theme.withAlpha(Theme.BUTTON, shown % 2 == 0 ? 0.5f : 0.25f));
-            ui.text(ui.small, Neon.fit(ui, p.name(), col[1] - 8), cx + col[0] + 4, ty + 5, Theme.ITEM);
-            ui.text(ui.small, Neon.fit(ui, p.address(), col[2] - col[1] - 8), cx + col[1], ty + 5, Theme.ITEM);
+            String name = p.name() + (p.cabinet() == null ? "" : "  (at " + p.cabinet() + ")");
+            ui.text(ui.small, Neon.fit(ui, name, col[1] - 8), cx + col[0] + 4, ty + 5, Theme.ITEM);
+            ui.text(ui.small, String.format(Locale.ROOT, "%,d", p.tokens()), cx + col[1], ty + 5, Theme.ITEM);
             ui.text(ui.small, p.pingMs() < 0 ? "-" : p.pingMs() + " ms" + (p.udp() ? "" : " (TCP)"), cx + col[2],
                     ty + 5, p.pingMs() > 150 ? Theme.WARNING : Theme.ITEM);
             ui.text(ui.small, time(p.seconds()), cx + col[3], ty + 5, Theme.ITEM);
-            if (ui.button("Remove", cx + col[4], ty, leftW - col[4], 26)) s.kick(p.id(), "");
+            if (ui.button("Remove", cx + col[4], ty, col[5] - col[4] - 6, 26)) s.kick(p.id(), "");
+            if (sureButton("ban:" + p.id(), "Ban", cx + col[5], ty, leftW - col[5], 26)) {
+                s.ban(p.id(), "");
+            }
             ty += 32;
         }
 
-        // --- what has happened
+        // --- what has happened, the accounts, the bans
         ty += 10;
-        ui.text(ui.body, "What has happened", cx, ty, Theme.TITLE);
-        ty += 28;
-        float logH = y + h - 80 - ty;
-        List<String> log = s.log();
-        float line = ui.small.lineHeight() + 2;
-        float total = log.size() * line;
-        if (ui.hover(cx, ty, leftW, logH)) logScroll -= (float) in.scroll() * 3 * line;
-        logScroll = Math.max(0, Math.min(Math.max(0, total - logH), logScroll));
-        ui.rect(cx, ty, leftW, logH, Theme.withAlpha(Theme.SOOT, 0.6f));
-        ui.clip(cx, ty, leftW, logH);
-        // the newest at the foot, scrolled up from there
-        float ly = ty + logH - 6 - total + logScroll;
-        for (String l : log) {
-            if (ly > ty - line && ly < ty + logH) ui.text(ui.small, Neon.fit(ui, l, leftW - 16), cx + 8, ly, Theme.ITEM);
-            ly += line;
+        List<Server.AccountInfo> accounts = s.accounts();
+        List<Server.BanInfo> bans = s.bans();
+        String[] tabs = {"What has happened", "Accounts (" + accounts.size() + ")", "Bans (" + bans.size() + ")"};
+        float tx = cx;
+        for (int i = 0; i < tabs.length; i++) {
+            float tw = ui.body.width(tabs[i]) + 18;
+            if (ui.button(tabs[i], tx, ty - 4, tw, 28, tab == i, true)) tab = i;
+            tx += tw + 6;
         }
-        ui.unclip();
+        ty += 32;
+        float logH = y + h - 80 - ty;
+        ui.rect(cx, ty, leftW, logH, Theme.withAlpha(Theme.SOOT, 0.6f));
+        if (tab == 0) {
+            List<String> log = s.log();
+            float line = ui.small.lineHeight() + 2;
+            float total = log.size() * line;
+            if (ui.hover(cx, ty, leftW, logH)) logScroll -= (float) in.scroll() * 3 * line;
+            logScroll = Math.max(0, Math.min(Math.max(0, total - logH), logScroll));
+            ui.clip(cx, ty, leftW, logH);
+            // the newest at the foot, scrolled up from there
+            float ly = ty + logH - 6 - total + logScroll;
+            for (String l : log) {
+                if (ly > ty - line && ly < ty + logH) ui.text(ui.small, Neon.fit(ui, l, leftW - 16), cx + 8, ly, Theme.ITEM);
+                ly += line;
+            }
+            ui.unclip();
+        } else if (tab == 1) {
+            accounts(s, accounts, cx, ty, leftW, logH);
+        } else {
+            bans(s, bans, cx, ty, leftW, logH);
+        }
 
         // --- the right: where players find this computer, saying something, the way in and out
         float ry = cy;
@@ -160,6 +191,92 @@ final class ServerScreen extends Screen {
             confirmClose = true;
         }
         ui.end();
+    }
+
+    /** The accounts kept here: what each has, when it was last seen, and resetting a forgotten PIN. */
+    private void accounts(Server s, List<Server.AccountInfo> list, float x, float y, float w, float h) {
+        float[] col = {8, w * 0.27f, w * 0.39f, w * 0.51f, w * 0.60f, w * 0.80f};
+        String[] head = {"Account", "Tokens", "Tickets", "Prizes", "Last seen", ""};
+        for (int i = 0; i < head.length; i++) ui.text(ui.tiny, head[i], x + col[i], y + 4, Theme.HINT);
+        Path folder = s.vaultFolder();
+        float top = y + 24, bottom = y + h - (folder != null ? 22 : 4), row = 28;
+        if (list.isEmpty()) {
+            ui.text(ui.small, "No accounts yet: each player makes one the first time they join.", x + 8, top,
+                    Theme.ITEM_DISABLED);
+        }
+        // as many rows as fit; the last says how many more there are when they do not all fit
+        int fit = Math.max(1, (int) ((bottom - top) / row));
+        int shown = list.size() <= fit ? list.size() : fit - 1;
+        float ry = top;
+        for (int i = 0; i < shown; i++) {
+            Server.AccountInfo a = list.get(i);
+            String name = a.name() + (a.online() ? "  (in)" : "") + (a.banned() ? "  (banned)" : "");
+            ui.text(ui.small, Neon.fit(ui, name, col[1] - col[0] - 6), x + col[0], ry + 4,
+                    a.banned() ? Theme.WARNING : a.online() ? Theme.OK : Theme.ITEM);
+            ui.text(ui.small, String.format(Locale.ROOT, "%,d", a.tokens()), x + col[1], ry + 4, Theme.ITEM);
+            ui.text(ui.small, String.format(Locale.ROOT, "%,d", a.tickets()), x + col[2], ry + 4, Theme.ITEM);
+            ui.text(ui.small, String.valueOf(a.prizes()), x + col[3], ry + 4, Theme.ITEM);
+            ui.text(ui.small, seen(a.lastSeen()), x + col[4], ry + 4, Theme.ITEM);
+            if (a.pinReset()) {
+                ui.text(ui.tiny, "PIN reset", x + col[5], ry + 6, Theme.HINT);
+            } else if (sureButton("pin:" + a.name(), "Reset PIN", x + col[5], ry, w - col[5] - 8, 24)) {
+                s.resetPin(a.name());
+            }
+            ry += row;
+        }
+        if (shown < list.size()) {
+            ui.text(ui.small, "and " + (list.size() - shown) + " more (the dedicated server's accounts command lists"
+                    + " them all)", x + 8, ry + 4, Theme.ITEM_DISABLED);
+        }
+        if (folder != null) {
+            ui.text(ui.tiny, Neon.fit(ui, "Kept encrypted in " + folder, w - 16), x + 8, y + h - 18, Theme.ITEM_DISABLED);
+        }
+    }
+
+    /** The bans: whose, why, when, and lifting one. */
+    private void bans(Server s, List<Server.BanInfo> list, float x, float y, float w, float h) {
+        float ry = y + 8;
+        if (list.isEmpty()) {
+            ui.paragraph(ui.small, "No bans. Ban a player while they are in the lobby (Ban, above): their account, and"
+                    + " the internet address they are on, are kept out. That address is the only one this lobby ever"
+                    + " keeps.", x + 8, ry, w - 16, Theme.ITEM_DISABLED);
+            return;
+        }
+        for (Server.BanInfo b : list) {
+            if (ry > y + h - 30) break;
+            String what = (b.account() == null ? "An address" : b.account()) + (b.address() ? " and their address" : "")
+                    + (b.why() == null || b.why().isBlank() ? "" : ": " + b.why());
+            ui.text(ui.small, Neon.fit(ui, what, w - 150), x + 8, ry + 5, Theme.ITEM);
+            if (sureButton("unban:" + b.index() + ":" + b.when(), "Lift the ban", x + w - 136, ry, 128, 26)) {
+                s.unban(b.index());
+            }
+            ry += 32;
+        }
+    }
+
+    /** A button pressed twice to be sure: the first press asks "Sure?" for a few seconds. */
+    private boolean sureButton(String key, String label, float x, float y, float w, float h) {
+        boolean asking = key.equals(sure) && time < sureUntil;
+        if (ui.button(asking ? "Sure?" : label, x, y, w, h, asking, true)) {
+            if (asking) {
+                sure = null;
+                return true;
+            }
+            sure = key;
+            sureUntil = time + 3;
+        }
+        return false;
+    }
+
+    /** When an account was last seen ({@code Instant} text), in this computer's time: "2026-12-02 09:30". */
+    static String seen(String instant) {
+        if (instant == null || instant.isBlank()) return "-";
+        try {
+            return java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
+                    .format(java.time.Instant.parse(instant).atZone(java.time.ZoneId.systemDefault()));
+        } catch (RuntimeException e) {
+            return instant;
+        }
     }
 
     /** "45 s", "12 min", "2 h 5 min". */

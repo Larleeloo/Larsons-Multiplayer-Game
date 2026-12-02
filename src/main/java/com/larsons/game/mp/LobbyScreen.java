@@ -12,6 +12,7 @@ import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Session;
+import com.larsons.game.tokens.Tokens;
 import com.larsons.game.ui.Theme;
 
 import java.util.ArrayList;
@@ -22,8 +23,9 @@ import java.util.Locale;
  * Being in the lobby: walking round the arcade in first person (or from
  * behind, V / Y), everyone else drawn where the host says they are, their
  * names over their heads and what they say in the chat - emotes, the
- * cabinets and machines to walk up to and use, the mirror to change one's
- * look at, and the pause menu.
+ * cabinets and machines to walk up to and use (sitting down at a cabinet
+ * opens its game and the wager: {@link CabinetPanel}), the mirror to change
+ * one's look at, the player's tokens, and the pause menu.
  *
  * <p>The keyboard and mouse: WASD to move, the mouse to look, Space to jump,
  * C or Ctrl to crouch, Shift to sprint, Alt to walk, E to use, Enter or T to
@@ -51,6 +53,8 @@ final class LobbyScreen extends Screen {
     private int wheelPick = -1;
     private World.Usable usable;
     private double time;
+    /** The cabinet the player sits at (null: none). */
+    private CabinetPanel cabinetPanel;
     /** A menu the command line opened ({@code --open=...}), kept open for its picture. */
     private boolean opened, holdWheel, holdPlayers, holdOrbit, holdCrouch;
     /**
@@ -92,17 +96,27 @@ final class LobbyScreen extends Screen {
 
     @Override
     public boolean playing() {
-        return !paused && !chatOpen;
+        return !paused && !chatOpen && cabinetPanel == null;
     }
 
     @Override
     public boolean mouseLook() {
-        return !paused && !chatOpen && arcade.session() != null && arcade.session().joined();
+        return !paused && !chatOpen && cabinetPanel == null && arcade.session() != null && arcade.session().joined();
     }
 
     @Override
     public float toastLift() {
-        return 150;
+        return underCabinet() ? ui.height() - cabinetPanel.bottom() - 54 : 150;
+    }
+
+    @Override
+    public int toastRoom() {
+        return underCabinet() ? 2 : 4;
+    }
+
+    /** Whether the toasts go under the cabinet's panel: there is room there for two. */
+    private boolean underCabinet() {
+        return cabinetPanel != null && ui.height() - cabinetPanel.bottom() >= 94;
     }
 
     // ------------------------------------------------------------------ input
@@ -124,7 +138,7 @@ final class LobbyScreen extends Screen {
         Input in = ui.input();
         LobbySettings ls = arcade.lobby();
         if (!Field.anyTyping()) {
-            if (in.pressed(Action.PAUSE)) {
+            if (cabinetPanel == null && in.pressed(Action.PAUSE)) {
                 in.consume(Action.PAUSE);
                 if (wheelOpen) {
                     wheelOpen = false;
@@ -136,7 +150,7 @@ final class LobbyScreen extends Screen {
                     Sounds.play(SoundKeys.ui("pause"));
                 }
             }
-            if (!paused && !chatOpen && in.pressed(Action.CHAT)) {
+            if (!paused && !chatOpen && cabinetPanel == null && in.pressed(Action.CHAT)) {
                 in.consume(Action.CHAT);
                 chatOpen = true;
                 chat.text = "";
@@ -149,7 +163,7 @@ final class LobbyScreen extends Screen {
                 ls.save();
             }
         }
-        boolean menus = paused || chatOpen;
+        boolean menus = paused || chatOpen || cabinetPanel != null;
         PlayerInput want = arcade.steer();
         orbiting = !menus && !wheelOpen && (in.down(Action.LOBBY_ORBIT) || holdOrbit);
         if (!menus) look(dt, in, ls);
@@ -263,16 +277,24 @@ final class LobbyScreen extends Screen {
                 arcade.show(new WardrobeScreen(arcade, this));
             }
             case "cabinet" -> {
+                Session s = arcade.session();
+                if (s == null) return;
                 Sounds.play(SoundKeys.ui("select"));
-                arcade.toast(u.label() + ": its game is coming soon!", Theme.BRASS_LIGHT);
+                s.sitDown(u.id());
+                cabinetPanel = new CabinetPanel(arcade, u.id(), u.label());
             }
             default -> {
                 Sounds.play(SoundKeys.ui("select"));
+                Protocol.Wallet wallet = arcade.session() == null ? null : arcade.session().wallet();
+                long tokens = wallet == null ? 0 : wallet.tokens(), tickets = wallet == null ? 0 : wallet.tickets();
+                int prizes = wallet == null ? 0 : wallet.prizes();
                 arcade.toast(switch (u.id()) {
                     case "vending" -> "Clunk - a snack drops out. (For show, for now.)";
                     case "claw" -> "The claw closes on a plush... and drops it. Of course.";
-                    case "tokens" -> "Tokens come with the cabinets' games, soon.";
-                    case "prizes" -> "Win tickets at the cabinets (soon) to spend here.";
+                    case "tokens" -> "You have " + Tokens.count(tokens, "token") + ". The first sign-in of each day brings "
+                            + Tokens.DAILY_LEAST + " to " + Tokens.DAILY_MOST + " more.";
+                    case "prizes" -> Tokens.count(tickets, "ticket") + " and " + (prizes == 1 ? "1 prize" : prizes
+                            + " prizes") + " to your name. The counter opens when there are cosmetics to win.";
                     case "air_hockey" -> "Air hockey is coming soon - find someone to play.";
                     default -> u.label() + ": coming soon!";
                 }, Theme.BRASS_LIGHT);
@@ -281,8 +303,9 @@ final class LobbyScreen extends Screen {
     }
 
     /**
-     * {@code --open=pause|chat|wheel|players|orbit|crouch|down} (several joined by {@code +}): that menu up from the
-     * start; orbit: the player seen from in front; crouch: crouching; down: looking down at the feet.
+     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|cabinet|ready} (several joined by {@code +}): that
+     * menu up from the start; orbit: the player seen from in front; crouch: crouching; down: looking down at the
+     * feet; cabinet: sitting down at the nearest cabinet; ready (after cabinet): wagering ten and ready there.
      */
     private void openAsAsked(String asked) {
         if (asked == null) return;
@@ -302,6 +325,24 @@ final class LobbyScreen extends Screen {
             }
             case "crouch" -> holdCrouch = true;
             case "down" -> pitch = -1.0;
+            case "cabinet" -> {
+                // sit down at the cabinet nearest the player
+                Session s = arcade.session();
+                PlayerState now = s == null ? null : s.meNow();
+                World.Usable best = null;
+                if (s != null && s.world() != null && now != null) {
+                    for (World.Usable u : s.world().usables()) {
+                        if (!"cabinet".equals(u.kind())) continue;
+                        if (best == null || Math.hypot(u.x() - now.x, u.z() - now.z)
+                                < Math.hypot(best.x() - now.x, best.z() - now.z)) best = u;
+                    }
+                }
+                if (best != null) use(best);
+            }
+            case "ready" -> {
+                // (after cabinet: a wager of ten and ready, once someone else sits there)
+                if (cabinetPanel != null) cabinetPanel.autoReady(10);
+            }
             default -> { }
         }
     }
@@ -432,6 +473,7 @@ final class LobbyScreen extends Screen {
         ui.begin();
         if (!arcade.hideHud()) hud(s, me, firstPerson);
         if (wheelOpen) wheel();
+        if (cabinetPanel != null && !paused && !cabinetPanel.draw(s, dt)) cabinetPanel = null;
         if (paused) pauseMenu(s);
         ui.end();
     }
@@ -479,7 +521,7 @@ final class LobbyScreen extends Screen {
             ui.disc(w / 2, h / 2, 3.5f, Theme.withAlpha(Theme.SOOT, 0.6f));
             ui.disc(w / 2, h / 2, 2, Theme.withAlpha(Theme.TITLE, 0.85f));
         }
-        if (usable != null && !paused && !chatOpen) {
+        if (usable != null && !paused && !chatOpen && cabinetPanel == null) {
             String key = in.label(Action.PLAY);
             String verb = switch (usable.kind()) {
                 case "cabinet" -> "Play";
@@ -487,6 +529,8 @@ final class LobbyScreen extends Screen {
                 default -> "Use";
             };
             String what = "wardrobe".equals(usable.kind()) ? "" : usable.label();
+            Session.Cabinet at = "cabinet".equals(usable.kind()) ? s.cabinet(usable.id()) : null;
+            if (at != null) what += "  ·  " + at.state().seats().size() + " here";
             float kw = ui.body.width(key) + 18;
             float tw = ui.body.width(verb) + (what.isEmpty() ? 0 : ui.small.width("  " + what));
             float pw = kw + tw + 28, px = (w - pw) / 2, py = h / 2 + 48;
@@ -507,12 +551,19 @@ final class LobbyScreen extends Screen {
                 + (arcade.server() != null ? "  ·  hosting" : "");
         Neon.text(ui, ui.body, place, 18, 14, Theme.BRASS_LIGHT);
         ui.text(ui.tiny, sub, 19, 40, Theme.HINT);
+        Protocol.Wallet wallet = s.wallet();
+        if (wallet != null && cabinetPanel == null) {     // (the cabinet's panel says it, over where it would be)
+            String money = Tokens.count(wallet.tokens(), "token") + "  ·  " + Tokens.count(wallet.tickets(), "ticket")
+                    + (wallet.prizes() > 0 ? "  ·  " + (wallet.prizes() == 1 ? "1 prize" : wallet.prizes() + " prizes")
+                    : "");
+            ui.text(ui.small, money, 19, 58, Theme.ITEM_SELECTED);
+        }
 
         chatBox(s, lines, now);
         if ((in.down(Action.PLAYERS) || holdPlayers) && !paused && !chatOpen) players(s);
 
         // the foot: what to press
-        if (!chatOpen && !paused) {
+        if (!chatOpen && !paused && cabinetPanel == null) {
             String hints = in.usingPad()
                     ? in.label(Action.PLAY) + " use  ·  " + in.label(Action.JUMP) + " jump  ·  "
                     + in.label(Action.LOBBY_CROUCH) + " crouch  ·  " + in.label(Action.EMOTE_WHEEL) + " emotes  ·  "
@@ -621,8 +672,10 @@ final class LobbyScreen extends Screen {
         float x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
         ui.panel(x, y, w, h);
         Neon.centred(ui, ui.large, "Paused", x + w / 2, y + 18, Theme.TITLE);
-        ui.text(ui.tiny, "The lobby carries on around you", x + (w - ui.tiny.width("The lobby carries on around you")) / 2,
-                y + 54, Theme.HINT);
+        Protocol.Wallet wallet = s.wallet();
+        String who = (s.account() == null ? "The lobby carries on around you" : "Signed in as " + s.account()
+                + (wallet == null ? "" : "  ·  " + Tokens.count(wallet.tokens(), "token")));
+        ui.text(ui.tiny, who, x + (w - ui.tiny.width(who)) / 2, y + 54, Theme.HINT);
         float by = y + 82, bx = x + 30, bw = w - 60;
         if (ui.button("Back to the arcade", bx, by, bw, bh)) resume();
         by += bh + gap;

@@ -8,13 +8,14 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
 
 /**
  * Connecting to a host: their address (an IP address like 203.0.113.7, or a
- * name, with {@code :port} or without), the port, the player's name - and
- * the places joined before, one click away.
+ * name, with {@code :port} or without), the port - and the places joined
+ * before, one click away. The host then asks for the player's account there
+ * ({@link ConnectingScreen}).
  */
 final class JoinScreen extends Screen {
 
     private final Backdrop backdrop;
-    private final Field address, port, name;
+    private final Field address, port;
     private String error;
 
     JoinScreen(Arcade arcade) {
@@ -23,7 +24,6 @@ final class JoinScreen extends Screen {
         LobbySettings ls = arcade.lobby();
         address = Field.text(ls.lastAddress, 120);
         port = Field.digits(String.valueOf(ls.lastPort), 5);
-        name = Field.text(ls.name, Protocol.MAX_NAME);
     }
 
     /** What went wrong the last time, to show under the fields. */
@@ -58,9 +58,8 @@ final class JoinScreen extends Screen {
         go |= port.draw(ui, fx, cy, 110, rh, String.valueOf(Protocol.DEFAULT_PORT));
         ui.text(ui.small, "unless the address has one", fx + 124, cy + 11, Theme.ITEM_DISABLED);
         cy += rh + gap;
-        Neon.label(ui, "Your name", cx, cy, rh);
-        go |= name.draw(ui, fx, cy, fw, rh, "Player");
-        cy += rh + gap + 8;
+        cy += Neon.note(ui, "Then sign in: each lobby keeps its own accounts (a name and a PIN), and what you win"
+                + " there.", cx, cy, cw) + 12;
 
         if (!ls.recent.isEmpty()) {
             ui.text(ui.body, "Joined before", cx, cy, Theme.TITLE);
@@ -112,10 +111,6 @@ final class JoinScreen extends Screen {
             error = e.getMessage();
             return;
         }
-        LobbySettings ls = arcade.lobby();
-        String n = Protocol.cleanName(name.text);
-        ls.name = n.isEmpty() ? "Player" : n;
-        ls.save();
         error = null;
         arcade.join(t.host(), t.port());
         arcade.show(new ConnectingScreen(arcade, this));

@@ -156,12 +156,11 @@ public final class Link {
         return outbox.size();
     }
 
-    /** Who is at the other end, "203.0.113.7:51234". */
-    public String remote() {
-        var a = socket.getRemoteSocketAddress();
-        return a == null ? "?" : a.toString().replaceFirst("^.*/", "");
-    }
-
+    /**
+     * The address at the other end: for the host's checks while the
+     * connection is open (a ban, too many from one place), never to be
+     * written down - see {@link Server}'s note on addresses.
+     */
     public java.net.InetAddress remoteAddress() {
         return socket.getInetAddress();
     }

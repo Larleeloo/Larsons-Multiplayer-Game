@@ -51,18 +51,20 @@ class LoopbackTest {
         return s;
     }
 
+    /** Joining as {@code name}: signing in to that account by itself (made the first time). */
     private Session join(Server s, String name) {
-        Session j = Session.join("127.0.0.1", s.port(), name, Appearance.defaults());
+        Session j = Session.join("127.0.0.1", s.port(), Appearance.defaults(),
+                new Session.Credentials(name, AccountsTest.PIN));
         open.add(j);
         return j;
     }
 
     /** Run the sessions' frames (120 a second) until {@code done}, or fail after {@code seconds}. */
-    private static void run(double seconds, BooleanSupplier done, Session... sessions) {
+    static void run(double seconds, BooleanSupplier done, Session... sessions) {
         run(seconds, done, null, sessions);
     }
 
-    private static void run(double seconds, BooleanSupplier done, PlayerInput[] wants, Session... sessions) {
+    static void run(double seconds, BooleanSupplier done, PlayerInput[] wants, Session... sessions) {
         long end = System.nanoTime() + (long) (seconds * 1e9);
         long last = System.nanoTime();
         while (System.nanoTime() < end) {
@@ -148,15 +150,6 @@ class LoopbackTest {
     }
 
     @Test
-    void theSameNameTwiceIsMadeDifferent() throws Exception {
-        Server server = host(16);
-        Session a = join(server, "Sam"), b = join(server, "Sam");
-        run(5, () -> a.joined() && b.joined(), a, b);
-        run(2, () -> a.person(b.myId()) != null && b.person(a.myId()) != null, a, b);
-        assertNotEquals(a.person(a.myId()).name, a.person(b.myId()).name);
-    }
-
-    @Test
     void aFullLobbySaysSo() throws Exception {
         Server server = host(1);
         Session a = join(server, "First");
@@ -165,6 +158,22 @@ class LoopbackTest {
         run(5, () -> b.ended() != null, a, b);
         assertTrue(b.refused());
         assertTrue(b.ended().contains("full"), b.ended());
+    }
+
+    @Test
+    void theHostAsksEachPlayerToSignIn() throws Exception {
+        Server server = host(16);
+        Session s = Session.join("127.0.0.1", server.port(), "Newcomer", Appearance.defaults());
+        open.add(s);
+        run(5, s::waitingForSignIn, s);
+        assertEquals("Test Arcade", s.signInPrompt().lobby());
+        assertEquals(com.larsons.game.GameVersion.NUMBER, s.signInPrompt().version());
+        assertEquals(Protocol.SIGN_IN_TRIES, s.signInPrompt().triesLeft());
+        assertFalse(s.joined());
+        assertTrue(server.players().isEmpty(), "nobody is in before signing in");
+        s.createAccount("Newcomer", AccountsTest.PIN);
+        run(5, s::joined, s);
+        assertEquals("Newcomer", s.account());
     }
 
     @Test
