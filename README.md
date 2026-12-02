@@ -62,9 +62,9 @@ networking, characters and room. The models come from the
   name and a six-digit PIN - or to make one. The host keeps the accounts,
   encrypted, with a hash of each PIN (never the PIN itself).
 - **Tokens, tickets and prizes.** The first sign-in of each day brings 50 to
-  200 tokens. Sit down at a cabinet, wager some (or none) and play: the
-  places are paid in tokens, tickets and prizes by the reward table, more
-  the more players there are. Tickets will buy cosmetics, and prizes come
+  200 tokens. Sit down at a cabinet, wager some and play: the places are
+  paid in tokens, tickets and prizes by the reward table, more the more
+  players there are. No wager, no reward: with none you play for fun. Tickets will buy cosmetics, and prizes come
   from the prize counter, once those open.
 - **The arcade.** A room 30 by 20 metres: 29 arcade cabinets in rows, three
   pinball tables, an air hockey table, a claw machine, a prize counter with its
@@ -245,7 +245,7 @@ are, how many players are in and your ping; the foot of the screen, what to
 press. Walk up to something and look at it, and its name and what **E** (or
 **X**) does show under the middle of the screen:
 
-- **A cabinet**: sit down at its game, with a wager if you like
+- **A cabinet**: sit down at its game, with a wager to play for rewards
   ([Tokens and wagers](#tokens-and-wagers)). Its label says how many are there.
 - **The mirror** by the entrance, under the STYLE sign: the wardrobe.
 - **The token machine** says how many tokens you have, the **prize counter**
@@ -286,30 +286,34 @@ counter once it opens. All three belong to your account in that lobby: the
 host keeps them.
 
 <p align="center">
-  <img src="docs/arcade/cabinet.png" width="70%" alt="Sitting at a cabinet: the players there, each one's wager and that they are ready, what each place would bring, and the round about to start">
+  <img src="docs/arcade/cabinet.png" width="70%" alt="Sitting at a cabinet during a round of Lucky Draw: each player's wager and the number they drew, what each place would win, and Leave, which loses the wager">
 </p>
 
 **At a cabinet** (walk up, **E**) a panel shows its game, who else is sitting
 there, each one's **wager** and whether they are ready, and what each place
 would bring with as many players as are there and the wager you set. Set a
-wager with the buttons or type it - **none at all is fine** - and press
-**Ready**. When everyone sitting there is ready, a few seconds count down
-(anyone can change their mind), the wagers are **staked** - taken from each
-player's tokens - and the round is played. Then each place is paid by the
-table below and the panel shows what everyone won; **Ready for the next
-round** goes again with the same players. **Get up** (or Esc) leaves.
+wager with the buttons or type it and press **Ready**. A wager is optional,
+but **no wager, no reward**: a player who wagers nothing plays for fun and
+wins nothing, not even a prize. When everyone sitting there is ready, a few
+seconds count down (anyone can change their mind), the wagers are
+**staked** - taken from each player's tokens and spent, never given back -
+and the round is played. Then each place is paid by the table below and the
+panel shows what everyone won; **Ready for the next round** goes again with
+the same players. **Get up** (or Esc) leaves.
 
 - Leaving during a round loses what you staked on it.
 - Alone at a cabinet you play for fun: nothing is staked or won (rewards for
   playing alone come later).
-- If the lobby closes during a round, every wager on it is given back.
+- If the lobby closes during a round, before it is played out, every wager
+  on it is given back: the one time a wager comes back.
 - Until each cabinet has its own game, they all run **Lucky Draw**: every
   player draws a number from 1 to 99 (no two the same) and the highest wins.
 
-**The reward table** (TW: the tokens you wagered). What it gives is what comes
-back to you, the wager included: first of two or three gets the wager back
-and ten times it in tickets; a place not listed loses the wager. Every amount
-is rounded up.
+**The reward table** (TW: the tokens you wagered). The wager was spent when
+the round began; what the table gives is all that a place wins - first of
+two or three who wagered 10 wins 10 tokens and 100 tickets. A place not
+listed wins nothing, and so does a player with no wager (the prizes and the
+11+ bonuses too). Every amount is rounded up.
 
 | Place | Players | Tokens | Tickets | Prizes |
 |---|---|---|---|---|

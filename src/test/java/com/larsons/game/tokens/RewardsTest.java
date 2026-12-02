@@ -56,9 +56,9 @@ class RewardsTest {
         assertEquals(2, r(6, 11, 3).tokens());            // 0.5 x 3 = 1.5
         assertEquals(17, r(3, 11, 3).tokens());           // 1.5 x 3 + 12 = 16.5
         assertEquals(new Reward(1, 5, 0), r(4, 6, 1));    // 0.7 x 1 = 0.7
-        // the table's multipliers against exact arithmetic, for every wager up to 2,000
+        // the table's multipliers against exact arithmetic, for every wager from 1 to 2,000 (none wins nothing)
         int[][] lines = {{1, 4, 13, 150}, {3, 4, 7, 50}, {1, 6, 25, 350}, {3, 11, 15, 500}, {6, 11, 5, 20}};
-        for (long w = 0; w <= 2000; w++) {
+        for (long w = 1; w <= 2000; w++) {
             for (int[] l : lines) {
                 Reward got = r(l[0], l[1], w);
                 long bonus = l[1] >= 11 && l[0] == 3 ? 12 : 0, ticketBonus = l[1] >= 11 && l[0] == 3 ? 50 : 0;
@@ -75,12 +75,14 @@ class RewardsTest {
     }
 
     @Test
-    void noWagerGivesOnlyWhatTheTableGivesBesidesTheWager() {
-        assertEquals(Reward.NONE, r(1, 2, 0));
-        assertEquals(new Reward(0, 0, 1), r(1, 4, 0));    // the table's prize comes whatever the wager
-        assertEquals(new Reward(50, 200, 4), r(1, 11, 0));
-        assertEquals(new Reward(5, 10, 0), r(4, 11, 0));
-        assertEquals(Reward.NONE, r(5, 11, 0));
+    void noWagerWinsNothingNotEvenThePrizesOrTheBonuses() {
+        for (int n = 2; n <= 16; n++) {
+            for (int place = 1; place <= n; place++) assertEquals(Reward.NONE, r(place, n, 0), place + " of " + n);
+        }
+        // a single token is a wager: the prizes and the 11+ bonuses come with it
+        assertEquals(new Reward(2, 15, 1), r(1, 4, 1));          // 1.3 x 1, rounded up
+        assertEquals(new Reward(6 + 50, 200 + 200, 4), r(1, 11, 1));
+        assertEquals(new Reward(1 + 5, 10 + 10, 0), r(4, 11, 1));
     }
 
     @Test

@@ -149,7 +149,7 @@ final class CabinetPanel {
                 if (phase == Match.Phase.RESULTS && seat.playing() && !seat.forfeited()) {
                     Reward r = new Reward(seat.tokens(), seat.tickets(), seat.prizes());
                     String won = Tokens.place(seat.place()) + ": " + (r.any() ? short_(r) : seat.staked() > 0 ? "lost the wager"
-                            : "-");
+                            : "no wager, no reward");
                     ui.text(ui.small, Neon.fit(ui, won, cw - col[3] - 8), cx + col[3], ry,
                             r.any() ? Theme.OK : Theme.ITEM_DISABLED);
                 }
@@ -198,8 +198,8 @@ final class CabinetPanel {
         String have = "You have " + Tokens.count(tokens, "token") + (wallet == null ? "" : ", "
                 + Tokens.count(wallet.tickets(), "ticket") + (wallet.prizes() <= 0 ? ""
                 : ", " + (wallet.prizes() == 1 ? "1 prize" : wallet.prizes() + " prizes")));
-        cy += ui.paragraph(ui.small, have + ".  Wagers are optional: staked when the round starts, and the table"
-                + " says what comes back.", cx, cy, cw, Theme.HINT) + 6;
+        cy += ui.paragraph(ui.small, have + ".  No wager, no reward: a wager is spent when the round starts, and"
+                + " the table says what each place wins.", cx, cy, cw, Theme.HINT) + 6;
         int count = Math.max(here, 1);
         cy += odds(cx, cy, cw, count, wager) + 10;
 
@@ -246,8 +246,8 @@ final class CabinetPanel {
             b.append(Tokens.place(place)).append(" ").append(short_(r));
             listed = true;
         }
-        if (!listed) b.append("nothing to win without a wager.");
-        else b.append(wager > 0 ? "  ·  the rest lose their wager." : "  ·  nothing for the rest.");
+        if (!listed) b.append(wager > 0 ? "nothing to win." : "nothing to win without a wager.");
+        else b.append("  ·  the rest lose their wager.");
         return ui.paragraph(ui.small, b.toString(), x, y, w, Theme.ITEM);
     }
 

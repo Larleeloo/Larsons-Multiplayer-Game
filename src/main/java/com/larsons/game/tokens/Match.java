@@ -11,17 +11,19 @@ import java.util.random.RandomGenerator;
  *
  * <ol>
  *   <li><b>Gathering.</b> Players sit down at the cabinet, each sets a wager
- *       (none at all is fine: wagers are optional) and says they are ready.</li>
+ *       (none at all is fine, but then they play for fun: only a wager can
+ *       win anything) and says they are ready.</li>
  *   <li><b>Countdown.</b> Once everyone sitting there is ready, a few seconds
  *       to change their mind (someone new sitting down, or anyone no longer
  *       ready, goes back to gathering).</li>
  *   <li><b>Playing.</b> The wagers are staked - taken from each player's
- *       tokens - and the {@link MatchGame} is played. A player who leaves now
- *       forfeits their stake. With one player alone nothing is staked (the
- *       rewards are for two or more; a lone player plays for fun).</li>
- *   <li><b>Results.</b> Each player's place, and what the reward table gives
- *       for it with as many players as began, is paid; then back to gathering,
- *       with the same players.</li>
+ *       tokens, spent, not to be given back - and the {@link MatchGame} is
+ *       played. A player who leaves now forfeits their stake. With one player
+ *       alone nothing is staked (the rewards are for two or more; a lone
+ *       player plays for fun).</li>
+ *   <li><b>Results.</b> Each player's place, and for each who staked
+ *       something, what the reward table gives for it with as many players as
+ *       began, is paid; then back to gathering, with the same players.</li>
  * </ol>
  *
  * The match never touches an account itself: the host's {@link Bank} does.
@@ -221,10 +223,13 @@ public final class Match {
             if (!s.playing || s.forfeited) continue;
             Integer place = places.get(s.player);
             s.place = place == null ? 0 : place;
-            s.reward = players >= 2 && s.place > 0 ? table.reward(s.place, players, s.staked) : Reward.NONE;
+            // (no wager, no reward: the table is asked only for those who staked something)
+            s.reward = players >= 2 && s.place > 0 && s.staked > 0 ? table.reward(s.place, players, s.staked)
+                    : Reward.NONE;
             if (players >= 2) {
                 String why = Tokens.place(s.place) + " of " + players + " at " + label + ": "
-                        + (s.reward.any() ? s.reward.describe() : s.staked > 0 ? "the wager is lost this time" : "no reward");
+                        + (s.reward.any() ? s.reward.describe() : s.staked > 0 ? "the wager is lost this time"
+                        : "no wager, no reward");
                 bank.pay(s.player, s.place, s.staked, s.reward, why);
             }
         }

@@ -11,7 +11,8 @@ public interface RewardTable {
     /**
      * What the player who came {@code place} (1 for first) of {@code players}
      * receives for wagering {@code wager} tokens: nothing for a place the
-     * table does not list.
+     * table does not list. (A player who wagered nothing wins nothing, and a
+     * {@link Match} does not ask.)
      */
     Reward reward(int place, int players, long wager);
 }

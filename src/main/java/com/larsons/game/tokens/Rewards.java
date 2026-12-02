@@ -24,12 +24,13 @@ import java.util.List;
  *   6th    11+       0.5 TW        2 TW             -
  * </pre>
  *
- * A place the table does not list wins nothing; every amount is rounded up.
- * The wager itself is staked when the game starts (taken from the player),
- * and what the table gives is what comes back: first of two or three gets
- * the wager back and ten times it in tickets, a lower place may get part of
- * it back, and the places not listed lose it. Rounding is done in whole
- * numbers (tenths), so 1.3 times 10 is 13, never 14 from a float's error.
+ * The wager is spent: it is taken from the player when the game starts and
+ * never given back, and what the table gives is all that a place wins (first
+ * of two or three wins as many tokens as were wagered, and ten times that in
+ * tickets). A player who wagered nothing wins nothing - no prizes and none of
+ * the 11+ bonuses either - and a place the table does not list wins nothing.
+ * Every amount is rounded up, in whole numbers (tenths), so 1.3 times 10 is
+ * 13, never 14 from a float's error.
  */
 public final class Rewards {
 
@@ -59,7 +60,8 @@ public final class Rewards {
     public static final RewardTable STANDARD = Rewards::standard;
 
     static Reward standard(int place, int players, long wager) {
-        long tw = Math.max(0, Math.min(Tokens.MAX_WAGER, wager));
+        long tw = Math.min(Tokens.MAX_WAGER, wager);
+        if (tw <= 0) return Reward.NONE;        // no wager, no reward
         for (Line l : LINES) {
             if (l.place() == place && players >= l.fewest() && players <= l.most()) {
                 return new Reward(tenths(l.tokenTenths(), tw) + l.tokenBonus(), tenths(l.ticketTenths(), tw) + l.ticketBonus(),
