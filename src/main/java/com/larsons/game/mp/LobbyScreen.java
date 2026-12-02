@@ -52,7 +52,17 @@ final class LobbyScreen extends Screen {
     private World.Usable usable;
     private double time;
     /** A menu the command line opened ({@code --open=...}), kept open for its picture. */
-    private boolean opened, holdWheel, holdPlayers;
+    private boolean opened, holdWheel, holdPlayers, holdOrbit, holdCrouch;
+    /**
+     * Looking at yourself (LOBBY_ORBIT held): the camera swung round the player by the right stick or
+     * the mouse, all the way to the front, while where they look - and so the way the body faces -
+     * stays put. How far round (0: behind), how high, and how far it has swung in (0..1).
+     */
+    private boolean orbiting;
+    private double orbitYaw, orbitPitch = ORBIT_PITCH, orbitView;
+    private static final double ORBIT_PITCH = -0.18;
+    /** Metres the body is drawn behind a first-person camera (more as its head leans forward). */
+    private static final double FIRST_PERSON_BACK = 0.17;
 
     LobbyScreen(Arcade arcade) {
         super(arcade);
@@ -141,6 +151,7 @@ final class LobbyScreen extends Screen {
         }
         boolean menus = paused || chatOpen;
         PlayerInput want = arcade.steer();
+        orbiting = !menus && !wheelOpen && (in.down(Action.LOBBY_ORBIT) || holdOrbit);
         if (!menus) look(dt, in, ls);
         want.yaw = (float) yaw;
         want.pitch = (float) pitch;
@@ -157,7 +168,7 @@ final class LobbyScreen extends Screen {
         want.moveZ = (float) Math.max(-1, Math.min(1, mz));
         int b = 0;
         if (in.down(Action.JUMP)) b |= PlayerInput.JUMP;
-        if (in.down(Action.LOBBY_CROUCH)) b |= PlayerInput.CROUCH;
+        if (in.down(Action.LOBBY_CROUCH) || holdCrouch) b |= PlayerInput.CROUCH;
         // sprint: held on the keyboard; the left stick clicked on a gamepad, until the stick is let go
         if (in.padPressed(Action.LOBBY_SPRINT)) sprintLatch = !sprintLatch;
         if (Math.hypot(mx, mz) < 0.3) sprintLatch = false;
@@ -221,6 +232,15 @@ final class LobbyScreen extends Screen {
         }
         double k = ls.mouseRadiansPerPixel();
         double inv = ls.invertY ? -1 : 1;
+        if (orbiting) {
+            // round the player, not where they look
+            double rate = ls.padRadiansPerSecond();
+            orbitYaw -= dx * k + curve(sx) * rate * dt;
+            orbitPitch -= dy * k * inv - curve(sy) * rate * 0.7 * dt * inv;
+            orbitPitch = Math.max(-1.2, Math.min(0.5, orbitPitch));
+            orbitYaw = Math.IEEEremainder(orbitYaw, 2 * Math.PI);
+            return;
+        }
         yaw -= dx * k;
         pitch -= dy * k * inv;
         double rate = ls.padRadiansPerSecond();
@@ -260,10 +280,13 @@ final class LobbyScreen extends Screen {
         }
     }
 
-    /** {@code --open=pause|chat|wheel|players}: that menu up from the start. */
-    private void openAsAsked(String what) {
-        if (what == null) return;
-        switch (what) {
+    /**
+     * {@code --open=pause|chat|wheel|players|orbit|crouch|down} (several joined by {@code +}): that menu up from the
+     * start; orbit: the player seen from in front; crouch: crouching; down: looking down at the feet.
+     */
+    private void openAsAsked(String asked) {
+        if (asked == null) return;
+        for (String what : asked.split("[+,]")) switch (what) {
             case "pause" -> paused = true;
             case "chat" -> {
                 chatOpen = true;
@@ -272,6 +295,13 @@ final class LobbyScreen extends Screen {
             }
             case "wheel" -> holdWheel = true;
             case "players" -> holdPlayers = true;
+            case "orbit" -> {
+                holdOrbit = true;
+                orbitYaw = Math.PI;
+                orbitView = 1;
+            }
+            case "crouch" -> holdCrouch = true;
+            case "down" -> pitch = -1.0;
             default -> { }
         }
     }
@@ -343,6 +373,25 @@ final class LobbyScreen extends Screen {
                 cpitch = pitch + (-0.12 - pitch) * e;
             }
         }
+        // looking at yourself: the camera swung round the player to wherever the stick takes it
+        orbitView += ((orbiting ? 1 : 0) - orbitView) * Math.min(1, dt * 6);
+        if (!orbiting && orbitView < 0.01) {
+            orbitYaw = 0;
+            orbitPitch = ORBIT_PITCH;
+        }
+        if (orbitView > 0.001) {
+            double e = orbitView * orbitView * (3 - 2 * orbitView);
+            double oyaw = yaw + orbitYaw, op = orbitPitch;
+            double dx = Math.sin(oyaw) * Math.cos(op), dy = Math.sin(op), dz = Math.cos(oyaw) * Math.cos(op);
+            double tx = me.x, ty = me.y + (me.crouching ? 0.7 : 1.0), tz = me.z;
+            double free = Stage.cast(world, tx, ty, tz, -dx, -dy, -dz, 3.0);
+            double dist = Math.max(0.5, Math.min(2.5, free - 0.25));
+            cx += (tx - dx * dist - cx) * e;
+            cy += (ty - dy * dist - cy) * e;
+            cz += (tz - dz * dist - cz) * e;
+            cyaw += Math.IEEEremainder(oyaw - cyaw, 2 * Math.PI) * e;
+            cpitch += (op - cpitch) * e;
+        }
         stage.camera.x = cx;
         stage.camera.y = Math.min(3.95, cy);
         stage.camera.z = cz;
@@ -359,14 +408,21 @@ final class LobbyScreen extends Screen {
         }
         arcade.crowd().listener(stage.camera.x, stage.camera.y, stage.camera.z, stage.camera.yaw);
 
-        boolean firstPerson = !third && emoteView < 0.3 && fixed == null;
+        boolean firstPerson = !third && emoteView < 0.3 && orbitView < 0.3 && fixed == null;
         stage.begin(dt, fw, fh);
         arcade.crowd().draw(stage.renderer(), s.myId(), -1, null);
         if (mine != null) {
             if (firstPerson) {
-                // the body under the eyes, a little behind them, without its head
-                mine.draw(stage.renderer(), p -> !Avatar.headPart(p), 1, -Math.sin(facing) * 0.17,
-                        -Math.cos(facing) * 0.17);
+                // the body under the eyes, a little behind them, without its head: as far behind as its
+                // head is ahead of where it stands (crouching, it leans forward), so the eyes are never in it
+                double back = FIRST_PERSON_BACK;
+                double[] head = mine.bone("Head");
+                if (head != null) {
+                    double ahead = (head[0] - me.x) * Math.sin(facing) + (head[2] - me.z) * Math.cos(facing);
+                    back += Math.max(0, ahead);
+                }
+                mine.draw(stage.renderer(), p -> !Avatar.headPart(p), 1, -Math.sin(facing) * back,
+                        -Math.cos(facing) * back);
             } else {
                 mine.draw(stage.renderer(), null, 1);
             }
@@ -461,12 +517,12 @@ final class LobbyScreen extends Screen {
                     ? in.label(Action.PLAY) + " use  ·  " + in.label(Action.JUMP) + " jump  ·  "
                     + in.label(Action.LOBBY_CROUCH) + " crouch  ·  " + in.label(Action.EMOTE_WHEEL) + " emotes  ·  "
                     + in.label(Action.CHAT) + " chat  ·  " + in.label(Action.VIEW_TOGGLE) + " view  ·  "
-                    + in.label(Action.PAUSE) + " menu"
+                    + in.label(Action.LOBBY_ORBIT) + " look at yourself  ·  " + in.label(Action.PAUSE) + " menu"
                     : in.labels(Action.MOVE_FORWARD, Action.MOVE_LEFT, Action.MOVE_BACK, Action.MOVE_RIGHT)
                     + " move  ·  " + in.label(Action.JUMP) + " jump  ·  " + in.label(Action.PLAY) + " use  ·  "
                     + in.label(Action.CHAT) + " chat  ·  " + in.label(Action.EMOTE_WHEEL) + " emotes  ·  "
-                    + in.label(Action.VIEW_TOGGLE) + " view  ·  " + in.label(Action.PLAYERS) + " players  ·  "
-                    + in.label(Action.PAUSE) + " menu";
+                    + in.label(Action.VIEW_TOGGLE) + " view  ·  " + in.label(Action.LOBBY_ORBIT) + " look at yourself  ·  "
+                    + in.label(Action.PLAYERS) + " players  ·  " + in.label(Action.PAUSE) + " menu";
             hints = Neon.fit(ui, hints, w - 40);
             ui.text(ui.tiny, hints, (w - ui.tiny.width(hints)) / 2, h - 24, Theme.withAlpha(Theme.HINT, 0.75f));
         }

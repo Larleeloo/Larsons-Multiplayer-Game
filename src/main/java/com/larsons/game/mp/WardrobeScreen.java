@@ -228,21 +228,25 @@ final class WardrobeScreen extends Screen {
             return;
         }
         String tint = slot.tint;
+        if (tint == null) return;                          // (the eyes: their colour is the style)
         ui.text(ui.body, Cosmetics.tintLabel(tint), x, cy, Theme.TITLE);
         if (!slot.key.equals(tint)) {
-            ui.text(ui.tiny, "(shared with the " + shares(slot) + ")", x + ui.body.width(Cosmetics.tintLabel(tint)) + 10,
+            String with = tint.equals("skin") ? "skin" : shares(slot);
+            ui.text(ui.tiny, "(shared with the " + with + ")", x + ui.body.width(Cosmetics.tintLabel(tint)) + 10,
                     cy + 6, Theme.HINT);
         }
         cy += 30;
         int now = Cosmetics.color(look, tint);
-        for (int c : swatches(Cosmetics.swatches(tint), now, x, cy, w)) look = look.withColor(tint, c);
+        for (int c : swatches(Cosmetics.swatches(tint), now, x, cy, w)) {
+            look = tint.equals("skin") ? look.with("skin", hex(c)) : look.withColor(tint, c);
+        }
     }
 
     /** The other slots that share {@code slot}'s colour. */
     private static String shares(Cosmetics.Slot slot) {
         StringBuilder sb = new StringBuilder();
         for (Cosmetics.Slot s : Cosmetics.Slot.values()) {
-            if (s == slot || !s.tint.equals(slot.tint)) continue;
+            if (s == slot || !java.util.Objects.equals(s.tint, slot.tint)) continue;
             sb.append(sb.isEmpty() ? "" : ", ").append(s.label.toLowerCase(java.util.Locale.ROOT));
         }
         return sb.toString();

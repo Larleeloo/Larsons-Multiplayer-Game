@@ -31,6 +31,36 @@ class CosmeticsTest {
         assertNotNull(Cosmetics.worn(a, Cosmetics.Slot.UNDERWEAR));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {Appearance.FEMININE, Appearance.MASCULINE})
+    void theFaceIsPickedFeatureByFeatureAndAlwaysWorn(String body) {
+        Appearance a = Cosmetics.defaults(body);
+        for (Cosmetics.Slot f : Cosmetics.FACE) {
+            assertTrue(f.required(body), f.key + " is always worn");
+            assertNotNull(Cosmetics.worn(a, f), f.key);
+        }
+        // a feature taken off comes back as its first style; one changed is drawn instead of the old
+        Appearance bare = Cosmetics.clean(a.with("nose", null).with("eyes", "violetombre").with("mouth", "heart"));
+        assertEquals("straight", bare.get("nose"));
+        Map<String, List<String>> covers = Map.of();
+        List<String> model = List.of("body", "body_head", "eyes_hazel", "eyes_violetombre", "nose_straight",
+                "nose_button", "mouth_full", "mouth_full~1", "mouth_heart", "mouth_heart~1", "mouth_heart~2");
+        Set<String> show = Cosmetics.parts(bare, model, covers);
+        assertTrue(show.containsAll(List.of("eyes_violetombre", "nose_straight", "mouth_heart", "mouth_heart~1",
+                "mouth_heart~2")), show.toString());
+        assertFalse(show.contains("eyes_hazel"));
+        assertFalse(show.contains("mouth_full~1"), "the other mouth's teeth");
+        // the eyes have no colour of their own to pick; the brows share the hair's, the rest the skin's
+        assertNull(Cosmetics.Slot.EYES.tint);
+        assertEquals("hair", Cosmetics.Slot.BROWS.tint);
+        assertEquals("skin", Cosmetics.Slot.NOSE.tint);
+        // in first person the face is left out with the head
+        for (String p : List.of("eyes_hazel", "brows_soft", "nose_button", "mouth_heart~1", "ears_elven")) {
+            assertTrue(Avatar.headPart(p), p);
+        }
+        assertFalse(Avatar.headPart("shirt_tee"));
+    }
+
     @Test
     void cleaningTakesOffWhatIsNotInTheCatalogueAndPutsOnWhatMustBeWorn() {
         Appearance sent = Appearance.parse("body=feminine;skin=zzzzzz;hat=crown;shirt=tee;shirt.color=nothex;"
@@ -73,7 +103,7 @@ class CosmeticsTest {
         assertFalse(show.contains("body_chest"), "under the tee");
         assertFalse(show.contains("body_groin"), "under the jeans");
         assertTrue(show.contains("body_head"));
-        assertTrue(show.containsAll(Cosmetics.FACE));
+        for (Cosmetics.Slot f : Cosmetics.FACE) assertTrue(show.contains(f.part(Cosmetics.worn(a, f))), "the " + f.key);
 
         Appearance noPants = a.with("pants", null);
         Set<String> show2 = Cosmetics.parts(noPants, Cosmetics.allParts(), covers);
