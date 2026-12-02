@@ -128,7 +128,13 @@ class CosmeticsTest {
         }
         List<String> catalogue = Cosmetics.allParts();
         for (String p : catalogue) assertTrue(parts.contains(p), body + " model has no " + p);
-        for (String p : parts) assertTrue(catalogue.contains(p), body + " model's " + p + " is not in the catalogue");
+        // (a part may come in cells, <part>~k, each hidden by what covers it, and in variants made to lie
+        // over another item, <part>@<item>: both are the item's)
+        for (String p : parts) {
+            assertTrue(catalogue.contains(Cosmetics.item(p)), body + " model's " + p + " is not in the catalogue");
+            String over = Cosmetics.over(p);
+            if (over != null) assertTrue(catalogue.contains(over), body + " model's " + p + " lies over no item");
+        }
         // clothes say what they hide
         assertTrue(coversOf.containsKey("shirt_tee"), "shirt_tee covers nothing");
         assertTrue(coversOf.containsKey("pants_jeans"), "pants_jeans covers nothing");
@@ -152,7 +158,7 @@ class CosmeticsTest {
     @ValueSource(strings = {Appearance.FEMININE, Appearance.MASCULINE})
     void shoesAndSocksFollowTheirOwnFoot(String body) throws Exception {
         Gltf g = Gltf.load(Path.of("assets", "models", Assets.bodyFile(body)));
-        int checked = 0;
+        Set<String> checked = new HashSet<>();
         for (Gltf.Node n : g.nodes) {
             if (n.mesh < 0 || n.skin < 0 || !(n.name.startsWith("shoes_") || n.name.startsWith("socks_"))) continue;
             int[] bones = g.skins.get(n.skin).joints;
@@ -176,8 +182,8 @@ class CosmeticsTest {
                     assertFalse(both, body + " " + n.name + ": a triangle tied to both feet");
                 }
             }
-            checked++;
+            checked.add(Cosmetics.item(n.name));
         }
-        assertEquals(6, checked, "three shoes and three socks");
+        assertEquals(6, checked.size(), "three shoes and three socks: " + checked);
     }
 }

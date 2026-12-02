@@ -80,7 +80,10 @@ public enum Action {
     LOBBY_WALK("Walk slowly (hold)", Group.MOVING, keys(GLFW_KEY_LEFT_ALT), pads()),
     LOBBY_CROUCH("Crouch (hold)", Group.MOVING, keys(GLFW_KEY_C, GLFW_KEY_LEFT_CONTROL), pads(Pad.B)),
     VIEW_TOGGLE("First / third person", Group.CAMERA, keys(GLFW_KEY_V), pads(Pad.Y)),
-    LOBBY_ORBIT("Look at yourself (hold)", Group.CAMERA, keys(GLFW_KEY_F), pads(Pad.RS)),
+    // (held while the right stick or the mouse swings the camera round: a trigger, not a stick's click, so
+    // the thumb that turns it is free)
+    LOBBY_ORBIT("Look at yourself (hold)", Group.CAMERA,
+            List.of(Bind.key(GLFW_KEY_O), Bind.mouse(GLFW_MOUSE_BUTTON_MIDDLE)), pads(Pad.LT)),
     PLAY("Use / play a cabinet", Group.LOBBY, keys(GLFW_KEY_E), pads(Pad.X)),
     CHAT("Chat", Group.LOBBY, keys(GLFW_KEY_ENTER, GLFW_KEY_T), pads(Pad.RB)),
     PLAYERS("Who is here (hold)", Group.LOBBY, keys(GLFW_KEY_TAB), pads(Pad.VIEW)),

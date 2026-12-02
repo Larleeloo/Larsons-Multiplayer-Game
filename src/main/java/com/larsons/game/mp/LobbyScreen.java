@@ -517,11 +517,11 @@ final class LobbyScreen extends Screen {
                     ? in.label(Action.PLAY) + " use  ·  " + in.label(Action.JUMP) + " jump  ·  "
                     + in.label(Action.LOBBY_CROUCH) + " crouch  ·  " + in.label(Action.EMOTE_WHEEL) + " emotes  ·  "
                     + in.label(Action.CHAT) + " chat  ·  " + in.label(Action.VIEW_TOGGLE) + " view  ·  "
-                    + in.label(Action.LOBBY_ORBIT) + " look at yourself  ·  " + in.label(Action.PAUSE) + " menu"
+                    + "hold " + in.label(Action.LOBBY_ORBIT) + " look at yourself  ·  " + in.label(Action.PAUSE) + " menu"
                     : in.labels(Action.MOVE_FORWARD, Action.MOVE_LEFT, Action.MOVE_BACK, Action.MOVE_RIGHT)
                     + " move  ·  " + in.label(Action.JUMP) + " jump  ·  " + in.label(Action.PLAY) + " use  ·  "
                     + in.label(Action.CHAT) + " chat  ·  " + in.label(Action.EMOTE_WHEEL) + " emotes  ·  "
-                    + in.label(Action.VIEW_TOGGLE) + " view  ·  " + in.label(Action.LOBBY_ORBIT) + " look at yourself  ·  "
+                    + in.label(Action.VIEW_TOGGLE) + " view  ·  hold " + in.label(Action.LOBBY_ORBIT) + " look at yourself  ·  "
                     + in.label(Action.PLAYERS) + " players  ·  " + in.label(Action.PAUSE) + " menu";
             hints = Neon.fit(ui, hints, w - 40);
             ui.text(ui.tiny, hints, (w - ui.tiny.width(hints)) / 2, h - 24, Theme.withAlpha(Theme.HINT, 0.75f));

@@ -69,7 +69,9 @@ networking, characters and room. The models come from the
   emotes. 43 things to
   wear in 12 slots - 9 hairstyles, 4 hats, 4 glasses, earrings, necklaces,
   watches and bangles, 6 tops, 2 undershirts, 4 bottoms, 2 kinds of underwear,
-  3 socks and 3 shoes - each in the colours you pick, and 10 skin tones.
+  3 socks and 3 shoes - each in the colours you pick; a face to choose (17 eye
+  colours, 3 eyebrows, 3 noses, 3 mouths, 3 ears); and 22 skin colours, 10
+  natural tones and 12 of the arcade's own (reds, greens, blues ...).
 - **Together.** Names over heads, chat (with what each player says over their
   head for a few seconds), the players list with everyone's ping, and emotes:
   wave, cheer, dance, laugh, talk, cry, anger and surprise, from a wheel or a
@@ -197,6 +199,10 @@ of the emote, so you see it too.
 
 **Who is here**: hold **Tab** (or **View**): everyone's name and ping.
 
+**Look at yourself**: hold **O** or the middle mouse button (or **LT**) and
+move the mouse (or the right stick): the camera swings round you, all the way
+to the front, while you keep facing where you were. Let go and it comes back.
+
 **The menu** (Esc or Menu): back to the arcade, your look, the settings, the
 host's screen (when you host), leave the lobby (or close it, when you host),
 quit. The lobby carries on around you while it is open.
@@ -205,9 +211,10 @@ quit. The lobby carries on around you while it is open.
 
 From the front screen (**Your look**), the lobby's mirror, or the menu. On the
 left: your **name**, the **body** (feminine or masculine), then the list of what
-can be changed - **skin**, **hair**, **hat**, **glasses**, **earrings**,
-**necklace**, **wrist**, **top**, **undershirt**, **bottoms**, **underwear**,
-**socks**, **shoes** - a dot by each one worn. Pick one to see its styles (and
+can be changed - **skin**, **hair**, **eyes**, **eyebrows**, **nose**,
+**mouth**, **ears**, **hat**, **glasses**, **earrings**, **necklace**,
+**wrist**, **top**, **undershirt**, **bottoms**, **underwear**, **socks**,
+**shoes** - a dot by each one worn. Pick one to see its styles (and
 "none") and its colours. On the right, your character in front of the mirror:
 drag (or the right stick) to turn it, the mouse wheel (or the triggers) to come
 closer. **Surprise me** picks a whole look at random, **Undo changes** puts the
@@ -248,6 +255,7 @@ underwear and undershirt one colour, the hair and the brows another.
 | Wave, dance, cheer, laugh | 1, 2, 3, 4 | D-pad up, right, down, left |
 | Cry, surprise, anger, talk | 5, 6, 7, 8 | - |
 | Who is here | Tab (hold) | View |
+| Look at yourself (the camera swings round to the front) | O or middle mouse (hold), mouse to swing | LT (hold), right stick to swing |
 | Menu | Esc | Menu |
 | Hide the HUD | H | - |
 | Settings | F10 | - |
@@ -324,6 +332,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--name=...`, `--look=...` | The player's name and look (as the wardrobe saves them). |
 | `--view=first\|third` | The view, for this run. |
 | `--open=pause\|chat\|wheel\|players\|settings[:tab]` | A menu open from the start. |
+| `--open=orbit\|crouch\|down` | In the lobby: the camera swung round to the front (looking at yourself), crouching, or looking down at your feet; several joined by `+` (`--open=crouch+down`). |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
 
@@ -344,6 +353,19 @@ Each is also saved there as a `.blend`, to open and change in Blender. After
 running a script again, copy its `.glb` from `multiplayer_lobby/export/` into
 `assets/models/`; the tests check that the characters still have every part
 and animation the game uses.
+
+To look at the characters up close, the **model sheet** draws a grid of them
+as the game does, each in a look, a pose and a framing of its own, into one
+picture (it needs a display; `xvfb-run` gives it one on a server):
+
+```
+java -cp <the game's classpath> com.larsons.game.tools.ModelSheet spec=sheet.txt out=sheet.png [models=dir] [cols=6] [tile=320x420]
+```
+
+Each line of the spec is one picture: `body | look | clip@seconds (or rest) | turn in degrees | framing | label`,
+where the look is the wardrobe's (`shirt=tee;pants=jeans;shoes=boots;shoes.color=7a5232`, with `hide=<part>`
+to leave a part out and see what is under it) and the framing is `full`, `upper`, `crotch`, `feet`,
+`lfoot`, `rfoot` or `eyes`. `models=` points it at freshly built `.glb` files instead of `assets/models/`.
 
 **The characters** are mid-poly versions of the generic feminine and masculine
 models: the same skeleton (Mixamo's bone names), proportions and UVs, the
