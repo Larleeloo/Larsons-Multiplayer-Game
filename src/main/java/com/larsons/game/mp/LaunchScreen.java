@@ -1,5 +1,6 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.GameVersion;
 import com.larsons.game.input.Action;
 import com.larsons.game.ui.Theme;
 
@@ -45,6 +46,8 @@ final class LaunchScreen extends Screen {
         Neon.logo(ui, x, y, (float) Math.min(1, time * 2.5));
         y += ui.title.lineHeight() + 4;
         ui.text(ui.body, "A multiplayer arcade lobby", x + 2, y, Theme.HINT);
+        ui.text(ui.small, GameVersion.label(), x + 10 + ui.body.width("A multiplayer arcade lobby"), y + 4,
+                Theme.ITEM_DISABLED);
         y += 46;
 
         float bw = Math.min(360, bandW - x - 20), bh = 50, gap = 12;

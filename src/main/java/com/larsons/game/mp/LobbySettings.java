@@ -22,7 +22,10 @@ import java.util.Map;
 public final class LobbySettings {
 
     // --- the player
-    public String name = "Player";
+    /** The name of a player who has not picked one. */
+    static final String DEFAULT_NAME = "Player";
+
+    public String name = DEFAULT_NAME;
     public Appearance look = Cosmetics.defaults(Appearance.FEMININE);
 
     // --- hosting
@@ -109,7 +112,7 @@ public final class LobbySettings {
     void read(Map<String, Object> j) {
         if (j == null) return;
         name = Protocol.cleanName(Json.str(j, "name", name));
-        if (name.isEmpty()) name = "Player";
+        if (name.isEmpty()) name = DEFAULT_NAME;
         look = Cosmetics.clean(Appearance.parse(Json.str(j, "look", look.toLine())));
         hostPort = port(Json.num(j, "hostPort", hostPort), Protocol.DEFAULT_PORT);
         serverName = Json.str(j, "serverName", serverName);

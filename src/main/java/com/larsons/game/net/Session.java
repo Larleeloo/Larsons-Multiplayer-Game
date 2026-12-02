@@ -18,13 +18,31 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Being in a lobby, as the game's own thread sees it: who is here and how
- * they look, the chat, the player's own movement played ahead of the host
- * ({@link Predictor}) and everyone else drawn smoothly a moment behind
- * ({@link Interpolator}). The game calls {@link #update} once a frame with
- * what the player is asking for, then draws {@link #me} and {@link #others}.
+ * Being in a lobby, as the game's own thread sees it: signing in, who is here
+ * and how they look, the chat, the player's tokens, the cabinets' games, the
+ * player's own movement played ahead of the host ({@link Predictor}) and
+ * everyone else drawn smoothly a moment behind ({@link Interpolator}). The
+ * game calls {@link #update} once a frame with what the player is asking for,
+ * then draws {@link #me} and {@link #others}.
  */
 public final class Session implements AutoCloseable {
+
+    /** A name and PIN to sign in with as soon as the host asks (bots, tests, {@code --pin}). */
+    public record Credentials(String name, String pin) {}
+
+    /** A cabinet's game as last heard, and when ({@link System#nanoTime}): its seconds left count down from then. */
+    public record Cabinet(Protocol.MatchState state, long heard) {
+        /** Seconds left in its phase now. */
+        public double left() {
+            return Math.max(0, state.left() - (System.nanoTime() - heard) / 1e9);
+        }
+
+        /** {@code id}'s seat there, or null. */
+        public Protocol.Seat seat(int id) {
+            for (Protocol.Seat s : state.seats()) if (s.id() == id) return s;
+            return null;
+        }
+    }
 
     /** Someone in the lobby. */
     public static final class Person {
@@ -61,14 +79,34 @@ public final class Session implements AutoCloseable {
     private double ticks;
     private int chatSeen;
     private float spawnYaw;
+    private Protocol.SignInPrompt prompt;
+    private Protocol.SignInFailed failure;
+    private boolean signingIn;
+    private Credentials auto;
+    private boolean autoCreating;
+    private String account;
+    private Protocol.Wallet wallet;
+    private final List<Protocol.Wallet> walletNews = new ArrayList<>();
+    private final Map<String, Cabinet> cabinets = new LinkedHashMap<>();
 
     private Session(Client client) {
         this.client = client;
     }
 
-    /** Start joining {@code host}:{@code port}; the session is {@link #joined} once the host lets the player in. */
+    /**
+     * Start joining {@code host}:{@code port}; the host will ask the player to
+     * sign in ({@link #signInPrompt}), and the session is {@link #joined} once
+     * it lets them in.
+     */
     public static Session join(String host, int port, String name, Appearance look) {
         return new Session(Client.connect(host, port, name, look.toLine()));
+    }
+
+    /** As {@link #join}, signing in as {@code as} by itself (making the account if there is none). */
+    public static Session join(String host, int port, Appearance look, Credentials as) {
+        Session s = new Session(Client.connect(host, port, as.name(), look.toLine()));
+        s.auto = as;
+        return s;
     }
 
     /**
@@ -97,14 +135,39 @@ public final class Session implements AutoCloseable {
 
     private void take(Client.Event e) {
         switch (e) {
+            case Client.SignInAsked a -> {
+                prompt = a.prompt();
+                if (auto != null) send(autoCreating, auto.name(), auto.pin());
+            }
+            case Client.SignInFailed f -> {
+                signingIn = false;
+                failure = f.failure();
+                if (auto != null && failure.code() == Protocol.NO_ACCOUNT && !autoCreating) {
+                    autoCreating = true;
+                    failure = null;
+                    send(true, auto.name(), auto.pin());
+                }
+            }
+            case Client.WalletChanged w -> {
+                wallet = w.wallet();
+                if (!wallet.why().isBlank()) walletNews.add(wallet);
+            }
+            case Client.MatchChanged m -> {
+                if (m.state().seats().isEmpty()) cabinets.remove(m.state().cabinet());
+                else cabinets.put(m.state().cabinet(), new Cabinet(m.state(), m.received()));
+            }
             case Client.Welcomed w -> {
                 welcome = w.welcome();
                 world = w.world();
                 myId = welcome.id();
+                signingIn = false;
+                failure = null;
                 people.clear();
                 for (Protocol.Member m : welcome.members()) {
                     people.put(m.id(), new Person(m.id(), m.name(), Appearance.parse(m.appearance())));
                 }
+                Person self = people.get(myId);
+                account = self == null ? null : self.name;
                 if (!welcome.motd().isEmpty()) line(Protocol.FROM_HOST, welcome.motd());
             }
             case Client.Snap s -> snapshot(s.snapshot(), s.received());
@@ -156,6 +219,112 @@ public final class Session implements AutoCloseable {
         chat.addLast(new Line(System.currentTimeMillis(), from, name, text));
         chatSeen++;
         while (chat.size() > CHAT_LINES) chat.pollFirst();
+    }
+
+    // ------------------------------------------------------------------ signing in
+
+    private void send(boolean create, String name, String pin) {
+        String why = client.signIn(create, name, pin);
+        if (why == null) {
+            signingIn = true;
+            failure = null;
+        } else {
+            failure = new Protocol.SignInFailed(0, why, prompt == null ? 0 : prompt.triesLeft());
+        }
+    }
+
+    /** Sign in to the account {@code name} with {@code pin}. */
+    public void signIn(String name, String pin) {
+        auto = null;
+        send(false, name, pin);
+    }
+
+    /** Make the account {@code name} with {@code pin}, and come in with it. */
+    public void createAccount(String name, String pin) {
+        auto = null;
+        send(true, name, pin);
+    }
+
+    /** Sign in as {@code as} by itself from now on (making it if there is none), at once if the host is asking. */
+    public void signInAs(Credentials as) {
+        auto = as;
+        autoCreating = false;
+        if (prompt != null && !signingIn && !joined()) send(false, as.name(), as.pin());
+    }
+
+    /** The host's request to sign in: where, its version, the tries left (null until it asks). */
+    public Protocol.SignInPrompt signInPrompt() {
+        return prompt;
+    }
+
+    /** Whether the host is asking the player to sign in and is not checking an answer just now. */
+    public boolean waitingForSignIn() {
+        return prompt != null && !signingIn && me == null && ended == null;
+    }
+
+    /** Whether a name and PIN went to the host and its answer has not come yet. */
+    public boolean signingIn() {
+        return signingIn;
+    }
+
+    /** Why the last sign-in was turned down (null when it was not). */
+    public Protocol.SignInFailed signInFailure() {
+        return failure;
+    }
+
+    /** The account the player is signed in to (their name here), or null. */
+    public String account() {
+        return account;
+    }
+
+    // ------------------------------------------------------------------ tokens and the cabinets
+
+    /** What the player's account has (null before signing in). */
+    public Protocol.Wallet wallet() {
+        return wallet;
+    }
+
+    /** What changed in the wallet since the last call, and why (each for a toast). */
+    public List<Protocol.Wallet> takeWalletNews() {
+        List<Protocol.Wallet> out = List.copyOf(walletNews);
+        walletNews.clear();
+        return out;
+    }
+
+    /** Every cabinet someone sits at, by its id. */
+    public Map<String, Cabinet> cabinets() {
+        return Collections.unmodifiableMap(cabinets);
+    }
+
+    /** Cabinet {@code id}'s game, or null when nobody is there. */
+    public Cabinet cabinet(String id) {
+        return cabinets.get(id);
+    }
+
+    /** The cabinet the player sits at, or null. */
+    public Cabinet myCabinet() {
+        for (Cabinet c : cabinets.values()) if (c.seat(myId) != null) return c;
+        return null;
+    }
+
+    /** Sit down at cabinet {@code id}'s game. */
+    public void sitDown(String cabinet) {
+        client.sitDown(cabinet);
+    }
+
+    /** Get up from the cabinet. */
+    public void getUp() {
+        client.getUp();
+    }
+
+    /** The wager for the next round. */
+    public void wager(long tokens) {
+        client.wager(tokens);
+    }
+
+    /** Ready (or not) for the next round. */
+    public void ready(boolean ready) {
+        client.ready(ready);
     }
 
     // ------------------------------------------------------------------ what the game asks

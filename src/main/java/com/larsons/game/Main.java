@@ -1,5 +1,6 @@
 package com.larsons.game;
 
+import com.larsons.game.account.SaveFolder;
 import com.larsons.game.core.Launcher;
 import com.larsons.game.core.Settings;
 import com.larsons.game.mp.Arcade;
@@ -17,6 +18,8 @@ import com.larsons.game.mp.DedicatedServer;
  *
  * {@code --server} runs a lobby with no window ({@link DedicatedServer});
  * the rest of the command line is for the game ({@link Arcade.Options}).
+ * {@code --saves=<folder>} keeps the player's save and the host's accounts
+ * there instead of the computer's own place for them ({@link SaveFolder}).
  */
 public final class Main {
 
@@ -28,6 +31,8 @@ public final class Main {
         // macOS, which GLFW needs, and must be settled before anything touches
         // a BufferedImage.
         System.setProperty("java.awt.headless", "true");
+        // the player's save and the host's accounts: the computer's own place for them, or --saves=<folder>
+        SaveFolder.fromArgs(args);
         for (String a : args) {
             if (a.equals("--server")) {
                 DedicatedServer.main(args);

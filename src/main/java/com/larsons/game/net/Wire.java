@@ -83,6 +83,12 @@ public final class Wire {
             return this;
         }
 
+        /** Bytes with a two-byte length before them. */
+        public Writer blob(byte[] b) {
+            i16(b.length);
+            return bytes(b, 0, b.length);
+        }
+
         public Writer bytes(byte[] b, int off, int n) {
             room(n);
             System.arraycopy(b, off, buf, len, n);
@@ -189,6 +195,16 @@ public final class Wire {
             String s = new String(buf, at, n, StandardCharsets.UTF_8);
             at += n;
             return s;
+        }
+
+        /** Bytes written by {@link Writer#blob}, no more than {@code max} of them. */
+        public byte[] blob(int max) {
+            int n = u16();
+            if (n > max) throw new Malformed(n + " bytes where at most " + max + " fit");
+            need(n);
+            byte[] b = Arrays.copyOfRange(buf, at, at + n);
+            at += n;
+            return b;
         }
 
         public int remaining() {

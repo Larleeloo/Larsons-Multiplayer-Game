@@ -1,5 +1,8 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.account.PlayerSave;
+import com.larsons.game.account.SaveFolder;
+import com.larsons.game.account.Vault;
 import com.larsons.game.audio.Music;
 import com.larsons.game.audio.SoundCategory;
 import com.larsons.game.audio.SoundKeys;
@@ -45,6 +48,13 @@ import static org.lwjgl.opengl.GL33C.*;
  * class moves on every frame whatever screen is up, so a player in the
  * wardrobe or the settings stays in the lobby.
  *
+ * <p>Joining a lobby means signing in to an account there ({@link
+ * ConnectingScreen}); hosting one keeps everyone's accounts in this
+ * computer's encrypted {@link Vault}. The player's own save ({@link
+ * PlayerSave}: their name, look, and the lobbies they have accounts in) is
+ * kept in the {@link SaveFolder}, outside the game's folder, so every version
+ * of the game finds it.
+ *
  * <p>Anywhere: F10 the settings ({@link ArcadeSettings}), F11 full screen,
  * F12 a screenshot, F8 the performance numbers (each rebindable).
  */
@@ -54,6 +64,7 @@ public final class Arcade implements AutoCloseable, Host {
 
     private final Settings settings;
     private final LobbySettings lobby;
+    private final PlayerSave playerSave;
     private final Options options;
     private final Window window;
     private final Batch batch;
@@ -70,6 +81,7 @@ public final class Arcade implements AutoCloseable, Host {
     private Server server;
     private Session session;
     private String sessionPlace = "";
+    private boolean sessionIn;
     private final PlayerInput want = new PlayerInput();
     private boolean steered;
     private int chatHeard;
@@ -93,14 +105,16 @@ public final class Arcade implements AutoCloseable, Host {
      * (players run by the program, to fill a lobby), {@code
      * --open=pause|chat|wheel|players|orbit|crouch|down|settings[:tab]} (a menu
      * opened at the start, or the player held looking at themselves, crouching,
-     * looking down: several joined by {@code +}), {@code --shot=<png>} and {@code --frames=N} (a picture after N
-     * frames, then close).
+     * looking down: several joined by {@code +}; {@code cabinet}: sat at the nearest cabinet), {@code
+     * --pin=NNNNNN} (sign in as {@code --name} with it by itself, making the account if there is none),
+     * {@code --shot=<png>} and {@code --frames=N} (a picture after N frames, then close).
      */
     public record Options(String screen, int port, String look, String name, String view, double[] camera,
-                          int bots, String shot, int frames, String join, String open) {
+                          int bots, String shot, int frames, String join, String open, String pin) {
 
         public static Options parse(String[] args) {
-            String screen = "launch", look = null, name = null, view = null, shot = null, join = null, open = null;
+            String screen = "launch", look = null, name = null, view = null, shot = null, join = null, open = null,
+                    pin = null;
             int port = -1, bots = 0, frames = 150;
             double[] camera = null;
             for (String a : args) {
@@ -115,6 +129,7 @@ public final class Arcade implements AutoCloseable, Host {
                 else if (a.startsWith("--frames=")) frames = Math.max(2, parseInt(v, 150));
                 else if (a.startsWith("--join=")) join = v;
                 else if (a.startsWith("--open=")) open = v;
+                else if (a.startsWith("--pin=")) pin = v.strip();
                 else if (a.startsWith("--camera=")) {
                     String[] p = v.split(",");
                     if (p.length == 5) {
@@ -123,7 +138,7 @@ public final class Arcade implements AutoCloseable, Host {
                     }
                 }
             }
-            return new Options(screen, port, look, name, view, camera, bots, shot, frames, join, open);
+            return new Options(screen, port, look, name, view, camera, bots, shot, frames, join, open, pin);
         }
 
         private static int parseInt(String s, int fallback) {
@@ -139,8 +154,16 @@ public final class Arcade implements AutoCloseable, Host {
         this.settings = settings;
         this.options = options;
         this.lobby = LobbySettings.load(settings.config.resolve("lobby.json"));
+        this.playerSave = PlayerSave.load(SaveFolder.playerFile());
+        if (playerSave.existed()) {
+            // the save is the player's, whichever version of the game (and its config folder) they play
+            if (playerSave.name != null && !playerSave.name.isBlank()) lobby.name = Protocol.cleanName(playerSave.name);
+            if (playerSave.look != null) lobby.look = Cosmetics.clean(Appearance.parse(playerSave.look));
+        }
         if (options.look() != null) lobby.look = Cosmetics.clean(Appearance.parse(options.look()));
         if (options.name() != null) lobby.name = Protocol.cleanName(options.name());
+        System.out.println("[save] " + TITLE + " " + com.larsons.game.GameVersion.NUMBER + ", saves in "
+                + SaveFolder.folder().toAbsolutePath());
         Watchdog.start(Path.of("logs"), this::about);
         Theme.arcade();
         // (the 3D is drawn multisampled into its own picture: the window itself needs none)
@@ -248,7 +271,7 @@ public final class Arcade implements AutoCloseable, Host {
     private void addBots() {
         // (one after another: a lobby lets only a few in at once from one address)
         for (int i = 0; i < options.bots(); i++) {
-            bots.add(new Bot("127.0.0.1", server.port(), i, stage.world(), 0.6 + i * 0.5));
+            bots.add(new Bot("127.0.0.1", server.port(), i, stage.world(), 0.6 + i * 0.5, server::botPin));
         }
     }
 
@@ -340,6 +363,16 @@ public final class Arcade implements AutoCloseable, Host {
             // in: look the way the host stood the player
             want.yaw = session.spawnYaw();
             want.pitch = 0;
+            sessionIn = true;
+            remember();
+        }
+        for (Protocol.Wallet w : session.takeWalletNews()) {
+            toast(w.why(), w.kind() == Protocol.WALLET_STAKE || w.tokensChange() < 0 ? Theme.HINT
+                    : w.tokensChange() > 0 || w.ticketsChange() > 0 ? Theme.OK : Theme.BRASS_LIGHT);
+            if (w.kind() == Protocol.WALLET_DAILY || w.kind() == Protocol.WALLET_REWARD) {
+                Sounds.play(SoundKeys.ui(w.tokensChange() > 0 || w.ticketsChange() > 0 ? "shop_sell" : "select"), 0.8);
+            }
+            remember();
         }
         crowd.hear(!settingsMenu.open());
         crowd.update(dt, session);
@@ -374,7 +407,9 @@ public final class Arcade implements AutoCloseable, Host {
     String host(Server.Config config, boolean quietly) {
         stopServer();
         try {
-            server = Server.start(config, stage.world());
+            // everyone's accounts here, encrypted: read (or begun) before the lobby opens, never written over unread
+            Vault vault = Vault.open(SaveFolder.hostFolder());
+            server = Server.start(config, stage.world(), vault);
             lobby.hostPort = config.port();
             lobby.save();
             if (!quietly) Sounds.play(SoundKeys.ui("round_start"));
@@ -389,9 +424,15 @@ public final class Arcade implements AutoCloseable, Host {
     /** Start joining {@code host}:{@code port} as the player is (their name, their look). */
     void join(String host, int port) {
         closeSession();
-        session = Session.join(host, port, lobby.name, lobby.look);
         sessionPlace = place(host, port);
+        if (options.pin() != null && !options.pin().isBlank()) {
+            session = Session.join(host, port, lobby.look, new Session.Credentials(lobby.name, options.pin()));
+        } else {
+            session = Session.join(host, port, lobby.name, lobby.look);
+        }
+        sessionIn = false;
         chatHeard = 0;
+        saveProfile();
         if (!"127.0.0.1".equals(host)) {
             lobby.joined(host, port);
             lobby.save();
@@ -418,10 +459,33 @@ public final class Arcade implements AutoCloseable, Host {
 
     private void closeSession() {
         if (session != null) {
+            if (sessionIn) remember();
             session.close();
             session = null;
         }
+        sessionIn = false;
         crowd.clear();
+    }
+
+    /** The player's save notes the lobby they are signed in to, its account and what it has. */
+    private void remember() {
+        if (session == null || session.account() == null) return;
+        Protocol.Wallet w = session.wallet();
+        String lobbyName = session.welcome() == null ? "" : session.welcome().serverName();
+        playerSave.signedIn(sessionPlace, lobbyName, session.account(), w == null ? 0 : w.tokens(),
+                w == null ? 0 : w.tickets(), w == null ? 0 : w.prizes());
+        // (a player with no name of their own yet goes by their first account's, for the next lobby's form)
+        if (lobby.name == null || lobby.name.isBlank() || lobby.name.equals(LobbySettings.DEFAULT_NAME)) {
+            lobby.name = session.account();
+        }
+        saveProfile();
+    }
+
+    /** The player's name and look into their save, and the save written. */
+    void saveProfile() {
+        playerSave.name = lobby.name;
+        playerSave.look = lobby.look.toLine();
+        playerSave.save();
     }
 
     /** The player's input this frame, for the lobby to fill in (it is sent as the player steers). */
@@ -466,6 +530,7 @@ public final class Arcade implements AutoCloseable, Host {
     private void overlays(double dt) {
         ui.begin();
         float y = ui.height() - screen.toastLift();
+        int room = screen.toastRoom(), shown = 0;
         for (int i = toasts.size() - 1; i >= 0; i--) {
             Toast t = toasts.get(i);
             t.life()[0] -= dt;
@@ -473,6 +538,7 @@ public final class Arcade implements AutoCloseable, Host {
                 toasts.remove(i);
                 continue;
             }
+            if (shown++ >= room) continue;      // (the newest are the ones shown)
             float a = (float) Math.min(1, t.life()[0] / 0.4);
             String text = Ui.fit(ui.body, t.text(), ui.width() - 80);
             float w = ui.body.width(text) + 32;
@@ -559,6 +625,11 @@ public final class Arcade implements AutoCloseable, Host {
         return lobby;
     }
 
+    /** The player's own save: name, look, and the lobbies they have accounts in. */
+    public PlayerSave playerSave() {
+        return playerSave;
+    }
+
     @Override
     public Window window() {
         return window;
@@ -623,6 +694,7 @@ public final class Arcade implements AutoCloseable, Host {
     public void wear(Appearance look) {
         lobby.look = Cosmetics.clean(look);
         lobby.save();
+        saveProfile();
         if (session != null && session.joined()) session.wear(lobby.look);
     }
 
@@ -633,6 +705,7 @@ public final class Arcade implements AutoCloseable, Host {
         closeSession();
         stopServer();
         lobby.save();
+        saveProfile();
         settings.save();
         Music.stop();
         Sounds.dispose();

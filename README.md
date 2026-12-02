@@ -5,8 +5,11 @@ neon-lit 3D arcade together - in first person or over the shoulder - chat,
 wave, cheer and dance, and change their look at the mirror: hair, clothes,
 shoes, hats, glasses and jewellery on a mid-poly feminine or masculine
 character. One player hosts from their own computer and everyone else
-connects to that address. The arcade cabinets are where the mini-games will
-go; for now the room is full of one cabinet model, ready for its art.
+connects to that address. Every lobby keeps its own **accounts** (a name and
+a six-digit PIN) with each player's **tokens, tickets and prizes**: tokens
+come every day, and are wagered at the cabinets, whose rounds pay out by
+place. The cabinets' own mini-games come later; for now each runs the same
+stand-in, Lucky Draw, so the wagers can be played for real.
 
 Built in Java on OpenGL 3.3, from the engine of
 [Larson's Game](https://github.com/Larleeloo/Larsons-Game), with its own
@@ -23,7 +26,7 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/wardrobe.png" width="49%" alt="The wardrobe: the list of what can be worn on the left, the character in front of the mirror on the right">
 </p>
 <p align="center">
-  <img src="docs/arcade/host.png" width="49%" alt="The host's screen: the players in the lobby, what has happened, the addresses to give out">
+  <img src="docs/arcade/host.png" width="49%" alt="The host's screen: the players in the lobby with their tokens, what has happened, the addresses to give out">
   <img src="docs/arcade/emotes.png" width="49%" alt="The emote wheel over the arcade">
 </p>
 
@@ -31,8 +34,10 @@ networking, characters and room. The models come from the
 
 - [The game at a glance](#the-game-at-a-glance)
 - [Quick start](#quick-start): running it from IntelliJ or the command line
-- [Playing](#playing): the front screen, hosting, joining, the lobby, the
-  wardrobe, the settings
+- [Playing](#playing): the front screen, hosting, joining and signing in, the
+  lobby, tokens and wagers, the wardrobe, the settings
+- [Saves and versions](#saves-and-versions): where the saves are, moving
+  them, the version number
 - [Controls](#controls): keyboard and mouse, Xbox controller
 - [Sharing the game](#sharing-the-game): the zip for friends
 - [A lobby with no window](#a-lobby-with-no-window): the dedicated server
@@ -51,7 +56,16 @@ networking, characters and room. The models come from the
   someone else's), or **Host and play** (host it and step in). A lobby is
   hosted on the player's own internet address, on a port of four digits that
   the host forwards on their router (TCP and UDP). The host's screen shows who
-  is in, their ping, what has happened, and the addresses to give out.
+  is in, their ping and tokens, what has happened, the accounts and bans, and
+  the addresses to give out.
+- **An account in every lobby.** Joining asks for your account there - a
+  name and a six-digit PIN - or to make one. The host keeps the accounts,
+  encrypted, with a hash of each PIN (never the PIN itself).
+- **Tokens, tickets and prizes.** The first sign-in of each day brings 50 to
+  200 tokens. Sit down at a cabinet, wager some (or none) and play: the
+  places are paid in tokens, tickets and prizes by the reward table, more
+  the more players there are. Tickets will buy cosmetics, and prizes come
+  from the prize counter, once those open.
 - **The arcade.** A room 30 by 20 metres: 29 arcade cabinets in rows, three
   pinball tables, an air hockey table, a claw machine, a prize counter with its
   shelves of plush, a token machine, a snack machine, a lit dance floor, a mirror
@@ -116,8 +130,11 @@ run-configuration dropdown has:
 ./gradlew test                                     # the tests
 ```
 
-(`gradlew.bat` on Windows.) Settings, the controls, your look and the lobbies
-you joined are kept in `config/`; F12 screenshots go to `screenshots/`.
+(`gradlew.bat` on Windows.) Settings, the controls and the lobbies you joined
+are kept in `config/`; your save (your name, your look, your accounts' last
+numbers) and the accounts of the lobbies you host are kept outside the game's
+folder, so a new version finds them ([Saves and versions](#saves-and-versions)).
+F12 screenshots go to `screenshots/`.
 
 ---
 
@@ -129,18 +146,21 @@ The arcade loads (a few seconds), then the front screen shows your character
 in the arcade behind three choices:
 
 - **Host a lobby**: the lobby runs on this computer and you see the
-  **host's screen**: the players in it (name, address, ping, how long they
-  have been in, a button to remove one), everything that has happened, the
-  addresses players use to reach you, and a line to say something to everyone.
-  **Join the lobby** steps you in too.
+  **host's screen**: the players in it (name, ping, tokens, how long they
+  have been in, buttons to remove or ban one), the addresses players use to
+  reach you, a line to say something to everyone, and three lists: **What has
+  happened**, the **Accounts** (each one's tokens and tickets, when it was
+  last seen, and **Reset PIN** for a player who forgot theirs) and the
+  **Bans** (with **Lift the ban**). **Join the lobby** steps you in too.
 - **Connect to a host**: type the address and port the host gives you (or
   `address:port` in one). The places you joined before are listed, one click
   away. If the host cannot be reached, the screen says why and what to check.
 - **Host and play**: host a lobby and step straight into it. The host's screen
   is in the lobby's menu.
 
-**Your look** opens the wardrobe, **Settings** the settings. Your name is
-asked for when you join or host and play, and kept.
+**Your look** opens the wardrobe, **Settings** the settings. The version of
+the game is under its name. In a lobby you go by your account's name there:
+the lobby asks for it when you join.
 
 ### Hosting
 
@@ -164,16 +184,59 @@ listens on that port on every network the computer is on.
 
 The lobby stays open while the game that hosts it runs. **Close the lobby**
 (on the host's screen, or in the lobby's menu) sends everyone back to their
-front screen with a message saying so.
+front screen with a message saying so (a round being played is called off,
+and every wager on it given back).
 
-### Joining
+<p align="center">
+  <img src="docs/arcade/accounts.png" width="70%" alt="The host's screen with the Accounts list: each account's tokens, tickets, prizes, when it was last seen, and Reset PIN">
+</p>
 
-**Connect to a host**, the address and port, your name, **Connect**. While it
-connects the screen says what is happening (connecting, waiting to be let in);
-after a few seconds without an answer it reminds you to check the address, the
-port and the host's port forward. If the lobby is full, or the host and you
-run different versions of the game, it says so. A name already in the lobby
-gets a number after it.
+**The accounts** of everyone who plays in lobbies on this computer are kept
+here, in one encrypted file (`accounts.vault`) with its key beside it
+(`accounts.key`, readable only by your user where the system allows): the
+same accounts every time you host, whatever the lobby's name or port, and
+whatever the version of the game ([Saves and versions](#saves-and-versions)).
+Each PIN is kept as a slow salted hash, so not even you can read it; a player
+who forgot theirs asks you, and **Reset PIN** lets them set a new one the
+next time they sign in.
+
+**Banning.** **Ban** (pressed twice, to be sure) sends a player away for good:
+their account, and the internet address they are connected from, stay out
+until **Lift the ban**. That is the only time the lobby keeps anyone's
+address - the host's screen, the dedicated server and the logs never show or
+keep the players' addresses otherwise. (An address on your own computer is
+not kept: banning it would ban you.)
+
+### Joining and signing in
+
+**Connect to a host**, the address and port, **Connect**. While it connects
+the screen says what is happening; after a few seconds without an answer it
+reminds you to check the address, the port and the host's port forward. If
+the lobby is full, it says so; if the host runs another version of the game,
+it says both version numbers, and who needs to update.
+
+<p align="center">
+  <img src="docs/arcade/signin.png" width="70%" alt="Creating an account to join a lobby: a name, a six-digit PIN twice, and a warning to keep the PIN to this game">
+</p>
+
+Then the lobby asks who you are. **Each lobby keeps its own accounts**, so the
+first time you join one you make an account there (**I'm new here**): pick a
+name (the one everyone sees you by) and a **six-digit PIN**, twice. After that
+it is **I have an account here**: the name and PIN. The game remembers the
+account you used at each address and fills its name in; never the PIN.
+
+- **Keep your PIN to this game.** Do not use one you use anywhere else - a
+  bank card, a phone, a door or an alarm - and nothing personal: no birthday,
+  phone number, address or ID number. The PIN guards a game's tokens, nothing
+  more, and the host's computer keeps the accounts. (It crosses the internet
+  sealed, and the host keeps only a hash of it, but still.)
+- A PIN that is one digit six times (`111111`) or a straight run (`123456`)
+  is refused: those are the first anyone would guess.
+- **Five wrong PINs** in a row and the account rests for five minutes; one
+  connection gets eight tries in all. **Forgot it?** The host can reset it
+  (the next sign-in sets a new one).
+- An account can be in the lobby only once at a time, and a name belongs to
+  its account: someone else in the lobby never goes by yours.
 
 ### In the lobby
 
@@ -182,11 +245,16 @@ are, how many players are in and your ping; the foot of the screen, what to
 press. Walk up to something and look at it, and its name and what **E** (or
 **X**) does show under the middle of the screen:
 
-- **A cabinet**: its game is coming in a later version.
+- **A cabinet**: sit down at its game, with a wager if you like
+  ([Tokens and wagers](#tokens-and-wagers)). Its label says how many are there.
 - **The mirror** by the entrance, under the STYLE sign: the wardrobe.
-- **The machines** (the prize counter, the token machine, the snack machine,
-  the claw machine, the pinball tables, the air hockey table): there to look at
-  for now.
+- **The token machine** says how many tokens you have, the **prize counter**
+  your tickets and prizes. The other machines (the snack machine, the claw
+  machine, the pinball tables, the air hockey table) are there to look at for
+  now.
+
+Your tokens and tickets show at the top left, and each change - today's
+tokens, a wager staked, a reward - pops up as it happens.
 
 **Chat** (Enter, T or RB): what you type goes to everyone, and shows over your
 head for a few seconds as well as in the chat box. The host's messages and the
@@ -205,12 +273,69 @@ to the front, while you keep facing where you were. Let go and it comes back.
 
 **The menu** (Esc or Menu): back to the arcade, your look, the settings, the
 host's screen (when you host), leave the lobby (or close it, when you host),
-quit. The lobby carries on around you while it is open.
+quit. It says which account you are signed in to. The lobby carries on around
+you while it is open.
+
+### Tokens and wagers
+
+**Tokens** are the arcade's money in each lobby. The first time your account
+signs in on a day (by the host's calendar) it gets **50 to 200 tokens**, at
+random. **Tickets** are won at the cabinets, to unlock cosmetics with once
+there are some to unlock; **prizes** are won too, to collect at the prize
+counter once it opens. All three belong to your account in that lobby: the
+host keeps them.
+
+<p align="center">
+  <img src="docs/arcade/cabinet.png" width="70%" alt="Sitting at a cabinet: the players there, each one's wager and that they are ready, what each place would bring, and the round about to start">
+</p>
+
+**At a cabinet** (walk up, **E**) a panel shows its game, who else is sitting
+there, each one's **wager** and whether they are ready, and what each place
+would bring with as many players as are there and the wager you set. Set a
+wager with the buttons or type it - **none at all is fine** - and press
+**Ready**. When everyone sitting there is ready, a few seconds count down
+(anyone can change their mind), the wagers are **staked** - taken from each
+player's tokens - and the round is played. Then each place is paid by the
+table below and the panel shows what everyone won; **Ready for the next
+round** goes again with the same players. **Get up** (or Esc) leaves.
+
+- Leaving during a round loses what you staked on it.
+- Alone at a cabinet you play for fun: nothing is staked or won (rewards for
+  playing alone come later).
+- If the lobby closes during a round, every wager on it is given back.
+- Until each cabinet has its own game, they all run **Lucky Draw**: every
+  player draws a number from 1 to 99 (no two the same) and the highest wins.
+
+**The reward table** (TW: the tokens you wagered). What it gives is what comes
+back to you, the wager included: first of two or three gets the wager back
+and ten times it in tickets; a place not listed loses the wager. Every amount
+is rounded up.
+
+| Place | Players | Tokens | Tickets | Prizes |
+|---|---|---|---|---|
+| 1st | 2-3 | 1 TW | 10 TW | - |
+| 1st | 4-5 | 1.3 TW | 15 TW | 1 |
+| 2nd | 4-5 | 1 TW | 10 TW | - |
+| 3rd | 4-5 | 0.7 TW | 5 TW | - |
+| 1st | 6-10 | 2.5 TW | 35 TW | 2 |
+| 2nd | 6-10 | 1.3 TW | 15 TW | 1 |
+| 3rd | 6-10 | 1 TW | 10 TW | - |
+| 4th | 6-10 | 0.7 TW | 5 TW | - |
+| 1st | 11+ | 6 TW + 50 | 200 TW + 200 | 4 |
+| 2nd | 11+ | 3 TW + 25 | 100 TW + 100 | 2 |
+| 3rd | 11+ | 1.5 TW + 12 | 50 TW + 50 | 1 |
+| 4th | 11+ | 1 TW + 5 | 10 TW + 10 | - |
+| 5th | 11+ | 0.7 TW | 5 TW | - |
+| 6th | 11+ | 0.5 TW | 2 TW | - |
+
+"Players" is how many began the round. A game may bring its own table later
+(`tokens/RewardTable`); this one is `tokens/Rewards`.
 
 ### The wardrobe
 
 From the front screen (**Your look**), the lobby's mirror, or the menu. On the
-left: your **name**, the **body** (feminine or masculine), then the list of what
+left: your **name** (the one a new account starts with - in a lobby you go by
+your account's), the **body** (feminine or masculine), then the list of what
 can be changed - **skin**, **hair**, **eyes**, **eyebrows**, **nose**,
 **mouth**, **ears**, **hat**, **glasses**, **earrings**, **necklace**,
 **wrist**, **top**, **undershirt**, **bottoms**, **underwear**, **socks**,
@@ -235,6 +360,42 @@ underwear and undershirt one colour, the hair and the brows another.
 | **Sound** | The master volume, and the music, movement, voices and interface each on its own. |
 | **Colour** | Ready-made looks (Arcade, Natural, Vivid, Soft, Bright, Noir), or brightness, contrast, saturation and gamma by hand; filters for red-, green- and blue-weak colour vision. The panel moves aside so the arcade shows the change. |
 | **Controls** | Every action's key and controller button, changed by clicking it and pressing the new one. |
+
+---
+
+## Saves and versions
+
+**Where the saves are.** Outside the game's folder, so that a new version of
+the game - a new zip, unzipped somewhere else - finds them:
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| Folder | `%APPDATA%\Larsons Arcade` | `~/Library/Application Support/Larsons Arcade` | `~/.local/share/larsons-arcade` |
+
+- `player.json`: your name and look, and the lobbies you have accounts in
+  (the address, the account's name, and its tokens, tickets and prizes when
+  you last played - the host keeps the real numbers). Never a PIN.
+- `host/accounts.vault` and `host/accounts.key`: the accounts of the lobbies
+  you host. **Keep the two together**: copying both moves the accounts to
+  another computer; without the key the accounts cannot be read. Each save
+  is written beside itself first and the copy from before kept as `.bak`, so
+  a crash halfway never leaves half a file. If the accounts cannot be read
+  (the key missing, or another computer's), the lobby does not open and says
+  why - it never starts over on top of them.
+
+`--saves=<folder>` (or `-Dlarsons.saves=<folder>`) keeps them somewhere else.
+
+**Between versions.** Every save notes the version of the game that wrote it.
+A newer version reads an older save as it is; what a newer version wrote that
+an older one does not know is kept and written back untouched; and a save in a
+form an older version cannot follow is left alone (the accounts), or kept
+aside as a copy (`player.json.from-<version>`) before anything is written.
+
+**The version number** is written once, in `GameVersion.java`; the jar, the
+front screen and the saves take it from there. [CHANGELOG.md](CHANGELOG.md)
+says what each version brought. A host lets in only players of the same
+version, and says both numbers when they differ: share a new zip with
+everyone when it changes.
 
 ---
 
@@ -307,9 +468,21 @@ java -jar larsons-arcade.jar --server --port=7777 --name="Friday Night" --welcom
 
 Without options it takes the port, name, welcome message and size the game's
 host screen saved last (`config/lobby.json`). It reads the same room from
-`assets/models/arcade_room.glb`, prints the addresses players use and keeps a
-log on the console. Its commands: `players` (who is in: id, name, address,
-ping), `say <text>`, `kick <id> [why]`, `stop`.
+`assets/models/arcade_room.glb`, keeps the players' accounts in the same place
+as the host's screen does ([Saves and versions](#saves-and-versions); or
+`--saves=<folder>`), prints its version, the addresses players use and where
+the accounts are, and keeps a log on the console. Its commands:
+
+| Command | What it does |
+|---|---|
+| `players` | Who is in: id, name, tokens, ping, the cabinet they sit at. |
+| `say <text>` | A line to everyone, from the host. |
+| `kick <id> [why]` | Send a player away. |
+| `ban <id> [why]` | Send a player away for good: their account, and the address they are on. |
+| `bans`, `unban <number>` | The bans, numbered, and lifting one. |
+| `accounts` | Every account: tokens, tickets, prizes, when it was last seen. |
+| `resetpin <name>` | Clear an account's PIN, for a player who forgot it: their next sign-in sets a new one. |
+| `stop` | Close the lobby. |
 
 ---
 
@@ -317,9 +490,11 @@ ping), `say <text>`, `kick <id> [why]`, `stop`.
 
 **Bots** are players the game runs, for trying a lobby out alone: they join
 like anyone (a lobby lets in only four at once from one address, so they come
-one after another), in a look picked at random, then wander the arcade -
-walking to a spot, standing a while, now and then waving, dancing, hopping or
-saying something.
+one after another), signing in to accounts of their own (with PINs only that
+host can make), in a look picked at random, then wander the arcade - walking
+to a spot, standing a while, now and then waving, dancing, hopping or saying
+something. When you sit down at a cabinet, some come over, wager a few tokens
+and play.
 
 The command line's options (after `--args=` with Gradle, or after the jar):
 
@@ -330,8 +505,12 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--port=7777` | The port to host on. |
 | `--join=host:port` | With `lobby`: join that lobby instead of hosting. |
 | `--name=...`, `--look=...` | The player's name and look (as the wardrobe saves them). |
+| `--pin=......` | Sign in with that PIN by itself, as `--name` (making the account the first time): for trying things out. |
+| `--saves=folder` | Keep the saves (the player's, the host's accounts) there for this run. |
 | `--view=first\|third` | The view, for this run. |
 | `--open=pause\|chat\|wheel\|players\|settings[:tab]` | A menu open from the start. |
+| `--open=cabinet`, `--open=cabinet+ready` | In the lobby: sat down at the nearest cabinet; with `ready`, wagering ten tokens and ready as soon as someone else sits there. |
+| `--open=accounts\|bans` | With `server`: the host's screen showing the accounts, or the bans. |
 | `--open=orbit\|crouch\|down` | In the lobby: the camera swung round to the front (looking at yourself), crouching, or looking down at your feet; several joined by `+` (`--open=crouch+down`). |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
@@ -421,14 +600,27 @@ whatever its copy of the model says.
 - **Looks travel as one line** of text (`body=feminine;hair=bob;hair.color=...`),
   checked against the catalogue on arrival, so nobody can make another player
   draw something that is not in the wardrobe.
-- **Kind refusals.** A full lobby or a different version of the game is said
-  in words, a name already taken gets a number, a player who floods the host
-  is let go, and strays on the port are ignored (every message starts with the
-  game's own four bytes).
+- **Signing in.** Before anyone is let in, the host sends a fresh X25519 key
+  for that connection; the player's game agrees a secret with it and seals
+  the name and PIN with AES-256-GCM, so someone watching the line never sees
+  the PIN. (It cannot prove which computer is the host - that would take
+  certificates - one more reason to keep the PIN to this game.) The host
+  checks it against the account's PBKDF2 hash (120,000 rounds, salted) on a
+  thread of its own, so the lobby never waits on it.
+- **The host keeps the books.** Tokens, wagers and rewards live on the host
+  (`tokens/Match` runs a cabinet's rounds, `tokens/Rewards` is the table);
+  the players are told their balance and what changed, and a player's game
+  can ask for a wager but never set a balance.
+- **Kind refusals.** A full lobby or a different version of the game (both
+  numbers said) is said in words, a wrong PIN says how many tries are left, a
+  player who floods the host is let go, and strays on the port are ignored
+  (every message starts with the game's own four bytes).
 
 The networking is in `net/` (`Server`, `Client`, `Session`, `Protocol`,
-`Wire`, `Link`, `Addresses`), the rules both sides share in `lobby/`. The
-tests run a host and players on real sockets on the test machine.
+`Wire`, `Link`, `Addresses`), the rules both sides share in `lobby/`, the
+accounts and saves in `account/` (`Vault`, `Account`, `Pins`, `SignInSeal`,
+`PlayerSave`, `SaveFolder`), the tokens and the cabinets' rounds in `tokens/`.
+The tests run a host and players on real sockets on the test machine.
 
 ---
 
@@ -446,20 +638,30 @@ tests run a host and players on real sockets on the test machine.
   fraction of a millisecond, and a hang or crash writes a report of what the
   game was doing (`logs/`).
 - **The code.** The arcade is `mp/` (the loop and its screens: `Arcade`,
-  `LaunchScreen`, `HostScreen`, `JoinScreen`, `ConnectingScreen`,
-  `ServerScreen`, `LobbyScreen`, `WardrobeScreen`, `ArcadeSettings`; the
-  characters and their clothes: `Avatar`, `Cosmetics`, `Crowd`; the room:
-  `Stage`, `RoomLayout`, `Assets`; `Bot`, `DedicatedServer`), the networking is
-  `net/`, the rules both sides share `lobby/`, the 3D renderer `g3d/`. The
+  `LaunchScreen`, `HostScreen`, `JoinScreen`, `ConnectingScreen` (signing
+  in), `ServerScreen`, `LobbyScreen`, `CabinetPanel`, `WardrobeScreen`,
+  `ArcadeSettings`; the characters and their clothes: `Avatar`, `Cosmetics`,
+  `Crowd`; the room: `Stage`, `RoomLayout`, `Assets`; `Bot`,
+  `DedicatedServer`), the networking is `net/`, the rules both sides share
+  `lobby/`, the accounts and saves `account/`, tokens and the cabinets'
+  rounds `tokens/`, the version `GameVersion`, the 3D renderer `g3d/`. The
   window, input (keyboard, mouse, controllers, the rebindable controls),
   interface, sound and settings are Larson's Game's, with the arcade's look
   (neon) and actions added. The rest of Larson's Game's code is here too, as it
   was copied - the engine the mini-games can draw on - but the arcade does not
   run it.
-- **The tests.** `./gradlew test`: 877 tests, the arcade's among them - the
+- **The tests.** `./gradlew test`: 932 tests, the arcade's among them - the
   host and players over real sockets (joining, moving, chat, a change of
-  clothes, a full lobby, another version, the same name twice, closing the
-  lobby, removing a player), the movement and prediction, the room read
+  clothes, a full lobby, another version, closing the lobby, removing a
+  player), accounts over real sockets (making one, signing in, the daily
+  tokens once a day, wrong PINs resting an account, a reset PIN, an account
+  in use, bans, running out of tries, a round with wagers paid by the table,
+  the accounts kept when the lobby closes mid-round), every line of the
+  reward table and its rounding, a cabinet's rounds (stakes, places,
+  leaving mid-round, playing alone), PINs, the sealed sign-in, the
+  encrypted accounts file (the wrong key, a missing key, a changed file, a
+  newer version's fields kept), the player's save, the version against the
+  changelog, bots sitting down to play, the movement and prediction, the room read
   from its model (spawns in the open, every cabinet playable, the lamps the
   renderer can light), the characters' models against the wardrobe (every part
   and animation there, every shoe following its own foot), the settings file,
@@ -475,4 +677,7 @@ tests run a host and players on real sockets on the test machine.
   against the others in the lobby.
 - **Each cabinet its own art**, painted on the template.
 - **Arcade music**: the music is still Larson's Game's for now.
-- Tokens and tickets for the prize counter, and the machines working.
+- **The prize counter**: tickets for cosmetics, and the prizes to collect.
+- Rewards for playing alone, and each game's own reward table where it needs
+  one.
+- The machines working.

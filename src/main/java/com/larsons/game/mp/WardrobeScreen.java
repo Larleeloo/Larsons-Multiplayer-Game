@@ -131,8 +131,11 @@ final class WardrobeScreen extends Screen {
         Neon.label(ui, "Name", cx, cy, 36);
         name.draw(ui, cx + 90, cy, cw - 90, 36, "Player");
         cy += 44;
-        if (inLobby() && !name.text.strip().equals(arcade.lobby().name)) {
-            ui.text(ui.tiny, "A new name shows the next time you join a lobby.", cx + 90, cy - 6, Theme.HINT);
+        String account = inLobby() ? arcade.session().account() : null;
+        if (account != null && !name.text.strip().equals(account)) {
+            // (an account keeps its name: this one fills in the name for new accounts)
+            ui.text(ui.tiny, Neon.fit(ui, "In this lobby you are " + account + ", your account here.", cw - 90),
+                    cx + 90, cy - 6, Theme.HINT);
             cy += 12;
         }
         Neon.label(ui, "Body", cx, cy, 36);

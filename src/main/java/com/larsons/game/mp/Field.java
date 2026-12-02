@@ -25,6 +25,8 @@ public final class Field {
     private final int max;
     private final IntPredicate accept;
     private boolean wantKeyboard;
+    /** Shown as dots (a PIN). */
+    private boolean masked;
     /** The frame typing began: what was typed then was the key that began it (T for the chat). */
     private boolean fresh;
 
@@ -42,6 +44,13 @@ public final class Field {
     /** Digits alone (a port). */
     public static Field digits(String text, int max) {
         return new Field(text, max, c -> c >= '0' && c <= '9');
+    }
+
+    /** A PIN: digits alone, shown as dots. */
+    public static Field pin(int digits) {
+        Field f = digits("", digits);
+        f.masked = true;
+        return f;
     }
 
     /** Whether some field is taking the keys (a screen leaves its own keys alone then). */
@@ -125,7 +134,8 @@ public final class Field {
         if (mine) ui.glow(x, y, w, h, Theme.ACCENT, 1);
         else ui.outline(x, y, w, h, 1, over ? Theme.BRASS_LIGHT : Theme.withAlpha(Theme.BRASS, 0.7f));
         float ty = y + (h - ui.body.lineHeight()) / 2;
-        String shown = text + (mine && (System.nanoTime() / 500_000_000L) % 2 == 0 ? "|" : "");
+        String said = masked ? (ui.body.has('\u2022') ? "\u2022" : "*").repeat(text.length()) : text;
+        String shown = said + (mine && (System.nanoTime() / 500_000_000L) % 2 == 0 ? "|" : "");
         if (text.isEmpty() && !mine) {
             ui.text(ui.body, Ui.fit(ui.body, placeholder, w - 16), x + 10, ty, Theme.ITEM_DISABLED);
         } else {

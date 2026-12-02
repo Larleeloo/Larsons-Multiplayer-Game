@@ -1,5 +1,7 @@
 package com.larsons.game.net;
 
+import com.larsons.game.GameVersion;
+import com.larsons.game.account.SignInSeal;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.World;
 
@@ -13,6 +15,7 @@ import java.net.NoRouteToHostException;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,23 +29,37 @@ import java.util.concurrent.locks.LockSupport;
  * over, and the UDP socket the inputs and snapshots use once the host has
  * answered on it (or not - then they go by TCP too, by themselves).
  *
+ * <p>Joining goes: connect, say hello (with the game's version), sign in when
+ * the host asks ({@link Status#SIGN_IN}: {@link #signIn}), then in.
+ *
  * <p>Nothing here waits on the caller's thread. {@link #connect} returns at
  * once and works in the background; what arrives is queued as {@link Event}s
  * for the game to take each frame with {@link #poll}, in the order it came.
  */
 public final class Client implements AutoCloseable {
 
-    /** The version of the game, as a player tells the host (shown when the two differ). */
-    public static final String BUILD = "0.1.0";
-
     static final int CONNECT_TIMEOUT_MS = 6000, WELCOME_TIMEOUT_MS = 10_000;
     /** Seconds without a snapshot by UDP before the client asks for them by TCP instead. */
     static final double UDP_SILENCE = 2.5;
 
-    public enum Status { CONNECTING, JOINING, IN, CLOSED }
+    /** Connecting; hello said and waiting for the host; asked to sign in (or signing in); in the lobby; over. */
+    public enum Status { CONNECTING, JOINING, SIGN_IN, IN, CLOSED }
 
     /** Something that happened, for the game's thread. */
-    public sealed interface Event permits Welcomed, Joined, Left, Look, Chat, Pings, Snap, Ended {}
+    public sealed interface Event permits Welcomed, Joined, Left, Look, Chat, Pings, Snap, Ended, SignInAsked,
+            SignInFailed, WalletChanged, MatchChanged {}
+
+    /** The host asks the player to sign in (or make an account). */
+    public record SignInAsked(Protocol.SignInPrompt prompt) implements Event {}
+
+    /** A sign-in was turned down; the player may try again. */
+    public record SignInFailed(Protocol.SignInFailed failure) implements Event {}
+
+    /** The player's tokens, tickets or prizes changed (or were told on signing in). */
+    public record WalletChanged(Protocol.Wallet wallet) implements Event {}
+
+    /** A cabinet's game changed, and when it was heard ({@link System#nanoTime}). */
+    public record MatchChanged(Protocol.MatchState state, long received) implements Event {}
 
     /** In: who you are, who is here, and the room. */
     public record Welcomed(Protocol.Welcome welcome, World world) implements Event {}
@@ -79,6 +96,7 @@ public final class Client implements AutoCloseable {
     private volatile boolean ended;
 
     private volatile Protocol.Welcome welcome;
+    private volatile Protocol.SignInPrompt prompt;
     private volatile int id = -1, token;
     private volatile double rttMs = -1;
     private final AtomicLong udpIn = new AtomicLong(), udpOut = new AtomicLong();
@@ -99,7 +117,7 @@ public final class Client implements AutoCloseable {
      */
     public static Client connect(String host, int port, String name, String appearance) {
         Client c = new Client(host.trim(), port, new Protocol.Hello(Protocol.MAGIC, Protocol.VERSION,
-                Protocol.cleanName(name), appearance, BUILD));
+                Protocol.cleanName(name), appearance, GameVersion.NUMBER));
         Thread.ofVirtual().name("join-" + host).start(c::open);
         return c;
     }
@@ -195,9 +213,25 @@ public final class Client implements AutoCloseable {
                     token = w.udpToken();
                     welcome = w;
                 }
+                case Protocol.S_SIGN_IN -> {
+                    Protocol.SignInPrompt p = Protocol.SignInPrompt.decode(r);
+                    if (!GameVersion.NUMBER.equals(p.version())) {
+                        // (the host checks this itself; an odd host that does not is told apart here)
+                        end("This lobby runs Larson's Arcade version " + Protocol.cleanChat(p.version()) + ", and you"
+                                + " have version " + GameVersion.NUMBER + ". Both need the same version.", true);
+                        link.close("another version");
+                        return;
+                    }
+                    prompt = p;
+                    status = Status.SIGN_IN;
+                    events.add(new SignInAsked(p));
+                }
+                case Protocol.S_SIGN_IN_FAILED -> events.add(new SignInFailed(Protocol.SignInFailed.decode(r)));
+                case Protocol.S_WALLET -> events.add(new WalletChanged(Protocol.Wallet.decode(r)));
+                case Protocol.S_MATCH -> events.add(new MatchChanged(Protocol.MatchState.decode(r), System.nanoTime()));
                 case Protocol.S_WORLD -> {
                     World world = World.read(r);
-                    if (welcome == null || status != Status.JOINING) return;
+                    if (welcome == null || (status != Status.JOINING && status != Status.SIGN_IN)) return;
                     status = Status.IN;
                     events.add(new Welcomed(welcome, world));
                     Thread.ofVirtual().name("join-ping").start(this::pingLoop);
@@ -376,6 +410,55 @@ public final class Client implements AutoCloseable {
                 l.send(Protocol.frame(Protocol.C_INPUTS, w));
             }
         }
+    }
+
+    /**
+     * Sign in as {@code name} with {@code pin} ({@code create}: make that
+     * account first), sealed for this connection ({@link SignInSeal}). Null
+     * when it went, else why not.
+     */
+    public String signIn(boolean create, String name, String pin) {
+        Link l = link;
+        Protocol.SignInPrompt p = prompt;
+        if (l == null || p == null || status != Status.SIGN_IN) return "The host has not asked to sign in.";
+        int mode = create ? Protocol.CREATE : Protocol.SIGN_IN;
+        try {
+            SignInSeal.Sealed s = SignInSeal.seal(p.key(), name == null ? "" : name.strip(), pin == null ? "" : pin,
+                    new byte[]{(byte) mode});
+            l.send(new Protocol.SignIn(mode, s.publicKey(), s.nonce(), s.box()).encode());
+            return null;
+        } catch (GeneralSecurityException | RuntimeException e) {
+            return "Could not seal the PIN: " + e.getMessage();
+        }
+    }
+
+    /** The host's request to sign in (null until it asks). */
+    public Protocol.SignInPrompt prompt() {
+        return prompt;
+    }
+
+    /** Sit down at cabinet {@code id}'s game (getting up from any other). */
+    public void sitDown(String cabinet) {
+        Link l = link;
+        if (l != null && status == Status.IN) l.send(Protocol.frame(Protocol.C_MATCH_JOIN, new Wire.Writer().str(cabinet, 64)));
+    }
+
+    /** Get up from the cabinet (a round being played is forfeited). */
+    public void getUp() {
+        Link l = link;
+        if (l != null && status == Status.IN) l.send(Protocol.frame(Protocol.C_MATCH_LEAVE));
+    }
+
+    /** The wager for the next round at the cabinet the player sits at. */
+    public void wager(long tokens) {
+        Link l = link;
+        if (l != null && status == Status.IN) l.send(Protocol.frame(Protocol.C_MATCH_WAGER, new Wire.Writer().i64(tokens)));
+    }
+
+    /** Ready (or not) for the next round. */
+    public void ready(boolean ready) {
+        Link l = link;
+        if (l != null && status == Status.IN) l.send(Protocol.frame(Protocol.C_MATCH_READY, new Wire.Writer().bool(ready)));
     }
 
     /** Say something in the lobby's chat. */

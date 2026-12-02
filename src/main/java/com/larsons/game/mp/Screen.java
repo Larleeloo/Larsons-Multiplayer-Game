@@ -45,4 +45,9 @@ public abstract class Screen {
     public float toastLift() {
         return 84;
     }
+
+    /** How many toasts there is room for at once, the newest first. */
+    public int toastRoom() {
+        return 4;
+    }
 }

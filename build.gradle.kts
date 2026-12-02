@@ -8,7 +8,10 @@ plugins {
 }
 
 group = "com.larsons"
-version = "0.1.0"
+// The game's version is written once, in GameVersion.java (the game checks it when a player joins a
+// lobby, and the saves note it); the jar takes it from there. CHANGELOG.md says what each version brought.
+version = Regex("""NUMBER\s*=\s*"([^"]+)"""")
+    .find(file("src/main/java/com/larsons/game/GameVersion.java").readText())?.groupValues?.get(1) ?: "0.0.0"
 
 repositories {
     mavenCentral()
@@ -92,6 +95,8 @@ application {
 tasks.test {
     useJUnitPlatform()
     systemProperty("java.awt.headless", "true")
+    // the tests' saves (a player's, a host's accounts) go in build/, never the computer's own place for them
+    systemProperty("larsons.saves", layout.buildDirectory.dir("test-saves").get().asFile.absolutePath)
     // (the levels' surroundings - London's streets and houses carried on round it - need more than the 512 MB default)
     maxHeapSize = "2g"
 }
