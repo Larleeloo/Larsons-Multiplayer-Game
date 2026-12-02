@@ -9,6 +9,20 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.2.1
+
+**Wagers and rewards.**
+
+- **No wager, no reward.** A player who wagers nothing at a cabinet plays
+  for fun and wins nothing: no tokens, tickets or prizes, and none of the
+  bonuses for 11 or more players either. (0.2.0 gave the prizes and those
+  bonuses without a wager.)
+- **A wager is spent.** It is taken when the round starts and never given
+  back; what the reward table gives is all that a place wins. (0.2.0
+  counted it this way too, but the cabinet's panel and the help called the
+  first tokens "the wager back"; they now say it plainly.) The one time a
+  wager still comes back is a lobby closing in the middle of a round.
+
 ## 0.2.0
 
 **Tokens, tickets, prizes and accounts.**

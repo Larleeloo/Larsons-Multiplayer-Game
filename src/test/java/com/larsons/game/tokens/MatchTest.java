@@ -47,7 +47,7 @@ class MatchTest {
     }
 
     /** A game a second long whose places go by the players' ids: the highest first. */
-    static final class HighestId implements MatchGame {
+    static class HighestId implements MatchGame {
         List<Integer> began = List.of();
         final Set<Integer> gone = new HashSet<>();
         double time;
@@ -144,9 +144,10 @@ class MatchTest {
         assertEquals(93 + 10, bank.tokens(4), "1st: 1.3 x 7 = 9.1, rounded up");
         assertEquals(105, bank.tickets.get(4));
         assertEquals(new Reward(10, 105, 1), match.seat(4).reward);
-        assertEquals(80 + 20, bank.tokens(3), "2nd: the wager back");
+        assertEquals(80 + 20, bank.tokens(3), "2nd: 1 x 20 (the 20 staked are spent)");
         assertEquals(200, bank.tickets.get(3));
-        assertEquals(100, bank.tokens(2), "3rd with no wager: 0.7 x 0");
+        assertEquals(100, bank.tokens(2), "3rd with no wager: nothing");
+        assertEquals(Reward.NONE, match.seat(2).reward);
         assertEquals(90, bank.tokens(1), "4th: the wager lost");
         assertEquals(Reward.NONE, match.seat(1).reward);
         assertTrue(bank.said.stream().anyMatch(s -> s.startsWith("1st of 4 at Cabinet 1: 10 tokens, 105 tickets and a"
@@ -185,6 +186,31 @@ class MatchTest {
         run(Match.RESULTS + 0.1);
         assertNull(match.seat(4), "gone once the results are over");
         assertEquals(3, match.seats().size());
+    }
+
+    @Test
+    void noWagerWinsNothingWhateverTheGamesTable() {
+        // a game whose own table would give everyone a prize, wager or not
+        HighestId generous = new HighestId() {
+            @Override
+            public RewardTable rewards() {
+                return (place, players, wager) -> new Reward(wager, 0, 1);
+            }
+        };
+        Match m = new Match("cabinet_2", "Cabinet 2", generous, new SplittableRandom(5));
+        for (int id = 1; id <= 4; id++) {
+            bank.tokens.put(id, 100L);
+            assertNull(m.join(id));
+            m.wager(id, id == 4 ? 0 : 10, bank);
+            m.ready(id, true);
+        }
+        for (double t = 0; t < Match.COUNTDOWN + 1.3; t += 0.05) m.update(0.05, bank);
+        assertEquals(Match.Phase.RESULTS, m.phase());
+        assertEquals(1, m.seat(4).place, "first, with no wager");
+        assertEquals(Reward.NONE, m.seat(4).reward, "no wager, no reward");
+        assertEquals(100, bank.tokens(4));
+        assertTrue(bank.said.contains("1st of 4 at Cabinet 2: no wager, no reward"), bank.said.toString());
+        assertEquals(new Reward(10, 0, 1), m.seat(3).reward, "the others are paid by the game's table");
     }
 
     @Test
@@ -257,7 +283,7 @@ class MatchTest {
         assertFalse(bank.places.containsKey(5));
         assertEquals(100, bank.tokens(5));
         assertEquals(2, match.players(), "paid as a game of the two who began");
-        assertEquals(90 + 10, bank.tokens(2), "1st of 2: the wager back");
+        assertEquals(90 + 10, bank.tokens(2), "1st of 2: 1 x 10");
         assertEquals(90, bank.tokens(1));
     }
 

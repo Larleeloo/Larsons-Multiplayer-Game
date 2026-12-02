@@ -302,7 +302,8 @@ class AccountsTest {
         Session winner = annWon ? ann : ben, loser = annWon ? ben : ann;
         long won = annWon ? 10 : 25, lost = annWon ? 25 : 10;
         long winnerBefore = annWon ? annBefore : benBefore, loserBefore = annWon ? benBefore : annBefore;
-        // first of two: the wager back and ten times it in tickets; second: the wager is lost
+        // first of two: as many tokens as were wagered (the stake is spent) and ten times it in tickets;
+        // second: the wager is lost
         run(3, () -> winner.wallet().tokens() == winnerBefore && winner.wallet().tickets() == 10 * won
                 && loser.wallet().tokens() == loserBefore - lost && loser.wallet().tickets() == 0, ann, ben);
         assertTrue(winner.takeWalletNews().stream().anyMatch(w -> w.kind() == Protocol.WALLET_REWARD

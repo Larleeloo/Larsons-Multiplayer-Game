@@ -144,19 +144,20 @@ TOKENS, TICKETS AND PRIZES
   Prizes   Won at the cabinets too, for the prize counter (opening soon).
 Your tokens and tickets show at the top left of the screen in a lobby.
 
-At a cabinet (walk up, press E or X): set a wager - or none, that is
-fine - and press Ready. When everyone sitting there is ready, a short
-countdown, then the wagers are taken and the round is played. What each
-place wins depends on how many played (the more players, the more for
-the top places):
+At a cabinet (walk up, press E or X): set a wager and press Ready. A
+wager is up to you, but NO WAGER, NO REWARD: with none you play just for
+fun and win nothing, not even a prize. When everyone sitting there is
+ready, a short countdown, then the wagers are taken - spent, they are not
+given back - and the round is played. What each place wins depends on
+how many played (the more players, the more for the top places):
 
-  2-3 players   1st: the wager back, and 10 tickets for each token wagered
+  2-3 players   1st: 1 x the wager in tokens, 10 tickets a token wagered
   4-5 players   1st: 1.3 x the wager, 15 tickets a token, and a prize
-                2nd: the wager back, 10 tickets a token
+                2nd: 1 x the wager, 10 tickets a token
                 3rd: 0.7 x the wager, 5 tickets a token
   6-10 players  1st: 2.5 x the wager, 35 tickets a token, 2 prizes
                 2nd: 1.3 x, 15 tickets a token, 1 prize
-                3rd: the wager back, 10 tickets a token
+                3rd: 1 x, 10 tickets a token
                 4th: 0.7 x, 5 tickets a token
   11 or more    1st: 6 x the wager + 50, 200 tickets a token + 200, 4 prizes
                 2nd: 3 x + 25, 100 tickets a token + 100, 2 prizes
@@ -164,11 +165,14 @@ the top places):
                 4th: 1 x + 5, 10 tickets a token + 10
                 5th: 0.7 x, 5 tickets a token
                 6th: 0.5 x, 2 tickets a token
-  Any other place loses the wager. Every amount is rounded up.
+  Any other place wins nothing. Every amount is rounded up. (Wager 10
+  and come 1st of 3: the 10 are spent, and you win 10 tokens and 100
+  tickets.)
 
   - Leaving during a round loses what you wagered on it.
   - Alone at a cabinet you play just for fun: nothing is wagered or won.
-  - If the lobby closes during a round, everyone gets their wager back.
+  - If the lobby closes during a round, everyone gets their wager back:
+    the round was never played out.
 
 
 HOSTING
