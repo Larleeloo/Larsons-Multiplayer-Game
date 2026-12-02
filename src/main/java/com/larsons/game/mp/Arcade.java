@@ -91,8 +91,9 @@ public final class Arcade implements AutoCloseable, Host {
      * {@code --view=first|third}, {@code --camera=x,y,z,yaw,pitch} (degrees:
      * the camera put there, the scene still running), {@code --bots=N}
      * (players run by the program, to fill a lobby), {@code
-     * --open=pause|chat|wheel|players|settings[:tab]} (a menu opened at the
-     * start), {@code --shot=<png>} and {@code --frames=N} (a picture after N
+     * --open=pause|chat|wheel|players|orbit|crouch|down|settings[:tab]} (a menu
+     * opened at the start, or the player held looking at themselves, crouching,
+     * looking down: several joined by {@code +}), {@code --shot=<png>} and {@code --frames=N} (a picture after N
      * frames, then close).
      */
     public record Options(String screen, int port, String look, String name, String view, double[] camera,

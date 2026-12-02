@@ -157,10 +157,14 @@ public final class Avatar {
         return show.contains(name);
     }
 
+    private static final java.util.List<String> HEAD_ITEMS = java.util.List.of("eyes_", "brows_", "nose_", "mouth_",
+            "ears_", "hair_", "hat_", "glasses_", "earrings_");
+
     /** The parts of the head and what is worn on it: left out when the player looks through these eyes. */
     public static boolean headPart(String name) {
-        return name.equals("body_head") || name.startsWith("face_") || name.startsWith("hair_")
-                || name.startsWith("hat_") || name.startsWith("glasses_") || name.startsWith("earrings_");
+        if (Cosmetics.item(name).equals(Cosmetics.HEAD)) return true;
+        for (String head : HEAD_ITEMS) if (name.startsWith(head)) return true;
+        return false;
     }
 
     // ------------------------------------------------------------------ animation
