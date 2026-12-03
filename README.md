@@ -440,7 +440,7 @@ Run the IntelliJ profile **Build Game to Share (zip)** (or `./gradlew
 shareZip`). In under a minute the Run window prints where it is:
 
 ```
-build/distributions/Larsons-Arcade.zip     (about 60 MB)
+build/distributions/Larsons-Arcade.zip     (about 70 MB)
   Larsons-Arcade/
     larsons-arcade.jar        the game, LWJGL and its natives for Windows, macOS and Linux (x64 and ARM64)
     Play on Windows.bat       double-click to play (checks for Java 21, opens the download page if missing)
@@ -651,10 +651,15 @@ The tests run a host and players on real sockets on the test machine.
   rounds `tokens/`, the version `GameVersion`, the 3D renderer `g3d/`. The
   window, input (keyboard, mouse, controllers, the rebindable controls),
   interface, sound and settings are Larson's Game's, with the arcade's look
-  (neon) and actions added. The rest of Larson's Game's code is here too, as it
-  was copied - the engine the mini-games can draw on - but the arcade does not
-  run it.
-- **The tests.** `./gradlew test`: 932 tests, the arcade's among them - the
+  (neon) and actions added.
+- **Larson's unfinished game.** The rest of what came over from Larson's
+  Game - its world, scenes, sprites, fighting, cards, editor and the tests of
+  them, its assets (buildings, levels, scenery, close-ups, the sounds the
+  arcade never plays), its songs' MIDI and its tools - is kept, untouched, in
+  [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
+  out as it was here: the engine the mini-games can draw on. The build does
+  not compile or test it; its README says how to bring a piece back.
+- **The tests.** `./gradlew test`: 217 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), accounts over real sockets (making one, signing in, the daily
@@ -669,9 +674,8 @@ The tests run a host and players on real sockets on the test machine.
   from its model (spawns in the open, every cabinet playable, the lamps the
   renderer can light), the characters' models against the wardrobe (every part
   and animation there, every shoe following its own foot), the settings file,
-  the camera's collision with the walls, and bots joining a real lobby. The
-  tests of Larson's Game's 2D sprite art are skipped, as its sprite sheets were
-  left out of this repository.
+  the camera's collision with the walls, bots joining a real lobby, and every
+  sound the arcade plays having its file.
 
 ---
 

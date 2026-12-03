@@ -97,7 +97,7 @@ tasks.test {
     systemProperty("java.awt.headless", "true")
     // the tests' saves (a player's, a host's accounts) go in build/, never the computer's own place for them
     systemProperty("larsons.saves", layout.buildDirectory.dir("test-saves").get().asFile.absolutePath)
-    // (the levels' surroundings - London's streets and houses carried on round it - need more than the 512 MB default)
+    // (more than the 512 MB default, as Larson's Game's levels needed; the arcade's character models are big too)
     maxHeapSize = "2g"
 }
 
@@ -301,47 +301,6 @@ tasks.register<Zip>("shareZip") {
             """.trimMargin().format(file.length() / 1e6, file.absolutePath)
         )
     }
-}
-
-// The first of the main lands, laid out in code: a level for each destination of the
-// Brass Vale's map, written as Creative Mode saves one (and opened there to be changed).
-//   ./gradlew makeBrassVale            → assets/levels/<id>/
-tasks.register<JavaExec>("makeBrassVale") {
-    group = "application"
-    description = "Write the Brass Vale's levels into assets/levels"
-    mainClass = "com.larsons.game.tools.BrassVale"
-    classpath = sourceSets["main"].runtimeClasspath
-    jvmArgs("-Djava.awt.headless=true")
-    workingDir = projectDir
-}
-
-// Old London, a demo level of the city buildings: the Thames and its bridges, the West End, the City,
-// the docks - laid out in code as Creative Mode would save it (and opened there to be changed).
-//   ./gradlew makeLondon               → assets/levels/london/
-//   ./gradlew makeLondon -Pplan        → and build/london-plan.png, the plan from above
-tasks.register<JavaExec>("makeLondon") {
-    group = "application"
-    description = "Write the Old London demo level into assets/levels/london"
-    mainClass = "com.larsons.game.tools.London"
-    classpath = sourceSets["main"].runtimeClasspath
-    jvmArgs("-Djava.awt.headless=true")
-    workingDir = projectDir
-    args(listOfNotNull("assets/levels", if (project.hasProperty("plan")) "build/london-plan.png" else null))
-}
-
-// A stand-in "Blender" sprite set rendered from the fallback puppet — body, a
-// cap and the sword on separate held-out layers — for trying the real-sheet
-// path and the drag-and-drop importer before the real renders exist.
-//   ./gradlew sampleSprites            → build/sample-sprites/ (256 px frames)
-//   ./gradlew sampleSprites -Psize=512
-tasks.register<JavaExec>("sampleSprites") {
-    group = "application"
-    description = "Render a sample layered sprite set into build/sample-sprites"
-    mainClass = "com.larsons.game.tools.SampleSprites"
-    classpath = sourceSets["main"].runtimeClasspath
-    jvmArgs("-Djava.awt.headless=true")
-    args(layout.buildDirectory.dir("sample-sprites").get().asFile.path,
-            (findProperty("size") as String?) ?: "256")
 }
 
 // Look at a model (a check on what Blender exported): ./gradlew modelView -Pglb=<file.glb> [-Pargs="clip=... shot=..."]

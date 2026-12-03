@@ -1,6 +1,5 @@
 package com.larsons.game.audio;
 
-import com.larsons.game.scene.MainMenuScene;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,11 +61,6 @@ class MusicTest {
         SoundPack.useDir(PACK);
         Sounds.useStore(null);
         Sounds.clear();
-    }
-
-    @Test
-    void theMenusSongIsTheMainMenuKey() {
-        assertEquals("music/main_menu", MainMenuScene.MUSIC);
     }
 
     @Test
@@ -173,55 +167,6 @@ class MusicTest {
     }
 
     @Test
-    void thePreviewPlaysPausesJumpsAndLoops() {
-        MusicPreview p = new MusicPreview();
-        p.open(A);
-        assertEquals(A, p.key());
-        p.play();                                               // asked before it is read: plays once it is
-        waitFor(p);
-        assertTrue(p.ready());
-        assertEquals(SONG, p.length(), 1e-3);
-        p.update(1.5);
-        assertEquals(1.5, p.position(), 1e-9);
-        p.pause();
-        p.update(1);
-        assertEquals(1.5, p.position(), 1e-9, "paused");
-
-        p.seek(9);
-        p.play();
-        p.update(2);
-        assertEquals(1, p.position(), 1e-9, "round from the end to the start");
-
-        p.scrub(3);                                             // the timeline held ...
-        assertTrue(p.scrubbing());
-        p.update(1);
-        assertEquals(3, p.position(), 1e-9, "... still while it is held");
-        p.scrub(4);
-        p.release();                                            // ... and let go
-        assertFalse(p.scrubbing());
-        p.update(0.5);
-        assertEquals(4.5, p.position(), 1e-9);
-
-        p.seek(-5);
-        assertEquals(0, p.position(), 1e-9);
-        p.seek(99);
-        assertTrue(p.position() < SONG && p.position() > SONG - 0.01);
-
-        p.open(B);                                              // another song: from its start, paused
-        assertEquals(0, p.position(), 1e-9);
-        assertFalse(p.playing());
-        waitFor(p);
-        p.seek(4);                                              // a jump as soon as it is read
-        assertEquals(4, p.position(), 1e-9);
-        p.open(SoundKeys.music("test_gone"));
-        waitFor(p);
-        assertFalse(p.ready(), "no file: nothing to play");
-        assertEquals(0, p.length(), 1e-9);
-        p.close();
-        assertEquals("", p.key());
-    }
-
-    @Test
     void aSongStartsOnceReadThenFadesInAndOut() {
         Music.play(MENU);
         assertEquals(MENU, Music.wanted());
@@ -316,11 +261,6 @@ class MusicTest {
         }
         assertEquals(n, out.size(), "songs heard: " + out);
         return out;
-    }
-
-    private static void waitFor(MusicPreview p) {
-        long end = System.nanoTime() + 20_000_000_000L;
-        while (p.loading() && System.nanoTime() < end) nap();
     }
 
     private static void nap() {
