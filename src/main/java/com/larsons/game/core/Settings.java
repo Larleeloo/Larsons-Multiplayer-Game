@@ -104,20 +104,22 @@ public final class Settings {
      */
     public boolean autoCamera = true;
     /**
-     * How walls stand, as in the Sims ({@link com.larsons.game.building.Walls}):
-     * up, cut away (those between the camera and her down to a stub) or all
-     * down - rooms' walls indoors, buildings outdoors. Buildings stand by
-     * default; rooms' walls are cut away.
+     * How walls stand, as in the Sims (Larson's Game's {@code building/Walls},
+     * in {@code larsons unfinished game/}): up, cut away (those between the
+     * camera and her down to a stub) or all down - rooms' walls indoors,
+     * buildings outdoors. Buildings stand by default; rooms' walls are cut
+     * away. The arcade has none; the setting is kept as the file has it.
      */
     public String wallsIndoors = "CUTAWAY";
     public String wallsOutdoors = "UP";
 
-    public com.larsons.game.building.Walls indoors() {
-        return com.larsons.game.building.Walls.of(wallsIndoors, com.larsons.game.building.Walls.CUTAWAY);
-    }
-
-    public com.larsons.game.building.Walls outdoors() {
-        return com.larsons.game.building.Walls.of(wallsOutdoors, com.larsons.game.building.Walls.UP);
+    /** A walls setting as it is saved: UP, CUTAWAY or DOWN (by name or label, any case), else {@code fallback}. */
+    private static String walls(String name, String fallback) {
+        if (name == null) return fallback;
+        for (String[] w : new String[][]{{"UP", "Up"}, {"CUTAWAY", "Cut away"}, {"DOWN", "Down"}}) {
+            if (w[0].equalsIgnoreCase(name) || w[1].equalsIgnoreCase(name)) return w[0];
+        }
+        return fallback;
     }
 
     /**
@@ -282,8 +284,8 @@ public final class Settings {
         config = Path.of("config");
         start = System.getProperty("larsons.start", "menu");
         script = System.getProperty("larsons.script", "");
-        inventorySlots = Math.max(com.larsons.game.world.Inventory.HOTBAR,
-                intProperty("larsons.inventory.slots", com.larsons.game.world.Inventory.DEFAULT_SLOTS));
+        // (Larson's Game's world/Inventory: a hotbar of 5, 25 slots in all)
+        inventorySlots = Math.max(5, intProperty("larsons.inventory.slots", 25));
         spriteScale = doubleProperty("larsons.sprites.scale", -1);
         fps = intProperty("larsons.fps", -1);
         logFrames = Boolean.getBoolean("larsons.fps.log");
@@ -387,8 +389,8 @@ public final class Settings {
         j.put("pointer", pointer);
         j.put("showProps", showProps);
         j.put("autoCamera", autoCamera);
-        j.put("wallsIndoors", indoors().name());
-        j.put("wallsOutdoors", outdoors().name());
+        j.put("wallsIndoors", walls(wallsIndoors, "CUTAWAY"));
+        j.put("wallsOutdoors", walls(wallsOutdoors, "UP"));
         j.put("classicAnimations", classicAnimations);
         j.put("vsync", savedVsync);
         j.put("masterVolume", masterVolume);
@@ -503,7 +505,7 @@ public final class Settings {
 
     /** {@code assets/scenery}: the trees, grass tufts and rocks, and the ground's grass. */
     public Path sceneryDir() {
-        return assets.resolve(com.larsons.game.sprite.ScenerySprites.FOLDER);
+        return assets.resolve("scenery");
     }
 
     /**

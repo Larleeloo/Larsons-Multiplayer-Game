@@ -21,10 +21,11 @@ class ShaderSourceTest {
     }
 
     @Test
-    void theWorldsBigShadersCountTheirLoopsSoTheDriverCannotUnrollThem() throws Exception {
+    void theLightsShaderCountsItsLoopsSoTheDriverCannotUnrollThem() throws Exception {
         int loops = 0;
-        for (Class<?> k : new Class<?>[]{com.larsons.game.world.VoidRenderer.class, SceneLight.class,
-                com.larsons.game.world.GroundTexture.class}) {
+        // (Larson's Game's world shaders, VoidRenderer and GroundTexture, are checked the same way in
+        // larsons unfinished game/)
+        for (Class<?> k : new Class<?>[]{SceneLight.class}) {
             for (String name : new String[]{"FRAGMENT", "GLSL"}) {
                 String src;
                 try {
@@ -44,6 +45,6 @@ class ShaderSourceTest {
                 }
             }
         }
-        assertTrue(loops >= 10, "found " + loops + " loops");
+        assertTrue(loops >= 3, "found " + loops + " loops");
     }
 }

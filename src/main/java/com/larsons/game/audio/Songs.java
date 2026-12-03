@@ -6,13 +6,13 @@ import java.util.List;
  * The game's songs: twenty of its own, written for it in the manner of a
  * medieval band playing pop songs (none of them copies another song), each a
  * seamless loop in {@code assets/sounds/music/<id>.mp3} made from its MIDI in
- * {@code music/} by {@code tools/music/originals.py}.
+ * {@code music/} by {@code tools/music/originals.py} (both kept with the rest
+ * of Larson's Game, in {@code larsons unfinished game/}).
  *
  * <p>A song's sound key is {@code music/<id>} ({@link Song#key}), heard like
- * any other sound - the player can swap or mute it in Pause → Sounds → Music.
- * The places that play music have keys of their own that fall back to a
- * song ({@link SoundKeys#MUSIC_PLACES}): the main menu's is Lanterns Over Brasswick until
- * the player chooses another file for it.
+ * any other sound. In Larson's Game the places that play music had keys of
+ * their own that fall back to a song (the main menu's, Lanterns Over
+ * Brasswick); the arcade shuffles them all.
  *
  * <p>A level made in Creative Mode picks one of these, or a playlist of
  * several played in turn and round again ({@link #LIST} between their ids),

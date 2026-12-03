@@ -21,7 +21,7 @@ import java.util.concurrent.Future;
  *
  * <ul>
  *   <li>A song is a sound key ({@link SoundKeys#music}, e.g. {@code
- *       music/main_menu}) and is heard like any other - the player's own file
+ *       music/copper_hearts}) and is heard like any other - the player's own file
  *       for it (Pause → Sounds → Music), else the pack's, else silence.</li>
  *   <li>It is decoded on a thread of its own, not the game loop: a two-minute
  *       MP3 takes a moment, and the game should not stutter for it. It
