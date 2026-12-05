@@ -124,6 +124,12 @@ public final class ModelSheet {
         long t0 = System.nanoTime();
         for (int i = 0; i < tiles.size(); i++) {
             Tile tile = tiles.get(i);
+            if (tile.body.startsWith("pet:")) {
+                drawPet(tile, models, loaded, r, cam, tw, th);
+                grab(sheet, g, buf, tile, i, cols, tw, th);
+                GLFW.glfwSwapBuffers(win);
+                continue;
+            }
             Model model = loaded.get(tile.body);
             if (model == null) {
                 model = Model.load(models.resolve(Assets.bodyFile(tile.body)));
@@ -189,23 +195,8 @@ public final class ModelSheet {
                     (float) (aim[2] - Math.cos(yaw) * 3), 22, 22, 26, 0));
             r.draw(model, M4.identity(), skin, p -> show.contains(p.name), tints::get, 1);
             r.end(tw, th);
-            glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            glReadBuffer(GL_BACK);
-            glReadPixels(0, 0, tw, th, GL_RGBA, GL_UNSIGNED_BYTE, buf);
-            int ox = (i % cols) * tw, oy = (i / cols) * th;
-            for (int y = 0; y < th; y++) {
-                for (int x = 0; x < tw; x++) {
-                    int k = ((th - 1 - y) * tw + x) * 4;
-                    sheet.setRGB(ox + x, oy + y, (buf.get(k) & 0xFF) << 16 | (buf.get(k + 1) & 0xFF) << 8 | buf.get(k + 2) & 0xFF);
-                }
-            }
+            grab(sheet, g, buf, tile, i, cols, tw, th);
             GLFW.glfwSwapBuffers(win);
-            g.setColor(new Color(0, 0, 0, 140));
-            g.fillRect(ox, oy, tw, 20);
-            g.setColor(Color.WHITE);
-            g.drawString(tile.label, ox + 6, oy + 15);
-            g.setColor(new Color(0, 0, 0));
-            g.drawRect(ox, oy, tw - 1, th - 1);
         }
         g.dispose();
         MemoryUtil.memFree(buf);
@@ -216,6 +207,94 @@ public final class ModelSheet {
         for (Model m : loaded.values()) m.close();
         GLFW.glfwDestroyWindow(win);
         GLFW.glfwTerminate();
+    }
+
+    /** Copies what was drawn into the sheet at tile i, with its label. */
+    private static void grab(BufferedImage sheet, Graphics2D g, ByteBuffer buf, Tile tile, int i, int cols, int tw, int th) {
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadBuffer(GL_BACK);
+        glReadPixels(0, 0, tw, th, GL_RGBA, GL_UNSIGNED_BYTE, buf);
+        int ox = (i % cols) * tw, oy = (i / cols) * th;
+        for (int y = 0; y < th; y++) {
+            for (int x = 0; x < tw; x++) {
+                int k = ((th - 1 - y) * tw + x) * 4;
+                sheet.setRGB(ox + x, oy + y, (buf.get(k) & 0xFF) << 16 | (buf.get(k + 1) & 0xFF) << 8 | buf.get(k + 2) & 0xFF);
+            }
+        }
+        g.setColor(new Color(0, 0, 0, 140));
+        g.fillRect(ox, oy, tw, 20);
+        g.setColor(Color.WHITE);
+        g.drawString(tile.label, ox + 6, oy + 15);
+        g.setColor(new Color(0, 0, 0));
+        g.drawRect(ox, oy, tw - 1, th - 1);
+    }
+
+    /**
+     * A pet's tile: {@code pet:<file>} (under the models folder, e.g. {@code pet:pets/pet_puppy_0.glb}), the
+     * look {@code variant=<n>} (a colour's parts, {@code body@n}; default 0), frame {@code full} (the whole
+     * animal), {@code head} or {@code feet} (the paws on the floor, close).
+     */
+    private static void drawPet(Tile tile, Path models, Map<String, Model> loaded, Renderer r, Camera cam, int tw, int th)
+            throws java.io.IOException {
+        String file = tile.body.substring(4);
+        Model model = loaded.get(tile.body);
+        if (model == null) {
+            Path f = Path.of(file);
+            model = Model.load(f.isAbsolute() ? f : models.resolve(file));
+            loaded.put(tile.body, model);
+        }
+        int variant = 0;
+        for (String kv : tile.look.split(";")) if (kv.startsWith("variant=")) variant = Integer.parseInt(kv.substring(8).strip());
+        String mine = "@" + variant;
+        float[] pose = model.skeleton.newPose(), world = new float[model.skeleton.size() * 16],
+                skin = new float[model.skeleton.size() * 16];
+        model.skeleton.rest(pose);
+        if (!tile.clip.equals("rest")) {
+            Clip c = model.clip(tile.clip);
+            if (c == null) System.out.println("no clip " + tile.clip + " in " + file);
+            else c.sample((float) tile.time, true, pose);
+        }
+        model.skeleton.skin(pose, world, skin);
+        // the bones' reach, padded: the whole animal
+        double[] lo = {1e9, 1e9, 1e9}, hi = {-1e9, -1e9, -1e9};
+        for (int b = 0; b < model.skeleton.size(); b++) {
+            for (int a = 0; a < 3; a++) {
+                lo[a] = Math.min(lo[a], world[b * 16 + 12 + a]);
+                hi[a] = Math.max(hi[a], world[b * 16 + 12 + a]);
+            }
+        }
+        lo[1] = Math.min(lo[1], 0);
+        double size = Math.max(hi[1] - lo[1], Math.max(hi[0] - lo[0], hi[2] - lo[2]));
+        double aspect = (double) tw / th;
+        double[] aim;
+        int hb = model.skeleton.bone("head");
+        switch (tile.frame) {
+            case "head" -> aim = new double[]{world[hb * 16 + 12], world[hb * 16 + 13] + size * 0.05, world[hb * 16 + 14],
+                    size * 0.42};
+            case "feet" -> aim = new double[]{(lo[0] + hi[0]) / 2, size * 0.12, (lo[2] + hi[2]) / 2, size * 0.5};
+            default -> {
+                double pad = size * 0.22;
+                double h = Math.max(hi[1] - lo[1] + pad * 1.5, (Math.max(hi[0] - lo[0], hi[2] - lo[2]) + pad * 2) / aspect);
+                aim = new double[]{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2 + size * 0.04, (lo[2] + hi[2]) / 2, h};
+            }
+        }
+        double half = aim[3] / 2, dist = half / Math.tan(cam.fovY / 2) + 0.05;
+        double yaw = Math.toRadians(tile.yaw), lift = Math.toRadians(tile.frame.equals("feet") ? 8 : 14);
+        cam.x = aim[0] + Math.sin(yaw) * Math.cos(lift) * dist;
+        cam.z = aim[2] + Math.cos(yaw) * Math.cos(lift) * dist;
+        cam.y = aim[1] + Math.sin(lift) * dist;
+        cam.yaw = Math.atan2(aim[0] - cam.x, aim[2] - cam.z);
+        cam.pitch = -lift;
+        r.begin(cam, tw, th);
+        double kx = Math.sin(yaw + 0.6), kz = Math.cos(yaw + 0.6), fx = Math.sin(yaw - 1.4), fz = Math.cos(yaw - 1.4);
+        r.light(new Renderer.Light().set((float) (aim[0] + kx * 3), (float) (aim[1] + 2), (float) (aim[2] + kz * 3),
+                70, 66, 60, 0));
+        r.light(new Renderer.Light().set((float) (aim[0] + fx * 3), (float) (aim[1] + 0.5), (float) (aim[2] + fz * 3),
+                18, 20, 26, 0));
+        r.light(new Renderer.Light().set((float) (aim[0] - Math.sin(yaw) * 3), (float) (aim[1] + 1.5),
+                (float) (aim[2] - Math.cos(yaw) * 3), 22, 22, 26, 0));
+        r.draw(model, M4.identity(), skin, p -> !p.name.contains("@") || p.name.endsWith(mine), n -> null, 1);
+        r.end(tw, th);
     }
 
     /** Where to aim and how tall a slice of the posed character to fit: {x, y, z, height}. */

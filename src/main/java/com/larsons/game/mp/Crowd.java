@@ -6,7 +6,10 @@ import com.larsons.game.g3d.Renderer;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.Emote;
 import com.larsons.game.lobby.PlayerState;
+import com.larsons.game.lobby.World;
+import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Session;
+import com.larsons.game.tokens.Unlockables;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -17,13 +20,15 @@ import java.util.function.Predicate;
 /**
  * Everyone in the lobby as they are drawn: an {@link Avatar} for each
  * player, in their look, moved on each frame from where the session says
- * they are - with their footsteps, heard from where the camera is.
+ * they are - with their footsteps, heard from where the camera is - and the
+ * {@link Pet} each has out, following them.
  */
 public final class Crowd {
 
-    /** One player's character and the footsteps it has taken. */
+    /** One player's character and the footsteps it has taken, and their pet. */
     private static final class One {
         Avatar avatar;
+        Pet pet;
         double stride;
         boolean wasOnGround = true;
         int emoteSeq = -1;
@@ -75,8 +80,64 @@ public final class Crowd {
             else one.avatar.setLook(look);
             one.avatar.update(dt, e.getValue());
             steps(one, e.getValue(), dt, id == s.myId());
+            pet(one, look, e.getValue(), dt, s.world());
         }
         for (Integer id : gone) people.remove(id);
+    }
+
+    /** The pet {@code look} has out, following its owner (none: none; its model still loading: none yet). */
+    private void pet(One one, Appearance look, PlayerState st, double dt, World w) {
+        Unlockables.PetPick pick = Unlockables.pet(look.get(Unlockables.PET));
+        if (pick == null) {
+            one.pet = null;
+            return;
+        }
+        Pet.Body body = assets.pet(pick);
+        if (body == null) {
+            if (one.pet != null && !one.pet.pick().equals(pick)) one.pet = null;
+            return;
+        }
+        if (one.pet == null || one.pet.body() != body || !one.pet.pick().equals(pick)) one.pet = new Pet(body, pick);
+        one.pet.update(dt, w, st.x, st.y, st.z, one.avatar.facing(), one.avatar.speed(), st.onGround);
+    }
+
+    /**
+     * The owner of the pet someone at (x, z) looking along {@code yaw} can reach to pet - a puppy
+     * or a kitten within {@code reach} metres, the nearest of those ahead - or -1.
+     */
+    public int petNear(double x, double z, double yaw, double reach) {
+        int best = -1;
+        double bestScore = Double.MAX_VALUE, fx = Math.sin(yaw), fz = Math.cos(yaw);
+        for (Map.Entry<Integer, One> e : people.entrySet()) {
+            Pet p = e.getValue().pet;
+            if (p == null || !p.placed() || !Pet.pettable(p.pick())) continue;
+            double dx = p.x() - x, dz = p.z() - z, d = Math.hypot(dx, dz);
+            if (d > reach) continue;
+            double facing = d < 1e-6 ? 1 : (dx * fx + dz * fz) / d;
+            if (facing < 0.3) continue;
+            double score = d * (2 - facing);
+            if (score < bestScore) {
+                bestScore = score;
+                best = e.getKey();
+            }
+        }
+        return best;
+    }
+
+    /** Player {@code owner}'s pet, or null. */
+    public Pet pet(int owner) {
+        One o = people.get(owner);
+        return o == null ? null : o.pet;
+    }
+
+    /** Someone petted or fed someone's pet (the host told everyone): it turns to them, happy, or eating. */
+    public void petActed(Protocol.PetAction a) {
+        Pet p = pet(a.owner());
+        PlayerState by = where.get(a.by());
+        if (p == null || by == null) return;
+        One them = people.get(a.by());
+        double facing = them != null && them.avatar != null ? them.avatar.facing() : Math.atan2(p.x() - by.x, p.z() - by.z);
+        p.act(a.action() == Protocol.PET_FEED, by.x, by.z, facing);
     }
 
     /** A footstep each half stride on the ground, a sound when a jump leaves it and when it lands. */
@@ -153,11 +214,13 @@ public final class Crowd {
     }
 
     /**
-     * Draw everyone but {@code skip} (-1: no one left out); {@code parts}
-     * picks among the parts of player {@code partsFor} alone.
+     * Draw everyone but {@code skip} (-1: no one left out), and every pet;
+     * {@code parts} picks among the parts of player {@code partsFor} alone.
      */
     public void draw(Renderer r, int skip, int partsFor, Predicate<String> parts) {
         for (Map.Entry<Integer, One> e : people.entrySet()) {
+            // (every pet, the one of the player left out too: they draw themselves, not their pet)
+            if (e.getValue().pet != null) e.getValue().pet.draw(r);
             if (e.getKey() == skip || e.getValue().avatar == null) continue;
             e.getValue().avatar.draw(r, e.getKey() == partsFor ? parts : null, 1);
         }

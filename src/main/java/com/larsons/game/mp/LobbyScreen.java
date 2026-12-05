@@ -55,11 +55,19 @@ final class LobbyScreen extends Screen {
     /** The wheel as it is now: everyone's emotes, then those the player has unlocked here. */
     private Emote[] wheel = WHEEL;
     private World.Usable usable;
+    /** The player whose pet is in reach to pet (-1: none), and whether a treat from the snack machine is in hand. */
+    private int petOwner = -1;
+    private boolean treat;
     private double time;
     /** The cabinet the player sits at (null: none). */
     private CabinetPanel cabinetPanel;
     /** A menu the command line opened ({@code --open=...}), kept open for its picture. */
     private boolean opened, holdWheel, holdPlayers, holdOrbit, holdCrouch;
+    /** {@code --open=walk} or {@code run}: the player going round in a wide circle (a walk, or a run). */
+    private int holdCircle;
+    /** {@code --open=petting}: the player turned to their own pet, petting it now and then (a treat: feeding it). */
+    private boolean holdPetting;
+    private double pettingAgain = 2.5;
     private int holdWheelPick = 2;
     /**
      * Looking at yourself (LOBBY_ORBIT held): the camera swung round the player by the right stick or
@@ -189,6 +197,11 @@ final class LobbyScreen extends Screen {
         }
         double mx = in.value(Action.MOVE_RIGHT) - in.value(Action.MOVE_LEFT);
         double mz = in.value(Action.MOVE_FORWARD) - in.value(Action.MOVE_BACK);
+        if (holdCircle > 0) {
+            mz = 1;
+            yaw = Math.IEEEremainder(yaw + dt * (holdCircle == 1 ? 0.3 : 0.55), 2 * Math.PI);
+            want.yaw = (float) yaw;
+        }
         want.moveX = (float) Math.max(-1, Math.min(1, mx));
         want.moveZ = (float) Math.max(-1, Math.min(1, mz));
         int b = 0;
@@ -198,7 +211,7 @@ final class LobbyScreen extends Screen {
         if (in.padPressed(Action.LOBBY_SPRINT)) sprintLatch = !sprintLatch;
         if (Math.hypot(mx, mz) < 0.3) sprintLatch = false;
         if (in.down(Action.LOBBY_SPRINT) || sprintLatch) b |= PlayerInput.SPRINT;
-        if (in.down(Action.LOBBY_WALK)) b |= PlayerInput.WALK;
+        if (in.down(Action.LOBBY_WALK) || holdCircle == 1) b |= PlayerInput.WALK;
         want.buttons = b;
 
         // emotes: one at once, or the wheel while it is held
@@ -223,14 +236,49 @@ final class LobbyScreen extends Screen {
             if (wheelPick >= 0 && wheelPick < wheel.length) want.emote = wheel[wheelPick].id;
         }
 
-        // what is in reach and looked at, and using it
+        // what is in reach and looked at - a machine, or a puppy or kitten to pet - and using it
         World w = s.world();
         usable = w == null || now == null ? null : w.usableAt(now.x, now.z, yaw);
-        if (usable != null && in.pressed(Action.PLAY)) {
+        if (holdPetting && now != null) {
+            // (--open=petting: turned to their own pet, looking down at it, petting it every few seconds)
+            Pet own = arcade.crowd().pet(s.myId());
+            if (own != null && own.placed()) {
+                yaw = Math.atan2(own.x() - now.x, own.z() - now.z);
+                pitch = -0.55;
+                want.yaw = (float) yaw;
+                want.pitch = (float) pitch;
+            }
+        }
+        // (not on the move: a pet trotting alongside is not to be petted every step)
+        petOwner = now == null || Math.hypot(now.vx, now.vz) > 1.0 ? -1
+                : arcade.crowd().petNear(now.x, now.z, yaw, PET_REACH);
+        boolean autoPet = false;
+        if (holdPetting && petOwner >= 0 && (pettingAgain -= dt) <= 0) {
+            pettingAgain = 4.5;
+            autoPet = true;
+        }
+        if (petOwner >= 0 && usable != null) {
+            Pet p = arcade.crowd().pet(petOwner);
+            if (Math.hypot(usable.x() - now.x, usable.z() - now.z) < Math.hypot(p.x() - now.x, p.z() - now.z)) {
+                petOwner = -1;
+            } else {
+                usable = null;
+            }
+        }
+        if (petOwner >= 0 && (autoPet || in.pressed(Action.PLAY))) {
+            in.consume(Action.PLAY);
+            // (the host tells everyone, so everyone's copy of the pet turns to the player, happy or eating)
+            s.pet(petOwner, treat ? Protocol.PET_FEED : Protocol.PET_STROKE);
+            want.emote = (treat ? Emote.FEED : Emote.PET).id;
+            treat = false;
+        } else if (usable != null && in.pressed(Action.PLAY)) {
             in.consume(Action.PLAY);
             use(usable);
         }
     }
+
+    /** How near a pet must be to be petted, metres. */
+    static final double PET_REACH = 1.7;
 
     /** Turn the view: the mouse, the right stick, the arrow keys (and, with the wheel up, choose on it instead). */
     private void look(double dt, Input in, LobbySettings ls) {
@@ -306,10 +354,18 @@ final class LobbyScreen extends Screen {
                     return;
                 }
                 Sounds.play(SoundKeys.ui("select"));
+                if ("vending".equals(u.id())) {
+                    // a treat, for a puppy or a kitten (anyone's)
+                    String key = ui.input().label(Action.PLAY);
+                    arcade.toast(treat ? "You have a treat already: give it to a puppy or a kitten (" + key
+                            + " beside one)." : "Clunk - a treat drops out. Give it to a puppy or a kitten: " + key
+                            + " beside one.", Theme.BRASS_LIGHT);
+                    treat = true;
+                    return;
+                }
                 Protocol.Wallet wallet = arcade.session() == null ? null : arcade.session().wallet();
                 long tokens = wallet == null ? 0 : wallet.tokens();
                 arcade.toast(switch (u.id()) {
-                    case "vending" -> "Clunk - a snack drops out. (For show, for now.)";
                     case "claw" -> "The claw closes on a plush... and drops it. Of course.";
                     case "tokens" -> "You have " + Tokens.count(tokens, "token") + ". The first sign-in of each day brings "
                             + Tokens.DAILY_LEAST + " to " + Tokens.DAILY_MOST + " more.";
@@ -321,8 +377,10 @@ final class LobbyScreen extends Screen {
     }
 
     /**
-     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|cabinet|ready|override|prizes} (several joined by
-     * {@code +}): that menu up from the start; orbit: the player seen from in front; crouch: crouching; down:
+     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|petting|treat|cabinet|ready|override|prizes} (several
+     * joined by {@code +}): that menu up from the start; orbit: the player seen from in front; crouch: crouching;
+     * walk, run: going round in a wide circle (a pet following); petting: petting their own pet now and then
+     * (treat: a treat in hand first, so it is fed); down:
      * looking down at the feet; cabinet: sitting down at the nearest cabinet; ready (after cabinet): wagering ten
      * and ready there; {@code wheel:N}: the wheel pointing at its N-th emote; override: the host's override on
      * (1025); {@code prizes:<kind>:<n>}: the prize counter open at the n-th thing of a kind (from 0).
@@ -348,6 +406,10 @@ final class LobbyScreen extends Screen {
                 orbitView = 1;
             }
             case "crouch" -> holdCrouch = true;
+            case "walk" -> holdCircle = 1;
+            case "petting" -> holdPetting = true;
+            case "treat" -> treat = true;
+            case "run" -> holdCircle = 2;
             case "down" -> pitch = -1.0;
             case "cabinet" -> {
                 // sit down at the cabinet nearest the player
@@ -580,16 +642,26 @@ final class LobbyScreen extends Screen {
             ui.disc(w / 2, h / 2, 3.5f, Theme.withAlpha(Theme.SOOT, 0.6f));
             ui.disc(w / 2, h / 2, 2, Theme.withAlpha(Theme.TITLE, 0.85f));
         }
-        if (usable != null && !paused && !chatOpen && cabinetPanel == null) {
+        Pet pet = petOwner >= 0 ? arcade.crowd().pet(petOwner) : null;
+        if ((usable != null || pet != null) && !paused && !chatOpen && cabinetPanel == null) {
             String key = in.label(Action.PLAY);
-            String verb = switch (usable.kind()) {
-                case "cabinet" -> "Play";
-                case "wardrobe" -> "Change your look";
-                default -> "prizes".equals(usable.id()) ? "Shop" : "Use";
-            };
-            String what = "wardrobe".equals(usable.kind()) ? "" : usable.label();
-            Session.Cabinet at = "cabinet".equals(usable.kind()) ? s.cabinet(usable.id()) : null;
-            if (at != null) what += "  ·  " + at.state().seats().size() + " here";
+            String verb, what;
+            if (pet != null) {
+                Session.Person owner = s.person(petOwner);
+                verb = treat ? "Give a treat to" : "Pet";
+                what = (petOwner == s.myId() ? "your " : owner == null ? "the " : owner.name + "'s ")
+                        + pet.label().toLowerCase(Locale.ROOT);
+            } else {
+                verb = switch (usable.kind()) {
+                    case "cabinet" -> "Play";
+                    case "wardrobe" -> "Change your look";
+                    default -> "prizes".equals(usable.id()) ? "Shop" : "vending".equals(usable.id()) ? "Get a treat"
+                            : "Use";
+                };
+                what = "wardrobe".equals(usable.kind()) ? "" : usable.label();
+                Session.Cabinet at = "cabinet".equals(usable.kind()) ? s.cabinet(usable.id()) : null;
+                if (at != null) what += "  ·  " + at.state().seats().size() + " here";
+            }
             float kw = ui.body.width(key) + 18;
             float tw = ui.body.width(verb) + (what.isEmpty() ? 0 : ui.small.width("  " + what));
             float pw = kw + tw + 28, px = (w - pw) / 2, py = h / 2 + 48;
@@ -612,7 +684,7 @@ final class LobbyScreen extends Screen {
         String money = wallet == null || cabinetPanel != null ? null      // (the cabinet's panel says it there)
                 : Tokens.count(wallet.tokens(), "token") + "  ·  " + Tokens.count(wallet.tickets(), "ticket")
                 + (wallet.prizes() > 0 ? "  ·  " + (wallet.prizes() == 1 ? "1 prize" : wallet.prizes() + " prizes")
-                : "");
+                : "") + (treat ? "  ·  a treat in hand" : "");
         boolean themed = arcade.stage().themeShown() != null;
         if (themed) {
             // a room of the player's own can be bright (the beach's sky, the office's ceiling): words on a shade
