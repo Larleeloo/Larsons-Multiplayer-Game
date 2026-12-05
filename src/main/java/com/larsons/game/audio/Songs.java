@@ -3,21 +3,21 @@ package com.larsons.game.audio;
 import java.util.List;
 
 /**
- * The game's songs: twenty of its own, written for it in the manner of a
- * medieval band playing pop songs (none of them copies another song), each a
- * seamless loop in {@code assets/sounds/music/<id>.mp3} made from its MIDI in
- * {@code music/} by {@code tools/music/originals.py} (both kept with the rest
- * of Larson's Game, in {@code larsons unfinished game/}).
+ * The arcade's songs: twenty of its own, funky and retro remakes of the songs
+ * written for Larson's Game (the same tunes, played by a disco, funk, soul or
+ * synth band; none of them copies another song). Each is
+ * {@code assets/sounds/music/<id>.mp3}, made from its MIDI in {@code music/}
+ * by {@code tools/music/songs.py}, played once through to a held last chord.
+ * (The medieval versions are kept in {@code larsons unfinished game/}.)
  *
  * <p>A song's sound key is {@code music/<id>} ({@link Song#key}), heard like
- * any other sound. In Larson's Game the places that play music had keys of
- * their own that fall back to a song (the main menu's, Lanterns Over
- * Brasswick); the arcade shuffles them all.
+ * any other sound. The lobby shuffles them all, and the jukebox has them too
+ * ({@code net/Jukebox}).
  *
- * <p>A level made in Creative Mode picks one of these, or a playlist of
- * several played in turn and round again ({@link #LIST} between their ids),
- * or {@link #SHUFFLE} (all of them, one after another in a random order - a
- * new level's), or {@link #NONE} ({@code Level.music()}).
+ * <p>In Larson's Game a level made in Creative Mode picked one of these, or a
+ * playlist of several played in turn and round again ({@link #LIST} between
+ * their ids), or {@link #SHUFFLE} (all of them, one after another in a random
+ * order - a new level's), or {@link #NONE} ({@code Level.music()}).
  */
 public final class Songs {
 
@@ -29,7 +29,7 @@ public final class Songs {
             return SoundKeys.music(id);
         }
 
-        /** "Copper Hearts (a slow ballad)". */
+        /** "Copper Hearts (a slow jam)". */
         public String label() {
             return title + " (" + about + ")";
         }
@@ -42,26 +42,26 @@ public final class Songs {
 
     /** Every song there is, in the order they were made. */
     public static final List<Song> ALL = List.of(
-            new Song("lanterns_over_brasswick", "Lanterns Over Brasswick", "a tavern anthem"),
-            new Song("the_millers_daughter", "The Miller's Daughter", "a country waltz"),
-            new Song("copper_hearts", "Copper Hearts", "a slow ballad"),
-            new Song("clockwork_heart", "Clockwork Heart", "a clockwork dance"),
-            new Song("ride_out_at_dawn", "Ride Out at Dawn", "a galloping rock song"),
-            new Song("moonlit_market", "Moonlit Market", "a sly market groove"),
-            new Song("ember_and_ash", "Ember and Ash", "a power ballad"),
-            new Song("tavern_lights", "Tavern Lights", "a pub singalong"),
-            new Song("the_long_road_home", "The Long Road Home", "a country road song"),
-            new Song("sky_portals", "Sky Portals", "an epic march"),
-            new Song("starlit_courtyard", "Starlit Courtyard", "a starlit lullaby"),
-            new Song("iron_and_ivy", "Iron and Ivy", "a punk jig"),
-            new Song("dancing_on_the_drawbridge", "Dancing on the Drawbridge", "a dance-floor romp"),
-            new Song("golden_fields", "Golden Fields", "a sunny lilt"),
-            new Song("the_crystal_cave", "The Crystal Cave", "a crystal-cave mystery"),
-            new Song("two_candles", "Two Candles", "a candlelit love song"),
-            new Song("steam_and_sails", "Steam and Sails", "a sea-shanty stomp"),
-            new Song("heroes_of_the_hollow", "Heroes of the Hollow", "a stadium anthem"),
-            new Song("feather_and_flame", "Feather and Flame", "a bright, bouncing pop song"),
-            new Song("farewell_fair_moon", "Farewell, Fair Moon", "a farewell song"));
+            new Song("lanterns_over_brasswick", "Lanterns Over Brasswick", "a disco anthem"),
+            new Song("the_millers_daughter", "The Miller's Daughter", "a soul-jazz waltz"),
+            new Song("copper_hearts", "Copper Hearts", "a slow jam"),
+            new Song("clockwork_heart", "Clockwork Heart", "an electro-funk dance"),
+            new Song("ride_out_at_dawn", "Ride Out at Dawn", "an Italo-disco gallop"),
+            new Song("moonlit_market", "Moonlit Market", "a sly clavinet funk"),
+            new Song("ember_and_ash", "Ember and Ash", "a soul ballad"),
+            new Song("tavern_lights", "Tavern Lights", "a disco singalong"),
+            new Song("the_long_road_home", "The Long Road Home", "a laid-back soul groove"),
+            new Song("sky_portals", "Sky Portals", "a space-funk march"),
+            new Song("starlit_courtyard", "Starlit Courtyard", "a jazz-funk lullaby"),
+            new Song("iron_and_ivy", "Iron and Ivy", "a chiptune funk chase"),
+            new Song("dancing_on_the_drawbridge", "Dancing on the Drawbridge", "a string-section disco romp"),
+            new Song("golden_fields", "Golden Fields", "a sunny seventies groove"),
+            new Song("the_crystal_cave", "The Crystal Cave", "a spy-film mystery"),
+            new Song("two_candles", "Two Candles", "a doo-wop love song"),
+            new Song("steam_and_sails", "Steam and Sails", "a hand-clap stomp"),
+            new Song("heroes_of_the_hollow", "Heroes of the Hollow", "an eighties funk anthem"),
+            new Song("feather_and_flame", "Feather and Flame", "a bouncy synth-funk"),
+            new Song("farewell_fair_moon", "Farewell, Fair Moon", "a late-night slow jam"));
 
     private Songs() {}
 

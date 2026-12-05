@@ -47,7 +47,13 @@ public final class Client implements AutoCloseable {
 
     /** Something that happened, for the game's thread. */
     public sealed interface Event permits Welcomed, Joined, Left, Look, Chat, Pings, Snap, Ended, SignInAsked,
-            SignInFailed, WalletChanged, MatchChanged, UnlocksChanged, PetActed {}
+            SignInFailed, WalletChanged, MatchChanged, UnlocksChanged, PetActed, JukeboxChanged, JukeboxListed {}
+
+    /** What the jukebox plays and what waits changed, and when it was heard ({@link System#nanoTime}). */
+    public record JukeboxChanged(Protocol.JukeboxState state, long received) implements Event {}
+
+    /** A page of the jukebox's songs. */
+    public record JukeboxListed(Protocol.JukeboxSongs page) implements Event {}
 
     /** What the player owns changed (or was told on signing in, or the host's override went on or off). */
     public record UnlocksChanged(Protocol.Unlocks unlocks) implements Event {}
@@ -237,6 +243,9 @@ public final class Client implements AutoCloseable {
                 case Protocol.S_MATCH -> events.add(new MatchChanged(Protocol.MatchState.decode(r), System.nanoTime()));
                 case Protocol.S_UNLOCKS -> events.add(new UnlocksChanged(Protocol.Unlocks.decode(r)));
                 case Protocol.S_PET -> events.add(new PetActed(Protocol.PetAction.decode(r)));
+                case Protocol.S_JUKEBOX -> events.add(new JukeboxChanged(Protocol.JukeboxState.decode(r),
+                        System.nanoTime()));
+                case Protocol.S_JUKEBOX_SONGS -> events.add(new JukeboxListed(Protocol.JukeboxSongs.decode(r)));
                 case Protocol.S_WORLD -> {
                     World world = World.read(r);
                     if (welcome == null || (status != Status.JOINING && status != Status.SIGN_IN)) return;
@@ -479,6 +488,12 @@ public final class Client implements AutoCloseable {
     public void pet(int owner, int action) {
         Link l = link;
         if (l != null && status == Status.IN) l.send(Protocol.pet(owner, action));
+    }
+
+    /** Ask the jukebox ({@link Protocol#JUKEBOX_LOOK}, {@code _PLAY} song {@code id}, {@code _SKIP} song {@code number}). */
+    public void jukebox(int action, String id, int number) {
+        Link l = link;
+        if (l != null && status == Status.IN) l.send(Protocol.jukebox(action, id == null ? "" : id, number));
     }
 
     /** Say something in the lobby's chat. */

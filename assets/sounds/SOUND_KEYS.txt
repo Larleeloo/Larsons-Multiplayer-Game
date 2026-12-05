@@ -54,28 +54,28 @@ Each body's own: the emotes, being hurt, knocked out or out of breath.
 
 MUSIC
 -----
-The songs: the main menu's, and the medieval covers the levels play, one or all shuffled.
+The songs: the arcade's own twenty, funky and retro, shuffled in the lobby, and the jukebox's.
 
-  music/lanterns_over_brasswick.mp3              Lanterns Over Brasswick (a tavern anthem) (held) music/lanterns_over_brasswick
-  music/the_millers_daughter.mp3                 The Miller's Daughter (a country waltz) (held)   music/the_millers_daughter
-  music/copper_hearts.mp3                        Copper Hearts (a slow ballad) (held)             music/copper_hearts
-  music/clockwork_heart.mp3                      Clockwork Heart (a clockwork dance) (held)       music/clockwork_heart
-  music/ride_out_at_dawn.mp3                     Ride Out at Dawn (a galloping rock song) (held)  music/ride_out_at_dawn
-  music/moonlit_market.mp3                       Moonlit Market (a sly market groove) (held)      music/moonlit_market
-  music/ember_and_ash.mp3                        Ember and Ash (a power ballad) (held)            music/ember_and_ash
-  music/tavern_lights.mp3                        Tavern Lights (a pub singalong) (held)           music/tavern_lights
-  music/the_long_road_home.mp3                   The Long Road Home (a country road song) (held)  music/the_long_road_home
-  music/sky_portals.mp3                          Sky Portals (an epic march) (held)               music/sky_portals
-  music/starlit_courtyard.mp3                    Starlit Courtyard (a starlit lullaby) (held)     music/starlit_courtyard
-  music/iron_and_ivy.mp3                         Iron and Ivy (a punk jig) (held)                 music/iron_and_ivy
-  music/dancing_on_the_drawbridge.mp3            Dancing on the Drawbridge (a dance-floor romp) (held) music/dancing_on_the_drawbridge
-  music/golden_fields.mp3                        Golden Fields (a sunny lilt) (held)              music/golden_fields
-  music/the_crystal_cave.mp3                     The Crystal Cave (a crystal-cave mystery) (held) music/the_crystal_cave
-  music/two_candles.mp3                          Two Candles (a candlelit love song) (held)       music/two_candles
-  music/steam_and_sails.mp3                      Steam and Sails (a sea-shanty stomp) (held)      music/steam_and_sails
-  music/heroes_of_the_hollow.mp3                 Heroes of the Hollow (a stadium anthem) (held)   music/heroes_of_the_hollow
-  music/feather_and_flame.mp3                    Feather and Flame (a bright, bouncing pop song) (held) music/feather_and_flame
-  music/farewell_fair_moon.mp3                   Farewell, Fair Moon (a farewell song) (held)     music/farewell_fair_moon
+  music/lanterns_over_brasswick.mp3              Lanterns Over Brasswick (a disco anthem) (held)  music/lanterns_over_brasswick
+  music/the_millers_daughter.mp3                 The Miller's Daughter (a soul-jazz waltz) (held) music/the_millers_daughter
+  music/copper_hearts.mp3                        Copper Hearts (a slow jam) (held)                music/copper_hearts
+  music/clockwork_heart.mp3                      Clockwork Heart (an electro-funk dance) (held)   music/clockwork_heart
+  music/ride_out_at_dawn.mp3                     Ride Out at Dawn (an Italo-disco gallop) (held)  music/ride_out_at_dawn
+  music/moonlit_market.mp3                       Moonlit Market (a sly clavinet funk) (held)      music/moonlit_market
+  music/ember_and_ash.mp3                        Ember and Ash (a soul ballad) (held)             music/ember_and_ash
+  music/tavern_lights.mp3                        Tavern Lights (a disco singalong) (held)         music/tavern_lights
+  music/the_long_road_home.mp3                   The Long Road Home (a laid-back soul groove) (held) music/the_long_road_home
+  music/sky_portals.mp3                          Sky Portals (a space-funk march) (held)          music/sky_portals
+  music/starlit_courtyard.mp3                    Starlit Courtyard (a jazz-funk lullaby) (held)   music/starlit_courtyard
+  music/iron_and_ivy.mp3                         Iron and Ivy (a chiptune funk chase) (held)      music/iron_and_ivy
+  music/dancing_on_the_drawbridge.mp3            Dancing on the Drawbridge (a string-section disco romp) (held) music/dancing_on_the_drawbridge
+  music/golden_fields.mp3                        Golden Fields (a sunny seventies groove) (held)  music/golden_fields
+  music/the_crystal_cave.mp3                     The Crystal Cave (a spy-film mystery) (held)     music/the_crystal_cave
+  music/two_candles.mp3                          Two Candles (a doo-wop love song) (held)         music/two_candles
+  music/steam_and_sails.mp3                      Steam and Sails (a hand-clap stomp) (held)       music/steam_and_sails
+  music/heroes_of_the_hollow.mp3                 Heroes of the Hollow (an eighties funk anthem) (held) music/heroes_of_the_hollow
+  music/feather_and_flame.mp3                    Feather and Flame (a bouncy synth-funk) (held)   music/feather_and_flame
+  music/farewell_fair_moon.mp3                   Farewell, Fair Moon (a late-night slow jam) (held) music/farewell_fair_moon
 
 
 INTERFACE

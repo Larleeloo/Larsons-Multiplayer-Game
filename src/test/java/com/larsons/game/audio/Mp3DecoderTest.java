@@ -199,6 +199,38 @@ class Mp3DecoderTest {
         assertTrue(SoundLoader.load(null).isEmpty());
     }
 
+    /**
+     * The jukebox lists hundreds of songs with their lengths: read from the
+     * frames' headers, without decoding, and the same as decoding gives - to
+     * the sample, LAME's gapless trim included.
+     */
+    @Test
+    void tellsHowLongAStreamPlaysWithoutDecodingIt() throws IOException {
+        assertEquals(40 * SAMPLES_PER_FRAME / 44100.0, Mp3Decoder.seconds(silentFrames(40)), 1e-9);
+        byte[] tagged = new byte[10 + 40 + FRAME_BYTES * 4 + 128];
+        tagged[0] = 'I';
+        tagged[1] = 'D';
+        tagged[2] = '3';
+        tagged[3] = 3;
+        tagged[9] = 40;
+        System.arraycopy(silentFrames(4), 0, tagged, 50, FRAME_BYTES * 4);
+        tagged[50 + FRAME_BYTES * 4] = 'T';
+        tagged[51 + FRAME_BYTES * 4] = 'A';
+        tagged[52 + FRAME_BYTES * 4] = 'G';
+        assertEquals(4 * SAMPLES_PER_FRAME / 44100.0, Mp3Decoder.seconds(tagged), 1e-9, "the tags are not audio");
+
+        byte[] song = Files.readAllBytes(Path.of("assets/sounds/music/two_candles.mp3"));
+        PcmClip clip = Mp3Decoder.decode(song);
+        assertTrue(clip.seconds() > 60, "a whole song: " + clip.seconds());
+        assertEquals(clip.seconds(), Mp3Decoder.seconds(song), 1e-9);
+
+        byte[] junk = new byte[512];
+        for (int i = 0; i < junk.length; i++) junk[i] = (byte) (i * 7);
+        assertEquals(0, Mp3Decoder.seconds(junk));
+        assertEquals(0, Mp3Decoder.seconds(null));
+        assertEquals(0, Mp3Decoder.seconds(new byte[]{1, 2}));
+    }
+
     /** Re-reading the same file hands back the clip it already decoded. */
     @Test
     void theLoaderCachesWhatItHasRead(@TempDir Path dir) throws IOException {

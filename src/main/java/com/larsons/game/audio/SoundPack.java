@@ -53,6 +53,8 @@ public final class SoundPack {
     public static final String CONFIG_FILE = "soundpack.json";
     public static final String KEYS_FILE = "SOUND_KEYS.txt";
     public static final String README_FILE = "README.md";
+    /** What the jukebox's folder ({@link SoundKeys#JUKEBOX}) says about the songs dropped into it. */
+    public static final String JUKEBOX_NOTE = "PUT SONGS HERE.txt";
 
     /** Pack-wide default playback volume. */
     public static final double DEFAULT_VOLUME = 1.0;
@@ -320,7 +322,8 @@ public final class SoundPack {
 
     /**
      * Create (or bring up to date) the pack's storage at {@code root}: one
-     * folder per object, a README, and a {@code SOUND_KEYS.txt} listing every
+     * folder per object, the jukebox's folder with a note on what goes in it,
+     * a README, and a {@code SOUND_KEYS.txt} listing every
      * sound the game can make and the file name to give it. The README and
      * key list are rewritten only when what they say has changed, so the key
      * list tracks the game's catalogue without touching the repository on
@@ -332,6 +335,8 @@ public final class SoundPack {
         for (String folder : SoundKeys.folders()) {
             Files.createDirectories(root.resolve(folder));
         }
+        Files.createDirectories(root.resolve(SoundKeys.JUKEBOX));
+        writeIfChanged(root.resolve(SoundKeys.JUKEBOX).resolve(JUKEBOX_NOTE), jukeboxNoteText());
         writeIfChanged(root.resolve(README_FILE), readmeText());
         writeIfChanged(root.resolve(KEYS_FILE), keysText());
         Path cfg = root.resolve(CONFIG_FILE);
@@ -382,7 +387,7 @@ public final class SoundPack {
                 first; one folder up covers both: `player/masculine/land.mp3` is
                 his landing, `player/land.mp3` both bodies'.
 
-                A held sound (a song) loops for as long as it plays; anything
+                A held sound (a song) plays for as long as it is wanted; anything
                 else plays once as it starts.
 
                 `%s` lists the exact name of every sound in the arcade, by
@@ -390,12 +395,29 @@ public final class SoundPack {
 
                 ## Music
 
-                `music/` holds the songs - Larson's Game's, for now - each named
-                after the song (`copper_hearts.mp3`), faded in and out and always
-                played at exactly its own pitch; the arcade shuffles them. Make a
-                song as one seamless loop. Each one's MIDI, and the script that
-                renders it (`tools/music/originals.py`), are in
+                `music/` holds the arcade's twenty songs - funky, retro remakes of
+                Larson's Game's tunes - each named after the song
+                (`copper_hearts.mp3`). The lobby shuffles them, each once through,
+                faded in and out and always at exactly its own pitch. Each one is
+                a MIDI file in the repository's `music/` folder, made into its MP3
+                by `tools/music/songs.py`; the medieval versions are kept in
                 `larsons unfinished game/`.
+
+                ## The jukebox
+
+                Any MP3 dropped into `%s/` (or a folder inside it, or straight
+                into this folder) is a song on the lobby's jukebox, called exactly
+                what its file is called: `song.mp3` is listed as "song.mp3". The
+                arcade's own twenty are on it too. Putting a song in the queue
+                costs a token, and so does skipping the one playing.
+
+                Each player hears a song from their own copy of the game, so give
+                everyone the same songs: `./gradlew shareZip` packs this whole
+                folder, the jukebox's songs with it. A song someone's copy does
+                not have is marked so on their jukebox, and they hear the lobby's
+                music instead. The jukebox plays every song about as loud as the
+                arcade's own, and reads its folder again whenever someone walks
+                up to it, so a song dropped in while the game runs shows up.
 
                 ## Fresh pitch
 
@@ -417,8 +439,26 @@ public final class SoundPack {
 
                 Each kind's volume, and the master volume, are in Settings →
                 Sound. The game picks up new files here the next time it starts.
-                """.formatted(KEYS_FILE, CONFIG_FILE, DEFAULT_PITCH_VARIATION,
+                """.formatted(KEYS_FILE, SoundKeys.JUKEBOX, CONFIG_FILE, DEFAULT_PITCH_VARIATION,
                 DEFAULT_PITCH_VARIATION * 100, CONFIG_FILE);
+    }
+
+    /** The note in the jukebox's folder, {@link #JUKEBOX_NOTE}. */
+    static String jukeboxNoteText() {
+        return """
+                THE JUKEBOX'S SONGS
+                ===================
+
+                Drop MP3s here (or into folders in here) and they are songs on
+                the lobby's jukebox, each called exactly what its file is called:
+                "song.mp3" is listed as "song.mp3". MP3s dropped straight into the
+                sounds folder, one up from here, are on it too.
+
+                A token puts a song in the jukebox's queue, and a token skips the
+                one playing. Everyone hears a song from their own copy of the
+                game: "./gradlew shareZip" packs these songs into the game to
+                share, so give your friends a new zip when you add some.
+                """;
     }
 
     /** The generated key list: every sound by category, its file name, and its sound key. */
