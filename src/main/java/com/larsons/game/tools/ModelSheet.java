@@ -232,8 +232,8 @@ public final class ModelSheet {
     /**
      * A pet's tile: {@code pet:<file>} (under the models folder, e.g. {@code pet:pets/pet_puppy_0.glb}), the
      * look {@code variant=<n>} (a colour's parts, {@code body@n}; default 0), frame {@code full} (the whole
-     * animal), {@code top} (the whole animal from above), {@code head}, {@code ears} (the top of the head, close) or
-     * {@code feet} (the paws on the floor, close).
+     * animal), {@code top} (the whole animal from above), {@code head}, {@code ears} (the top of the head, close),
+     * {@code feet} (the paws on the floor, close) or {@code @<bone>} (close on that bone, e.g. {@code @shell}).
      */
     private static void drawPet(Tile tile, Path models, Map<String, Model> loaded, Renderer r, Camera cam, int tw, int th)
             throws java.io.IOException {
@@ -269,7 +269,12 @@ public final class ModelSheet {
         double aspect = (double) tw / th;
         double[] aim;
         int hb = model.skeleton.bone("head");
-        switch (tile.frame) {
+        int fb = tile.frame.startsWith("@") ? model.skeleton.bone(tile.frame.substring(1)) : -1;
+        if (tile.frame.startsWith("@") && fb < 0) {
+            throw new IllegalArgumentException("no bone " + tile.frame.substring(1) + " in " + file);
+        }
+        switch (fb >= 0 ? "bone" : tile.frame) {
+            case "bone" -> aim = new double[]{world[fb * 16 + 12], world[fb * 16 + 13], world[fb * 16 + 14], size * 0.5};
             case "head" -> aim = new double[]{world[hb * 16 + 12], world[hb * 16 + 13] + size * 0.05, world[hb * 16 + 14],
                     size * 0.42};
             case "ears" -> aim = new double[]{world[hb * 16 + 12], world[hb * 16 + 13] + size * 0.16, world[hb * 16 + 14],

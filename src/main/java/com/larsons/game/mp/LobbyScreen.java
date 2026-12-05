@@ -559,10 +559,10 @@ final class LobbyScreen extends Screen {
         if (myPet != null && myPet.placed()) {
             // in front of the pet and a little to its left, looking down at it (a still's camera: it turns as the
             // pet does)
-            double size = Math.max(0.2, myPet.body().size);
-            double f = myPet.facing() + 0.6, d = 0.28 + size * 1.25;
+            double size = Math.max(0.08, myPet.body().size), near = Math.min(1, size / 0.3);   // (closer to small ones)
+            double f = myPet.facing() + 0.6, d = 0.28 * near + size * 1.25;
             cx = myPet.x() + Math.sin(f) * d;
-            cy = myPet.y() + 0.12 + size * 0.45;
+            cy = myPet.y() + 0.12 * near + size * 0.45;
             cz = myPet.z() + Math.cos(f) * d;
             double ax = myPet.x() - cx, ay = myPet.y() + size * 0.3 - cy, az = myPet.z() - cz;
             cyaw = Math.atan2(ax, az);
