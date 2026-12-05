@@ -232,7 +232,7 @@ public final class ModelSheet {
     /**
      * A pet's tile: {@code pet:<file>} (under the models folder, e.g. {@code pet:pets/pet_puppy_0.glb}), the
      * look {@code variant=<n>} (a colour's parts, {@code body@n}; default 0), frame {@code full} (the whole
-     * animal), {@code head} or {@code feet} (the paws on the floor, close).
+     * animal), {@code head}, {@code ears} (the top of the head, close) or {@code feet} (the paws on the floor, close).
      */
     private static void drawPet(Tile tile, Path models, Map<String, Model> loaded, Renderer r, Camera cam, int tw, int th)
             throws java.io.IOException {
@@ -271,6 +271,8 @@ public final class ModelSheet {
         switch (tile.frame) {
             case "head" -> aim = new double[]{world[hb * 16 + 12], world[hb * 16 + 13] + size * 0.05, world[hb * 16 + 14],
                     size * 0.42};
+            case "ears" -> aim = new double[]{world[hb * 16 + 12], world[hb * 16 + 13] + size * 0.16, world[hb * 16 + 14],
+                    size * 0.3};
             case "feet" -> aim = new double[]{(lo[0] + hi[0]) / 2, size * 0.12, (lo[2] + hi[2]) / 2, size * 0.5};
             default -> {
                 double pad = size * 0.22;

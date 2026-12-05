@@ -76,6 +76,8 @@ final class LobbyScreen extends Screen {
      */
     private boolean orbiting;
     private double orbitYaw, orbitPitch = ORBIT_PITCH, orbitView;
+    // --open=petcam: the camera close on the player's own pet (screenshots)
+    private boolean petCam;
     private static final double ORBIT_PITCH = -0.18;
     /** Metres the body is drawn behind a first-person camera (more as its head leans forward). */
     private static final double FIRST_PERSON_BACK = 0.17;
@@ -377,10 +379,10 @@ final class LobbyScreen extends Screen {
     }
 
     /**
-     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|petting|treat|cabinet|ready|override|prizes} (several
+     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|petting|treat|petcam|cabinet|ready|override|prizes} (several
      * joined by {@code +}): that menu up from the start; orbit: the player seen from in front; crouch: crouching;
      * walk, run: going round in a wide circle (a pet following); petting: petting their own pet now and then
-     * (treat: a treat in hand first, so it is fed); down:
+     * (treat: a treat in hand first, so it is fed); petcam: the camera close on the player's own pet; down:
      * looking down at the feet; cabinet: sitting down at the nearest cabinet; ready (after cabinet): wagering ten
      * and ready there; {@code wheel:N}: the wheel pointing at its N-th emote; override: the host's override on
      * (1025); {@code prizes:<kind>:<n>}: the prize counter open at the n-th thing of a kind (from 0).
@@ -409,6 +411,7 @@ final class LobbyScreen extends Screen {
             case "walk" -> holdCircle = 1;
             case "petting" -> holdPetting = true;
             case "treat" -> treat = true;
+            case "petcam" -> petCam = true;
             case "run" -> holdCircle = 2;
             case "down" -> pitch = -1.0;
             case "cabinet" -> {
@@ -551,6 +554,19 @@ final class LobbyScreen extends Screen {
             cz += (tz - dz * dist - cz) * e;
             cyaw += Math.IEEEremainder(oyaw - cyaw, 2 * Math.PI) * e;
             cpitch += (op - cpitch) * e;
+        }
+        Pet myPet = petCam ? arcade.crowd().pet(s.myId()) : null;
+        if (myPet != null && myPet.placed()) {
+            // in front of the pet and a little to its left, looking down at it (a still's camera: it turns as the
+            // pet does)
+            double size = Math.max(0.2, myPet.body().size);
+            double f = myPet.facing() + 0.6, d = 0.28 + size * 1.25;
+            cx = myPet.x() + Math.sin(f) * d;
+            cy = myPet.y() + 0.12 + size * 0.45;
+            cz = myPet.z() + Math.cos(f) * d;
+            double ax = myPet.x() - cx, ay = myPet.y() + size * 0.3 - cy, az = myPet.z() - cz;
+            cyaw = Math.atan2(ax, az);
+            cpitch = Math.atan2(ay, Math.hypot(ax, az));
         }
         stage.camera.x = cx;
         stage.camera.y = Math.min(3.95, cy);

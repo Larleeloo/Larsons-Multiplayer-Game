@@ -170,6 +170,11 @@ public final class Pet {
         return placed;
     }
 
+    /** Which way it faces (radians; 0: +z). */
+    public double facing() {
+        return yaw;
+    }
+
     // ------------------------------------------------------------------ following
 
     /**
