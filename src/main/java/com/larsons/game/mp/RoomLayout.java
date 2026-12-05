@@ -29,16 +29,23 @@ import java.util.Map;
  * </ul>
  *
  * and its point lights ({@code KHR_lights_punctual}, Blender's watts, and a
- * {@code range} in metres). The host reads the same file without a window
- * ({@link #read}), so the dedicated server needs no graphics.
+ * {@code range} in metres; {@code shell}: one of the room's shell's, which a
+ * room a player has unlocked replaces - see {@link RoomTheme}). The host reads
+ * the same file without a window ({@link #read}), so the dedicated server
+ * needs no graphics.
  */
 public final class RoomLayout {
 
     /** An arcade cabinet's place: the floor under its middle, and the way its screen faces (radians). */
     public record Cabinet(String id, double x, double z, double yaw) {}
 
-    /** A lamp: where, its colour (0..1), its power in watts and how far it reaches (metres). */
-    public record Lamp(double x, double y, double z, float r, float g, float b, double watts, double range) {}
+    /**
+     * A lamp: where, its colour (0..1), its power in watts and how far it
+     * reaches (metres); shell: the room's shell's (left out under an unlocked
+     * room); flicker: a flame's, which wavers.
+     */
+    public record Lamp(double x, double y, double z, float r, float g, float b, double watts, double range,
+                       boolean shell, boolean flicker) {}
 
     public final World world;
     public final List<Cabinet> cabinets;
@@ -92,12 +99,8 @@ public final class RoomLayout {
                 usables.add(new World.Usable(str(ex, "kind", "machine"), id, str(ex, "label", id), x, y, z,
                         num(ex, "radius", 1.0), Math.toRadians(num(ex, "facing", 0))));
             }
-            if (n.light >= 0 && n.light < g.lights.size()) {
-                Gltf.Light l = g.lights.get(n.light);
-                if (!"point".equals(l.type) && !"spot".equals(l.type)) continue;
-                double range = num(ex, "range", l.range > 0 ? l.range : 8);
-                lamps.add(new Lamp(x, y, z, l.color[0], l.color[1], l.color[2], l.intensity, range));
-            }
+            Lamp lamp = lamp(g, n, m);
+            if (lamp != null) lamps.add(lamp);
         }
         if (boxes.isEmpty()) return fallback();
         // (the cabinets in the order they stand: the same numbers on every machine)
@@ -105,6 +108,17 @@ public final class RoomLayout {
         while (usables.size() > World.MAX_USABLES) usables.remove(usables.size() - 1);
         while (spawns.size() > World.MAX_SPAWNS) spawns.remove(spawns.size() - 1);
         return new RoomLayout(new World(boxes, spawns, usables, minX, minZ, maxX, maxZ), cabinets, lamps);
+    }
+
+    /** The point (or spot) light node {@code n} carries, placed by its world matrix {@code m}, or null. */
+    static Lamp lamp(Gltf g, Gltf.Node n, float[] m) {
+        if (n.light < 0 || n.light >= g.lights.size()) return null;
+        Gltf.Light l = g.lights.get(n.light);
+        if (!"point".equals(l.type) && !"spot".equals(l.type)) return null;
+        Map<String, Object> ex = n.extras;
+        double range = num(ex, "range", l.range > 0 ? l.range : 8);
+        return new Lamp(m[12], m[13], m[14], l.color[0], l.color[1], l.color[2], l.intensity, range,
+                num(ex, "shell", 0) != 0, num(ex, "flicker", 0) != 0);
     }
 
     /** (to a millimetre: the same room on every machine, however its floats were rounded) */
@@ -140,7 +154,7 @@ public final class RoomLayout {
         }
         List<Lamp> lamps = new ArrayList<>();
         for (int i = -1; i <= 1; i++) {
-            for (int j = -1; j <= 1; j += 2) lamps.add(new Lamp(i * 9, 3.6, j * 5, 0.9f, 0.9f, 1f, 160, 10));
+            for (int j = -1; j <= 1; j += 2) lamps.add(new Lamp(i * 9, 3.6, j * 5, 0.9f, 0.9f, 1f, 160, 10, true, false));
         }
         return new RoomLayout(w, cabs, lamps);
     }

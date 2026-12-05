@@ -98,16 +98,10 @@ public final class Crowd {
         if (heard && !ground && one.wasOnGround && st.vy > 1 && near > 0.02) {
             Sounds.play(SoundKeys.player(body, "jump"), 0.5 * near, pan);
         }
-        // an emote's voice, as it starts
+        // an emote's voice, as it starts (a voice line says its line)
         if (st.emote != 0 && st.emoteLeft > 0 && st.emoteSeq != one.emoteSeq) {
             if (one.emoteSeq >= 0 && heard && near > 0.02) {
-                String voice = switch (Emote.of(st.emote) == null ? Emote.WAVE : Emote.of(st.emote)) {
-                    case LAUGH -> "emote_laugh";
-                    case SAD -> "emote_cry";
-                    case SURPRISE -> "emote_surprise";
-                    case ANGRY -> "emote_angry";
-                    default -> null;
-                };
+                String voice = voice(Emote.of(st.emote));
                 if (voice != null) Sounds.play(SoundKeys.player(body, voice), 0.8 * near, pan);
             }
             one.emoteSeq = st.emoteSeq;
@@ -126,9 +120,25 @@ public final class Crowd {
             one.stride -= step;
             if (heard && near > 0.02) {
                 double loud = (st.crouching ? 0.25 : st.walking ? 0.35 : 0.5) * near * (mine ? 0.8 : 1);
-                Sounds.play(SoundKeys.player(body, "footstep_stone"), loud, pan);
+                // clown shoes honk with every step instead
+                boolean clown = "clown".equals(one.avatar.look().get(Cosmetics.Slot.SHOES.key));
+                Sounds.play(SoundKeys.player(body, clown ? "footstep_clown" : "footstep_stone"), clown ? loud * 0.8
+                        : loud, pan);
             }
         }
+    }
+
+    /** What {@code e} says as it starts (a body's sound), or null. */
+    static String voice(Emote e) {
+        if (e == null) return null;
+        if (e.voice != null) return e.voice;
+        return switch (e) {
+            case LAUGH -> "emote_laugh";
+            case SAD -> "emote_cry";
+            case SURPRISE -> "emote_surprise";
+            case ANGRY -> "emote_angry";
+            default -> null;
+        };
     }
 
     /** The character of player {@code id}, or null. */

@@ -43,12 +43,18 @@ public final class SoundKeys {
     /** The body a player without one sounds as. */
     public static final String DEFAULT_BODY = "feminine";
 
-    /** A body's moving about ({@code mp/Crowd}): a step on the arcade's floor, a jump leaving the ground, landing. */
-    public static final List<String> MOVEMENT_SOUNDS = List.of("footstep_stone", "jump", "land");
+    /**
+     * A body's moving about ({@code mp/Crowd}): a step on the arcade's floor, a jump leaving the ground,
+     * landing - and a step in clown shoes, which honk instead.
+     */
+    public static final List<String> MOVEMENT_SOUNDS = List.of("footstep_stone", "jump", "land", "footstep_clown");
 
-    /** A body's voice: the emotes that say something as they start ({@code mp/Crowd}). */
+    /**
+     * A body's voice: the emotes that say something as they start, and the voice lines unlocked at the
+     * prize counter ({@code mp/Crowd}).
+     */
     public static final List<String> VOICE_SOUNDS = List.of("emote_laugh", "emote_cry", "emote_surprise",
-            "emote_angry");
+            "emote_angry", "voice_bruh", "voice_tacobell", "voice_sixseven");
 
     /**
      * The interface: a button clicked, the keyboard's or the controller's
@@ -164,7 +170,8 @@ public final class SoundKeys {
         String[] parts = key.split("/");
         String last = parts[parts.length - 1];
         return switch (parts[0]) {
-            case "player" -> last.startsWith("emote_") ? SoundCategory.VOICES : SoundCategory.MOVEMENT;
+            case "player" -> last.startsWith("emote_") || last.startsWith("voice_") ? SoundCategory.VOICES
+                    : SoundCategory.MOVEMENT;
             case "ui" -> SoundCategory.INTERFACE;
             case "music" -> SoundCategory.MUSIC;
             default -> SoundCategory.WORLD;
@@ -212,6 +219,10 @@ public final class SoundKeys {
             case "footstep_stone" -> "Footstep";
             case "jump" -> "Jump";
             case "land" -> "Landing";
+            case "footstep_clown" -> "Footstep in clown shoes (a honk)";
+            case "voice_bruh" -> "\"Bruh\"";
+            case "voice_tacobell" -> "\"Taco Bell\"";
+            case "voice_sixseven" -> "\"Six Seven\"";
             case "emote_laugh" -> "laugh";
             case "emote_cry" -> "cry";
             case "emote_surprise" -> "surprise";

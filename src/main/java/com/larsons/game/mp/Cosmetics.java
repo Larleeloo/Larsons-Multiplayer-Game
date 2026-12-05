@@ -1,6 +1,7 @@
 package com.larsons.game.mp;
 
 import com.larsons.game.lobby.Appearance;
+import com.larsons.game.tokens.Unlockables;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -65,23 +66,25 @@ public final class Cosmetics {
         EARS("ears", "Ears", "skin", null, option("round", "Round"), option("pointed", "Pointed"),
                 option("elven", "Elven")),
         HAT("hat", "Hat", "hat", "None", option("cap", "Cap"), option("beanie", "Beanie"),
-                option("bucket", "Bucket hat"), option("headphones", "Headphones")),
+                option("bucket", "Bucket hat"), option("headphones", "Headphones"),
+                option("tophat", "Glowing tophat"), option("tengallon", "10 gallon hat")),
         GLASSES("glasses", "Glasses", "glasses", "None", option("round", "Round"), option("square", "Square"),
                 option("aviator", "Aviators"), option("visor", "Visor")),
         EARRINGS("earrings", "Earrings", "jewelry", "None", option("hoops", "Hoops"), option("studs", "Studs")),
-        NECKLACE("necklace", "Necklace", "jewelry", "None", option("chain", "Chain"), option("pendant", "Pendant")),
+        NECKLACE("necklace", "Necklace", "jewelry", "None", option("chain", "Chain"), option("pendant", "Pendant"),
+                option("badge", "Sheriff's badge")),
         WRIST("wrist", "Wrist", "jewelry", "None", option("watch", "Watch"), option("bangle", "Bangle")),
         SHIRT("shirt", "Top", "shirt", "None", option("tee", "T-shirt"), option("longsleeve", "Long sleeves"),
                 option("tank", "Tank top"), option("sweatshirt", "Sweatshirt"), option("jacket", "Varsity jacket"),
-                option("crop", "Crop top")),
+                option("crop", "Crop top"), option("mesh", "Glowing mesh shirt"), option("sheriff", "Sheriff's shirt")),
         UNDERTOP("undertop", "Undershirt", "underwear", "None", option("bandeau", "Bandeau"), option("tank", "Vest")),
         PANTS("pants", "Bottoms", "pants", "None", option("jeans", "Jeans"), option("joggers", "Joggers"),
-                option("shorts", "Shorts"), option("leggings", "Leggings")),
+                option("shorts", "Shorts"), option("leggings", "Leggings"), option("mesh", "Glowing mesh pants")),
         UNDERWEAR("underwear", "Underwear", "underwear", null, option("briefs", "Briefs"), option("boxers", "Boxers")),
         SOCKS("socks", "Socks", "socks", "None", option("ankle", "Ankle socks"), option("crew", "Crew socks"),
                 option("knee", "Knee socks")),
         SHOES("shoes", "Shoes", "shoes", "Barefoot", option("sneakers", "Sneakers"), option("hightops", "High-tops"),
-                option("boots", "Boots"));
+                option("boots", "Boots"), option("lightup", "Light-up sneakers"), option("clown", "Clown shoes"));
 
         /** What the appearance line calls it, and the start of its parts' names. */
         public final String key;
@@ -110,6 +113,13 @@ public final class Cosmetics {
             return null;
         }
 
+        /** The styles anyone may wear (those not unlocked at the prize counter), in order. */
+        public List<Style> free() {
+            List<Style> out = new ArrayList<>();
+            for (Style s : styles) if (!locked(this, s.key)) out.add(s);
+            return out;
+        }
+
         /** Whether {@code body} must wear something here (underwear always; a top under nothing, on the feminine body). */
         public boolean required(String body) {
             return none == null || (this == UNDERTOP && Appearance.FEMININE.equals(body));
@@ -123,6 +133,16 @@ public final class Cosmetics {
 
     private static Style option(String key, String label) {
         return new Style(key, label);
+    }
+
+    /** Whether {@code style} of {@code slot} must be unlocked to be worn ({@link Unlockables}). */
+    public static boolean locked(Slot slot, String style) {
+        return Unlockables.style(slot.key, style) != null;
+    }
+
+    /** The see-through styles: what is worn under them still shows (and is still drawn). */
+    public static boolean sheer(Slot slot, String style) {
+        return "mesh".equals(style) && (slot == Slot.SHIRT || slot == Slot.PANTS);
     }
 
     /** The body below the collar, and the head and neck above it (left out when the player looks through its eyes). */
@@ -297,8 +317,9 @@ public final class Cosmetics {
                 case HAT, GLASSES, EARRINGS, NECKLACE, WRIST -> true;
                 default -> false;
             };
+            List<Style> free = s.free();
             String style = !s.required(body) && r.nextDouble() < (extra ? 0.55 : 0.08) ? null
-                    : s.styles.get(r.nextInt(s.styles.size())).key();
+                    : free.get(r.nextInt(free.size())).key();
             a = a.with(s.key, style);
         }
         for (String t : TINTS) {
@@ -322,12 +343,16 @@ public final class Cosmetics {
      * gives the cells a part hides (its node's {@code covers}).
      *
      * <p>Underwear is left off under trousers and an undershirt under a top
-     * (the thin layers would show through the thicker ones as the body moves).
+     * (the thin layers would show through the thicker ones as the body moves),
+     * but for the see-through mesh ones ({@link #sheer}).
      */
     public static Set<String> parts(Appearance look, Collection<String> available, Map<String, ? extends Collection<String>> covers) {
         Set<String> items = new java.util.HashSet<>(List.of(BODY, HEAD));
         List<String> worn = new ArrayList<>();
-        boolean pants = worn(look, Slot.PANTS) != null, shirt = worn(look, Slot.SHIRT) != null;
+        String pantsStyle = worn(look, Slot.PANTS), shirtStyle = worn(look, Slot.SHIRT);
+        // (a see-through mesh hides nothing: what is under it is drawn)
+        boolean pants = pantsStyle != null && !sheer(Slot.PANTS, pantsStyle);
+        boolean shirt = shirtStyle != null && !sheer(Slot.SHIRT, shirtStyle);
         for (Slot s : Slot.values()) {
             String style = worn(look, s);
             if (style == null) continue;

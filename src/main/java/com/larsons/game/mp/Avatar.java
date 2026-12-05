@@ -41,6 +41,21 @@ public final class Avatar {
     /** How long a change of animation takes to blend in, seconds. */
     static final double FADE = 0.2;
 
+    /** The tints a glowing piece of clothing takes its glow from ({@code hat_glow}: the hat's colour, made vivid). */
+    static final List<String> GLOWS = List.of("hat", "shirt", "pants");
+
+    /**
+     * Light-up sneakers: each sole's lights ({@code lights_l}, {@code
+     * lights_r}) come on as that foot comes down - its ankle back under
+     * STEP_DOWN metres off the floor after rising over STEP_UP - and blink
+     * as they die away over FLASH seconds, in the next of these colours.
+     */
+    static final double STEP_UP = 0.125, STEP_DOWN = 0.100, FLASH = 0.9;
+    static final float[][] FLASH_COLOURS = {{1f, 0.06f, 0.08f}, {0.08f, 1f, 0.2f}, {0.12f, 0.3f, 1f},
+            {1f, 0.15f, 0.85f}, {0.05f, 0.9f, 1f}, {1f, 0.8f, 0.05f}};
+    /** The lights when they are off: dark, but still a little lit. */
+    static final float LIGHTS_OFF = 0.03f;
+
     /** A character model and what is known about it: its parts, what each covers, its clips. */
     public static final class Body {
         public final Model model;
@@ -98,6 +113,13 @@ public final class Avatar {
     private boolean placed;
     /** Where it was last drawn and how fast it moved (worked out from where it was drawn, frame to frame). */
     private double x, y, z, speed, moveYaw;
+    /** The ankles (light-up sneakers' footfalls): their bones, whether each is up, its lights and their colour. */
+    private final int[] ankles = {-1, -1};
+    private final boolean[] footUp = new boolean[2];
+    private final double[] lights = new double[2];
+    private final int[] lightColour = new int[2];
+    private int colourStep;
+    private boolean lightUp;
 
     public Avatar(Body body, Appearance look) {
         this.body = body;
@@ -110,6 +132,10 @@ public final class Avatar {
         from = sk == null ? null : sk.newPose();
         world = new float[n * 16];
         skin = new float[n * 16];
+        if (sk != null) {
+            ankles[0] = sk.bone("LeftFoot");
+            ankles[1] = sk.bone("RightFoot");
+        }
         setLook(look);
     }
 
@@ -129,9 +155,14 @@ public final class Avatar {
         show = Cosmetics.parts(clean, body.parts, body.covers);
         tints.clear();
         tints.putAll(tints(clean));
+        lightUp = "lightup".equals(Cosmetics.worn(clean, Cosmetics.Slot.SHOES));
     }
 
-    /** The linear colours {@code look} tints the model's materials with, by tint name. */
+    /**
+     * The linear colours {@code look} tints the model's materials with, by
+     * tint name: the wardrobe's, the glows' (made vivid: {@link #GLOWS}),
+     * and the light-up soles' (off).
+     */
     public static Map<String, float[]> tints(Appearance look) {
         Map<String, float[]> m = new HashMap<>();
         int skinRgb = Cosmetics.color(look, "skin");
@@ -139,7 +170,17 @@ public final class Avatar {
         for (int i = 0; i < 3; i++) s[i] /= (float) SKIN_LEVEL;
         m.put("skin", s);
         for (String t : Cosmetics.TINTS) m.put(t, linear(Cosmetics.color(look, t)));
+        for (String t : GLOWS) m.put(t + "_glow", vivid(m.get(t)));
+        m.put("lights_l", new float[]{LIGHTS_OFF, LIGHTS_OFF, LIGHTS_OFF});
+        m.put("lights_r", new float[]{LIGHTS_OFF, LIGHTS_OFF, LIGHTS_OFF});
         return m;
+    }
+
+    /** {@code c} (linear) at full brightness, its hue kept: a glow in that colour. Black glows white. */
+    static float[] vivid(float[] c) {
+        float max = Math.max(c[0], Math.max(c[1], c[2]));
+        if (max < 0.02f) return new float[]{1, 1, 1};
+        return new float[]{c[0] / max, c[1] / max, c[2] / max};
     }
 
     /** 0xRRGGBB (sRGB) as linear RGB. */
@@ -233,6 +274,43 @@ public final class Avatar {
         float w = (float) (1 - fade / FADE);
         Skeleton.blend(from, target, w * w * (3 - 2 * w), pose);
         sk.skin(pose, world, skin);
+        if (lightUp) lights(dt);
+    }
+
+    /** Light-up sneakers: a footfall lights that foot's sole in the next colour, blinking as it dies away. */
+    private void lights(double dt) {
+        for (int k = 0; k < 2; k++) {
+            lights[k] = Math.max(0, lights[k] - dt / FLASH);
+            if (ankles[k] >= 0) {
+                double h = world[ankles[k] * 16 + 13];
+                if (h > STEP_UP) {
+                    footUp[k] = true;
+                } else if (footUp[k] && h < STEP_DOWN) {
+                    footUp[k] = false;
+                    lights[k] = 1;
+                    colourStep = (colourStep + 1) % FLASH_COLOURS.length;
+                    lightColour[k] = colourStep;
+                }
+            }
+            tints.put(k == 0 ? "lights_l" : "lights_r", lightTint(k));
+        }
+    }
+
+    /** The colour foot {@code k}'s lights are now (a tint: the sole's glow and its colour). */
+    float[] lightTint(int k) {
+        double since = (1 - lights[k]) * FLASH;
+        double left = lights[k] * lights[k];
+        // on for a moment, then blinking quickly as it fades
+        boolean on = since < 0.14 || ((int) (since * 16)) % 2 == 0;
+        float b = (float) (left * (on ? 1 : 0.2));
+        float[] c = FLASH_COLOURS[lightColour[k]];
+        return new float[]{LIGHTS_OFF + (c[0] - LIGHTS_OFF) * b, LIGHTS_OFF + (c[1] - LIGHTS_OFF) * b,
+                LIGHTS_OFF + (c[2] - LIGHTS_OFF) * b};
+    }
+
+    /** How bright foot {@code k}'s light-up sole is now, 0..1 (0: off, or no light-up sneakers). */
+    public double lights(int k) {
+        return lightUp ? lights[k] : 0;
     }
 
     /**

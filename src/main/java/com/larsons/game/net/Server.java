@@ -6,14 +6,17 @@ import com.larsons.game.account.Pins;
 import com.larsons.game.account.SignInSeal;
 import com.larsons.game.account.Vault;
 import com.larsons.game.lobby.Appearance;
+import com.larsons.game.lobby.Emote;
 import com.larsons.game.lobby.Move;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
 import com.larsons.game.tokens.LuckyDraw;
 import com.larsons.game.tokens.Match;
+import com.larsons.game.tokens.Owned;
 import com.larsons.game.tokens.Reward;
 import com.larsons.game.tokens.Tokens;
+import com.larsons.game.tokens.Unlockables;
 
 import java.io.IOException;
 import java.net.BindException;
@@ -66,6 +69,13 @@ import java.util.concurrent.locks.LockSupport;
  * <p><b>Cabinets.</b> At each cabinet a {@link Match} gathers players, takes
  * their wagers, plays its game and pays out by the reward table.
  *
+ * <p><b>Cosmetics.</b> Tickets unlock cosmetics at the prize counter
+ * ({@link Unlockables}), kept with the account; a player's look and emotes
+ * are shown only as far as they own them here ({@link Unlockables#strip}).
+ * Finishing first or second often enough in rounds with a wager wins the
+ * prize nameplates. The host's own game can show its player everything
+ * ({@link #override}: 1025 on the number pad).
+ *
  * <p><b>Addresses.</b> A player's internet address is used only while they are
  * connected, never written down - not in the log, not on the host's screen -
  * except in a ban the host places on a player who is in the lobby.
@@ -106,7 +116,7 @@ public final class Server implements AutoCloseable {
 
     /** An account as the host's screen lists it. */
     public record AccountInfo(String name, long tokens, long tickets, int prizes, int games, int wins, String lastSeen,
-                              boolean online, boolean pinReset, boolean banned) {}
+                              boolean online, boolean pinReset, boolean banned, int unlocks) {}
 
     /** A ban as the host's screen lists it: which one ({@link #unban} takes it), whose, and why. */
     public record BanInfo(int index, String account, boolean address, String why, String when) {}
@@ -148,7 +158,10 @@ public final class Server implements AutoCloseable {
         final long joined = System.nanoTime();
         final PlayerState state = new PlayerState();
         final ArrayDeque<PlayerInput> pending = new ArrayDeque<>();
+        /** The look shown to everyone: what they asked to wear ({@link #wanted}), as far as they own it here. */
         Appearance look;
+        /** The look their game sent, the unlockables they have not got still in it (shown once they have). */
+        Appearance wanted;
         boolean lookChanged;
         long lookSent;
         /** The newest input received, and the last played (what snapshots acknowledge). */
@@ -161,8 +174,10 @@ public final class Server implements AutoCloseable {
         InetSocketAddress udp;
         boolean udpOk;
         int pingMs;
-        /** Chat lines that may be sent now (one more every couple of seconds). */
-        double chatAllowance = 4;
+        /** Chat lines that may be sent now (one more every couple of seconds); pets petted likewise. */
+        double chatAllowance = 4, petAllowance = 4;
+        /** The host's override (its own player only): every cosmetic shown, none bought. */
+        boolean override;
         long lastBytesIn;
 
         Player(int id, Link link, Account account, int token, Appearance look) {
@@ -172,6 +187,7 @@ public final class Server implements AutoCloseable {
             this.account = account;
             this.token = token;
             this.look = look;
+            this.wanted = look;
         }
     }
 
@@ -250,6 +266,11 @@ public final class Server implements AutoCloseable {
             p.account.addPrizes(reward.prizes());
             p.account.played(staked, place == 1);
             wallet(p, reward.tokens(), reward.tickets(), reward.prizes(), Protocol.WALLET_REWARD, why);
+            if (staked > 0 && (place == 1 || place == 2)) {
+                // (no wager, no reward: only a round with a wager counts toward the prize nameplates)
+                p.account.finished(place);
+                prizes(p);
+            }
             vaultChanged();
         }
     };
@@ -761,6 +782,7 @@ public final class Server implements AutoCloseable {
         int id = 1;
         while (players.containsKey(id)) id++;
         Player p = new Player(id, link, account, random.nextInt(), Appearance.parse(g.hello.appearance()));
+        p.look = Unlockables.strip(p.wanted, owned(p));
         link.owner = p;
         Move.place(p.state, freeSpawn());
         p.state.quantize();
@@ -776,6 +798,7 @@ public final class Server implements AutoCloseable {
         link.send(worldFrame);
         sendSnapshotTo(p, Protocol.snapshotEntries(entries()));
         wallet(p, 0, 0, 0, Protocol.WALLET_BALANCE, note == null ? "" : note);
+        sendUnlocks(p);
         String today = LocalDate.now(clock).toString();
         if (Tokens.dailyDue(account.dailyDay(), LocalDate.now(clock))) {
             int n = Tokens.daily(random);
@@ -827,11 +850,21 @@ public final class Server implements AutoCloseable {
             }
             case Protocol.C_CHAT -> chat(p, Protocol.cleanChat(r.str(Protocol.MAX_TEXT * 4)));
             case Protocol.C_APPEARANCE -> {
-                Appearance look = Appearance.parse(r.str(Protocol.MAX_TEXT * 4));
+                Appearance sent = Appearance.parse(r.str(Protocol.MAX_TEXT * 4));
+                p.wanted = sent;
+                // (only what they own here is shown: the rest taken off before anyone sees it)
+                Appearance look = Unlockables.strip(sent, owned(p));
                 if (!look.equals(p.look)) {      // sent on within a fifth of a second; a burst sends only the last
                     p.look = look;
                     p.lookChanged = true;
+                } else if (!look.equals(sent)) {
+                    p.link.send(Protocol.appearance(p.id, look.toLine()));      // (their game showed it on)
                 }
+            }
+            case Protocol.C_UNLOCK -> unlock(p, r.str(64));
+            case Protocol.C_PET -> {
+                int owner = r.u8(), action = r.u8();
+                petAction(p, owner, action);
             }
             case Protocol.C_UDP_OK -> p.udpOk = p.udp != null;
             case Protocol.C_UDP_LOST -> {
@@ -855,6 +888,126 @@ public final class Server implements AutoCloseable {
             case Protocol.C_SIGN_IN -> { /* signed in already */ }
             default -> { /* a newer player's message: not for this host */ }
         }
+    }
+
+    // ------------------------------------------------------------------ cosmetics
+
+    /** What {@code p} may wear and play here: what their account has unlocked (everything, under the override). */
+    private static Owned owned(Player p) {
+        return p.override ? Owned.everything(p.account.unlocks()) : Owned.of(p.account.unlocks());
+    }
+
+    /** Tell {@code p} what they own, and how near the prize nameplates they are. */
+    private void sendUnlocks(Player p) {
+        Account a = p.account;
+        p.link.send(new Protocol.Unlocks(p.override, a.firsts(), a.seconds(), new ArrayList<>(a.unlocks())).encode());
+    }
+
+    /** Whether {@code p} may play emote {@code id}: everyone's, or one they unlocked. */
+    private static boolean mayPlay(Player p, int id) {
+        Emote e = Emote.of(id);
+        return e == null || e.unlock == null || owned(p).has(e.unlock);
+    }
+
+    /** {@code p} asks to unlock {@code id} at the prize counter: the tickets taken, and it is theirs. */
+    private void unlock(Player p, String id) {
+        Unlockables.Item item = Unlockables.of(id);
+        if (item == null || id.indexOf(':') >= 0) {
+            notice(p, "There is nothing called that to unlock.");
+            return;
+        }
+        if (item.prize()) {
+            notice(p, item.name() + " is won, not bought: " + item.priceText().substring(7) + ".");
+            return;
+        }
+        if (item.pet() && !Unlockables.PETS_READY) {
+            notice(p, "Pets are coming soon: none can be adopted yet.");
+            return;
+        }
+        Account a = p.account;
+        String grant;
+        String what;
+        if (item.pet()) {
+            List<Integer> left = new ArrayList<>();
+            for (int v = 0; v < item.variants().size(); v++) if (!a.unlocked(item.id() + ":" + v)) left.add(v);
+            if (left.isEmpty()) {
+                notice(p, "You have every " + item.name().toLowerCase(java.util.Locale.ROOT) + " there is.");
+                return;
+            }
+            Unlockables.PetPick pick = new Unlockables.PetPick(item, left.get(random.nextInt(left.size())));
+            grant = pick.owned();
+            what = "Adopted: a " + pick.label() + "!";
+        } else {
+            if (a.unlocked(item.id())) {
+                notice(p, "You have " + item.name() + " already.");
+                sendUnlocks(p);
+                return;
+            }
+            grant = item.id();
+            what = "Unlocked " + item.name();
+        }
+        long price = item.price();
+        if (price > 0 && a.tickets() < price) {
+            notice(p, item.name() + " takes " + Tokens.count(price, "ticket") + ": you need "
+                    + String.format(java.util.Locale.ROOT, "%,d", price - a.tickets()) + " more.");
+            return;
+        }
+        a.addTickets(-price);
+        a.unlock(grant);
+        String why = what + (price > 0 ? "  -" + Tokens.count(price, "ticket")
+                : price < 0 ? "  +" + Tokens.count(-price, "ticket") + " (sponsored)" : "");
+        wallet(p, 0, -price, 0, Protocol.WALLET_UNLOCK, why);
+        sendUnlocks(p);
+        restyle(p);
+        vaultChanged();
+        log(p.name + " unlocked " + grant + (price != 0 ? " (" + (price > 0 ? "-" : "+") + Math.abs(price) + " tickets)"
+                : "") + ".");
+    }
+
+    /** The prize nameplates {@code p} has now won and had not: theirs, and they are told. */
+    private void prizes(Player p) {
+        Account a = p.account;
+        boolean any = false;
+        for (Unlockables.Item i : Unlockables.prizesWon(a.firsts(), a.seconds())) {
+            if (!a.unlock(i.id())) continue;
+            any = true;
+            wallet(p, 0, 0, 0, Protocol.WALLET_PRIZE, "You won the " + i.name() + ": "
+                    + String.format(java.util.Locale.ROOT, "%,d", i.prizeTimes()) + " " + Tokens.place(i.prizePlace())
+                    + " places!");
+            log(p.name + " won the " + i.name() + ".");
+        }
+        if (any || p.account.firsts() + p.account.seconds() > 0) sendUnlocks(p);
+        if (any) restyle(p);
+    }
+
+    /**
+     * {@code p}'s look again from what they asked to wear, now that what they
+     * own has changed: what they had on but did not own is shown once they do
+     * (and what the override showed is taken off when it ends).
+     */
+    private void restyle(Player p) {
+        Appearance look = Unlockables.strip(p.wanted, owned(p));
+        if (!look.equals(p.look)) {
+            p.look = look;
+            p.lookChanged = true;
+        }
+    }
+
+    /** A line for {@code p} alone (a toast in their game), nothing in their wallet changed. */
+    private void notice(Player p, String why) {
+        wallet(p, 0, 0, 0, Protocol.WALLET_BALANCE, why);
+    }
+
+    /** {@code p} pets (or feeds) {@code owner}'s pet: everyone is told, so everyone sees it. */
+    private void petAction(Player p, int owner, int action) {
+        Player o = players.get(owner);
+        if (o == null || (action != Protocol.PET_STROKE && action != Protocol.PET_FEED)) return;
+        if (Unlockables.pet(o.look.get(Unlockables.PET)) == null) return;
+        // (a pet keeps within a few metres of its owner)
+        if (Math.hypot(o.state.x - p.state.x, o.state.z - p.state.z) > 9) return;
+        if (p.petAllowance < 1) return;
+        p.petAllowance -= 1;
+        broadcast(new Protocol.PetAction(owner, p.id, action).encode(), null);
     }
 
     // ------------------------------------------------------------------ the cabinets
@@ -991,6 +1144,7 @@ public final class Server implements AutoCloseable {
         boolean moved = false;
         while (p.budget > 0 && !p.pending.isEmpty()) {
             PlayerInput in = p.pending.pollFirst();
+            if (in.emote != 0 && !mayPlay(p, in.emote)) in.emote = 0;
             Move.step(world, p.state, in);
             p.state.quantize();
             p.played = in.seq;
@@ -1073,6 +1227,7 @@ public final class Server implements AutoCloseable {
         }
         for (Player p : new ArrayList<>(players.values())) {
             p.chatAllowance = Math.min(4, p.chatAllowance + 0.5);
+            p.petAllowance = Math.min(4, p.petAllowance + 1);
             long in = p.link.bytesIn() - p.lastBytesIn;
             p.lastBytesIn = p.link.bytesIn();
             if ((now - p.link.lastHeard) / 1e9 > TIMEOUT) {
@@ -1110,7 +1265,7 @@ public final class Server implements AutoCloseable {
         List<AccountInfo> list = new ArrayList<>(vault.size());
         for (Account a : vault.accounts()) {
             list.add(new AccountInfo(a.name(), a.tokens(), a.tickets(), a.prizes(), a.games(), a.wins(), a.lastSeen(),
-                    inLobby(a), a.pinReset(), vault.bannedAccount(a.name()) != null));
+                    inLobby(a), a.pinReset(), vault.bannedAccount(a.name()) != null, a.unlocks().size()));
         }
         accountList = List.copyOf(list);
         List<BanInfo> bl = new ArrayList<>();
@@ -1278,6 +1433,25 @@ public final class Server implements AutoCloseable {
             resting.remove(a.key());
             log(a.name() + "'s PIN was reset: the next sign-in to it sets a new one.");
             saveVault(false);
+        }));
+    }
+
+    /**
+     * The host's override (1025 on the number pad, in the host's own game):
+     * player {@code id} - the host's own, connected from this computer - is
+     * shown every cosmetic there is, to look at and wear, without unlocking
+     * any of it; off again, they are back to what their account owns.
+     */
+    public void override(int id, boolean on) {
+        events.add(new Command(() -> {
+            Player p = players.get(id);
+            if (p == null || p.override == on) return;
+            java.net.InetAddress from = p.link.remoteAddress();
+            if (from != null && !thisComputer(from)) return;           // (only the host's own game, here)
+            p.override = on;
+            log("The host's cosmetics override (1025) is " + (on ? "on" : "off") + " for " + p.name + ".");
+            sendUnlocks(p);
+            restyle(p);
         }));
     }
 

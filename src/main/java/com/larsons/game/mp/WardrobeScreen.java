@@ -10,7 +10,10 @@ import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Session;
+import com.larsons.game.tokens.Owned;
+import com.larsons.game.tokens.Unlockables;
 import com.larsons.game.ui.Theme;
+import com.larsons.game.ui.Ui;
 
 import java.util.List;
 import java.util.Random;
@@ -38,8 +41,8 @@ final class WardrobeScreen extends Screen {
     private boolean dragging;
     private final Random random = new Random();
 
-    /** What the list down the side holds: the body's skin, then each slot. */
-    private static final int SKIN = 0;
+    /** What the list down the side holds: the body's skin, then each slot, then the nameplate. */
+    private static final int SKIN = 0, PLATE = Cosmetics.Slot.values().length + 1;
 
     WardrobeScreen(Arcade arcade, Screen back) {
         super(arcade);
@@ -47,6 +50,12 @@ final class WardrobeScreen extends Screen {
         this.before = arcade.lobby().look;
         this.look = before;
         this.name = Field.text(arcade.lobby().name, Protocol.MAX_NAME);
+    }
+
+    /** Open at {@code section} of the list (the command line's {@code --open=wardrobe:N}). */
+    WardrobeScreen at(int section) {
+        this.section = Math.floorMod(section, PLATE + 1);
+        return this;
     }
 
     private boolean inLobby() {
@@ -64,7 +73,7 @@ final class WardrobeScreen extends Screen {
         Input in = ui.input();
         int tab = in.takeTab();
         if (tab != 0) {
-            section = Math.floorMod(section + tab, Cosmetics.Slot.values().length + 1);
+            section = Math.floorMod(section + tab, PLATE + 1);
             Sounds.play(SoundKeys.ui("tab"));
         }
         // turning the character: the right stick, or dragging beside the panel
@@ -104,6 +113,9 @@ final class WardrobeScreen extends Screen {
         stage.look(camX, eyeY, camZ, ax - rx * off, height, az - rz * off);
         stage.camera.fovY = 2 * Math.atan(tanY);
         arcade.crowd().listener(stage.camera.x, stage.camera.y, stage.camera.z, stage.camera.yaw);
+        // (the room this player uses, as the host has their look)
+        Avatar me = inLobby() ? arcade.crowd().avatar(arcade.session().myId()) : null;
+        stage.theme(me == null ? null : me.look().get(Unlockables.ROOM));
         stage.begin(dt, fw, fh);
         if (inLobby()) arcade.crowd().draw(stage.renderer(), arcade.session().myId(), -1, null);
         Avatar.Body body = arcade.assets().body(look.body());
@@ -121,6 +133,17 @@ final class WardrobeScreen extends Screen {
         stage.end(fw, fh);
 
         ui.begin();
+        if (section == PLATE && avatar != null) {
+            // the nameplate over the character's head, as the lobby will see it
+            double[] head = avatar.bone("Head");
+            float[] at = stage.camera.project(ax, head == null ? 1.95 : head[1] + 0.42, az, ui.width(), ui.height());
+            if (at != null && at[2] <= 1) {
+                String shown = name.text.isBlank() ? "Player" : name.text.strip();
+                float nw = Plates.width(ui.large, shown) + 12, nh = ui.large.lineHeight() + 12;
+                Plates.draw(ui, ui.large, shown, Plates.of(look), at[0] - nw / 2, at[1] - nh, nw, nh, 1,
+                        Theme.ITEM_SELECTED);
+            }
+        }
         float x = 18, y = 18, h = ui.height() - 36;
         ui.panel(x, y, panelW, h);
         float cx = x + 22, cw = panelW - 44, cy = y + 16;
@@ -149,7 +172,7 @@ final class WardrobeScreen extends Screen {
         float listW = 150, footH = 64, listH = y + h - footH - cy;
         Cosmetics.Slot[] slots = Cosmetics.Slot.values();
         float ly = cy;
-        float rowH = Math.min(34, (listH - 6) / (slots.length + 1));
+        float rowH = Math.min(34, (listH - 6) / (slots.length + 2));
         if (ui.button("Skin", cx, ly, listW, rowH - 4, section == SKIN, true)) section = SKIN;
         ly += rowH;
         for (int i = 0; i < slots.length; i++) {
@@ -160,6 +183,8 @@ final class WardrobeScreen extends Screen {
             if (worn != null) ui.disc(cx + listW - 10, ly + (rowH - 4) / 2, 3, Theme.BRASS_LIGHT);
             ly += rowH;
         }
+        if (ui.button("Nameplate", cx, ly, listW, rowH - 4, section == PLATE, true)) section = PLATE;
+        if (look.get(Unlockables.PLATE) != null) ui.disc(cx + listW - 10, ly + (rowH - 4) / 2, 3, Theme.BRASS_LIGHT);
         float ox = cx + listW + 16, ow = cw - listW - 16;
         options(ox, cy, ow, listH);
 
@@ -171,7 +196,12 @@ final class WardrobeScreen extends Screen {
             Sounds.play(SoundKeys.ui("undo"));
         }
         if (ui.button("Surprise me", cx + 310, by, Math.min(150, cw - 310), 40)) {
+            // (new clothes: the nameplate, the pet and the room stay as they were)
+            Appearance was = look;
             look = Cosmetics.random(look.body(), random);
+            for (String keep : new String[]{Unlockables.PLATE, Unlockables.PET, Unlockables.ROOM}) {
+                look = look.with(keep, was.get(keep));
+            }
             Sounds.play(SoundKeys.ui("wear"));
         }
 
@@ -196,9 +226,18 @@ final class WardrobeScreen extends Screen {
         ui.end();
     }
 
+    /** What the player has unlocked in the lobby they are in (nothing, outside one). */
+    private Owned owned() {
+        return inLobby() ? arcade.session().owned() : Owned.NOTHING;
+    }
+
     /** The styles and colours of what is chosen in the list. */
     private void options(float x, float y, float w, float h) {
         float cy = y;
+        if (section == PLATE) {
+            plates(x, cy, w);
+            return;
+        }
         if (section == SKIN) {
             ui.text(ui.body, "Skin", x, cy, Theme.TITLE);
             cy += 30;
@@ -208,6 +247,7 @@ final class WardrobeScreen extends Screen {
         }
         Cosmetics.Slot slot = Cosmetics.Slot.values()[section - 1];
         String worn = Cosmetics.worn(look, slot);
+        Owned owned = owned();
         ui.text(ui.body, slot.label, x, cy, Theme.TITLE);
         cy += 30;
         List<Cosmetics.Style> styles = slot.styles;
@@ -220,10 +260,17 @@ final class WardrobeScreen extends Screen {
             Cosmetics.Style st = isNone ? null : styles.get(i - (none ? 1 : 0));
             String label = isNone ? (slot.none == null ? "None" : slot.none) : st.label();
             boolean on = isNone ? worn == null : st.key().equals(worn);
+            Unlockables.Item locked = isNone ? null : Unlockables.style(slot.key, st.key());
+            boolean have = locked == null || owned.has(locked.id());
             if (ui.button(label, bx, by, sw, sh, on, true) && !on) {
-                look = Cosmetics.clean(look.with(slot.key, isNone ? null : st.key()));
-                Sounds.play(SoundKeys.ui("wear"));
+                if (have) {
+                    look = Cosmetics.clean(look.with(slot.key, isNone ? null : st.key()));
+                    Sounds.play(SoundKeys.ui("wear"));
+                } else {
+                    notYours(locked);
+                }
             }
+            if (!have) lock(ui, bx + sw - 16, by + 9, Theme.ITEM_DISABLED);
         }
         cy += ((n + 1) / 2) * (sh + 6) + 16;
         if (worn == null && Cosmetics.worn(look, slot) == null) {
@@ -243,6 +290,62 @@ final class WardrobeScreen extends Screen {
         for (int c : swatches(Cosmetics.swatches(tint), now, x, cy, w)) {
             look = tint.equals("skin") ? look.with("skin", hex(c)) : look.withColor(tint, c);
         }
+    }
+
+    /** The nameplates: the plain one, and those the player has won or unlocked (the rest shown locked). */
+    private void plates(float x, float y, float w) {
+        float cy = y;
+        ui.text(ui.body, "Nameplate", x, cy, Theme.TITLE);
+        cy += 30;
+        Owned owned = owned();
+        String now = look.get(Unlockables.PLATE);
+        String shown = this.name.text.isBlank() ? "Player" : this.name.text.strip();
+        java.util.List<Unlockables.Item> plates = Unlockables.of(Unlockables.Kind.PLATE);
+        float bh = 40;
+        for (int i = -1; i < plates.size(); i++) {
+            Unlockables.Item p = i < 0 ? null : plates.get(i);
+            boolean on = p == null ? now == null : p.style().equals(now);
+            boolean have = p == null || owned.has(p.id());
+            boolean hot = ui.hover(x, cy, w, bh);
+            ui.rect(x, cy, w, bh, on || hot ? Theme.BUTTON_HOVER : Theme.BUTTON);
+            if (on) ui.glow(x, cy, w, bh, Theme.ACCENT, 1);
+            else ui.outline(x, cy, w, bh, 1, Theme.withAlpha(Theme.BRASS, hot ? 0.9f : 0.45f));
+            float pw = Math.min(w * 0.5f, Plates.width(ui.small, shown));
+            Plates.draw(ui, ui.small, Ui.fit(ui.small, shown, pw - 16), p == null ? null : p.style(), x + 8, cy + 8, pw,
+                    bh - 16, have ? 1 : 0.45f, Theme.ITEM_SELECTED);
+            String label = p == null ? "Plain" : p.name().replace(" nameplate", "").replace("shimmering", "");
+            ui.text(ui.small, label.strip(), x + pw + 18, cy + 4, have ? Theme.ITEM : Theme.ITEM_DISABLED);
+            String whose = p == null ? "Everyone's" : owned.ids().contains(p.id()) ? (p.prize() ? "Won" : "Yours")
+                    : have ? "Open to you under the host's override" : p.priceText();
+            ui.text(ui.tiny, whose, x + pw + 18, cy + 22, have ? Theme.HINT : Theme.ITEM_DISABLED);
+            if (!have) lock(ui, x + w - 18, cy + 13, Theme.ITEM_DISABLED);
+            if (ui.clicked(x, cy, w, bh) && !on) {
+                if (have) {
+                    look = look.with(Unlockables.PLATE, p == null ? null : p.style());
+                    Sounds.play(SoundKeys.ui("wear"));
+                } else {
+                    notYours(p);
+                }
+            }
+            cy += bh + 6;
+        }
+        Neon.note(ui, "Your name is shown on it over your head, in the list of who is here and at the cabinets.", x,
+                cy + 6, w);
+    }
+
+    /** {@code item} is not the player's: where to get it. */
+    private void notYours(Unlockables.Item item) {
+        String how = item.prize() ? item.priceText().replace("Prize: f", "F") + " to win it."
+                : "It is unlocked at the prize counter: " + item.priceText() + ".";
+        arcade.toast(item.name() + " is locked. " + how, Theme.BRASS_LIGHT);
+        Sounds.play(SoundKeys.ui("back"));
+    }
+
+    /** A small padlock, {@code (x, y)} its top-left corner (about 10 by 13). */
+    static void lock(Ui ui, float x, float y, float[] c) {
+        ui.outline(x + 2, y, 6, 7, 1.5f, c);
+        ui.rect(x, y + 5, 10, 8, c);
+        ui.rect(x + 4, y + 8, 2, 3, Theme.withAlpha(Theme.SOOT, 0.9f));
     }
 
     /** The other slots that share {@code slot}'s colour. */

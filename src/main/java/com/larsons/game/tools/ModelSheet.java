@@ -50,8 +50,9 @@ import static org.lwjgl.opengl.GL33C.*;
  * draw, what is covered left out; empty: the default look); {@code clip}: an
  * animation's name, or {@code rest}; {@code yaw}: degrees round the
  * character (0: in front of it, 90: its left side); {@code frame}: {@code
- * full}, {@code upper}, {@code lower}, {@code hips}, {@code crotch}, {@code
- * under} (the crotch from below), {@code thighs}, {@code head}, {@code face} or {@code feet}.
+ * full}, {@code upper}, {@code chest} (close, a shirt's pockets and buttons), {@code lower}, {@code hips},
+ * {@code crotch}, {@code under} (the crotch from below), {@code thighs}, {@code head}, {@code face},
+ * {@code feet} or {@code shoes} (both feet, wide enough for a clown shoe's toe).
  */
 public final class ModelSheet {
 
@@ -130,11 +131,14 @@ public final class ModelSheet {
                 bodies.put(tile.body, new Avatar.Body(model));
             }
             Avatar.Body body = bodies.get(tile.body);
-            // "hide=a,b" in the look (not a slot): leave out the parts of those items (body: the skin)
+            // "hide=a,b" in the look (not a slot): leave out the parts of those items (body: the skin);
+            // "lit=yes": light-up soles lit, as a footfall lights them in the game
             List<String> hide = new ArrayList<>();
+            boolean lit = false;
             StringBuilder rest = new StringBuilder();
             for (String kv : tile.look.split(";")) {
                 if (kv.startsWith("hide=")) hide.addAll(List.of(kv.substring(5).split(",")));
+                else if (kv.startsWith("lit=")) lit = !kv.equals("lit=no");
                 else if (!kv.isBlank()) rest.append(rest.isEmpty() ? "" : ";").append(kv);
             }
             Appearance asked = rest.isEmpty() ? Cosmetics.defaults(tile.body)
@@ -148,6 +152,10 @@ public final class ModelSheet {
             show.removeIf(p -> hide.stream().anyMatch(h -> p.equals(h) || Cosmetics.item(p).equals(h)
                     || h.equals("body") && Cosmetics.item(p).equals(Cosmetics.HEAD)));
             Map<String, float[]> tints = Avatar.tints(look);
+            if (lit) {
+                tints.put("lights_l", new float[]{1f, 0.06f, 0.08f});
+                tints.put("lights_r", new float[]{0.05f, 0.9f, 1f});
+            }
 
             float[] pose = model.skeleton.newPose(), world = new float[model.skeleton.size() * 16],
                     skin = new float[model.skeleton.size() * 16];
@@ -161,7 +169,7 @@ public final class ModelSheet {
             double[] aim = frame(model, world, tile.frame);
             double half = aim[3] / 2, dist = half / Math.tan(cam.fovY / 2) + 0.05;
             double yaw = Math.toRadians(tile.yaw), lift = Math.toRadians(switch (tile.frame) {
-                case "feet", "lfoot", "rfoot" -> 12;
+                case "feet", "shoes", "lfoot", "rfoot" -> 12;
                 case "under" -> -28;
                 default -> 6;
             });
@@ -227,11 +235,13 @@ public final class ModelSheet {
             case "face" -> new double[]{head[0], head[1] + 0.07, head[2], 0.22};
             case "eyes" -> new double[]{head[0], head[1] + 0.09, head[2], 0.15};
             case "upper" -> new double[]{chest[0], chest[1] - 0.02, chest[2], 0.95};
+            case "chest" -> new double[]{chest[0], chest[1] + 0.02, chest[2], 0.42};
             case "hips" -> new double[]{hips[0], hips[1] - 0.05, hips[2], 0.62};
             case "crotch", "under" -> new double[]{hips[0], hips[1] - 0.12, hips[2], 0.34};
             case "thighs" -> new double[]{hips[0], hips[1] - 0.26, hips[2], 0.30};
             case "lower" -> new double[]{knees[0], knees[1] - 0.02, knees[2], 1.05};
             case "feet" -> new double[]{feet[0], feet[1] + 0.06, feet[2] + 0.03, 0.42};
+            case "shoes" -> new double[]{feet[0], feet[1] + 0.09, feet[2] + 0.1, 0.8};
             case "lfoot" -> new double[]{l[0], l[1] - 0.02, l[2] + 0.03, 0.34};
             case "rfoot" -> new double[]{rf[0], rf[1] - 0.02, rf[2] + 0.03, 0.34};
             default -> {

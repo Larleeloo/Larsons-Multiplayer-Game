@@ -13,6 +13,7 @@ import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Session;
 import com.larsons.game.tokens.Tokens;
+import com.larsons.game.tokens.Unlockables;
 import com.larsons.game.ui.Theme;
 
 import java.util.ArrayList;
@@ -38,7 +39,7 @@ import java.util.Locale;
  */
 final class LobbyScreen extends Screen {
 
-    /** The emote wheel's emotes, clockwise from the top. */
+    /** The emote wheel's emotes everyone has, clockwise from the top (what the player unlocks follows them). */
     static final Emote[] WHEEL = {Emote.WAVE, Emote.CHEER, Emote.DANCE, Emote.LAUGH, Emote.TALK, Emote.SAD,
             Emote.ANGRY, Emote.SURPRISE};
 
@@ -51,12 +52,15 @@ final class LobbyScreen extends Screen {
     private boolean sprintLatch;
     private double wheelX, wheelY;
     private int wheelPick = -1;
+    /** The wheel as it is now: everyone's emotes, then those the player has unlocked here. */
+    private Emote[] wheel = WHEEL;
     private World.Usable usable;
     private double time;
     /** The cabinet the player sits at (null: none). */
     private CabinetPanel cabinetPanel;
     /** A menu the command line opened ({@code --open=...}), kept open for its picture. */
     private boolean opened, holdWheel, holdPlayers, holdOrbit, holdCrouch;
+    private int holdWheelPick = 2;
     /**
      * Looking at yourself (LOBBY_ORBIT held): the camera swung round the player by the right stick or
      * the mouse, all the way to the front, while where they look - and so the way the body faces -
@@ -67,6 +71,8 @@ final class LobbyScreen extends Screen {
     private static final double ORBIT_PITCH = -0.18;
     /** Metres the body is drawn behind a first-person camera (more as its head leans forward). */
     private static final double FIRST_PERSON_BACK = 0.17;
+    /** The colour of the shade under the HUD's words in a bright room. */
+    private static final float[] SHADE = {0.02f, 0.01f, 0.05f, 1f};
 
     LobbyScreen(Arcade arcade) {
         super(arcade);
@@ -166,6 +172,11 @@ final class LobbyScreen extends Screen {
         boolean menus = paused || chatOpen || cabinetPanel != null;
         PlayerInput want = arcade.steer();
         orbiting = !menus && !wheelOpen && (in.down(Action.LOBBY_ORBIT) || holdOrbit);
+        if (holdOrbit) {
+            // (--open=orbit: in front of the character, whichever way it stands)
+            Avatar mine = arcade.crowd().avatar(s.myId());
+            if (mine != null) orbitYaw = mine.facing() + Math.PI - yaw;
+        }
         if (!menus) look(dt, in, ls);
         want.yaw = (float) yaw;
         want.pitch = (float) pitch;
@@ -199,12 +210,17 @@ final class LobbyScreen extends Screen {
         if (in.down(Action.EMOTE_WHEEL) || holdWheel) {
             if (!wheelOpen) {
                 wheelOpen = true;
+                wheel = wheel(s);
                 wheelX = wheelY = 0;
-                wheelPick = holdWheel ? 2 : -1;
+                wheelPick = holdWheel ? Math.min(wheel.length - 1, holdWheelPick) : -1;
+            } else if (holdWheel) {
+                // (--open=wheel:N: what the host's override opens joins it as it comes)
+                wheel = wheel(s);
+                wheelPick = Math.min(wheel.length - 1, holdWheelPick);
             }
         } else if (wheelOpen) {
             wheelOpen = false;
-            if (wheelPick >= 0) want.emote = WHEEL[wheelPick].id;
+            if (wheelPick >= 0 && wheelPick < wheel.length) want.emote = wheel[wheelPick].id;
         }
 
         // what is in reach and looked at, and using it
@@ -238,7 +254,7 @@ final class LobbyScreen extends Screen {
             }
             if (Math.hypot(px, py) > (px == wheelX ? 18 : 0.5)) {
                 double a = Math.atan2(px, -py);              // 0 at the top, clockwise
-                int pick = (int) Math.floorMod(Math.round(a / (2 * Math.PI / WHEEL.length)), WHEEL.length);
+                int pick = (int) Math.floorMod(Math.round(a / (2 * Math.PI / wheel.length)), wheel.length);
                 if (pick != wheelPick) Sounds.play(SoundKeys.ui("hover"), 0.6);
                 wheelPick = pick;
             }
@@ -284,17 +300,19 @@ final class LobbyScreen extends Screen {
                 cabinetPanel = new CabinetPanel(arcade, u.id(), u.label());
             }
             default -> {
+                if ("prizes".equals(u.id())) {
+                    Sounds.play(SoundKeys.ui("open"));
+                    arcade.show(new ShopScreen(arcade, this));
+                    return;
+                }
                 Sounds.play(SoundKeys.ui("select"));
                 Protocol.Wallet wallet = arcade.session() == null ? null : arcade.session().wallet();
-                long tokens = wallet == null ? 0 : wallet.tokens(), tickets = wallet == null ? 0 : wallet.tickets();
-                int prizes = wallet == null ? 0 : wallet.prizes();
+                long tokens = wallet == null ? 0 : wallet.tokens();
                 arcade.toast(switch (u.id()) {
                     case "vending" -> "Clunk - a snack drops out. (For show, for now.)";
                     case "claw" -> "The claw closes on a plush... and drops it. Of course.";
                     case "tokens" -> "You have " + Tokens.count(tokens, "token") + ". The first sign-in of each day brings "
                             + Tokens.DAILY_LEAST + " to " + Tokens.DAILY_MOST + " more.";
-                    case "prizes" -> Tokens.count(tickets, "ticket") + " and " + (prizes == 1 ? "1 prize" : prizes
-                            + " prizes") + " to your name. The counter opens when there are cosmetics to win.";
                     case "air_hockey" -> "Air hockey is coming soon - find someone to play.";
                     default -> u.label() + ": coming soon!";
                 }, Theme.BRASS_LIGHT);
@@ -303,9 +321,11 @@ final class LobbyScreen extends Screen {
     }
 
     /**
-     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|cabinet|ready} (several joined by {@code +}): that
-     * menu up from the start; orbit: the player seen from in front; crouch: crouching; down: looking down at the
-     * feet; cabinet: sitting down at the nearest cabinet; ready (after cabinet): wagering ten and ready there.
+     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|cabinet|ready|override|prizes} (several joined by
+     * {@code +}): that menu up from the start; orbit: the player seen from in front; crouch: crouching; down:
+     * looking down at the feet; cabinet: sitting down at the nearest cabinet; ready (after cabinet): wagering ten
+     * and ready there; {@code wheel:N}: the wheel pointing at its N-th emote; override: the host's override on
+     * (1025); {@code prizes:<kind>:<n>}: the prize counter open at the n-th thing of a kind (from 0).
      */
     private void openAsAsked(String asked) {
         if (asked == null) return;
@@ -317,6 +337,10 @@ final class LobbyScreen extends Screen {
                 chat.text = "anyone up for air hockey?";
             }
             case "wheel" -> holdWheel = true;
+            case "override" -> {
+                // the host's override (as 1025 on the number pad), for the host's player and the program's bots
+                if (arcade.server() != null) arcade.override(true, true);
+            }
             case "players" -> holdPlayers = true;
             case "orbit" -> {
                 holdOrbit = true;
@@ -343,7 +367,40 @@ final class LobbyScreen extends Screen {
                 // (after cabinet: a wager of ten and ready, once someone else sits there)
                 if (cabinetPanel != null) cabinetPanel.autoReady(10);
             }
-            default -> { }
+            default -> {
+                if (what.startsWith("wheel:")) {
+                    // the wheel up, pointing at this one (counted from the top, clockwise)
+                    holdWheel = true;
+                    try {
+                        holdWheelPick = Integer.parseInt(what.substring(6));
+                    } catch (NumberFormatException e) {
+                        holdWheelPick = 2;
+                    }
+                } else if (what.startsWith("wardrobe")) {
+                    // the wardrobe, at the N-th thing in its list
+                    int n = 0;
+                    try {
+                        n = what.contains(":") ? Integer.parseInt(what.substring(what.indexOf(':') + 1)) : 0;
+                    } catch (NumberFormatException e) {
+                        n = 0;
+                    }
+                    arcade.show(new WardrobeScreen(arcade, this).at(n));
+                } else if (what.startsWith("prizes")) {
+                    // the prize counter: prizes:<kind>:<n>, the n-th thing of that kind chosen (from 0)
+                    String[] p = what.split(":");
+                    Unlockables.Kind kind = Unlockables.Kind.PET;
+                    for (Unlockables.Kind k : Unlockables.Kind.values()) {
+                        if (p.length > 1 && (k.name().equalsIgnoreCase(p[1]) || k.label.equalsIgnoreCase(p[1]))) kind = k;
+                    }
+                    int n = 0;
+                    try {
+                        n = p.length > 2 ? Integer.parseInt(p[2]) : 0;
+                    } catch (NumberFormatException e) {
+                        n = 0;
+                    }
+                    arcade.show(new ShopScreen(arcade, this, kind, n));
+                }
+            }
         }
     }
 
@@ -450,6 +507,8 @@ final class LobbyScreen extends Screen {
         arcade.crowd().listener(stage.camera.x, stage.camera.y, stage.camera.z, stage.camera.yaw);
 
         boolean firstPerson = !third && emoteView < 0.3 && orbitView < 0.3 && fixed == null;
+        // the room this player has unlocked and uses, as the host has their look (only they see it)
+        stage.theme(mine == null ? null : mine.look().get(Unlockables.ROOM));
         stage.begin(dt, fw, fh);
         arcade.crowd().draw(stage.renderer(), s.myId(), -1, null);
         if (mine != null) {
@@ -495,9 +554,9 @@ final class LobbyScreen extends Screen {
                 float[] at = arcade.stage().camera.project(st.x, st.y + (st.crouching ? 1.45 : 2.0), st.z, w, h);
                 if (at == null || at[2] > 1) continue;
                 float a = (float) Math.max(0.25, Math.min(1, 1.6 - dist / 14));
-                float nw = ui.small.width(p.name) + 16;
-                ui.rect(at[0] - nw / 2, at[1] - 22, nw, 22, Theme.withAlpha(Theme.SOOT, 0.55f * a));
-                ui.text(ui.small, p.name, at[0] - nw / 2 + 8, at[1] - 20, Theme.withAlpha(Theme.ITEM_SELECTED, a));
+                float nw = Plates.width(ui.small, p.name);
+                Plates.draw(ui, ui.small, p.name, Plates.of(p.look), at[0] - nw / 2, at[1] - 22, nw, 22, a,
+                        Theme.ITEM_SELECTED);
                 Session.Line said = null;
                 for (int i = lines.size() - 1; i >= 0; i--) {
                     Session.Line l = lines.get(i);
@@ -526,7 +585,7 @@ final class LobbyScreen extends Screen {
             String verb = switch (usable.kind()) {
                 case "cabinet" -> "Play";
                 case "wardrobe" -> "Change your look";
-                default -> "Use";
+                default -> "prizes".equals(usable.id()) ? "Shop" : "Use";
             };
             String what = "wardrobe".equals(usable.kind()) ? "" : usable.label();
             Session.Cabinet at = "cabinet".equals(usable.kind()) ? s.cabinet(usable.id()) : null;
@@ -549,15 +608,21 @@ final class LobbyScreen extends Screen {
         String sub = s.people().size() + (s.people().size() == 1 ? " player" : " players")
                 + (self != null && self.pingMs >= 0 ? "  ·  ping " + self.pingMs + " ms" : "")
                 + (arcade.server() != null ? "  ·  hosting" : "");
+        Protocol.Wallet wallet = s.wallet();
+        String money = wallet == null || cabinetPanel != null ? null      // (the cabinet's panel says it there)
+                : Tokens.count(wallet.tokens(), "token") + "  ·  " + Tokens.count(wallet.tickets(), "ticket")
+                + (wallet.prizes() > 0 ? "  ·  " + (wallet.prizes() == 1 ? "1 prize" : wallet.prizes() + " prizes")
+                : "");
+        boolean themed = arcade.stage().themeShown() != null;
+        if (themed) {
+            // a room of the player's own can be bright (the beach's sky, the office's ceiling): words on a shade
+            float bw = Math.max(ui.body.width(place), Math.max(ui.tiny.width(sub), money == null ? 0
+                    : ui.small.width(money))) + 20;
+            shade(9, 8, bw, (money == null ? 40 + ui.tiny.lineHeight() : 58 + ui.small.lineHeight()) - 2);
+        }
         Neon.text(ui, ui.body, place, 18, 14, Theme.BRASS_LIGHT);
         ui.text(ui.tiny, sub, 19, 40, Theme.HINT);
-        Protocol.Wallet wallet = s.wallet();
-        if (wallet != null && cabinetPanel == null) {     // (the cabinet's panel says it, over where it would be)
-            String money = Tokens.count(wallet.tokens(), "token") + "  ·  " + Tokens.count(wallet.tickets(), "ticket")
-                    + (wallet.prizes() > 0 ? "  ·  " + (wallet.prizes() == 1 ? "1 prize" : wallet.prizes() + " prizes")
-                    : "");
-            ui.text(ui.small, money, 19, 58, Theme.ITEM_SELECTED);
-        }
+        if (money != null) ui.text(ui.small, money, 19, 58, Theme.ITEM_SELECTED);
 
         chatBox(s, lines, now);
         if ((in.down(Action.PLAYERS) || holdPlayers) && !paused && !chatOpen) players(s);
@@ -575,7 +640,16 @@ final class LobbyScreen extends Screen {
                     + in.label(Action.VIEW_TOGGLE) + " view  ·  hold " + in.label(Action.LOBBY_ORBIT) + " look at yourself  ·  "
                     + in.label(Action.PLAYERS) + " players  ·  " + in.label(Action.PAUSE) + " menu";
             hints = Neon.fit(ui, hints, w - 40);
-            ui.text(ui.tiny, hints, (w - ui.tiny.width(hints)) / 2, h - 24, Theme.withAlpha(Theme.HINT, 0.75f));
+            float hw = ui.tiny.width(hints);
+            if (themed) shade((w - hw) / 2 - 10, h - 27, hw + 20, ui.tiny.lineHeight() + 6);
+            ui.text(ui.tiny, hints, (w - hw) / 2, h - 24, Theme.withAlpha(Theme.HINT, 0.75f));
+        }
+    }
+
+    /** A soft dark shade (its edges fading) for words to stand on over a bright room. */
+    private void shade(float x, float y, float w, float h) {
+        for (int i = 4; i >= 0; i--) {
+            ui.rect(x - i * 2, y - i * 2, w + i * 4, h + i * 4, Theme.withAlpha(SHADE, 0.08f));
         }
     }
 
@@ -634,7 +708,14 @@ final class LobbyScreen extends Screen {
         float ry = y + 52;
         for (Session.Person p : people) {
             boolean me = p.id == s.myId();
-            ui.text(ui.body, p.name + (me ? "  (you)" : ""), x + 18, ry, me ? Theme.BRASS_LIGHT : Theme.ITEM);
+            String plate = Plates.of(p.look);
+            if (plate != null) {
+                float pw = Plates.width(ui.body, p.name);
+                Plates.draw(ui, ui.body, p.name, plate, x + 12, ry - 3, pw, rh - 4, 1, Theme.ITEM);
+                if (me) ui.text(ui.small, "(you)", x + 20 + pw, ry + 3, Theme.BRASS_LIGHT);
+            } else {
+                ui.text(ui.body, p.name + (me ? "  (you)" : ""), x + 18, ry, me ? Theme.BRASS_LIGHT : Theme.ITEM);
+            }
             String ping = p.pingMs < 0 ? "-" : p.pingMs + " ms";
             ui.text(ui.small, ping, x + w - 18 - ui.small.width(ping), ry + 3,
                     p.pingMs > 150 ? Theme.WARNING : p.pingMs >= 0 && p.pingMs < 60 ? Theme.OK : Theme.ITEM);
@@ -642,24 +723,41 @@ final class LobbyScreen extends Screen {
         }
     }
 
-    /** The emote wheel: the emotes round a circle, the one pointed at lit. */
+    /** The wheel's emotes for the player now: everyone's, then those unlocked here, in the catalogue's order. */
+    private static Emote[] wheel(Session s) {
+        List<Emote> out = new ArrayList<>(List.of(WHEEL));
+        for (Emote e : Emote.values()) {
+            if (e.unlock != null && e.picked() && s.owned().has(e.unlock)) out.add(e);
+        }
+        return out.toArray(new Emote[0]);
+    }
+
+    /** The emote wheel: the emotes round a circle, the one pointed at lit (more emotes: a wider ring). */
     private void wheel() {
-        float cx = ui.width() / 2f, cy = ui.height() / 2f, r = 150;
-        ui.disc(cx, cy, r + 46, Theme.withAlpha(Theme.SOOT, 0.55f));
-        for (int i = 0; i < WHEEL.length; i++) {
-            double a = i * 2 * Math.PI / WHEEL.length;
+        int n = wheel.length;
+        float cx = ui.width() / 2f, cy = ui.height() / 2f;
+        float disc = n <= 8 ? 40 : n <= 11 ? 36 : 33;
+        float r = Math.max(150, (float) ((disc + 6) / Math.sin(Math.PI / n)));
+        r = Math.min(r, ui.height() / 2f - disc - 50);
+        ui.disc(cx, cy, r + disc + 6, Theme.withAlpha(Theme.SOOT, 0.55f));
+        for (int i = 0; i < n; i++) {
+            double a = i * 2 * Math.PI / n;
             float x = cx + (float) Math.sin(a) * r, y = cy - (float) Math.cos(a) * r;
             boolean on = i == wheelPick;
-            ui.disc(x, y, 40, on ? Theme.withAlpha(Theme.ACCENT, 0.85f) : Theme.withAlpha(Theme.BUTTON, 0.92f));
-            if (on) ui.disc(x, y, 46, Theme.withAlpha(Theme.ACCENT, 0.2f));
-            String label = WHEEL[i].label;
-            ui.text(ui.small, label, x - ui.small.width(label) / 2, y - ui.small.lineHeight() / 2,
-                    on ? Theme.TITLE : Theme.ITEM);
+            boolean unlocked = wheel[i].unlock != null;
+            float[] fill = on ? Theme.withAlpha(Theme.ACCENT, 0.85f)
+                    : unlocked ? Theme.withAlpha(Theme.BUTTON_HOVER, 0.95f) : Theme.withAlpha(Theme.BUTTON, 0.92f);
+            ui.disc(x, y, disc, fill);
+            if (on) ui.disc(x, y, disc + 6, Theme.withAlpha(Theme.ACCENT, 0.2f));
+            else if (unlocked) ui.disc(x, y, disc + 3, Theme.withAlpha(Theme.BRASS_LIGHT, 0.12f));
+            String label = wheel[i].label;
+            com.larsons.game.gfx.Font f = ui.small.width(label) <= disc * 2 - 6 ? ui.small : ui.tiny;
+            ui.text(f, label, x - f.width(label) / 2, y - f.lineHeight() / 2, on ? Theme.TITLE : Theme.ITEM);
         }
-        String mid = wheelPick >= 0 ? WHEEL[wheelPick].label : "Emotes";
+        String mid = wheelPick >= 0 && wheelPick < n ? wheel[wheelPick].label : "Emotes";
         Neon.centred(ui, ui.body, mid, cx, cy - ui.body.lineHeight() / 2, Theme.BRASS_LIGHT);
         String how = ui.input().usingPad() ? "Point with the right stick, let go to play" : "Move the mouse, let go to play";
-        ui.text(ui.tiny, how, cx - ui.tiny.width(how) / 2, cy + r + 56, Theme.HINT);
+        ui.text(ui.tiny, how, cx - ui.tiny.width(how) / 2, cy + r + disc + 16, Theme.HINT);
     }
 
     /** Esc / Menu: back to the game, the wardrobe, the settings, the host's screen, leaving, quitting. */

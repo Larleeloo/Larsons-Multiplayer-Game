@@ -31,6 +31,13 @@ import java.util.List;
  * table ({@code tokens/Match}); everyone in the lobby is told how each
  * cabinet's game stands.
  *
+ * <p><b>Cosmetics.</b> A player asks to unlock something at the prize counter
+ * ({@code tokens/Unlockables}); the host takes the tickets, keeps it with the
+ * account and tells the player all they own. A look shows what its player
+ * owns there and nothing more: the host takes off the rest before anyone
+ * sees it. Petting or feeding someone's pet is told to everyone, so all see
+ * it wag.
+ *
  * <p><b>Who decides.</b> The host simulates every player ({@code lobby/Move})
  * from their inputs and is the only word on where anyone is. A client plays
  * its own inputs at once on its own copy (so moving and looking never wait
@@ -50,7 +57,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -72,11 +79,11 @@ public final class Protocol {
     // --- TCP, player to host
     public static final int C_HELLO = 1, C_CHAT = 2, C_APPEARANCE = 3, C_PING = 4, C_BYE = 5, C_INPUTS = 6,
             C_UDP_OK = 7, C_UDP_LOST = 8, C_SIGN_IN = 9, C_MATCH_JOIN = 10, C_MATCH_LEAVE = 11, C_MATCH_WAGER = 12,
-            C_MATCH_READY = 13;
+            C_MATCH_READY = 13, C_UNLOCK = 14, C_PET = 15;
     // --- TCP, host to player
     public static final int S_WELCOME = 20, S_REJECT = 21, S_JOINED = 22, S_LEFT = 23, S_APPEARANCE = 24,
             S_CHAT = 25, S_PONG = 26, S_SNAPSHOT = 27, S_PINGS = 28, S_WORLD = 29, S_SIGN_IN = 30,
-            S_SIGN_IN_FAILED = 31, S_WALLET = 32, S_MATCH = 33;
+            S_SIGN_IN_FAILED = 31, S_WALLET = 32, S_MATCH = 33, S_UNLOCKS = 34, S_PET = 35;
     // --- UDP (both ways)
     public static final int U_HELLO = 40, U_HELLO_ACK = 41, U_INPUTS = 42, U_SNAPSHOT = 43;
 
@@ -144,7 +151,8 @@ public final class Protocol {
     // ------------------------------------------------------------------ tokens
 
     /** What a wallet message is about. */
-    public static final int WALLET_BALANCE = 0, WALLET_DAILY = 1, WALLET_STAKE = 2, WALLET_REWARD = 3;
+    public static final int WALLET_BALANCE = 0, WALLET_DAILY = 1, WALLET_STAKE = 2, WALLET_REWARD = 3,
+            WALLET_UNLOCK = 4, WALLET_PRIZE = 5;
 
     /** What the player's account has now, what changed and why (a toast says so). */
     public record Wallet(long tokens, long tickets, int prizes, long tokensChange, long ticketsChange,
@@ -157,6 +165,58 @@ public final class Protocol {
         public static Wallet decode(Wire.Reader r) {
             return new Wallet(r.i64(), r.i64(), r.i32(), r.i64(), r.i64(), r.i32(), r.u8(), r.str(MAX_TEXT));
         }
+    }
+
+    // ------------------------------------------------------------------ cosmetics
+
+    /** The most unlock ids a list carries (far more than there are). */
+    public static final int MAX_UNLOCKS = 400;
+
+    /**
+     * What the player owns ({@code tokens/Unlockables} ids, a pet's breed as
+     * {@code pet_puppy:3}), whether the host's override shows them everything,
+     * and their first and second places so far (for the prize nameplates).
+     */
+    public record Unlocks(boolean override, int firsts, int seconds, List<String> ids) {
+        public byte[] encode() {
+            int n = Math.min(MAX_UNLOCKS, ids.size());
+            Wire.Writer w = new Wire.Writer(32 + n * 24).u8(override ? 1 : 0).i32(firsts).i32(seconds).i16(n);
+            for (int i = 0; i < n; i++) w.str(ids.get(i), 64);
+            return frame(S_UNLOCKS, w);
+        }
+
+        public static Unlocks decode(Wire.Reader r) {
+            boolean override = (r.u8() & 1) != 0;
+            int firsts = r.i32(), seconds = r.i32(), n = r.u16();
+            if (n > MAX_UNLOCKS) throw new Wire.Malformed("too many unlocks");
+            List<String> ids = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) ids.add(r.str(64));
+            return new Unlocks(override, firsts, seconds, ids);
+        }
+    }
+
+    /** Unlock {@code id} at the prize counter (adopt another of a pet). */
+    public static byte[] unlock(String id) {
+        return frame(C_UNLOCK, new Wire.Writer(72).str(id, 64));
+    }
+
+    /** What is done to a pet: stroked, or given a treat. */
+    public static final int PET_STROKE = 1, PET_FEED = 2;
+
+    /** Player {@code by} pets (or feeds) the pet of player {@code owner}. */
+    public record PetAction(int owner, int by, int action) {
+        public byte[] encode() {
+            return frame(S_PET, new Wire.Writer(8).u8(owner).u8(by).u8(action));
+        }
+
+        public static PetAction decode(Wire.Reader r) {
+            return new PetAction(r.u8(), r.u8(), r.u8());
+        }
+    }
+
+    /** The player asks to pet (or feed) the pet of player {@code owner}. */
+    public static byte[] pet(int owner, int action) {
+        return frame(C_PET, new Wire.Writer(8).u8(owner).u8(action));
     }
 
     /** One player at a cabinet, as everyone is told: their wager, how they stand, and what the round gave them. */
