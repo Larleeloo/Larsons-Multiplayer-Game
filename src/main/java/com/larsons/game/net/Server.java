@@ -920,10 +920,6 @@ public final class Server implements AutoCloseable {
             notice(p, item.name() + " is won, not bought: " + item.priceText().substring(7) + ".");
             return;
         }
-        if (item.pet() && !Unlockables.PETS_READY) {
-            notice(p, "Pets are coming soon: none can be adopted yet.");
-            return;
-        }
         Account a = p.account;
         String grant;
         String what;
@@ -936,7 +932,9 @@ public final class Server implements AutoCloseable {
             }
             Unlockables.PetPick pick = new Unlockables.PetPick(item, left.get(random.nextInt(left.size())));
             grant = pick.owned();
-            what = "Adopted: a " + pick.label() + "!";
+            String label = pick.label();
+            what = "Adopted: " + ("AEIOU".indexOf(Character.toUpperCase(label.charAt(0))) >= 0 ? "an " : "a ") + label
+                    + "!";
         } else {
             if (a.unlocked(item.id())) {
                 notice(p, "You have " + item.name() + " already.");

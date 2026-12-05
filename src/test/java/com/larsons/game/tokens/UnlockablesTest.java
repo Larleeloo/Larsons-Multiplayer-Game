@@ -146,10 +146,4 @@ class UnlockablesTest {
         assertEquals(20, o.variants(Unlockables.of("pet_alien")).size());
         assertFalse(Owned.of(List.of("hat_tophat")).override());
     }
-
-    @Test
-    void petsWaitForTheirModels() {
-        // (adopting one turns on with the pets' own update, once they are drawn following their owners)
-        assertFalse(Unlockables.PETS_READY);
-    }
 }

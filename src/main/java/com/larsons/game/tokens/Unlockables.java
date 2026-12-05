@@ -100,13 +100,6 @@ public final class Unlockables {
             "Rainbow Bands", "Starfield", "Plasma", "Coral Reef", "Frostbite", "Gold Leaf", "Ultra Camo",
             "Candy Stripe", "Void Bloom");
 
-    /**
-     * Whether pets can be adopted yet: not until the game draws them following their owners round
-     * the lobby (the update after this one). Until then the prize counter shows them as coming soon,
-     * and the host turns away anyone asking to adopt one.
-     */
-    public static final boolean PETS_READY = false;
-
     public static final List<Item> ALL = List.of(
             pet("pet_puppy", "Puppy", "A puppy of one of 10 breeds that follows you round the lobby. Pet it, and"
                     + " feed it treats from the snack machine.", 10_000, PUPPIES),

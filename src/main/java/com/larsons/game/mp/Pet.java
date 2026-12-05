@@ -317,6 +317,23 @@ public final class Pet {
         animate(dt, real);
     }
 
+    /**
+     * Standing at (x, y, z), facing {@code facing}, following no one - shown at the prize counter:
+     * standing about, and after a while (as beside its owner) sitting, then lying down.
+     */
+    public void show(double dt, double x, double y, double z, double facing) {
+        if (dt <= 0) dt = 1e-4;
+        this.x = x;
+        this.z = z;
+        groundY = y;
+        this.y = y + (body.hover > 0 ? body.hover + Math.sin(idleTime * 1.7) * 0.06 : 0);
+        yaw = facing;
+        speed = 0;
+        placed = true;
+        still += dt;
+        animate(dt, 0);
+    }
+
     /** Puts it beside its owner (arriving, or when it fell too far behind), the trail forgotten. */
     private void put(World w, double ox, double oy, double oz, double ofacing) {
         double rx = Math.cos(ofacing), rz = -Math.sin(ofacing);

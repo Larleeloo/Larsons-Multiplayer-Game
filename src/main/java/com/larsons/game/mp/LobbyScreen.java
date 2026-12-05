@@ -385,7 +385,8 @@ final class LobbyScreen extends Screen {
      * (treat: a treat in hand first, so it is fed); petcam: the camera close on the player's own pet; down:
      * looking down at the feet; cabinet: sitting down at the nearest cabinet; ready (after cabinet): wagering ten
      * and ready there; {@code wheel:N}: the wheel pointing at its N-th emote; override: the host's override on
-     * (1025); {@code prizes:<kind>:<n>}: the prize counter open at the n-th thing of a kind (from 0).
+     * (1025); {@code prizes:<kind>:<n>}: the prize counter open at the n-th thing of a kind (from 0), and
+     * {@code prizes:<kind>:<n>:buy} asking the host for it at once (adopting a pet, unlocking the rest).
      */
     private void openAsAsked(String asked) {
         if (asked == null) return;
@@ -451,7 +452,7 @@ final class LobbyScreen extends Screen {
                     }
                     arcade.show(new WardrobeScreen(arcade, this).at(n));
                 } else if (what.startsWith("prizes")) {
-                    // the prize counter: prizes:<kind>:<n>, the n-th thing of that kind chosen (from 0)
+                    // the prize counter: prizes:<kind>:<n>[:buy], the n-th thing of that kind chosen (from 0)
                     String[] p = what.split(":");
                     Unlockables.Kind kind = Unlockables.Kind.PET;
                     for (Unlockables.Kind k : Unlockables.Kind.values()) {
@@ -463,7 +464,8 @@ final class LobbyScreen extends Screen {
                     } catch (NumberFormatException e) {
                         n = 0;
                     }
-                    arcade.show(new ShopScreen(arcade, this, kind, n));
+                    ShopScreen shop = new ShopScreen(arcade, this, kind, n);
+                    arcade.show(p.length > 3 && p[3].equals("buy") ? shop.buyNow() : shop);
                 }
             }
         }
