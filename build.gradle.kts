@@ -99,6 +99,9 @@ tasks.test {
     systemProperty("larsons.saves", layout.buildDirectory.dir("test-saves").get().asFile.absolutePath)
     // (more than the 512 MB default, as Larson's Game's levels needed; the arcade's character models are big too)
     maxHeapSize = "2g"
+    // file names spelled as players' own computers spell them (a jukebox song may be "ça va.mp3"), even where
+    // the build runs with no locale set: a bare Linux box says POSIX, whose file names have no "ç"
+    environment("LC_ALL", "C.UTF-8")
 }
 
 // Every launched JVM sees the `-Dlarsons.*` flags on the Gradle command line.
@@ -245,7 +248,9 @@ val gameJar = tasks.register<Jar>("gameJar") {
 // Larsons-Arcade/, with the jar (the game, LWJGL and every system's natives),
 // a launcher to double-click for Windows, macOS and Linux, HOW TO PLAY.txt
 // (all three from dist/), and what the arcade needs of assets/: its models
-// and its sounds. Nobody needs an IDE, or anything but Java 21, to play it.
+// and its sounds - the jukebox's songs too, any MP3 dropped into
+// assets/sounds/jukebox (or straight into assets/sounds), so everyone who
+// unzips it hears them. Nobody needs an IDE, or anything but Java 21, to play it.
 
 tasks.register<Zip>("shareZip") {
     group = "distribution"
@@ -286,19 +291,25 @@ tasks.register<Zip>("shareZip") {
                     + "3D-Modeling repository's multiplayer_lobby/export folder")
         }
     }
-    // where it is, for whoever ran it from IntelliJ's run dropdown
+    // where it is, for whoever ran it from IntelliJ's run dropdown, and how many songs of the jukebox's went in
+    // (every MP3 in assets/sounds/jukebox, and any straight in assets/sounds, as the game's net/Jukebox finds them)
     val zip = archiveFile
+    val sounds = file("assets/sounds")
     doLast {
         val file = zip.get().asFile
+        fun song(f: File) = f.isFile && !f.name.startsWith(".") && f.name.lowercase().endsWith(".mp3")
+        val songs = sounds.resolve("jukebox").walkTopDown().maxDepth(4).count { song(it) } +
+                (sounds.listFiles()?.count { song(it) } ?: 0)
         println(
             """
             |
             |  The game to share is ready (%.0f MB):
             |    %s
+            |  The jukebox's songs in it: %d of your own (MP3s dropped into assets/sounds/jukebox), and the arcade's 20.
             |  Upload it to Google Drive, OneDrive or Dropbox and send your friends the link.
             |  HOW TO PLAY.txt inside the zip tells them how to install Java, start it, and host or join.
             |
-            """.trimMargin().format(file.length() / 1e6, file.absolutePath)
+            """.trimMargin().format(file.length() / 1e6, file.absolutePath, songs)
         )
     }
 }

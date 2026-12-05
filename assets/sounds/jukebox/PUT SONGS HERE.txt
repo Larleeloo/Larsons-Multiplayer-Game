@@ -1,0 +1,12 @@
+THE JUKEBOX'S SONGS
+===================
+
+Drop MP3s here (or into folders in here) and they are songs on
+the lobby's jukebox, each called exactly what its file is called:
+"song.mp3" is listed as "song.mp3". MP3s dropped straight into the
+sounds folder, one up from here, are on it too.
+
+A token puts a song in the jukebox's queue, and a token skips the
+one playing. Everyone hears a song from their own copy of the
+game: "./gradlew shareZip" packs these songs into the game to
+share, so give your friends a new zip when you add some.

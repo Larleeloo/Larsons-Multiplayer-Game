@@ -25,8 +25,9 @@ import java.util.Locale;
  * behind, V / Y), everyone else drawn where the host says they are, their
  * names over their heads and what they say in the chat - emotes, the
  * cabinets and machines to walk up to and use (sitting down at a cabinet
- * opens its game and the wager: {@link CabinetPanel}), the mirror to change
- * one's look at, the player's tokens, and the pause menu.
+ * opens its game and the wager: {@link CabinetPanel}; the jukebox, its songs:
+ * {@link JukeboxPanel}), the mirror to change one's look at, the player's
+ * tokens, and the pause menu.
  *
  * <p>The keyboard and mouse: WASD to move, the mouse to look, Space to jump,
  * C or Ctrl to crouch, Shift to sprint, Alt to walk, E to use, Enter or T to
@@ -61,6 +62,8 @@ final class LobbyScreen extends Screen {
     private double time;
     /** The cabinet the player sits at (null: none). */
     private CabinetPanel cabinetPanel;
+    /** The jukebox, while the player is at it (null: not). */
+    private JukeboxPanel jukeboxPanel;
     /** A menu the command line opened ({@code --open=...}), kept open for its picture. */
     private boolean opened, holdWheel, holdPlayers, holdOrbit, holdCrouch;
     /** {@code --open=walk} or {@code run}: the player going round in a wide circle (a walk, or a run). */
@@ -112,27 +115,38 @@ final class LobbyScreen extends Screen {
 
     @Override
     public boolean playing() {
-        return !paused && !chatOpen && cabinetPanel == null;
+        return !paused && !chatOpen && !panelOpen();
+    }
+
+    /** Whether a panel is up over the lobby: a cabinet's, or the jukebox's. */
+    private boolean panelOpen() {
+        return cabinetPanel != null || jukeboxPanel != null;
     }
 
     @Override
     public boolean mouseLook() {
-        return !paused && !chatOpen && cabinetPanel == null && arcade.session() != null && arcade.session().joined();
+        return !paused && !chatOpen && !panelOpen() && arcade.session() != null && arcade.session().joined();
     }
 
     @Override
     public float toastLift() {
-        return underCabinet() ? ui.height() - cabinetPanel.bottom() - 54 : 150;
+        return underPanel() ? ui.height() - panelBottom() - 54 : 150;
     }
 
     @Override
     public int toastRoom() {
-        return underCabinet() ? 2 : 4;
+        return underPanel() ? 2 : 4;
     }
 
-    /** Whether the toasts go under the cabinet's panel: there is room there for two. */
-    private boolean underCabinet() {
-        return cabinetPanel != null && ui.height() - cabinetPanel.bottom() >= 94;
+    /** Where the panel up (a cabinet's, the jukebox's) ends, or the screen's foot with none. */
+    private float panelBottom() {
+        return cabinetPanel != null ? cabinetPanel.bottom() : jukeboxPanel != null ? jukeboxPanel.bottom()
+                : ui.height();
+    }
+
+    /** Whether the toasts go under the panel up: there is room there for two. */
+    private boolean underPanel() {
+        return panelOpen() && ui.height() - panelBottom() >= 94;
     }
 
     // ------------------------------------------------------------------ input
@@ -154,7 +168,7 @@ final class LobbyScreen extends Screen {
         Input in = ui.input();
         LobbySettings ls = arcade.lobby();
         if (!Field.anyTyping()) {
-            if (cabinetPanel == null && in.pressed(Action.PAUSE)) {
+            if (!panelOpen() && in.pressed(Action.PAUSE)) {
                 in.consume(Action.PAUSE);
                 if (wheelOpen) {
                     wheelOpen = false;
@@ -166,7 +180,7 @@ final class LobbyScreen extends Screen {
                     Sounds.play(SoundKeys.ui("pause"));
                 }
             }
-            if (!paused && !chatOpen && cabinetPanel == null && in.pressed(Action.CHAT)) {
+            if (!paused && !chatOpen && !panelOpen() && in.pressed(Action.CHAT)) {
                 in.consume(Action.CHAT);
                 chatOpen = true;
                 chat.text = "";
@@ -179,7 +193,7 @@ final class LobbyScreen extends Screen {
                 ls.save();
             }
         }
-        boolean menus = paused || chatOpen || cabinetPanel != null;
+        boolean menus = paused || chatOpen || panelOpen();
         PlayerInput want = arcade.steer();
         orbiting = !menus && !wheelOpen && (in.down(Action.LOBBY_ORBIT) || holdOrbit);
         if (holdOrbit) {
@@ -349,6 +363,7 @@ final class LobbyScreen extends Screen {
                 s.sitDown(u.id());
                 cabinetPanel = new CabinetPanel(arcade, u.id(), u.label());
             }
+            case "jukebox" -> openJukebox();
             default -> {
                 if ("prizes".equals(u.id())) {
                     Sounds.play(SoundKeys.ui("open"));
@@ -378,15 +393,27 @@ final class LobbyScreen extends Screen {
         }
     }
 
+    /** Up to the jukebox: its panel, and the host reads its folder again (songs dropped in since show up). */
+    private JukeboxPanel openJukebox() {
+        Session s = arcade.session();
+        if (s == null) return null;
+        Sounds.play(SoundKeys.ui("open"));
+        s.jukeboxLook();
+        jukeboxPanel = new JukeboxPanel(arcade);
+        return jukeboxPanel;
+    }
+
     /**
-     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|petting|treat|petcam|cabinet|ready|override|prizes} (several
+     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|petting|treat|petcam|cabinet|ready|override|prizes|jukebox} (several
      * joined by {@code +}): that menu up from the start; orbit: the player seen from in front; crouch: crouching;
      * walk, run: going round in a wide circle (a pet following); petting: petting their own pet now and then
      * (treat: a treat in hand first, so it is fed); petcam: the camera close on the player's own pet; down:
      * looking down at the feet; cabinet: sitting down at the nearest cabinet; ready (after cabinet): wagering ten
      * and ready there; {@code wheel:N}: the wheel pointing at its N-th emote; override: the host's override on
      * (1025); {@code prizes:<kind>:<n>}: the prize counter open at the n-th thing of a kind (from 0), and
-     * {@code prizes:<kind>:<n>:buy} asking the host for it at once (adopting a pet, unlocking the rest).
+     * {@code prizes:<kind>:<n>:buy} asking the host for it at once (adopting a pet, unlocking the rest);
+     * jukebox: at the jukebox, and {@code jukebox:N} putting N songs on (a token each) as it opens
+     * ({@code jukebox:N:close}: and closing it again once they are on, to see the lobby with a song playing).
      */
     private void openAsAsked(String asked) {
         if (asked == null) return;
@@ -433,8 +460,20 @@ final class LobbyScreen extends Screen {
                 // (after cabinet: a wager of ten and ready, once someone else sits there)
                 if (cabinetPanel != null) cabinetPanel.autoReady(10);
             }
+            case "jukebox" -> openJukebox();
             default -> {
-                if (what.startsWith("wheel:")) {
+                if (what.startsWith("jukebox:")) {
+                    // at the jukebox, putting songs on as it opens (and with ":close", walking away after)
+                    String[] p = what.substring(8).split(":");
+                    int n;
+                    try {
+                        n = Integer.parseInt(p[0]);
+                    } catch (NumberFormatException e) {
+                        n = 1;
+                    }
+                    JukeboxPanel panel = openJukebox();
+                    if (panel != null) panel.autoPlay(n, p.length > 1 && p[1].equals("close"));
+                } else if (what.startsWith("wheel:")) {
                     // the wheel up, pointing at this one (counted from the top, clockwise)
                     holdWheel = true;
                     try {
@@ -615,6 +654,7 @@ final class LobbyScreen extends Screen {
         if (!arcade.hideHud()) hud(s, me, firstPerson);
         if (wheelOpen) wheel();
         if (cabinetPanel != null && !paused && !cabinetPanel.draw(s, dt)) cabinetPanel = null;
+        if (jukeboxPanel != null && !paused && !jukeboxPanel.draw(s, dt)) jukeboxPanel = null;
         if (paused) pauseMenu(s);
         ui.end();
     }
@@ -663,7 +703,7 @@ final class LobbyScreen extends Screen {
             ui.disc(w / 2, h / 2, 2, Theme.withAlpha(Theme.TITLE, 0.85f));
         }
         Pet pet = petOwner >= 0 ? arcade.crowd().pet(petOwner) : null;
-        if ((usable != null || pet != null) && !paused && !chatOpen && cabinetPanel == null) {
+        if ((usable != null || pet != null) && !paused && !chatOpen && !panelOpen()) {
             String key = in.label(Action.PLAY);
             String verb, what;
             if (pet != null) {
@@ -675,10 +715,13 @@ final class LobbyScreen extends Screen {
                 verb = switch (usable.kind()) {
                     case "cabinet" -> "Play";
                     case "wardrobe" -> "Change your look";
+                    case "jukebox" -> "Choose a song";
                     default -> "prizes".equals(usable.id()) ? "Shop" : "vending".equals(usable.id()) ? "Get a treat"
                             : "Use";
                 };
                 what = "wardrobe".equals(usable.kind()) ? "" : usable.label();
+                Protocol.JukeboxState box = "jukebox".equals(usable.kind()) ? s.jukebox() : null;
+                if (box != null && box.waiting() > 0) what += "  ·  " + box.waiting() + " waiting";
                 Session.Cabinet at = "cabinet".equals(usable.kind()) ? s.cabinet(usable.id()) : null;
                 if (at != null) what += "  ·  " + at.state().seats().size() + " here";
             }
@@ -701,26 +744,34 @@ final class LobbyScreen extends Screen {
                 + (self != null && self.pingMs >= 0 ? "  ·  ping " + self.pingMs + " ms" : "")
                 + (arcade.server() != null ? "  ·  hosting" : "");
         Protocol.Wallet wallet = s.wallet();
-        String money = wallet == null || cabinetPanel != null ? null      // (the cabinet's panel says it there)
+        String money = wallet == null || panelOpen() ? null      // (the panel up says it there)
                 : Tokens.count(wallet.tokens(), "token") + "  ·  " + Tokens.count(wallet.tickets(), "ticket")
                 + (wallet.prizes() > 0 ? "  ·  " + (wallet.prizes() == 1 ? "1 prize" : wallet.prizes() + " prizes")
                 : "") + (treat ? "  ·  a treat in hand" : "");
+        // the jukebox's song, and who put it on
+        Session.Playing playing = s.jukeboxPlaying();
+        String tune = playing == null || playing.elapsed() < 0 || cabinetPanel != null || jukeboxPanel != null ? null
+                : Neon.fit(ui, "\u266A " + playing.entry().title() + "  \u00B7  " + (playing.entry().by() == s.myId()
+                ? "you" : playing.entry().byName()), 460);
+        float tuneY = money == null ? 58 : 80;
         boolean themed = arcade.stage().themeShown() != null;
         if (themed) {
             // a room of the player's own can be bright (the beach's sky, the office's ceiling): words on a shade
-            float bw = Math.max(ui.body.width(place), Math.max(ui.tiny.width(sub), money == null ? 0
-                    : ui.small.width(money))) + 20;
-            shade(9, 8, bw, (money == null ? 40 + ui.tiny.lineHeight() : 58 + ui.small.lineHeight()) - 2);
+            float bw = Math.max(ui.body.width(place), Math.max(ui.tiny.width(sub), Math.max(money == null ? 0
+                    : ui.small.width(money), tune == null ? 0 : ui.small.width(tune)))) + 20;
+            shade(9, 8, bw, (tune != null ? tuneY + ui.small.lineHeight() : money == null ? 40 + ui.tiny.lineHeight()
+                    : 58 + ui.small.lineHeight()) - 2);
         }
         Neon.text(ui, ui.body, place, 18, 14, Theme.BRASS_LIGHT);
         ui.text(ui.tiny, sub, 19, 40, Theme.HINT);
         if (money != null) ui.text(ui.small, money, 19, 58, Theme.ITEM_SELECTED);
+        if (tune != null) ui.text(ui.small, tune, 19, tuneY, Theme.ACCENT);
 
         chatBox(s, lines, now);
         if ((in.down(Action.PLAYERS) || holdPlayers) && !paused && !chatOpen) players(s);
 
         // the foot: what to press
-        if (!chatOpen && !paused && cabinetPanel == null) {
+        if (!chatOpen && !paused && !panelOpen()) {
             String hints = in.usingPad()
                     ? in.label(Action.PLAY) + " use  ·  " + in.label(Action.JUMP) + " jump  ·  "
                     + in.label(Action.LOBBY_CROUCH) + " crouch  ·  " + in.label(Action.EMOTE_WHEEL) + " emotes  ·  "

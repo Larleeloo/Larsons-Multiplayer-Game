@@ -112,6 +112,48 @@ public final class Mp3Decoder {
         return false;
     }
 
+    /**
+     * How long an MP3 plays, in seconds, without decoding it: its frames
+     * counted from their headers (each says how many samples it holds), less
+     * the encoder's delay and padding when its LAME tag says them - what
+     * {@link #decode} would give, near enough. 0 when no Layer III frame is
+     * found. Quick: a five-minute song is counted in a few milliseconds.
+     */
+    public static double seconds(byte[] mp3) {
+        if (mp3 == null || mp3.length < HDR_SIZE) return 0;
+        int pos = skipId3v2(mp3);
+        int end = trimId3v1(mp3);
+        int[] gapless = vbrTag(mp3, pos, end);
+        if (gapless != null) pos = gapless[2];
+        long samples = 0;
+        int hz = 0, prev = -1;
+        int[] size = new int[1];
+        Mp3Decoder scan = new Mp3Decoder();
+        while (pos < end - HDR_SIZE) {
+            if (prev >= 0 && headerCompare(mp3, prev, pos)) {
+                // the common case: the next frame of the stream right where the last one ended
+                int bytes = frameBytes(mp3, pos, 0) + padding(mp3, pos);
+                if (bytes > HDR_SIZE && pos + bytes <= end) {
+                    samples += frameSamples(mp3, pos);
+                    prev = pos;
+                    pos += bytes;
+                    continue;
+                }
+            }
+            int skipped = scan.findFrame(mp3, pos, end - pos, size);
+            if (size[0] == 0) break;
+            int at = pos + skipped;
+            if (layerOf(mp3, at) != 1) break;          // (layer bits 01: Layer III; the others are not read)
+            if (hz == 0) hz = sampleRateHz(mp3, at);
+            samples += frameSamples(mp3, at);
+            prev = at;
+            pos = at + size[0];
+        }
+        if (hz == 0 || samples == 0) return 0;
+        if (gapless != null) samples = Math.max(0, samples - Math.max(0, gapless[0]) - Math.max(0, gapless[1]));
+        return samples / (double) hz;
+    }
+
     private PcmClip decodeAll(byte[] mp3) {
         if (mp3 == null || mp3.length < HDR_SIZE) {
             throw new Mp3FormatException("not an MP3: fewer than " + HDR_SIZE + " bytes");

@@ -3,6 +3,7 @@ package com.larsons.game.mp;
 import com.larsons.game.account.PlayerSave;
 import com.larsons.game.account.SaveFolder;
 import com.larsons.game.account.Vault;
+import com.larsons.game.audio.JukeboxPlayer;
 import com.larsons.game.audio.Music;
 import com.larsons.game.audio.SoundCategory;
 import com.larsons.game.audio.SoundKeys;
@@ -22,6 +23,7 @@ import com.larsons.game.input.Bindings;
 import com.larsons.game.input.Input;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.PlayerInput;
+import com.larsons.game.net.Jukebox;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Server;
 import com.larsons.game.net.Session;
@@ -217,9 +219,48 @@ public final class Arcade implements AutoCloseable, Host {
                 Sounds.setCategoryVolume(c, settings.soundVolumes.getOrDefault(c.key(), 1.0));
             }
             Sounds.preload();
-            Music.shuffle(Songs.keys(), 0.5);
+            Music.shuffle(Songs.keys(), LOBBY_MUSIC);
         } catch (RuntimeException e) {
             System.err.println("[sound] no sound: " + e.getMessage());
+        }
+    }
+
+    /** How loud the arcade's own songs play, shuffled, everywhere but under a song paid for on the jukebox. */
+    static final double LOBBY_MUSIC = 0.5;
+
+    /** The jukebox's songs (playing, and next) as this game's files, looked up when they change. */
+    private String jukeboxId, jukeboxNextId;
+    private Path jukeboxFile, jukeboxNextFile;
+
+    /**
+     * While the jukebox plays a song in the lobby the player is in (and this
+     * game has its file), that song, from the moment the host's clock is at;
+     * otherwise the arcade's own songs, shuffled.
+     */
+    private void jukeboxMusic() {
+        Session s = session;
+        Session.Playing now = s != null && s.joined() ? s.jukeboxPlaying() : null;
+        Path file = null;
+        if (now != null) {
+            if (!now.entry().id().equals(jukeboxId)) {
+                jukeboxId = now.entry().id();
+                jukeboxFile = Jukebox.local(SoundPack.root(), jukeboxId);
+            }
+            file = jukeboxFile;
+        }
+        if (file != null) {
+            JukeboxPlayer.play(now.entry().number(), file, now.start());
+            List<Protocol.JukeboxEntry> waiting = s.jukebox().queue();
+            Protocol.JukeboxEntry next = waiting.isEmpty() ? null : waiting.get(0);
+            if (next != null && !next.id().equals(jukeboxNextId)) {
+                jukeboxNextId = next.id();
+                jukeboxNextFile = Jukebox.local(SoundPack.root(), jukeboxNextId);
+            }
+            JukeboxPlayer.next(next == null ? 0 : next.number(), next == null ? null : jukeboxNextFile);
+            if (!Music.wanted().isEmpty()) Music.stop();
+        } else {
+            JukeboxPlayer.stop();
+            if (Music.wanted().isEmpty()) Music.shuffle(Songs.keys(), LOBBY_MUSIC);
         }
     }
 
@@ -317,6 +358,8 @@ public final class Arcade implements AutoCloseable, Host {
             if (!overlay) numpad(in, dt);
             ui.newFrame();
             Music.update(dt);
+            jukeboxMusic();
+            JukeboxPlayer.update(dt);
             assets.pump();
             stage.options(settings, lobby);
             if (!overlay && in.pressed(Action.SETTINGS) && !Field.anyTyping()) {
@@ -437,6 +480,7 @@ public final class Arcade implements AutoCloseable, Host {
             // everyone's accounts here, encrypted: read (or begun) before the lobby opens, never written over unread
             Vault vault = Vault.open(SaveFolder.hostFolder());
             server = Server.start(config, stage.world(), vault);
+            server.jukeboxFolder(SoundPack.root());
             lobby.hostPort = config.port();
             lobby.save();
             if (!quietly) Sounds.play(SoundKeys.ui("round_start"));
@@ -782,6 +826,7 @@ public final class Arcade implements AutoCloseable, Host {
         saveProfile();
         settings.save();
         Music.stop();
+        JukeboxPlayer.reset();
         Sounds.dispose();
         assets.close();
         renderer.close();

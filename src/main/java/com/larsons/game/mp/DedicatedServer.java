@@ -58,6 +58,7 @@ public final class DedicatedServer {
         try {
             Vault vault = Vault.open(SaveFolder.hostFolder());
             server = Server.start(new Server.Config(port, name, welcome, max, 60), room.world, vault);
+            server.jukeboxFolder(settings.soundsDir());
         } catch (IOException e) {
             System.err.println(e.getMessage());
             System.exit(1);

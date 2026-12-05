@@ -55,6 +55,15 @@ public final class SoundLoader {
         return clip;
     }
 
+    /**
+     * The decoded clip for a file, read now and not remembered: a long song
+     * played once (the jukebox's), which should not stay in memory after it.
+     * {@link PcmClip#SILENCE} when the file is missing or unreadable.
+     */
+    public static PcmClip loadOnce(Path file) {
+        return file == null ? PcmClip.SILENCE : read(file);
+    }
+
     /** Forget every decoded clip — what a "rescan sound pack folder" does. */
     public static void clearCache() {
         CACHE.clear();

@@ -222,6 +222,11 @@ public final class Wire {
         return Arrays.copyOf(b, n);
     }
 
+    /** How many bytes {@code s} takes as UTF-8. */
+    public static int utf8Length(String s) {
+        return s == null ? 0 : s.getBytes(StandardCharsets.UTF_8).length;
+    }
+
     /** An angle in radians as 16 bits (a turn in 65536 steps). */
     public static int packAngle(double radians) {
         double turns = radians / (2 * Math.PI);

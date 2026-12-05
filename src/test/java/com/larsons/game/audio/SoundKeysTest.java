@@ -162,21 +162,20 @@ class SoundKeysTest {
         // the encoder's delay and padding are trimmed: a sound is exactly as long as it was made
         PcmClip click = Mp3Decoder.decode(readPack("ui/click.mp3"));
         assertEquals(Math.round(0.06 * 44100), click.frames());
-        // the songs: stereo, at least a minute (Farewell, Fair Moon exactly its 40 bars at 80 bpm), and where
-        // each loops round no bigger a step than from one sample to the next just before it and just after
-        assertEquals(120 * 44100, Mp3Decoder.decode(readPack("music/farewell_fair_moon.mp3")).frames());
+        // the songs: stereo, at least a minute, each played once through with its last chord left to ring out
+        // (Farewell, Fair Moon exactly its 40 bars of 4/4 at 74 bpm and two and a half seconds of ring), down to
+        // silence: no click as one ends and the next begins
+        assertEquals(Math.round((40 * 4 * 60.0 / 74 + 2.5) * 44100),
+                Mp3Decoder.decode(readPack("music/farewell_fair_moon.mp3")).frames());
         for (Songs.Song s : Songs.ALL) {
             PcmClip song = Mp3Decoder.decode(readPack("music/" + s.id() + ".mp3"));
             assertEquals(2, song.channels(), s.id());
             assertTrue(song.seconds() > 60, s.id() + " is at least a minute long");
             int n = song.frames();
             for (int c = 0; c < 2; c++) {
-                float step = 0.002f;
-                for (int i = 1; i < 2000; i++) {
-                    step = Math.max(step, Math.abs(song.sample(i, c) - song.sample(i - 1, c)));
-                    step = Math.max(step, Math.abs(song.sample(n - i, c) - song.sample(n - i - 1, c)));
-                }
-                assertEquals(song.sample(n - 1, c), song.sample(0, c), step, s.id() + "'s loop seam");
+                float last = 0;
+                for (int i = n - 441; i < n; i++) last = Math.max(last, Math.abs(song.sample(i, c)));
+                assertTrue(last < 0.03f, s.id() + " rings out to silence: " + last);
             }
         }
     }
@@ -223,6 +222,8 @@ class SoundKeysTest {
         assertTrue(Files.isDirectory(dir.resolve("player/feminine")));
         assertTrue(Files.isDirectory(dir.resolve("player/masculine")));
         assertTrue(Files.readString(dir.resolve(SoundPack.KEYS_FILE)).contains("player/masculine/emote_laugh.mp3"));
+        assertTrue(Files.isRegularFile(dir.resolve(SoundKeys.JUKEBOX).resolve(SoundPack.JUKEBOX_NOTE)),
+                "the jukebox's folder, ready for songs");
     }
 
     @Test
@@ -231,6 +232,8 @@ class SoundKeysTest {
         assertEquals(SoundPack.keysText(), Files.readString(PACK.resolve(SoundPack.KEYS_FILE)),
                 "assets/sounds/SOUND_KEYS.txt is stale: run the game once, or the test's scaffold");
         assertEquals(SoundPack.readmeText(), Files.readString(PACK.resolve(SoundPack.README_FILE)));
+        assertEquals(SoundPack.jukeboxNoteText(),
+                Files.readString(PACK.resolve(SoundKeys.JUKEBOX).resolve(SoundPack.JUKEBOX_NOTE)));
         for (String folder : SoundKeys.folders()) assertTrue(Files.isDirectory(PACK.resolve(folder)), folder);
     }
 

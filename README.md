@@ -38,7 +38,8 @@ networking, characters and room. The models come from the
 - [The game at a glance](#the-game-at-a-glance)
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
-  lobby, tokens and wagers, the prize counter, pets, the wardrobe, the settings
+  lobby, tokens and wagers, the prize counter, pets, the jukebox, the wardrobe,
+  the settings
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
 - [Controls](#controls): keyboard and mouse, Xbox controller
@@ -46,6 +47,7 @@ networking, characters and room. The models come from the
 - [A lobby with no window](#a-lobby-with-no-window): the dedicated server
 - [Trying things out](#trying-things-out): bots, and the command line's options
 - [The models](#the-models): the characters, the cosmetics, the pets, the room, the cabinet
+- [The music](#the-music): the arcade's twenty songs, made as MIDI files
 - [How the multiplayer works](#how-the-multiplayer-works)
 - [Under the hood](#under-the-hood): drawing, speed, the code, the tests
 - [What comes next](#what-comes-next)
@@ -83,9 +85,19 @@ networking, characters and room. The models come from the
   swim through the air, tiny stegosaurs and a space alien in twenty glowing
   patterns. Each adoption is a breed or colour you have not got yet, picked
   at random; you choose which one goes out with you.
+- **The jukebox.** Behind the dance floor: a token puts a song in its queue,
+  a token skips the one playing, and the whole lobby hears it. It plays the
+  arcade's own songs and any MP3 dropped into `assets/sounds/jukebox` (or
+  straight into `assets/sounds`), each listed by its file's name - drop in
+  `song.mp3` and it is "song.mp3" - and `./gradlew shareZip` packs them into
+  the game to share.
+- **Funky, retro music.** The arcade's twenty songs are disco, funk, soul and
+  synth, each a real MIDI file (in `music/`) rendered to the MP3 the game
+  plays.
 - **The arcade.** A room 30 by 20 metres: 29 arcade cabinets in rows, three
   pinball tables, an air hockey table, a claw machine, a prize counter with its
-  shelves of plush, a token machine, a snack machine, a lit dance floor, a mirror
+  shelves of plush, a token machine, a snack machine, a lit dance floor with a
+  jukebox behind it, a mirror
   under a STYLE sign, neon signs (LARSON'S ARCADE, HIGH SCORE, GAME ON, PLAYER
   1, PLAYER 2 ...), posters, a carpet straight out of the nineties, and 24
   lamps. Walk up to a cabinet or a machine and press **E** (or **X**).
@@ -435,6 +447,34 @@ anyone's - and press **E** (or **X**) to pet it: it turns to you, happy. The
 feeds it instead. Each pet you adopt will also be yours to play as in the
 cabinets' games, once they come.
 
+### The jukebox
+
+<p align="center">
+  <img src="docs/arcade/jukebox.png" width="49%" alt="The jukebox against the wall behind the dance floor, between its speakers, under the DANCE sign: an arched crown lit amber, neon tubes up its sides, a record behind its window and a chrome grille">
+  <img src="docs/arcade/jukebox-panel.png" width="49%" alt="The jukebox's panel: the song playing, how far in, and Skip it (1 token); two songs up next; and its songs, each called by its MP3 file's name, then the arcade's own">
+</p>
+
+The jukebox stands behind the dance floor, between its speakers. Walk up to it
+and press **E** (or **X**): the song playing (how far in, and who put it on), the
+songs up next, and every song it has. **Play** puts a song in the queue for **1
+token**, and **Skip it** skips the one playing - anyone's - for **1 token** too;
+the tokens are spent, like a wager. Everyone in the lobby hears the same song at
+the same moment (it starts two seconds after its turn comes, while every player's
+game reads it), the lobby's own music waits until the queue has played out, and
+the song playing shows at the top left, under your tokens.
+
+**Its songs** are the arcade's own twenty and any MP3 dropped into
+`assets/sounds/jukebox/` (or a folder in it, or straight into `assets/sounds/`),
+each called exactly what its file is called: drop in `song.mp3` and it is listed
+as "song.mp3". The host reads the folder again whenever someone walks up to the
+jukebox, so a song dropped in while the game runs shows up. Each player hears a
+song from their own copy of the game, so everyone needs the same songs:
+`./gradlew shareZip` packs them into the zip to share, and says how many went in.
+A song someone's copy has not got is marked so on their jukebox, and they hear the
+lobby's music while it plays. The jukebox plays every song about as loud as the
+arcade's own (measured as broadcasters measure it, ITU-R BS.1770), so a loud MP3
+does not blast.
+
 ### The wardrobe
 
 From the front screen (**Your look**), the lobby's mirror, or the menu. On the
@@ -462,7 +502,7 @@ underwear and undershirt one colour, the hair and the brows another.
 |---|---|
 | **Display** | Windowed, borderless or exclusive full screen; the frame rate (30, 60, 120, 144, uncapped) and vsync; smooth edges (multisampling, off to 8x); the resolution the arcade is drawn at (sharper, full, 3/4, half - the menus stay sharp); the field of view (60 to 110 degrees); the neon glow and how strong; which graphics card is drawing. |
 | **Gameplay** | First or third person; mouse sensitivity; controller look speed; invert the up-and-down look; head bob; names over heads; how long chat stays on screen. |
-| **Sound** | The master volume, and the music, movement, voices and interface each on its own. |
+| **Sound** | The master volume, and the music (the jukebox's too), movement, voices and interface each on its own. |
 | **Colour** | Ready-made looks (Arcade, Natural, Vivid, Soft, Bright, Noir), or brightness, contrast, saturation and gamma by hand; filters for red-, green- and blue-weak colour vision. The panel moves aside so the arcade shows the change. |
 | **Controls** | Every action's key and controller button, changed by clicking it and pressing the new one. |
 
@@ -541,7 +581,7 @@ Run the IntelliJ profile **Build Game to Share (zip)** (or `./gradlew
 shareZip`). In under a minute the Run window prints where it is:
 
 ```
-build/distributions/Larsons-Arcade.zip     (about 70 MB)
+build/distributions/Larsons-Arcade.zip     (about 120 MB)
   Larsons-Arcade/
     larsons-arcade.jar        the game, LWJGL and its natives for Windows, macOS and Linux (x64 and ARM64)
     Play on Windows.bat       double-click to play (checks for Java 21, opens the download page if missing)
@@ -549,7 +589,7 @@ build/distributions/Larsons-Arcade.zip     (about 70 MB)
     Play on Linux.sh
     HOW TO PLAY.txt           installing Java, starting, hosting, port forwarding, controls, what to do if ...
     assets/models/            the arcade room, the cabinet, the two characters
-    assets/sounds/            the sounds and the music
+    assets/sounds/            the sounds, the music, and the jukebox's songs (assets/sounds/jukebox)
 ```
 
 Upload it to Google Drive, OneDrive or Dropbox and send the link. Friends need
@@ -618,6 +658,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=accounts\|bans` | With `server`: the host's screen showing the accounts, or the bans. |
 | `--open=orbit\|crouch\|down` | In the lobby: the camera swung round to the front (looking at yourself), crouching, or looking down at your feet; several joined by `+` (`--open=crouch+down`). |
 | `--open=override` | In a lobby hosted here: the host's override on (as 1025), for the host and the program's bots, which then wear what can be unlocked. |
+| `--open=jukebox`, `--open=jukebox:N`, `--open=jukebox:N:close` | In the lobby: at the jukebox; with N, putting N songs on (a token each) as it opens; with `close`, walking away again once they are on (the song playing shows at the top left). |
 | `--open=prizes:<kind>:<n>`, `--open=wheel:N`, `--open=wardrobe:N` | The prize counter at the n-th thing of a kind (`pet`, `clothes`, `room`, `emote` ...), and with `:buy` after it (`--open=prizes:pet:0:buy`) asking the host for it at once (adopting a pet); the emote wheel pointing at its N-th emote; the wardrobe at the N-th thing in its list. |
 | `--open=walk\|run\|petting\|treat\|petcam` | In the lobby: going round in a wide circle at a walk or a run (your pet following); turned to your own pet, petting it now and then (`treat`: with a treat in hand, so it is fed); the camera close on your own pet. |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. |
@@ -705,6 +746,22 @@ colour behind everything and, outdoors, the sun.
 
 ---
 
+## The music
+
+The arcade's twenty songs are its own: funky, retro remakes of the songs written
+for Larson's Game - the same tunes, played by a disco, funk, soul or synth band
+(slap bass, clavinet, wah guitar, horns, strings, organ and drum machines). Each
+is a real MIDI file in [`music/`](music/README.md), a track per instrument, named
+and ready to open in FL Studio or any DAW, and `tools/music/songs.py` renders it
+to the MP3 the game plays (`assets/sounds/music/<id>.mp3`): FluidSynth plays it
+through the FluidR3 General MIDI SoundFont, its last chord rings out, and the mix
+is mastered to -21 LUFS. The lobby shuffles them, each once through, and the
+jukebox has them too. [`music/README.md`](music/README.md) lists them - key,
+tempo, length and how each one goes - and how to make them again. The medieval
+versions are kept in `larsons unfinished game/`.
+
+---
+
 ## How the multiplayer works
 
 - **One port, two channels.** A host listens on one port number for **TCP**
@@ -780,11 +837,11 @@ The tests run a host and players on real sockets on the test machine.
 - **Larson's unfinished game.** The rest of what came over from Larson's
   Game - its world, scenes, sprites, fighting, cards, editor and the tests of
   them, its assets (buildings, levels, scenery, close-ups, the sounds the
-  arcade never plays), its songs' MIDI and its tools - is kept, untouched, in
+  arcade never plays), its medieval songs (their MIDI and MP3s) and its tools - is kept in
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 235 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 252 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), accounts over real sockets (making one, signing in, the daily
@@ -794,7 +851,12 @@ The tests run a host and players on real sockets on the test machine.
   real sockets (tickets spent, the sponsored line paying, prizes turned
   away, unlocks kept with the account, a look showing only what its player
   owns, the host's override, each pet adopted a breed not had yet until there
-  are none left), the counter's catalogue and prices, every pet's model (each
+  are none left), the jukebox over real sockets (a token to play a song, a
+  token to skip one, everyone told, a player with no tokens turned away), its
+  songs read from the sound folder by their files' names, its queue and its
+  clock, a song as each player's game plays it (after the lead-in, to its end,
+  faded in part-way and out when skipped), the loudness meter against the
+  standard's test signal, the counter's catalogue and prices, every pet's model (each
   breed's file, its clips, its speeds and size),
   every room's model and light, every line of the
   reward table and its rounding, a cabinet's rounds (stakes, places,
@@ -815,7 +877,6 @@ The tests run a host and players on real sockets on the test machine.
 - **The mini-games**: walk up to a cabinet, press E, and play - alone or
   against the others in the lobby.
 - **Each cabinet its own art**, painted on the template.
-- **Arcade music**: the music is still Larson's Game's for now.
 - **Pets as characters to play** in the cabinets' games, once they come:
   each pet adopted is yours to play as there.
 - Rewards for playing alone, and each game's own reward table where it needs

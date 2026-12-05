@@ -67,19 +67,22 @@ class RoomLayoutTest {
     }
 
     @Test
-    void theMirrorAndTheMachinesCanBeUsed() {
-        Set<String> kinds = Set.of("cabinet", "wardrobe", "machine");
+    void theMirrorTheMachinesAndTheJukeboxCanBeUsed() {
+        Set<String> kinds = Set.of("cabinet", "wardrobe", "machine", "jukebox");
         boolean mirror = false;
+        int jukeboxes = 0;
         for (World.Usable u : room.world.usables()) {
             assertTrue(kinds.contains(u.kind()), u.kind());
             assertFalse(u.label().isBlank(), u.id());
             assertTrue(u.radius() > 0.5 && u.radius() < 4, u.id() + " radius " + u.radius());
             mirror |= "wardrobe".equals(u.kind());
+            if ("jukebox".equals(u.kind())) jukeboxes++;
             // standing back from it, facing it, it is the thing in reach
             double x = u.x() - Math.sin(u.facing()) * 0.4, z = u.z() - Math.cos(u.facing()) * 0.4;
             assertNotNull(room.world.usableAt(x, z, u.facing()), "nothing to use in front of " + u.id());
         }
         assertTrue(mirror, "the mirror to change one's look at");
+        assertEquals(1, jukeboxes, "the jukebox to choose the songs at");
     }
 
     @Test

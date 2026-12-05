@@ -29,7 +29,7 @@ public enum SoundCategory {
     AMBIENT("ambient", "Ambient",
             "Sounds of the place itself, looping quietly: the breeze over the meadow, and more to come."),
     MUSIC("music", "Music",
-            "The songs: the main menu's, and the medieval covers the levels play, one or all shuffled."),
+            "The songs: the arcade's own twenty, funky and retro, shuffled in the lobby, and the jukebox's."),
     INTERFACE("interface", "Interface",
             "Menus, the inventory and the wardrobe, the lock-on, screenshots, cutscene lines, the level editor.");
 

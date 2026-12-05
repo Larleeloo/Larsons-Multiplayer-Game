@@ -267,6 +267,15 @@ THE ARCADE
   tickets and prizes.
 - The snack machine, the claw machine, the pinball tables and the air
   hockey table are there to look at for now.
+- The jukebox, behind the dance floor: walk up and press E (X) to put a
+  song on (1 token) or to skip the one playing (1 token). Everyone in the
+  lobby hears it.
+
+  To add songs of your own, drop MP3 files into the "assets/sounds/jukebox"
+  folder inside Larsons-Arcade. Each is listed by its file's name
+  ("song.mp3" shows as "song.mp3"). A song only plays for players who have
+  the same file, so share it with everyone who plays with you (the songs in
+  the game's zip are in everyone's copy already).
 
 
 A LOBBY WITH NO WINDOW (for a computer left running)

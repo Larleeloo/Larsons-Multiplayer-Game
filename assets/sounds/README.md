@@ -29,7 +29,7 @@ A file in a body's own folder is that body's alone and comes
 first; one folder up covers both: `player/masculine/land.mp3` is
 his landing, `player/land.mp3` both bodies'.
 
-A held sound (a song) loops for as long as it plays; anything
+A held sound (a song) plays for as long as it is wanted; anything
 else plays once as it starts.
 
 `SOUND_KEYS.txt` lists the exact name of every sound in the arcade, by
@@ -37,12 +37,29 @@ category.
 
 ## Music
 
-`music/` holds the songs - Larson's Game's, for now - each named
-after the song (`copper_hearts.mp3`), faded in and out and always
-played at exactly its own pitch; the arcade shuffles them. Make a
-song as one seamless loop. Each one's MIDI, and the script that
-renders it (`tools/music/originals.py`), are in
+`music/` holds the arcade's twenty songs - funky, retro remakes of
+Larson's Game's tunes - each named after the song
+(`copper_hearts.mp3`). The lobby shuffles them, each once through,
+faded in and out and always at exactly its own pitch. Each one is
+a MIDI file in the repository's `music/` folder, made into its MP3
+by `tools/music/songs.py`; the medieval versions are kept in
 `larsons unfinished game/`.
+
+## The jukebox
+
+Any MP3 dropped into `jukebox/` (or a folder inside it, or straight
+into this folder) is a song on the lobby's jukebox, called exactly
+what its file is called: `song.mp3` is listed as "song.mp3". The
+arcade's own twenty are on it too. Putting a song in the queue
+costs a token, and so does skipping the one playing.
+
+Each player hears a song from their own copy of the game, so give
+everyone the same songs: `./gradlew shareZip` packs this whole
+folder, the jukebox's songs with it. A song someone's copy does
+not have is marked so on their jukebox, and they hear the lobby's
+music instead. The jukebox plays every song about as loud as the
+arcade's own, and reads its folder again whenever someone walks
+up to it, so a song dropped in while the game runs shows up.
 
 ## Fresh pitch
 

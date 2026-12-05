@@ -35,6 +35,13 @@ public final class SoundKeys {
     public static final String PLAYER = "player";
     public static final String UI = "ui";
     public static final String MUSIC = "music";
+    /**
+     * The jukebox's songs: any MP3 put in this folder (or in folders inside
+     * it, or straight into the pack's own folder) is a song on the lobby's
+     * jukebox, called by its file's name ({@code net/Jukebox}). Not a folder of
+     * sound keys, so not one of {@link #folders()}.
+     */
+    public static final String JUKEBOX = "jukebox";
     /** Where a key from an unrecognised namespace lands. */
     public static final String OTHER = "other";
 

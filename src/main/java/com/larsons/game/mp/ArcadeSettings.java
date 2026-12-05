@@ -309,8 +309,8 @@ public final class ArcadeSettings {
             y += 42;
         }
         y += 10;
-        Neon.note(ui, "The songs come from assets/sounds/music: put MP3s of your own there to hear them in the"
-                + " arcade.", x, y, w);
+        Neon.note(ui, "Music is the lobby's songs and the jukebox's. Drop MP3s into assets/sounds/jukebox to play"
+                + " them on the jukebox, a token a song.", x, y, w);
     }
 
     // --- Colour ------------------------------------------------------------------------

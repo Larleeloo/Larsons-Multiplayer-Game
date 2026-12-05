@@ -38,6 +38,12 @@ import java.util.List;
  * sees it. Petting or feeding someone's pet is told to everyone, so all see
  * it wag.
  *
+ * <p><b>The jukebox.</b> The host lists the jukebox's songs to each player
+ * as they come in (and again when its folder changes), takes a token for each
+ * song put in the queue or skipped, and tells everyone what is playing and
+ * how far in, so every game plays the same moment of it from its own copy
+ * ({@code net/Jukebox}).
+ *
  * <p><b>Who decides.</b> The host simulates every player ({@code lobby/Move})
  * from their inputs and is the only word on where anyone is. A client plays
  * its own inputs at once on its own copy (so moving and looking never wait
@@ -57,7 +63,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -79,11 +85,12 @@ public final class Protocol {
     // --- TCP, player to host
     public static final int C_HELLO = 1, C_CHAT = 2, C_APPEARANCE = 3, C_PING = 4, C_BYE = 5, C_INPUTS = 6,
             C_UDP_OK = 7, C_UDP_LOST = 8, C_SIGN_IN = 9, C_MATCH_JOIN = 10, C_MATCH_LEAVE = 11, C_MATCH_WAGER = 12,
-            C_MATCH_READY = 13, C_UNLOCK = 14, C_PET = 15;
+            C_MATCH_READY = 13, C_UNLOCK = 14, C_PET = 15, C_JUKEBOX = 16;
     // --- TCP, host to player
     public static final int S_WELCOME = 20, S_REJECT = 21, S_JOINED = 22, S_LEFT = 23, S_APPEARANCE = 24,
             S_CHAT = 25, S_PONG = 26, S_SNAPSHOT = 27, S_PINGS = 28, S_WORLD = 29, S_SIGN_IN = 30,
-            S_SIGN_IN_FAILED = 31, S_WALLET = 32, S_MATCH = 33, S_UNLOCKS = 34, S_PET = 35;
+            S_SIGN_IN_FAILED = 31, S_WALLET = 32, S_MATCH = 33, S_UNLOCKS = 34, S_PET = 35, S_JUKEBOX = 36,
+            S_JUKEBOX_SONGS = 37;
     // --- UDP (both ways)
     public static final int U_HELLO = 40, U_HELLO_ACK = 41, U_INPUTS = 42, U_SNAPSHOT = 43;
 
@@ -152,7 +159,7 @@ public final class Protocol {
 
     /** What a wallet message is about. */
     public static final int WALLET_BALANCE = 0, WALLET_DAILY = 1, WALLET_STAKE = 2, WALLET_REWARD = 3,
-            WALLET_UNLOCK = 4, WALLET_PRIZE = 5;
+            WALLET_UNLOCK = 4, WALLET_PRIZE = 5, WALLET_JUKEBOX = 6;
 
     /** What the player's account has now, what changed and why (a toast says so). */
     public record Wallet(long tokens, long tickets, int prizes, long tokensChange, long ticketsChange,
@@ -217,6 +224,101 @@ public final class Protocol {
     /** The player asks to pet (or feed) the pet of player {@code owner}. */
     public static byte[] pet(int owner, int action) {
         return frame(C_PET, new Wire.Writer(8).u8(owner).u8(action));
+    }
+
+    // ------------------------------------------------------------------ the jukebox
+
+    /** What a player asks of the jukebox: to look at it (its folder read again), to play a song, to skip the one playing. */
+    public static final int JUKEBOX_LOOK = 0, JUKEBOX_PLAY = 1, JUKEBOX_SKIP = 2;
+    /** The most of the queue one message tells (the rest are counted). */
+    public static final int JUKEBOX_SHOWN = 30;
+
+    /** Ask the jukebox: {@code action}; the song's id (to play it); the number of the song playing (to skip it). */
+    public static byte[] jukebox(int action, String id, int number) {
+        return frame(C_JUKEBOX, new Wire.Writer(16 + Jukebox.MAX_ID).u8(action).str(id, Jukebox.MAX_ID).i32(number));
+    }
+
+    /** A song as the host lists it: where its file is in the sound folder, its title, its length, the arcade's own or not. */
+    public record JukeboxSong(String id, String title, float seconds, boolean house) {}
+
+    /** A page of the jukebox's songs: the whole list is {@code total} long, and these start at {@code from}. */
+    public record JukeboxSongs(int total, int from, List<JukeboxSong> songs) {
+        public byte[] encode() {
+            Wire.Writer w = new Wire.Writer(64 + songs.size() * 64).i16(total).i16(from).u8(songs.size());
+            for (JukeboxSong s : songs) {
+                w.str(s.id, Jukebox.MAX_ID).str(s.title, Jukebox.MAX_TITLE).f32(s.seconds).bool(s.house);
+            }
+            return frame(S_JUKEBOX_SONGS, w);
+        }
+
+        public static JukeboxSongs decode(Wire.Reader r) {
+            int total = r.u16(), from = r.u16(), n = r.u8();
+            if (total > Jukebox.MAX_SONGS || from + n > total) throw new Wire.Malformed("a jukebox page out of place");
+            List<JukeboxSong> songs = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                songs.add(new JukeboxSong(r.str(Jukebox.MAX_ID), r.str(Jukebox.MAX_TITLE), r.f32(), r.bool()));
+            }
+            return new JukeboxSongs(total, from, songs);
+        }
+    }
+
+    /** Every song the jukebox has, as pages that each fit in a frame (one, empty, when it has none). */
+    public static List<byte[]> jukeboxSongs(List<JukeboxSong> all) {
+        List<byte[]> pages = new ArrayList<>();
+        int from = 0;
+        do {
+            List<JukeboxSong> page = new ArrayList<>();
+            int bytes = 0;
+            while (from + page.size() < all.size() && page.size() < 255) {
+                JukeboxSong s = all.get(from + page.size());
+                int n = 16 + Wire.utf8Length(s.id()) + Wire.utf8Length(s.title());
+                if (bytes + n > 40_000 && !page.isEmpty()) break;
+                page.add(s);
+                bytes += n;
+            }
+            pages.add(new JukeboxSongs(all.size(), from, page).encode());
+            from += page.size();
+        } while (from < all.size());
+        return pages;
+    }
+
+    /** A song in the jukebox's queue (or playing), as everyone is told: its number in line, the song, who paid. */
+    public record JukeboxEntry(int number, String id, String title, float seconds, int by, String byName) {
+        void write(Wire.Writer w) {
+            w.i32(number).str(id, Jukebox.MAX_ID).str(title, Jukebox.MAX_TITLE).f32(seconds).u8(by)
+                    .str(byName, MAX_NAME * 4);
+        }
+
+        static JukeboxEntry read(Wire.Reader r) {
+            return new JukeboxEntry(r.i32(), r.str(Jukebox.MAX_ID), r.str(Jukebox.MAX_TITLE), r.f32(), r.u8(),
+                    r.str(MAX_NAME * 4));
+        }
+    }
+
+    /**
+     * The jukebox now: the song playing (null: none) and how many seconds in
+     * (below 0: it starts in that long), then the queue, next first - the
+     * first {@link #JUKEBOX_SHOWN} of {@code waiting}.
+     */
+    public record JukeboxState(JukeboxEntry playing, float elapsed, int waiting, List<JukeboxEntry> queue) {
+        public byte[] encode() {
+            int n = Math.min(JUKEBOX_SHOWN, queue.size());
+            Wire.Writer w = new Wire.Writer(256 + n * 128).bool(playing != null);
+            if (playing != null) playing.write(w);
+            w.f32(elapsed).i16(Math.max(waiting, n)).u8(n);
+            for (int i = 0; i < n; i++) queue.get(i).write(w);
+            return frame(S_JUKEBOX, w);
+        }
+
+        public static JukeboxState decode(Wire.Reader r) {
+            JukeboxEntry playing = r.bool() ? JukeboxEntry.read(r) : null;
+            float elapsed = r.f32();
+            int waiting = r.u16(), n = r.u8();
+            if (n > JUKEBOX_SHOWN || n > waiting) throw new Wire.Malformed("too many songs in the jukebox's queue");
+            List<JukeboxEntry> queue = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) queue.add(JukeboxEntry.read(r));
+            return new JukeboxState(playing, elapsed, waiting, queue);
+        }
     }
 
     /** One player at a cabinet, as everyone is told: their wager, how they stand, and what the round gave them. */

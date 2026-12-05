@@ -69,6 +69,12 @@ import java.util.concurrent.locks.LockSupport;
  * <p><b>Cabinets.</b> At each cabinet a {@link Match} gathers players, takes
  * their wagers, plays its game and pays out by the reward table.
  *
+ * <p><b>The jukebox.</b> A token puts a song in the jukebox's queue, and a
+ * token skips the one playing ({@link Jukebox}); everyone is told what plays
+ * and how far in it is. Its songs are read from the sound folder ({@link
+ * #jukeboxFolder}) off the tick thread, and read again (what changed) when
+ * someone walks up to it.
+ *
  * <p><b>Cosmetics.</b> Tickets unlock cosmetics at the prize counter
  * ({@link Unlockables}), kept with the account; a player's look and emotes
  * are shown only as far as they own them here ({@link Unlockables#strip}).
@@ -174,8 +180,8 @@ public final class Server implements AutoCloseable {
         InetSocketAddress udp;
         boolean udpOk;
         int pingMs;
-        /** Chat lines that may be sent now (one more every couple of seconds); pets petted likewise. */
-        double chatAllowance = 4, petAllowance = 4;
+        /** Chat lines that may be sent now (one more every couple of seconds); pets petted, jukebox asks likewise. */
+        double chatAllowance = 4, petAllowance = 4, jukeboxAllowance = 4;
         /** The host's override (its own player only): every cosmetic shown, none bought. */
         boolean override;
         long lastBytesIn;
@@ -240,6 +246,15 @@ public final class Server implements AutoCloseable {
         t.setDaemon(true);
         return t;
     });
+    /** Where the jukebox's folder is read (every song's length, from its file): off the tick thread. */
+    private final ExecutorService jukeboxReader = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "lobby-jukebox");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+    private final Jukebox.Shelf shelf = new Jukebox.Shelf();
+    private volatile java.nio.file.Path soundFolder;
     private final AtomicInteger connections = new AtomicInteger();
     private final Match.Bank bank = new Match.Bank() {
         @Override
@@ -280,6 +295,11 @@ public final class Server implements AutoCloseable {
     private final Map<Integer, Player> players = new LinkedHashMap<>();
     private final Map<String, World.Usable> cabinets = new LinkedHashMap<>();
     private final Map<String, Match> matches = new LinkedHashMap<>();
+    private final Jukebox jukebox = new Jukebox();
+    /** The jukebox's folder is being read; when it was read last (System.nanoTime); what it left out, told once. */
+    private boolean jukeboxReading;
+    private long jukeboxReadAt = Long.MIN_VALUE / 2;
+    private final java.util.Set<String> jukeboxProblems = new java.util.HashSet<>();
     /** Wrong PINs in a row by account, and until when (System.nanoTime) an account rests. */
     private final Map<String, Integer> wrongPins = new HashMap<>();
     private final Map<String, Long> resting = new HashMap<>();
@@ -486,6 +506,8 @@ public final class Server implements AutoCloseable {
         }
         for (Player p : players.values()) simulate(p);
         matches();
+        jukebox.update(1.0 / Move.TICK_RATE);
+        if (jukebox.takeChanged()) broadcast(jukeboxState().encode(), null);
         int every = Math.max(1, Move.TICK_RATE / config.snapshotRate());
         if (tick % every == 0) snapshots();
         for (Player p : players.values()) {
@@ -807,6 +829,8 @@ public final class Server implements AutoCloseable {
             wallet(p, n, 0, 0, Protocol.WALLET_DAILY, "Today's tokens: +" + n);
         }
         for (Match m : matches.values()) link.send(matchState(m).encode());
+        for (byte[] page : jukeboxPages()) link.send(page);
+        link.send(jukeboxState().encode());
         broadcast(Protocol.joined(new Protocol.Member(id, p.name, p.look.toLine())), p);
         hostSays(p.name + " joined the lobby.");
         log(p.name + " signed in and joined (" + players.size() + " of " + config.maxPlayers() + ").");
@@ -862,6 +886,11 @@ public final class Server implements AutoCloseable {
                 }
             }
             case Protocol.C_UNLOCK -> unlock(p, r.str(64));
+            case Protocol.C_JUKEBOX -> {
+                int action = r.u8();
+                String id = r.str(Jukebox.MAX_ID);
+                jukeboxAsk(p, action, id, r.i32());
+            }
             case Protocol.C_PET -> {
                 int owner = r.u8(), action = r.u8();
                 petAction(p, owner, action);
@@ -1006,6 +1035,120 @@ public final class Server implements AutoCloseable {
         if (p.petAllowance < 1) return;
         p.petAllowance -= 1;
         broadcast(new Protocol.PetAction(owner, p.id, action).encode(), null);
+    }
+
+    // ------------------------------------------------------------------ the jukebox
+
+    /**
+     * The sound folder the jukebox's songs are read from: the MP3s in its
+     * {@code jukebox/} folder and straight in it, and the arcade's own songs
+     * in {@code music/} ({@link Jukebox.Shelf}). Read now, off the tick
+     * thread, and again whenever someone walks up to the jukebox.
+     */
+    public void jukeboxFolder(java.nio.file.Path folder) {
+        soundFolder = folder;
+        events.add(new Command(() -> readJukebox(true)));
+    }
+
+    /** Read the jukebox's folder (off the tick thread): at once, or when it has not been read for a few seconds. */
+    private void readJukebox(boolean now) {
+        java.nio.file.Path root = soundFolder;
+        if (root == null || jukeboxReading || stopping) return;
+        if (!now && System.nanoTime() - jukeboxReadAt < 3_000_000_000L) return;
+        jukeboxReading = true;
+        jukeboxReadAt = System.nanoTime();
+        jukeboxReader.execute(() -> {
+            List<Jukebox.Song> songs;
+            try {
+                songs = shelf.read(root);
+            } catch (RuntimeException e) {
+                songs = null;
+                log("Could not read the jukebox's songs: " + e);
+            }
+            List<Jukebox.Song> read = songs;
+            List<String> problems = shelf.problems();
+            events.add(new Command(() -> {
+                jukeboxReading = false;
+                for (String problem : problems) {
+                    if (jukeboxProblems.add(problem)) log("The jukebox left out " + Protocol.cleanChat(problem) + ".");
+                }
+                if (read == null || !jukebox.songs(read)) return;
+                long own = read.stream().filter(s -> !s.house()).count();
+                log("The jukebox has " + Tokens.count(own, "song") + " from its folder and "
+                        + Tokens.count(read.size() - own, "song") + " of the arcade's.");
+                List<byte[]> pages = jukeboxPages();
+                for (Player p : players.values()) for (byte[] page : pages) p.link.send(page);
+            }));
+        });
+    }
+
+    /** The jukebox's songs, as pages to send. */
+    private List<byte[]> jukeboxPages() {
+        List<Protocol.JukeboxSong> list = new ArrayList<>(jukebox.songs().size());
+        for (Jukebox.Song s : jukebox.songs()) {
+            list.add(new Protocol.JukeboxSong(s.id(), s.title(), (float) s.seconds(), s.house()));
+        }
+        return Protocol.jukeboxSongs(list);
+    }
+
+    /** What the jukebox is playing, how far in, and what waits (as everyone is told). */
+    private Protocol.JukeboxState jukeboxState() {
+        Jukebox.Entry now = jukebox.playing();
+        List<Jukebox.Entry> waiting = jukebox.queue();
+        List<Protocol.JukeboxEntry> shown = new ArrayList<>();
+        for (int i = 0; i < Math.min(waiting.size(), Protocol.JUKEBOX_SHOWN); i++) shown.add(entry(waiting.get(i)));
+        return new Protocol.JukeboxState(now == null ? null : entry(now), (float) jukebox.elapsed(), waiting.size(),
+                shown);
+    }
+
+    private static Protocol.JukeboxEntry entry(Jukebox.Entry e) {
+        return new Protocol.JukeboxEntry(e.number(), e.song().id(), e.song().title(), (float) e.song().seconds(),
+                e.by(), e.byName());
+    }
+
+    /**
+     * {@code p} asks the jukebox: to look at it (its folder read again, if a
+     * while has passed), to play song {@code id} or to skip song {@code
+     * number} - a token each, spent.
+     */
+    private void jukeboxAsk(Player p, int action, String id, int number) {
+        if (action == Protocol.JUKEBOX_LOOK) {
+            readJukebox(false);
+            return;
+        }
+        if (action != Protocol.JUKEBOX_PLAY && action != Protocol.JUKEBOX_SKIP) return;
+        if (p.jukeboxAllowance < 1) {
+            notice(p, "One at a time - try again in a moment.");
+            return;
+        }
+        p.jukeboxAllowance -= 1;
+        boolean play = action == Protocol.JUKEBOX_PLAY;
+        String why = play ? jukebox.whyNot(id) : jukebox.whyNotSkip(number);
+        if (why == null && p.account.tokens() < Jukebox.PRICE) {
+            why = (play ? "A song" : "Skipping a song") + " takes " + Tokens.count(Jukebox.PRICE, "token")
+                    + ", and you have none.";
+        }
+        if (why != null) {
+            notice(p, why);
+            return;
+        }
+        p.account.addTokens(-Jukebox.PRICE);
+        String price = "  -" + Tokens.count(Jukebox.PRICE, "token");
+        if (play) {
+            Jukebox.Entry e = jukebox.add(id, p.id, p.name);
+            String title = e.song().title();
+            int place = jukebox.queue().size();
+            wallet(p, -Jukebox.PRICE, 0, 0, Protocol.WALLET_JUKEBOX, (jukebox.playing() == e ? "Starting now: "
+                    : place == 1 ? "Up next: " : "Number " + place + " in the queue: ") + title + price);
+            hostSays(p.name + " put " + title + " on the jukebox.");
+            log(p.name + " put " + title + " on the jukebox (-" + Jukebox.PRICE + " token).");
+        } else {
+            Jukebox.Entry was = jukebox.skip();
+            wallet(p, -Jukebox.PRICE, 0, 0, Protocol.WALLET_JUKEBOX, "Skipped " + was.song().title() + price);
+            hostSays(p.name + " skipped " + was.song().title() + ".");
+            log(p.name + " skipped " + was.song().title() + " (-" + Jukebox.PRICE + " token).");
+        }
+        vaultChanged();
     }
 
     // ------------------------------------------------------------------ the cabinets
@@ -1226,6 +1369,7 @@ public final class Server implements AutoCloseable {
         for (Player p : new ArrayList<>(players.values())) {
             p.chatAllowance = Math.min(4, p.chatAllowance + 0.5);
             p.petAllowance = Math.min(4, p.petAllowance + 1);
+            p.jukeboxAllowance = Math.min(4, p.jukeboxAllowance + 1);
             long in = p.link.bytesIn() - p.lastBytesIn;
             p.lastBytesIn = p.link.bytesIn();
             if ((now - p.link.lastHeard) / 1e9 > TIMEOUT) {
@@ -1518,6 +1662,7 @@ public final class Server implements AutoCloseable {
             p.link.closeAfterSending("the lobby closed");
         }
         pinWork.shutdownNow();
+        jukeboxReader.shutdownNow();
         vaultWriter.shutdown();
         try {
             vaultWriter.awaitTermination(3, TimeUnit.SECONDS);

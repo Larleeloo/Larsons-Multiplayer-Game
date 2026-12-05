@@ -243,6 +243,18 @@ public final class Sounds {
     }
 
     /**
+     * Start a song the jukebox has decoded ({@link JukeboxPlayer}): in the
+     * music's volume group (the Music slider moves it), at exactly its own
+     * pitch, {@code seconds} into it. Held like a looping sound, so a burst of
+     * other sounds never pushes it out of the mixer; the jukebox stops it as
+     * it ends. Null when sound is off or the clip is empty.
+     */
+    static SoundMixer.Voice startSong(PcmClip clip, double volume, double seconds) {
+        if (!isEnabled() || clip == null || clip.isEmpty() || volume <= 0) return null;
+        return MIXER.play(clip, 1.0, volume, 0, true, group(SoundCategory.MUSIC), seconds);
+    }
+
+    /**
      * How loud and where a sound at {@code distance} metres from the listener,
      * {@code across} metres to its right (negative: left), is heard - the one
      * distance model in the game, after the engine's {@code playAt}: fully
@@ -410,11 +422,14 @@ public final class Sounds {
     /**
      * Decode every file in the pack now, on a background thread, so the first
      * footstep or swing does not wait for its MP3 to be read. The songs are
-     * left to {@link Music}, which decodes one when it is about to play it.
+     * left to {@link Music}, which decodes one when it is about to play it,
+     * and the jukebox's (its folder, and MP3s straight in the pack's folder)
+     * to {@link JukeboxPlayer}.
      */
     public static void preload() {
         Path root = SoundPack.root();
         Path music = root.resolve(SoundKeys.MUSIC);
+        Path jukebox = root.resolve(SoundKeys.JUKEBOX);
         preloaded = new Preload(0, -1, null);
         Thread t = new Thread(() -> {
             List<Path> files = List.of();
@@ -422,7 +437,8 @@ public final class Sounds {
                 try (Stream<Path> walk = Files.walk(root)) {
                     files = walk.filter(f -> {
                         String n = f.getFileName().toString().toLowerCase();
-                        return (n.endsWith(".mp3") || n.endsWith(".wav")) && !f.startsWith(music);
+                        return (n.endsWith(".mp3") || n.endsWith(".wav")) && !f.startsWith(music)
+                                && !f.startsWith(jukebox) && !root.equals(f.getParent());
                     }).sorted().toList();
                 } catch (IOException | RuntimeException e) {
                     System.err.println("[sound] preloading " + root + ": " + e.getMessage());

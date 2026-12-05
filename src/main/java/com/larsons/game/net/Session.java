@@ -59,6 +59,18 @@ public final class Session implements AutoCloseable {
         }
     }
 
+    /**
+     * The jukebox's song playing, as this game has it: the host's word on it,
+     * and when its first moment was by this computer's clock ({@link
+     * System#nanoTime}; in the future while it is about to start).
+     */
+    public record Playing(Protocol.JukeboxEntry entry, long start) {
+        /** Seconds into it now (below 0: it starts in that long). */
+        public double elapsed() {
+            return (System.nanoTime() - start) / 1e9;
+        }
+    }
+
     /** A line of the chat; {@code from} is 0 for the host's own messages. */
     public record Line(long when, int from, String name, String text) {}
 
@@ -93,6 +105,10 @@ public final class Session implements AutoCloseable {
     private Owned owned = Owned.NOTHING;
     private int unlocksSeen;
     private final List<Protocol.PetAction> petNews = new ArrayList<>();
+    private Protocol.JukeboxState jukebox;
+    private long jukeboxHeard;
+    private List<Protocol.JukeboxSong> jukeboxSongs = List.of(), listing;
+    private int jukeboxListings;
 
     private Session(Client client) {
         this.client = client;
@@ -165,6 +181,21 @@ public final class Session implements AutoCloseable {
             case Client.PetActed p -> {
                 petNews.add(p.action());
                 if (petNews.size() > 64) petNews.remove(0);
+            }
+            case Client.JukeboxChanged j -> {
+                jukebox = j.state();
+                jukeboxHeard = j.received();
+            }
+            case Client.JukeboxListed l -> {
+                // (a long list comes in pages, in order: kept once it is whole)
+                Protocol.JukeboxSongs page = l.page();
+                if (page.from() == 0) listing = new ArrayList<>(page.total());
+                if (listing != null && listing.size() == page.from()) listing.addAll(page.songs());
+                if (listing != null && listing.size() >= page.total()) {
+                    jukeboxSongs = List.copyOf(listing);
+                    listing = null;
+                    jukeboxListings++;
+                }
             }
             case Client.MatchChanged m -> {
                 if (m.state().seats().isEmpty()) cabinets.remove(m.state().cabinet());
@@ -337,6 +368,44 @@ public final class Session implements AutoCloseable {
         List<Protocol.PetAction> out = List.copyOf(petNews);
         petNews.clear();
         return out;
+    }
+
+    // ------------------------------------------------------------------ the jukebox
+
+    /** The jukebox as the host last told it: what plays, how far in, what waits (null before it says). */
+    public Protocol.JukeboxState jukebox() {
+        return jukebox;
+    }
+
+    /** The jukebox's song playing (or about to start), or null when it plays nothing. */
+    public Playing jukeboxPlaying() {
+        if (jukebox == null || jukebox.playing() == null) return null;
+        return new Playing(jukebox.playing(), jukeboxHeard - (long) (jukebox.elapsed() * 1e9));
+    }
+
+    /** Every song on the jukebox, as the host lists them (its folder's first, then the arcade's own). */
+    public List<Protocol.JukeboxSong> jukeboxSongs() {
+        return jukeboxSongs;
+    }
+
+    /** How many times the host has listed the jukebox's songs (to notice a change). */
+    public int jukeboxListings() {
+        return jukeboxListings;
+    }
+
+    /** Walked up to the jukebox: the host reads its folder again (new songs dropped in show up). */
+    public void jukeboxLook() {
+        client.jukebox(Protocol.JUKEBOX_LOOK, "", 0);
+    }
+
+    /** Put the song {@code id} in the jukebox's queue (a token). */
+    public void jukeboxPlay(String id) {
+        client.jukebox(Protocol.JUKEBOX_PLAY, id, 0);
+    }
+
+    /** Skip the jukebox's song {@code number}, the one playing (a token). */
+    public void jukeboxSkip(int number) {
+        client.jukebox(Protocol.JUKEBOX_SKIP, "", number);
     }
 
     /** Every cabinet someone sits at, by its id. */
