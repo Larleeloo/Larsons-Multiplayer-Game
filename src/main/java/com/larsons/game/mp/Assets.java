@@ -2,6 +2,7 @@ package com.larsons.game.mp;
 
 import com.larsons.game.g3d.Model;
 import com.larsons.game.lobby.Appearance;
+import com.larsons.game.tokens.Unlockables;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,6 +50,10 @@ public final class Assets implements AutoCloseable {
     private final Map<String, RoomTheme> themes = new HashMap<>();
     private final Set<String> themesMissing = new HashSet<>();
     private ExecutorService themePool;
+    // the pets: each read when first seen (Pet.files)
+    private final Map<String, Future<Model.Data>> petReads = new HashMap<>();
+    private final Map<String, Pet.Body> pets = new HashMap<>();
+    private final Set<String> petsMissing = new HashSet<>();
 
     /** Start reading the models in {@code dir} ({@code assets/models}). */
     public Assets(Path dir) {
@@ -163,14 +168,7 @@ public final class Assets implements AutoCloseable {
                 System.err.println("[arcade] no room " + p);
                 return null;
             }
-            if (themePool == null) {
-                themePool = Executors.newSingleThreadExecutor(r -> {
-                    Thread th = new Thread(r, "room-reader");
-                    th.setDaemon(true);
-                    return th;
-                });
-            }
-            themeReads.put(name, themePool.submit(() -> Model.read(p)));
+            themeReads.put(name, reader().submit(() -> Model.read(p)));
             return null;
         }
         if (!f.isDone()) return null;
@@ -192,6 +190,63 @@ public final class Assets implements AutoCloseable {
             Thread.currentThread().interrupt();
         }
         return null;
+    }
+
+    /**
+     * The model {@code pet} is drawn with - its breed's own file, else its kind's - once it is read
+     * and on the graphics card: null until then, and when there is none. The first call starts
+     * reading it in the background (with the rooms'); a later one, each frame on the window's
+     * thread, puts it on the card once it is read.
+     */
+    public Pet.Body pet(Unlockables.PetPick pet) {
+        for (String file : Pet.files(pet)) {
+            if (petsMissing.contains(file)) continue;
+            Pet.Body b = pets.get(file);
+            if (b != null) return b;
+            Future<Model.Data> f = petReads.get(file);
+            if (f == null) {
+                Path p = dir.resolve(file);
+                if (!Files.isRegularFile(p)) {
+                    petsMissing.add(file);
+                    continue;
+                }
+                petReads.put(file, reader().submit(() -> Model.read(p)));
+                return null;
+            }
+            if (!f.isDone()) return null;
+            petReads.remove(file);
+            try {
+                Model m = Model.upload(f.get());
+                models.put(file, m);
+                b = new Pet.Body(m);
+                pets.put(file, b);
+                System.out.printf("[arcade] %s: %d parts, %,d triangles%n", file, m.parts.size(), m.triangles());
+                return b;
+            } catch (ExecutionException | RuntimeException ex) {
+                Throwable why = ex instanceof ExecutionException ee && ee.getCause() != null ? ee.getCause() : ex;
+                petsMissing.add(file);
+                System.err.println("[arcade] cannot load the pet " + file + ": " + why);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }
+        if (petsMissing.size() < 64 && petsMissing.add("?" + pet.value())) {
+            System.err.println("[arcade] no model for the pet " + pet.value() + " in " + dir.resolve("pets"));
+        }
+        return null;
+    }
+
+    /** The thread that reads what is wanted later (the rooms, the pets). */
+    private ExecutorService reader() {
+        if (themePool == null) {
+            themePool = Executors.newSingleThreadExecutor(r -> {
+                Thread th = new Thread(r, "room-reader");
+                th.setDaemon(true);
+                return th;
+            });
+        }
+        return themePool;
     }
 
     /** The body a look is built on (its model), or null while it is loading or when it is missing. */

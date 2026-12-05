@@ -78,7 +78,7 @@ final class Bot implements AutoCloseable {
 
     /**
      * {@code look} with a nameplate and now and then something from the prize
-     * counter: a bot has none of it unlocked, so the host shows it only under
+     * counter (clothes, a pet): a bot has none of it unlocked, so the host shows it only under
      * its override ({@code --open=override}), for pictures of them.
      */
     private static Appearance dressUp(Appearance look, Random random) {
@@ -88,6 +88,11 @@ final class Bot implements AutoCloseable {
             java.util.List<Unlockables.Item> clothes = Unlockables.of(Unlockables.Kind.CLOTHES);
             Unlockables.Item i = clothes.get(random.nextInt(clothes.size()));
             out = out.with(i.slot(), i.style());
+        }
+        if (random.nextDouble() < 0.7) {
+            java.util.List<Unlockables.Item> pets = Unlockables.of(Unlockables.Kind.PET);
+            Unlockables.Item p = pets.get(random.nextInt(pets.size()));
+            out = out.with(Unlockables.PET, new Unlockables.PetPick(p, random.nextInt(p.variants().size())).value());
         }
         return Cosmetics.clean(out);
     }

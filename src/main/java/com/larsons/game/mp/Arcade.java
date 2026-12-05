@@ -401,6 +401,8 @@ public final class Arcade implements AutoCloseable, Host {
         }
         crowd.hear(!settingsMenu.open());
         crowd.update(dt, session);
+        // pets petted and fed (the host tells everyone): each turns to whoever it was, happy or eating
+        if (session != null) for (var acted : session.takePetNews()) crowd.petActed(acted);
         if (session.chatCount() > chatHeard) {
             List<Session.Line> lines = session.chat();
             Session.Line last = lines.isEmpty() ? null : lines.get(lines.size() - 1);

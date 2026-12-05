@@ -112,8 +112,8 @@ class UnlocksTest {
         run(3, () -> ann.owned().has("voice_tacobell"), ann);
         assertEquals(start - 10_000 + 10, tickets(ann));
 
-        // won, not bought; pets not yet; twice is once; nothing there is
-        for (String id : new String[]{"plate_gold", "pet_puppy", "hat_tophat", "hat_crown"}) {
+        // won, not bought; twice is once; nothing there is; a pet's breed is not picked, it is a surprise
+        for (String id : new String[]{"plate_gold", "hat_tophat", "hat_crown", "pet_puppy:3"}) {
             long before = tickets(ann);
             w = ask(ann, id);
             assertNotEquals(Protocol.WALLET_UNLOCK, w.kind(), id + ": " + w.why());
@@ -134,13 +134,63 @@ class UnlocksTest {
     }
 
     @Test
+    void eachPetAdoptedIsABreedNotHadYetUntilThereAreNoneLeft() throws Exception {
+        Path folder = dir.resolve("host");
+        Vault vault = Vault.open(folder);
+        account(vault, "Ann", 40_000);
+        Server server = host(vault);
+        // Ann comes in with the first snail out with her: not hers yet, so nobody sees it
+        Session ann = join(server, "Ann", PIN, Appearance.defaults().with(Unlockables.PET, "snail-0"));
+        Session ben = join(server, "Ben", OTHER, Appearance.defaults());
+        run(10, () -> settled(ann) && settled(ben) && ben.person(ann.myId()) != null, ann, ben);
+        assertNull(ben.person(ann.myId()).look.get(Unlockables.PET));
+        long start = tickets(ann);
+        assertTrue(start >= 37_500, "enough for every snail: " + start);
+
+        Unlockables.Item snail = Unlockables.of("pet_snail");
+        List<Integer> had = new ArrayList<>();
+        for (int i = 1; i <= snail.variants().size(); i++) {
+            Protocol.Wallet w = ask(ann, "pet_snail");
+            assertEquals(Protocol.WALLET_UNLOCK, w.kind(), w.why());
+            assertEquals(-7_500, w.ticketsChange());
+            int count = i;
+            run(3, () -> ann.owned().variants(snail).size() == count, ann);
+            List<Integer> now = ann.owned().variants(snail);
+            List<Integer> fresh = new ArrayList<>(now);
+            fresh.removeAll(had);
+            assertEquals(1, fresh.size(), "one new colour: " + had + " then " + now);
+            String colour = Unlockables.ownedPet("pet_snail:" + fresh.get(0)).label();
+            assertTrue(w.why().startsWith("Adopted: a") && w.why().contains(colour), w.why());
+            had = now;
+        }
+        assertEquals(start - 37_500, tickets(ann));
+        assertTrue(ann.owned().has("pet_snail"));
+
+        // every colour there is: the next is turned away, and nothing is taken
+        Protocol.Wallet w = ask(ann, "pet_snail");
+        assertNotEquals(Protocol.WALLET_UNLOCK, w.kind(), w.why());
+        assertEquals("You have every snail there is.", w.why());
+        assertEquals(start - 37_500, tickets(ann));
+
+        // the snail she came in with is hers now, and out with her for everyone to see
+        run(3, () -> "snail-0".equals(ben.person(ann.myId()).look.get(Unlockables.PET)), ann, ben);
+
+        // kept with the account, colour by colour
+        server.close();
+        run(5, () -> ann.ended() != null, ann);
+        Account kept = Vault.open(folder).find("Ann");
+        for (int v = 0; v < snail.variants().size(); v++) assertTrue(kept.unlocked("pet_snail:" + v), "colour " + v);
+        assertEquals(start - 37_500, kept.tickets());
+    }
+
+    @Test
     void othersSeeOnlyWhatAPlayerOwnsAndTheHostsOverrideShowsTheRest() throws Exception {
         Vault vault = Vault.inMemory();
         account(vault, "Ann", 30_000);
         Server server = host(vault);
         // Ann comes in asking for a tophat, an office room and a rainbow plate she has not got
         Appearance wants = Appearance.defaults().with("hat", "tophat").with(Unlockables.ROOM, "office")
-                .with(Unlockables.PLATE, "rainbow");
+                .with(Unlockables.PLATE, "rainbow").with(Unlockables.PET, "alien-7");
         Session ann = join(server, "Ann", PIN, wants);
         Session ben = join(server, "Ben", OTHER, Appearance.defaults());
         run(10, () -> settled(ann) && settled(ben) && ben.person(ann.myId()) != null, ann, ben);
@@ -148,6 +198,7 @@ class UnlocksTest {
         assertNull(seen.get("hat"), "not hers yet: " + seen);
         assertNull(seen.get(Unlockables.ROOM));
         assertNull(seen.get(Unlockables.PLATE));
+        assertNull(seen.get(Unlockables.PET));
 
         // bought: on at once, as she asked for it
         ask(ann, "hat_tophat");
@@ -158,8 +209,10 @@ class UnlocksTest {
         long before = tickets(ann);
         server.override(ann.myId(), true);
         run(3, () -> ann.unlocks().override() && "office".equals(ben.person(ann.myId()).look.get(Unlockables.ROOM))
-                && "rainbow".equals(ben.person(ann.myId()).look.get(Unlockables.PLATE)), ann, ben);
+                && "rainbow".equals(ben.person(ann.myId()).look.get(Unlockables.PLATE))
+                && "alien-7".equals(ben.person(ann.myId()).look.get(Unlockables.PET)), ann, ben);
         assertTrue(ann.owned().has("room_beach"), "everything open to try");
+        assertEquals(20, ann.owned().variants(Unlockables.of("pet_alien")).size(), "every pattern to choose from");
         assertFalse(ben.unlocks().override(), "for the host's own player only");
         assertEquals(before, tickets(ann));
 
@@ -168,5 +221,6 @@ class UnlocksTest {
         run(3, () -> !ann.unlocks().override() && ben.person(ann.myId()).look.get(Unlockables.ROOM) == null, ann, ben);
         assertEquals("tophat", ben.person(ann.myId()).look.get("hat"), "what she bought stays on");
         assertNull(ben.person(ann.myId()).look.get(Unlockables.PLATE));
+        assertNull(ben.person(ann.myId()).look.get(Unlockables.PET), "the alien was the override's");
     }
 }

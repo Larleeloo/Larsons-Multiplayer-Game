@@ -19,7 +19,9 @@ import com.larsons.game.tokens.Unlockables.Kind;
 import com.larsons.game.ui.Theme;
 import com.larsons.game.ui.Ui;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -33,7 +35,9 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT;
  * clothing, emotes, voice lines and room layouts - with what each costs,
  * what the player has, and how near each prize they are. The player's
  * character stands at the counter trying the chosen one on: wearing it, its
- * nameplate over their head, playing the emote or saying the line.
+ * nameplate over their head, playing the emote or saying the line, or the
+ * pet standing beside them (any of its breeds, to look at; their own to
+ * choose which goes out with them).
  * Unlocking asks the host, who takes the tickets and keeps what was unlocked
  * with the account; what the player has is worn (or used) from here, and
  * from the wardrobe.
@@ -42,9 +46,6 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT;
  * host) everything is open to try on and wear, and nothing is bought.
  */
 final class ShopScreen extends Screen {
-
-    /** Whether pets can be adopted yet ({@link Unlockables#PETS_READY}). */
-    static final boolean PETS_READY = Unlockables.PETS_READY;
 
     private final Screen back;
     private Kind tab;
@@ -59,6 +60,14 @@ final class ShopScreen extends Screen {
     private int askedSeen;
     /** The item tried on last frame (a new one restarts its emote and says its line). */
     private Item shown;
+    /** Per pet, the breed (colour, pattern) shown at the counter: the one "Take it with you" takes out. */
+    private final Map<String, Integer> petShown = new HashMap<>();
+    /** The breeds of the pet asked for that the player had then (the new one is the one not among them). */
+    private List<Integer> askedHad = List.of();
+    /** The pet standing beside the character (null: none). */
+    private Pet counterPet;
+    /** (--open=prizes:<kind>:<n>:buy) The chosen thing asked for once the host has said what is owned. */
+    private boolean buyNow;
 
     ShopScreen(Arcade arcade, Screen back) {
         this(arcade, back, Kind.PET, 0);
@@ -69,6 +78,12 @@ final class ShopScreen extends Screen {
         this.back = back;
         this.tab = tab;
         picked.put(tab, Math.max(0, Math.min(Unlockables.of(tab).size() - 1, pick)));
+    }
+
+    /** Asks for the chosen thing as soon as the host has said what the player has, as its button would. */
+    ShopScreen buyNow() {
+        buyNow = true;
+        return this;
     }
 
     @Override
@@ -102,10 +117,21 @@ final class ShopScreen extends Screen {
         double zoomPad = in.padValue(Pad.RT) - in.padValue(Pad.LT);
         zoom = Math.max(0, Math.min(1, zoom + zoomPad * dt * 1.5));
         zoomShown += (zoom - zoomShown) * Math.min(1, dt * 8);
+        if (buyNow && asked == null && s.unlocksCount() > 0 && item() != null) {
+            buyNow = false;
+            ask(item());
+        }
         // the host's answer to an unlock: what was unlocked is put on at once
         if (asked != null && (s.unlocksCount() != askedSeen || time - askedAt > 4)) {
             Item got = Unlockables.of(asked);
-            if (s.unlocksCount() != askedSeen && got != null && really(got, s.owned()) && wearable(got)
+            if (s.unlocksCount() != askedSeen && got != null && got.pet()) {
+                // a pet: the breed just adopted is shown, and goes out with the player at once
+                for (int v : realOwned(got, s.owned())) {
+                    if (askedHad.contains(v)) continue;
+                    petShown.put(got.id(), v);
+                    wearPet(new Unlockables.PetPick(got, v));
+                }
+            } else if (s.unlocksCount() != askedSeen && got != null && really(got, s.owned()) && wearable(got)
                     && !wearing(got)) {
                 toggle(got);
             }
@@ -131,6 +157,9 @@ final class ShopScreen extends Screen {
         // the player at the counter, turned to face the room, trying the chosen thing on
         Appearance base = Unlockables.strip(arcade.lobby().look, owned);
         Appearance look = tryOn(item, base);
+        if (item != null && item.pet()) {
+            look = look.with(Unlockables.PET, new Unlockables.PetPick(item, chosen(item, owned)).value());
+        }
         double[] spot = spot(stage.world());
         double ax = spot[0], az = spot[1], face = spot[2];
         double z = zoomShown;
@@ -164,6 +193,7 @@ final class ShopScreen extends Screen {
             avatar.update(dt, pose);
             avatar.draw(stage.renderer(), null, 1);
         }
+        counterPet(Unlockables.pet(look.get(Unlockables.PET)), ax, az, face, dt);
         stage.end(fw, fh);
         shown = item;
 
@@ -321,20 +351,15 @@ final class ShopScreen extends Screen {
             String count = really ? "Won!" : String.format(Locale.ROOT, "%,d / %,d", n, item.prizeTimes());
             ui.text(ui.small, count, x + (w - ui.small.width(count)) / 2, cy + 1, Theme.TITLE);
             cy += 32;
-        } else if (item.pet() && !PETS_READY) {
-            ui.text(ui.body, item.priceText(), x, cy, Theme.ITEM_SELECTED);
-            cy += 32;
-            ui.button("Adopt", x, cy, w, bh, false, false);
-            cy += bh + 8;
-            cy += Neon.note(ui, "Pets arrive in the next update: then they can be adopted here.", x, cy, w) + 8;
+        } else if (item.pet()) {
+            cy = petDetails(item, x, cy, w, owned, tickets, waiting);
         } else if (!really) {
             long price = item.price();
             ui.text(ui.body, item.priceText(), x, cy, Theme.ITEM_SELECTED);
             cy += 32;
             boolean afford = price <= 0 || tickets >= price;
-            String verb = item.pet() ? "Adopt" : "Unlock";
-            String label = waiting ? "Asking the host..." : price < 0 ? verb + " (+" + Tokens.count(-price, "ticket") + ")"
-                    : verb + " for " + Tokens.count(price, "ticket");
+            String label = waiting ? "Asking the host..." : price < 0 ? "Unlock (+" + Tokens.count(-price, "ticket") + ")"
+                    : "Unlock for " + Tokens.count(price, "ticket");
             if (ui.button(label, x, cy, w, bh, false, afford && !waiting)) ask(item);
             cy += bh + 6;
             if (!afford) {
@@ -342,25 +367,13 @@ final class ShopScreen extends Screen {
                         x, cy, Theme.WARNING);
                 cy += 24;
             }
-        } else if (item.pet()) {
-            // (another breed or colour, while there is one the player has not got)
-            int n = realVariants(item, owned);
-            cy += ui.paragraph(ui.small, "Yours: " + n + " of " + item.variants().size() + " " + noun(item) + ".",
-                    x, cy, w, Theme.OK) + 6;
-            boolean more = owned.canAdopt(item);
-            boolean afford = tickets >= item.price();
-            if (more && ui.button(waiting ? "Asking the host..." : "Adopt another for "
-                    + Tokens.count(item.price(), "ticket"), x, cy, w, bh, false, afford && !waiting)) {
-                ask(item);
-            }
-            if (more) cy += bh + 6;
         } else {
             ui.text(ui.body, "Yours", x, cy, Theme.OK);
             cy += 32;
         }
 
-        // wearing it, using it, playing it
-        if (wearable(item) && (open || really)) {
+        // wearing it, using it, playing it (a pet: which of them goes out, above)
+        if (!item.pet() && wearable(item) && (open || really)) {
             boolean on = wearing(item);
             if (ui.button(wearLabel(item, on), x, cy, w, bh, false, true)) toggle(item);
             cy += bh + 6;
@@ -381,9 +394,163 @@ final class ShopScreen extends Screen {
         }
     }
 
+    /** "breeds" (puppies, kittens), "patterns" (aliens) or "colours". */
     private static String noun(Item pet) {
         return pet.variants().size() == 1 ? "" : pet.id().equals("pet_puppy") || pet.id().equals("pet_kitten")
                 ? "breeds" : pet.id().equals("pet_alien") ? "patterns" : "colours";
+    }
+
+    /** "breed", "pattern" or "colour". */
+    private static String nounOne(Item pet) {
+        String n = noun(pet);
+        return n.isEmpty() ? "one" : n.substring(0, n.length() - 1);
+    }
+
+    // ------------------------------------------------------------------ pets
+
+    /**
+     * A pet: the breed (colour, pattern) shown beside the character - stepping through the player's
+     * own, or through every one there is to look at - adopting one (or another), and taking the one
+     * shown out with them, or leaving it at home.
+     */
+    private float petDetails(Item item, float x, float cy, float w, Owned owned, long tickets, boolean waiting) {
+        float bh = 42;
+        List<Integer> can = choices(item, owned);
+        int v = chosen(item, owned);
+        int mine = realVariants(item, owned), all = item.variants().size();
+        if (all > 1) {
+            int at = Math.max(0, can.indexOf(v));
+            boolean step = can.size() > 1;
+            if (ui.button("<", x, cy, 44, bh, false, step)) v = showPet(item, can.get(Math.floorMod(at - 1, can.size())));
+            if (ui.button(">", x + w - 44, cy, 44, bh, false, step)) v = showPet(item, can.get(Math.floorMod(at + 1, can.size())));
+            at = Math.max(0, can.indexOf(v));
+            String name = item.variants().get(v);
+            com.larsons.game.gfx.Font f = ui.body.width(name) <= w - 104 ? ui.body : ui.small;
+            name = Ui.fit(f, name, w - 104);
+            ui.text(f, name, x + (w - f.width(name)) / 2, cy + (bh - f.lineHeight()) / 2 - 6, Theme.ITEM_SELECTED);
+            String count = (at + 1) + " of " + can.size();
+            ui.text(ui.tiny, count, x + (w - ui.tiny.width(count)) / 2, cy + bh - 16, Theme.HINT);
+            cy += bh + 8;
+        }
+        String line;
+        if (mine == 0 && !owned.override()) {
+            line = all == 1 ? "Adopt it, and it follows you round the lobby."
+                    : "The one you adopt is a surprise: a " + nounOne(item) + " you have not got yet, picked at random.";
+        } else if (mine == 0) {
+            line = "Shown by the host's override: every " + nounOne(item) + " to choose from.";
+        } else {
+            line = "Yours: " + mine + " of " + all + (all > 1 ? " " + noun(item) : "") + ".";
+        }
+        cy += ui.paragraph(ui.small, line, x, cy, w, mine > 0 ? Theme.OK : Theme.HINT) + 10;
+
+        // adopting one, or another
+        boolean afford = tickets >= item.price();
+        if (owned.canAdopt(item)) {
+            String label = waiting ? "Asking the host..." : (mine == 0 ? "Adopt for " : "Adopt another for ")
+                    + Tokens.count(item.price(), "ticket");
+            if (ui.button(label, x, cy, w, bh, false, afford && !waiting)) ask(item);
+            cy += bh + 6;
+            if (!afford) {
+                ui.text(ui.small, "You need " + String.format(Locale.ROOT, "%,d", item.price() - tickets)
+                        + " more tickets.", x, cy, Theme.WARNING);
+                cy += 24;
+            }
+        } else if (all > 1) {
+            cy += ui.paragraph(ui.small, "You have every " + nounOne(item) + " there is.", x, cy, w, Theme.OK) + 8;
+        }
+
+        // the one shown, out with the player (or left at home)
+        Unlockables.PetPick pick = new Unlockables.PetPick(item, v);
+        if (owned.has(pick.owned())) {
+            boolean on = pick.value().equals(arcade.lobby().look.get(Unlockables.PET));
+            if (ui.button(on ? "Leave it at home" : "Take it with you", x, cy, w, bh, false, true)) {
+                wearPet(on ? null : pick);
+            }
+            cy += bh + 6;
+            if (on) cy += Neon.note(ui, "It follows you round the lobby.", x, cy, w) + 6;
+        }
+        return cy;
+    }
+
+    /** The breeds of {@code pet} to step through: the player's (all, under the override), else every one. */
+    private static List<Integer> choices(Item pet, Owned owned) {
+        List<Integer> mine = owned.variants(pet);
+        if (!mine.isEmpty()) return mine;
+        List<Integer> every = new ArrayList<>();
+        for (int v = 0; v < pet.variants().size(); v++) every.add(v);
+        return every;
+    }
+
+    /** The breed of {@code pet} shown: as chosen here, else the one out with the player, else the newest. */
+    private int chosen(Item pet, Owned owned) {
+        List<Integer> can = choices(pet, owned);
+        Integer v = petShown.get(pet.id());
+        if (v != null && can.contains(v)) return v;
+        Unlockables.PetPick out = Unlockables.pet(arcade.lobby().look.get(Unlockables.PET));
+        if (out != null && out.kind() == pet && can.contains(out.variant())) return out.variant();
+        List<Integer> mine = realOwned(pet, owned);
+        return mine.isEmpty() ? can.get(0) : newest(pet, owned);
+    }
+
+    /** Shows breed {@code v} of {@code pet}; if one of that pet is out with the player, this one goes instead. */
+    private int showPet(Item pet, int v) {
+        petShown.put(pet.id(), v);
+        Sounds.play(SoundKeys.ui("hover"));
+        Unlockables.PetPick out = Unlockables.pet(arcade.lobby().look.get(Unlockables.PET));
+        Unlockables.PetPick pick = new Unlockables.PetPick(pet, v);
+        if (out != null && out.kind() == pet && out.variant() != v && arcade.session().owned().has(pick.owned())) {
+            wearPet(pick);
+        }
+        return v;
+    }
+
+    /** The pet that goes out with the player ({@code pick}; null: none). */
+    private void wearPet(Unlockables.PetPick pick) {
+        Appearance look = arcade.lobby().look;
+        arcade.wear(Cosmetics.clean(look.with(Unlockables.PET, pick == null ? null : pick.value())));
+        Sounds.play(SoundKeys.ui("wear"));
+    }
+
+    /** The breeds of {@code pet} the account has (the override aside), in order. */
+    static List<Integer> realOwned(Item pet, Owned owned) {
+        List<Integer> out = new ArrayList<>();
+        for (int v = 0; v < pet.variants().size(); v++) if (owned.ids().contains(pet.id() + ":" + v)) out.add(v);
+        return out;
+    }
+
+    /** The breed of {@code pet} the account had last (-1: none). */
+    static int newest(Item pet, Owned owned) {
+        int out = -1;
+        for (String id : owned.ids()) {
+            Unlockables.PetPick p = Unlockables.ownedPet(id);
+            if (p != null && p.kind() == pet) out = p.variant();
+        }
+        return out;
+    }
+
+    /**
+     * The pet tried on, or out with the player, standing beside the character: at their left (the side
+     * away from the list), turned half to the room.
+     */
+    private void counterPet(Unlockables.PetPick pick, double ax, double az, double face, double dt) {
+        if (pick == null) {
+            counterPet = null;
+            return;
+        }
+        Pet.Body body = arcade.assets().pet(pick);
+        if (body == null) {
+            // (its model still on its way: the one there was, while it is the same kind of pet)
+            if (counterPet != null && counterPet.pick().kind() != pick.kind()) counterPet = null;
+            if (counterPet == null) return;
+        } else if (counterPet == null || counterPet.body() != body || !counterPet.pick().equals(pick)) {
+            counterPet = new Pet(body, pick);
+        }
+        double s = counterPet.body().size;
+        double lx = Math.cos(face), lz = -Math.sin(face), fx = Math.sin(face), fz = Math.cos(face);
+        // (no nearer the camera than the character: in front, a small one would be under the frame's foot)
+        double side = 0.24 + s * 0.42, ahead = -0.04;
+        counterPet.show(dt, ax + lx * side + fx * ahead, 0, az + lz * side + fz * ahead, face - 0.55);
+        counterPet.draw(arcade.stage().renderer());
     }
 
     private static String wearLabel(Item item, boolean on) {
@@ -412,8 +579,7 @@ final class ShopScreen extends Screen {
     /** Whether {@code item} is something worn or used (rather than played). */
     private static boolean wearable(Item item) {
         return switch (item.kind()) {
-            case CLOTHES, PLATE, ROOM -> true;
-            case PET -> PETS_READY;
+            case CLOTHES, PLATE, ROOM, PET -> true;
             default -> false;
         };
     }
@@ -442,9 +608,9 @@ final class ShopScreen extends Screen {
             case PLATE -> look.with(Unlockables.PLATE, on ? null : item.style());
             case ROOM -> look.with(Unlockables.ROOM, on ? null : item.style());
             case PET -> {
-                List<Integer> mine = arcade.session().owned().variants(item);
-                yield look.with(Unlockables.PET, on || mine.isEmpty() ? null
-                        : new Unlockables.PetPick(item, mine.get(mine.size() - 1)).value());
+                Owned owned = arcade.session().owned();
+                Unlockables.PetPick pick = new Unlockables.PetPick(item, chosen(item, owned));
+                yield look.with(Unlockables.PET, on || !owned.has(pick.owned()) ? null : pick.value());
             }
             default -> look;
         };
@@ -459,6 +625,7 @@ final class ShopScreen extends Screen {
         asked = item.id();
         askedAt = time;
         askedSeen = s.unlocksCount();
+        askedHad = item.pet() ? realOwned(item, s.owned()) : List.of();
         s.unlock(item.id());
         Sounds.play(SoundKeys.ui("select"));
     }
