@@ -9,6 +9,40 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.5.0
+
+**The jukebox, and the arcade's music made funky.**
+
+- **A jukebox** stands behind the dance floor, between its speakers. Walk
+  up to it and press E (or X): a token puts a song in its queue, and a
+  token skips the one playing - anyone's. The tokens are spent, like a
+  wager. Everyone in the lobby hears the same song at the same moment (it
+  starts two seconds after its turn comes, while every player's game reads
+  it), the lobby's own music waits until the queue has played out, and the
+  song playing shows at the top left, under your tokens.
+- **Songs of your own.** Drop an MP3 into `assets/sounds/jukebox` (or a
+  folder in it, or straight into `assets/sounds`) and it is on the jukebox,
+  called exactly what its file is called: `song.mp3` is listed as
+  "song.mp3". The arcade's own twenty are on it too. The host reads the
+  folder again whenever someone walks up to the jukebox, so a song dropped
+  in while the game runs shows up.
+- **In the zip.** Each player hears a song from their own copy of the game:
+  `./gradlew shareZip` packs the jukebox's songs into the game to share,
+  and says how many went in. A song someone's copy has not got is marked so
+  on their jukebox, and they hear the lobby's music while it plays.
+- **As loud as the arcade's own.** Every song is played at about the level
+  the arcade's songs are mastered to (-21 LUFS, measured as broadcasters
+  measure it), so a loud MP3 does not blast and a quiet one is not lost.
+- **Funky, retro music.** The twenty songs are remade as disco, funk, soul
+  and synth: the same tunes, played by a slap bass, clavinet, wah guitar,
+  horns, strings, organ and drum machines. Each is a real MIDI file in
+  `music/` (a track per instrument, for FL Studio or any DAW), rendered to
+  its MP3 by `tools/music/songs.py`, and played once through to its last
+  chord ringing out; the lobby shuffles them. The medieval versions are
+  kept in `larsons unfinished game/`.
+- The Music volume in Settings > Sound covers the jukebox too.
+- A lobby's host and players need 0.5.0 together: share a new zip.
+
 ## 0.4.0
 
 **Pets: adopt one at the prize counter, and it follows you round the lobby.**
