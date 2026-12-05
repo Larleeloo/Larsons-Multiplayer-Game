@@ -232,7 +232,8 @@ public final class ModelSheet {
     /**
      * A pet's tile: {@code pet:<file>} (under the models folder, e.g. {@code pet:pets/pet_puppy_0.glb}), the
      * look {@code variant=<n>} (a colour's parts, {@code body@n}; default 0), frame {@code full} (the whole
-     * animal), {@code head}, {@code ears} (the top of the head, close) or {@code feet} (the paws on the floor, close).
+     * animal), {@code top} (the whole animal from above), {@code head}, {@code ears} (the top of the head, close) or
+     * {@code feet} (the paws on the floor, close).
      */
     private static void drawPet(Tile tile, Path models, Map<String, Model> loaded, Renderer r, Camera cam, int tw, int th)
             throws java.io.IOException {
@@ -281,7 +282,11 @@ public final class ModelSheet {
             }
         }
         double half = aim[3] / 2, dist = half / Math.tan(cam.fovY / 2) + 0.05;
-        double yaw = Math.toRadians(tile.yaw), lift = Math.toRadians(tile.frame.equals("feet") ? 8 : 14);
+        double yaw = Math.toRadians(tile.yaw), lift = Math.toRadians(switch (tile.frame) {
+            case "feet" -> 8;
+            case "top" -> 72;
+            default -> 14;
+        });
         cam.x = aim[0] + Math.sin(yaw) * Math.cos(lift) * dist;
         cam.z = aim[2] + Math.cos(yaw) * Math.cos(lift) * dist;
         cam.y = aim[1] + Math.sin(lift) * dist;
