@@ -184,6 +184,6 @@ class CosmeticsTest {
             }
             checked.add(Cosmetics.item(n.name));
         }
-        assertEquals(6, checked.size(), "three shoes and three socks: " + checked);
+        assertEquals(8, checked.size(), "five shoes and three socks: " + checked);
     }
 }

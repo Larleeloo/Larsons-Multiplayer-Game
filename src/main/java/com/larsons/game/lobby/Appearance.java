@@ -17,7 +17,7 @@ import java.util.Map;
  */
 public final class Appearance {
 
-    public static final int MAX_LENGTH = 480;
+    public static final int MAX_LENGTH = 640;
     public static final int MAX_ENTRIES = 40;
     private static final int MAX_KEY = 24, MAX_VALUE = 32;
 

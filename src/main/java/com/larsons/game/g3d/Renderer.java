@@ -70,6 +70,8 @@ public final class Renderer implements AutoCloseable {
         public float[] fog = {0.02f, 0.015f, 0.03f};
         public float fogDensity = 0.012f;
         public float[] clear = {0.01f, 0.01f, 0.015f};
+        /** Sunlight outdoors: the way toward the sun (a unit vector) and its colour times its strength; none when null. */
+        public float[] sun, sunColor;
     }
 
     private record Draw(Model model, Model.Part part, Model.Material mat, float[] matrix, int bones, float[] tint,
@@ -229,6 +231,10 @@ public final class Renderer implements AutoCloseable {
         scene.set("uGroundColor", options.ground[0], options.ground[1], options.ground[2]);
         scene.set("uFogColor", options.fog[0], options.fog[1], options.fog[2]);
         scene.set("uFogDensity", options.fogDensity);
+        boolean sunny = options.sun != null && options.sunColor != null;
+        scene.set("uSunDir", sunny ? options.sun[0] : 0, sunny ? options.sun[1] : 1, sunny ? options.sun[2] : 0);
+        scene.set("uSunColor", sunny ? options.sunColor[0] : 0, sunny ? options.sunColor[1] : 0,
+                sunny ? options.sunColor[2] : 0);
         uploadLights();
 
         // opaque and cut-out first (near to far, so what is hidden costs less), then see-through far to near
@@ -594,9 +600,14 @@ public final class Renderer implements AutoCloseable {
             uniform vec3 uGroundColor;
             uniform vec3 uFogColor;
             uniform float uFogDensity;
+            uniform vec3 uSunDir;
+            uniform vec3 uSunColor;
             out vec4 oColor;
             const float PI = 3.14159265;
 
+            vec3 safeNormalize(vec3 v) {
+                return v * inversesqrt(max(dot(v, v), 1e-12));
+            }
             float ggx(float NoH, float a) {
                 float a2 = a * a;
                 float d = NoH * NoH * (a2 - 1.0) + 1.0;
@@ -617,7 +628,7 @@ public final class Renderer implements AutoCloseable {
                 vec3 N = normalize(vNormal);
                 if (!gl_FrontFacing) N = -N;
                 vec3 V = normalize(uCamPos - vPos);
-                float NoV = max(dot(N, V), 1e-3);
+                float NoV = clamp(dot(N, V), 1e-3, 1.0);
                 float rough = clamp(uRoughness, 0.045, 1.0);
                 float a = rough * rough;
                 vec3 f0 = mix(vec3(0.04), base.rgb, uMetallic);
@@ -639,18 +650,29 @@ public final class Renderer implements AutoCloseable {
                     if (NoL <= 0.0) continue;
                     float att = fall / max(d2, 0.05);
                     if (uLightColor[i].w > 0.5) att *= smoothstep(uLightDir[i].w, uLightInner[i], dot(-L, uLightDir[i].xyz));
-                    vec3 H = normalize(L + V);
-                    float NoH = max(dot(N, H), 0.0);
-                    float VoH = max(dot(V, H), 0.0);
+                    // (with the lamp straight behind what is seen, V.H rounds a hair over 1, and a power of
+                    // anything under 0 is not a number: a black dot ringed in bloom, so each base is kept 0..1)
+                    vec3 H = safeNormalize(L + V);
+                    float NoH = clamp(dot(N, H), 0.0, 1.0);
+                    float VoH = clamp(dot(V, H), 0.0, 1.0);
                     vec3 F = f0 + (1.0 - f0) * pow(1.0 - VoH, 5.0);
                     vec3 spec = ggx(NoH, a) * smith(NoV, NoL, a) * F;
                     vec3 kd = (1.0 - F) * diffuse / PI;
                     color += (kd + spec) * uLightColor[i].rgb * (att * NoL);
                 }
+                // the sun, outdoors: from far off, the same way everywhere
+                float sunL = dot(N, uSunDir);
+                if (sunL > 0.0 && dot(uSunColor, uSunColor) > 0.0) {
+                    vec3 H = safeNormalize(uSunDir + V);
+                    vec3 F = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(V, H), 0.0, 1.0), 5.0);
+                    vec3 spec = ggx(clamp(dot(N, H), 0.0, 1.0), a) * smith(NoV, sunL, a) * F;
+                    color += ((1.0 - F) * diffuse / PI + spec) * uSunColor * sunL;
+                }
                 vec3 amb = mix(uGroundColor, uSkyColor, N.y * 0.5 + 0.5);
                 vec3 Fa = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - NoV, 5.0);
                 color += amb * (diffuse * (1.0 - Fa) + Fa * 0.4);
-                vec3 glow = uEmissive;
+                // (a tinted material's glow takes its tint too: a glowing hat in the colour picked)
+                vec3 glow = uEmissive * uTint;
                 if (uHasEmissive == 1) glow *= texture(uEmissiveTex, vUv).rgb;
                 color += glow;
                 float fog = 1.0 - exp(-uFogDensity * length(uCamPos - vPos));

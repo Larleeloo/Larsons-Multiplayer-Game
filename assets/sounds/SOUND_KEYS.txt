@@ -18,15 +18,18 @@ Footsteps on each kind of ground, jumping and landing, crouching, the dash and t
   player/footstep_stone.mp3                      Footstep                                         player/footstep_stone
   player/jump.mp3                                Jump                                             player/jump
   player/land.mp3                                Landing                                          player/land
+  player/footstep_clown.mp3                      Footstep in clown shoes (a honk)                 player/footstep_clown
 
   One body's or one object's own (silent until given a file):
 
   player/feminine/footstep_stone.mp3             feminine footstep                                player/feminine/footstep_stone
   player/feminine/jump.mp3                       feminine jump                                    player/feminine/jump
   player/feminine/land.mp3                       feminine landing                                 player/feminine/land
+  player/feminine/footstep_clown.mp3             feminine footstep in clown shoes (a honk)        player/feminine/footstep_clown
   player/masculine/footstep_stone.mp3            masculine footstep                               player/masculine/footstep_stone
   player/masculine/jump.mp3                      masculine jump                                   player/masculine/jump
   player/masculine/land.mp3                      masculine landing                                player/masculine/land
+  player/masculine/footstep_clown.mp3            masculine footstep in clown shoes (a honk)       player/masculine/footstep_clown
 
 
 VOICES
@@ -37,10 +40,16 @@ Each body's own: the emotes, being hurt, knocked out or out of breath.
   player/feminine/emote_cry.mp3                  Feminine: cry                                    player/feminine/emote_cry
   player/feminine/emote_surprise.mp3             Feminine: surprise                               player/feminine/emote_surprise
   player/feminine/emote_angry.mp3                Feminine: angry                                  player/feminine/emote_angry
+  player/feminine/voice_bruh.mp3                 Feminine: "Bruh"                                 player/feminine/voice_bruh
+  player/feminine/voice_tacobell.mp3             Feminine: "Taco Bell"                            player/feminine/voice_tacobell
+  player/feminine/voice_sixseven.mp3             Feminine: "Six Seven"                            player/feminine/voice_sixseven
   player/masculine/emote_laugh.mp3               Masculine: laugh                                 player/masculine/emote_laugh
   player/masculine/emote_cry.mp3                 Masculine: cry                                   player/masculine/emote_cry
   player/masculine/emote_surprise.mp3            Masculine: surprise                              player/masculine/emote_surprise
   player/masculine/emote_angry.mp3               Masculine: angry                                 player/masculine/emote_angry
+  player/masculine/voice_bruh.mp3                Masculine: "Bruh"                                player/masculine/voice_bruh
+  player/masculine/voice_tacobell.mp3            Masculine: "Taco Bell"                           player/masculine/voice_tacobell
+  player/masculine/voice_sixseven.mp3            Masculine: "Six Seven"                           player/masculine/voice_sixseven
 
 
 MUSIC

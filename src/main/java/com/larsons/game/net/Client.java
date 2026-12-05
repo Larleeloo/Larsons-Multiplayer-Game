@@ -47,7 +47,13 @@ public final class Client implements AutoCloseable {
 
     /** Something that happened, for the game's thread. */
     public sealed interface Event permits Welcomed, Joined, Left, Look, Chat, Pings, Snap, Ended, SignInAsked,
-            SignInFailed, WalletChanged, MatchChanged {}
+            SignInFailed, WalletChanged, MatchChanged, UnlocksChanged, PetActed {}
+
+    /** What the player owns changed (or was told on signing in, or the host's override went on or off). */
+    public record UnlocksChanged(Protocol.Unlocks unlocks) implements Event {}
+
+    /** Someone petted (or fed) someone's pet. */
+    public record PetActed(Protocol.PetAction action) implements Event {}
 
     /** The host asks the player to sign in (or make an account). */
     public record SignInAsked(Protocol.SignInPrompt prompt) implements Event {}
@@ -229,6 +235,8 @@ public final class Client implements AutoCloseable {
                 case Protocol.S_SIGN_IN_FAILED -> events.add(new SignInFailed(Protocol.SignInFailed.decode(r)));
                 case Protocol.S_WALLET -> events.add(new WalletChanged(Protocol.Wallet.decode(r)));
                 case Protocol.S_MATCH -> events.add(new MatchChanged(Protocol.MatchState.decode(r), System.nanoTime()));
+                case Protocol.S_UNLOCKS -> events.add(new UnlocksChanged(Protocol.Unlocks.decode(r)));
+                case Protocol.S_PET -> events.add(new PetActed(Protocol.PetAction.decode(r)));
                 case Protocol.S_WORLD -> {
                     World world = World.read(r);
                     if (welcome == null || (status != Status.JOINING && status != Status.SIGN_IN)) return;
@@ -459,6 +467,18 @@ public final class Client implements AutoCloseable {
     public void ready(boolean ready) {
         Link l = link;
         if (l != null && status == Status.IN) l.send(Protocol.frame(Protocol.C_MATCH_READY, new Wire.Writer().bool(ready)));
+    }
+
+    /** Unlock {@code id} at the prize counter (the host takes the tickets, or says why not). */
+    public void unlock(String id) {
+        Link l = link;
+        if (l != null && status == Status.IN && id != null) l.send(Protocol.unlock(id));
+    }
+
+    /** Pet (or feed, {@link Protocol#PET_FEED}) the pet of player {@code owner}. */
+    public void pet(int owner, int action) {
+        Link l = link;
+        if (l != null && status == Status.IN) l.send(Protocol.pet(owner, action));
     }
 
     /** Say something in the lobby's chat. */

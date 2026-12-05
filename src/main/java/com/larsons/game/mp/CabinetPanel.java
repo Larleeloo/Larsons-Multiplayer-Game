@@ -121,8 +121,19 @@ final class CabinetPanel {
                 Session.Person p = s.person(seat.id());
                 boolean mine = seat.id() == s.myId();
                 String who = (p == null ? "Someone" : p.name) + (mine ? " (you)" : "");
-                ui.text(ui.small, Neon.fit(ui, who, col[1] - col[0] - 8), cx + col[0], ry, mine ? Theme.BRASS_LIGHT
-                        : Theme.ITEM);
+                String plate = p == null ? null : Plates.of(p.look);
+                if (plate != null) {
+                    // (on the nameplate they won or unlocked)
+                    String name = Neon.fit(ui, p.name, col[1] - col[0] - 24);
+                    float pw = Plates.width(ui.small, name);
+                    Plates.draw(ui, ui.small, name, plate, cx + col[0] - 6, ry - 2, pw, 22, 1, Theme.ITEM);
+                    if (mine && pw + 40 < col[1] - col[0]) {
+                        ui.text(ui.tiny, "(you)", cx + col[0] + pw - 2, ry + 3, Theme.BRASS_LIGHT);
+                    }
+                } else {
+                    ui.text(ui.small, Neon.fit(ui, who, col[1] - col[0] - 8), cx + col[0], ry, mine ? Theme.BRASS_LIGHT
+                            : Theme.ITEM);
+                }
                 long shownWager = phase == Match.Phase.PLAYING || phase == Match.Phase.RESULTS ? seat.staked() : seat.wager();
                 ui.text(ui.small, shownWager == 0 ? "none" : Tokens.count(shownWager, "token"), cx + col[1], ry,
                         Theme.ITEM);

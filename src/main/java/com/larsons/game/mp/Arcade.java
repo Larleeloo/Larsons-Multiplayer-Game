@@ -87,6 +87,15 @@ public final class Arcade implements AutoCloseable, Host {
     private int chatHeard;
     private final List<Bot> bots = new ArrayList<>();
 
+    /** The digits last typed on the number pad (for the host's override, {@link #OVERRIDE_CODE}), and how long ago. */
+    private final StringBuilder numpad = new StringBuilder();
+    private double numpadAge;
+    /** Whether the host's override was on, as the lobby last said. */
+    private boolean overrideShown;
+
+    /** What the host types on the number pad to see every cosmetic there is (and again to stop). */
+    static final String OVERRIDE_CODE = "1025";
+
     private boolean quit;
     private Path pendingShot;
     private int frames;
@@ -305,6 +314,7 @@ public final class Arcade implements AutoCloseable, Host {
                 settings.perfOverlay = !settings.perfOverlay;
                 settings.save();
             }
+            if (!overlay) numpad(in, dt);
             ui.newFrame();
             Music.update(dt);
             assets.pump();
@@ -320,7 +330,13 @@ public final class Arcade implements AutoCloseable, Host {
             screen.update(dt);
             in.setMuted(false);
             network(dt);
-            for (Bot b : bots) b.update(dt);
+            for (Bot b : bots) {
+                b.update(dt);
+                if (server != null && b.id() > 0 && b.overridden != botsOverride) {
+                    server.override(b.id(), botsOverride);
+                    b.overridden = botsOverride;
+                }
+            }
             window.setMouseLook(!overlay && screen.mouseLook() && window.focused());
             long t1 = System.nanoTime();
 
@@ -367,12 +383,21 @@ public final class Arcade implements AutoCloseable, Host {
             remember();
         }
         for (Protocol.Wallet w : session.takeWalletNews()) {
-            toast(w.why(), w.kind() == Protocol.WALLET_STAKE || w.tokensChange() < 0 ? Theme.HINT
+            boolean got = w.kind() == Protocol.WALLET_UNLOCK || w.kind() == Protocol.WALLET_PRIZE;
+            toast(w.why(), got ? Theme.ACCENT : w.kind() == Protocol.WALLET_STAKE || w.tokensChange() < 0 ? Theme.HINT
                     : w.tokensChange() > 0 || w.ticketsChange() > 0 ? Theme.OK : Theme.BRASS_LIGHT);
             if (w.kind() == Protocol.WALLET_DAILY || w.kind() == Protocol.WALLET_REWARD) {
                 Sounds.play(SoundKeys.ui(w.tokensChange() > 0 || w.ticketsChange() > 0 ? "shop_sell" : "select"), 0.8);
+            } else if (got) {
+                Sounds.play(SoundKeys.ui("shop_sell"), 0.9);
             }
             remember();
+        }
+        Protocol.Unlocks unlocks = session.unlocks();
+        if (unlocks != null && unlocks.override() != overrideShown) {
+            overrideShown = unlocks.override();
+            toast(overrideShown ? "Host override on: every cosmetic is open to look at and wear. " + OVERRIDE_CODE
+                    + " again turns it off." : "Host override off: back to what your account has.", Theme.ACCENT);
         }
         crowd.hear(!settingsMenu.open());
         crowd.update(dt, session);
@@ -457,6 +482,52 @@ public final class Arcade implements AutoCloseable, Host {
         }
     }
 
+    // ------------------------------------------------------------------ the host's override
+
+    /** Digits typed on the number pad: {@link #OVERRIDE_CODE} turns the host's override on or off. */
+    private void numpad(Input in, double dt) {
+        numpadAge += dt;
+        if (Field.anyTyping()) return;
+        for (int k = 0; k <= 9; k++) {
+            if (!in.pressed(GLFW_KEY_KP_0 + k)) continue;
+            if (numpadAge > 3) numpad.setLength(0);          // (the code is typed in one go)
+            numpadAge = 0;
+            numpad.append((char) ('0' + k));
+            if (numpad.length() > OVERRIDE_CODE.length()) numpad.deleteCharAt(0);
+            if (numpad.toString().equals(OVERRIDE_CODE)) {
+                numpad.setLength(0);
+                overrideCode();
+            }
+        }
+    }
+
+    /** {@link #OVERRIDE_CODE} typed: the override on (or off again) - in the lobby hosted here only. */
+    private void overrideCode() {
+        if (session == null || !session.joined()) return;
+        if (server == null) {
+            toast("That code is the host's: it works in a lobby you host.", Theme.HINT);
+            return;
+        }
+        Protocol.Unlocks u = session.unlocks();
+        boolean on = u == null || !u.override();
+        override(on, false);
+        Sounds.play(SoundKeys.ui(on ? "select" : "back"));
+    }
+
+    /**
+     * The host's override on or off for the host's own player (and, with
+     * {@code alsoBots}, the program's bots, for pictures): every cosmetic
+     * shown, none bought. Only in the lobby hosted here.
+     */
+    void override(boolean on, boolean alsoBots) {
+        if (server == null || session == null || !session.joined()) return;
+        server.override(session.myId(), on);
+        if (alsoBots) botsOverride = on;
+    }
+
+    /** The bots under the host's override too (each as it comes in), for pictures of what can be unlocked. */
+    private boolean botsOverride;
+
     private void closeSession() {
         if (session != null) {
             if (sessionIn) remember();
@@ -464,6 +535,7 @@ public final class Arcade implements AutoCloseable, Host {
             session = null;
         }
         sessionIn = false;
+        overrideShown = false;
         crowd.clear();
     }
 

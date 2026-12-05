@@ -9,6 +9,54 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.3.0
+
+**The prize counter: cosmetics for tickets and for winning.**
+
+- **The prize counter opens.** Walk up to it (back right corner) and press E:
+  a tab for each kind of thing to unlock - pets, nameplates, clothing, emotes,
+  voice lines and room layouts - each with its price, what you have, and how
+  near you are to each prize. Your character stands at the counter trying the
+  chosen one on: wearing it, its nameplate over its head, playing the emote,
+  saying the line, standing in the room. Unlocking asks the host, who takes the
+  tickets; what you unlock goes on at once and stays in the wardrobe, where
+  what you have not unlocked shows a padlock.
+- **Kept by the host.** What each account has unlocked is kept with its
+  tokens and tickets in the host's sealed accounts file, and the host checks
+  everything a player wears: no one is shown wearing what they have not got.
+- **Nameplates.** A rainbow shimmering plate (5,000 tickets), and three won
+  as prizes: silver (finish 2nd 100 times), gold (1st 100 times) and platinum
+  (1st 500 times). Places count in rounds of two or more players with a
+  wager, the same rule as the rewards. The plate shows over your head, in the
+  players list and at the cabinets.
+- **Clothing.** A glowing tophat, a glowing mesh shirt and mesh pants (each
+  glowing in the colour you pick, the mesh see-through), light-up sneakers
+  whose soles flash as you walk, a 10 gallon hat, a sheriff's badge (in the
+  necklace slot), a sheriff's western shirt (collar, pockets, placket and pearl
+  snaps), and clown shoes that honk instead of footsteps - on both characters.
+- **Emotes and voice lines.** The finger gun (with a wink), a ballet
+  pirouette and the dap; "Bruh", "Six Seven" and the sponsored "Taco Bell",
+  which gives you 10 tickets instead of costing any - each line said in the
+  feminine or masculine voice, with its own gesture. What you unlock joins the
+  emote wheel after the eight everyone has.
+- **Rooms of your own.** An office (25,000 tickets) with sunlight through its
+  windows across the floor and up the walls, a medieval castle (50,000) with
+  flickering torches, banners and stained glass, and a beach front (100,000)
+  under the open sky and sun. Your room takes the place of the arcade's floor,
+  walls, ceiling and lamps for you alone; everyone walks the same arcade, its
+  cabinets and machines where they always are.
+- **The host's override.** In a lobby you host, 1025 on the number pad opens
+  everything for you to look at and wear, without a ticket spent; 1025 again
+  turns it off. Only the host's own game, on the host's computer.
+- **Pets coming next.** Puppies, kittens, lizards, snails, a tiger, a tiny
+  narwhal, a stegosaurus and a space alien are on the counter's first tab,
+  marked coming soon: they arrive with the next update.
+- **Fixes.** A lamp straight behind what you were looking at could leave a
+  black dot ringed in glow; it no longer does. The words at the top left and
+  the foot of the screen sit on a soft shade in a bright room.
+- A lobby's host and players need 0.3.0 together: the game talks a new
+  version of its protocol.
+
 ## 0.2.1
 
 **Wagers and rewards.**

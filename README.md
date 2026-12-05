@@ -8,8 +8,10 @@ character. One player hosts from their own computer and everyone else
 connects to that address. Every lobby keeps its own **accounts** (a name and
 a six-digit PIN) with each player's **tokens, tickets and prizes**: tokens
 come every day, and are wagered at the cabinets, whose rounds pay out by
-place. The cabinets' own mini-games come later; for now each runs the same
-stand-in, Lucky Draw, so the wagers can be played for real.
+place; tickets unlock cosmetics at the **prize counter** - nameplates,
+clothes, emotes, voice lines and whole rooms of your own. The cabinets' own
+mini-games come later; for now each runs the same stand-in, Lucky Draw, so
+the wagers can be played for real.
 
 Built in Java on OpenGL 3.3, from the engine of
 [Larson's Game](https://github.com/Larleeloo/Larsons-Game), with its own
@@ -35,7 +37,7 @@ networking, characters and room. The models come from the
 - [The game at a glance](#the-game-at-a-glance)
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
-  lobby, tokens and wagers, the wardrobe, the settings
+  lobby, tokens and wagers, the prize counter, the wardrobe, the settings
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
 - [Controls](#controls): keyboard and mouse, Xbox controller
@@ -64,8 +66,16 @@ networking, characters and room. The models come from the
 - **Tokens, tickets and prizes.** The first sign-in of each day brings 50 to
   200 tokens. Sit down at a cabinet, wager some and play: the places are
   paid in tokens, tickets and prizes by the reward table, more the more
-  players there are. No wager, no reward: with none you play for fun. Tickets will buy cosmetics, and prizes come
-  from the prize counter, once those open.
+  players there are. No wager, no reward: with none you play for fun.
+- **The prize counter.** Tickets unlock cosmetics there: a rainbow
+  nameplate, a glowing tophat, glowing mesh shirt and pants, light-up
+  sneakers, a 10 gallon hat, a sheriff's badge and shirt, clown shoes that
+  honk, the finger gun, ballet and dap emotes, three voice lines ("Bruh",
+  "Six Seven", and "Taco Bell", which pays you) and three rooms - an office,
+  a castle and a beach front - that only you see. The silver, gold and
+  platinum nameplates are won by finishing first or second often enough.
+  Pets are listed, coming in the next update. The host can open everything
+  to look at and wear with **1025** on the number pad.
 - **The arcade.** A room 30 by 20 metres: 29 arcade cabinets in rows, three
   pinball tables, an air hockey table, a claw machine, a prize counter with its
   shelves of plush, a token machine, a snack machine, a lit dance floor, a mirror
@@ -79,11 +89,12 @@ networking, characters and room. The models come from the
 - **Two characters, one wardrobe.** A feminine and a masculine mid-poly
   character, made from the 3D-Modeling repository's generic models with the
   same skeleton and proportions, so the generic models' animations carry
-  over: idle, walk, run, sprint, crouching, jumping, falling, and eight
-  emotes. 43 things to
-  wear in 12 slots - 9 hairstyles, 4 hats, 4 glasses, earrings, necklaces,
-  watches and bangles, 6 tops, 2 undershirts, 4 bottoms, 2 kinds of underwear,
-  3 socks and 3 shoes - each in the colours you pick; a face to choose (17 eye
+  over: idle, walk, run, sprint, crouching, jumping, falling, eight
+  emotes and the six to unlock. 51 things to
+  wear in 12 slots - 9 hairstyles, 6 hats, 4 glasses, earrings, necklaces,
+  watches and bangles, 8 tops, 2 undershirts, 5 bottoms, 2 kinds of underwear,
+  3 socks and 5 shoes, 8 of them unlocked at the prize counter - each in the
+  colours you pick; a face to choose (17 eye
   colours, 3 eyebrows, 3 noses, 3 mouths, 3 ears); and 22 skin colours, 10
   natural tones and 12 of the arcade's own (reds, greens, blues ...).
 - **Together.** Names over heads, chat (with what each player says over their
@@ -248,10 +259,11 @@ press. Walk up to something and look at it, and its name and what **E** (or
 - **A cabinet**: sit down at its game, with a wager to play for rewards
   ([Tokens and wagers](#tokens-and-wagers)). Its label says how many are there.
 - **The mirror** by the entrance, under the STYLE sign: the wardrobe.
-- **The token machine** says how many tokens you have, the **prize counter**
-  your tickets and prizes. The other machines (the snack machine, the claw
-  machine, the pinball tables, the air hockey table) are there to look at for
-  now.
+- **The prize counter**, in the back right corner: what tickets unlock
+  ([The prize counter](#the-prize-counter)).
+- **The token machine** says how many tokens you have. The other machines
+  (the snack machine, the claw machine, the pinball tables, the air hockey
+  table) are there to look at for now.
 
 Your tokens and tickets show at the top left, and each change - today's
 tokens, a wager staked, a reward - pops up as it happens.
@@ -263,7 +275,8 @@ lobby's news (who joined, who left) show in the arcade's pink.
 **Emotes**: hold **Q** (or **LB**) for the wheel, move the mouse (or the right
 stick) to one and let go; or press **1 - 8** (the d-pad's four on a
 controller). In first person the camera swings round in front for the length
-of the emote, so you see it too.
+of the emote, so you see it too. The emotes and voice lines you unlock at the
+prize counter join the wheel after the eight everyone has.
 
 **Who is here**: hold **Tab** (or **View**): everyone's name and ping.
 
@@ -280,10 +293,9 @@ you while it is open.
 
 **Tokens** are the arcade's money in each lobby. The first time your account
 signs in on a day (by the host's calendar) it gets **50 to 200 tokens**, at
-random. **Tickets** are won at the cabinets, to unlock cosmetics with once
-there are some to unlock; **prizes** are won too, to collect at the prize
-counter once it opens. All three belong to your account in that lobby: the
-host keeps them.
+random. **Tickets** are won at the cabinets, to unlock cosmetics with at the
+prize counter; **prizes** are won too. All three - and what you unlock - belong
+to your account in that lobby: the host keeps them.
 
 <p align="center">
   <img src="docs/arcade/cabinet.png" width="70%" alt="Sitting at a cabinet during a round of Lucky Draw: each player's wager and the number they drew, what each place would win, and Leave, which loses the wager">
@@ -335,6 +347,48 @@ listed wins nothing, and so does a player with no wager (the prizes and the
 "Players" is how many began the round. A game may bring its own table later
 (`tokens/RewardTable`); this one is `tokens/Rewards`.
 
+### The prize counter
+
+Walk up to the counter in the back right corner and press **E**. Its tabs
+hold each kind of thing to unlock - **Pets**, **Nameplates**, **Clothing**,
+**Emotes**, **Voice lines** and **Room layouts** - with what each costs, what
+you have and how near you are to each prize. Your character stands at the
+counter trying the chosen one on: wearing it, its nameplate over its head,
+playing the emote, saying the line, or standing in the room. **Unlock** asks
+the host, who takes the tickets and keeps what you unlocked with your account
+(with your tokens and tickets, in the host's accounts file); it goes on at
+once, and stays in the wardrobe for later.
+
+| What | Tickets |
+|---|---|
+| Rainbow shimmering nameplate | 5,000 |
+| Glowing tophat, glowing mesh shirt, glowing mesh pants (the glow in the colour you pick) | 10,000 each |
+| 10 gallon hat, sheriff's badge (in the necklace slot), sheriff's shirt | 10,000 each |
+| Clown shoes (they honk instead of footsteps) | 20,000 |
+| Light-up sneakers (the soles flash as you walk) | 30,000 |
+| Finger gun, ballet and dap emotes | 20,000 each |
+| "Bruh" / "Six Seven" voice lines | 10,000 / 20,000 |
+| "Taco Bell" voice line (sponsored) | gives you 10 |
+| Office room / medieval castle room / beach front room | 25,000 / 50,000 / 100,000 |
+| Silver nameplate | a prize: finish 2nd 100 times |
+| Gold nameplate | a prize: finish 1st 100 times |
+| Platinum nameplate | a prize: finish 1st 500 times |
+
+The prize nameplates count the places you finish in rounds of two or more
+players with a wager (the same rule as the rewards), and are yours the moment
+you reach them. The **rooms** change the arcade's floor, walls, ceiling and
+light round you - sunlight through office windows, torches on castle stone,
+the sea and the sky at the beach - for you alone: everyone else sees the
+arcade, or their own room, and the cabinets, machines and walls to bump into
+stay where they are for all. A room is put on (and taken off again) at the
+counter. The **pets** are listed and come with the next update.
+
+**The host's override**: in a lobby you host, type **1025** on the number
+pad and everything is open for you to try on and wear, without a ticket
+spent - to see what there is. 1025 again (or leaving) turns it off, and you
+are back to what your account has. It works only for the host's own game, on
+the host's computer.
+
 ### The wardrobe
 
 From the front screen (**Your look**), the lobby's mirror, or the menu. On the
@@ -343,8 +397,9 @@ your account's), the **body** (feminine or masculine), then the list of what
 can be changed - **skin**, **hair**, **eyes**, **eyebrows**, **nose**,
 **mouth**, **ears**, **hat**, **glasses**, **earrings**, **necklace**,
 **wrist**, **top**, **undershirt**, **bottoms**, **underwear**, **socks**,
-**shoes** - a dot by each one worn. Pick one to see its styles (and
-"none") and its colours. On the right, your character in front of the mirror:
+**shoes**, then your **nameplate** - a dot by each one worn. Pick one to see
+its styles (and "none") and its colours. What the prize counter unlocks shows
+with a padlock until you have it. On the right, your character in front of the mirror:
 drag (or the right stick) to turn it, the mouse wheel (or the triggers) to come
 closer. **Surprise me** picks a whole look at random, **Undo changes** puts the
 one you came in with back, **Done** keeps it - and everyone in the lobby sees
@@ -516,6 +571,8 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=cabinet`, `--open=cabinet+ready` | In the lobby: sat down at the nearest cabinet; with `ready`, wagering ten tokens and ready as soon as someone else sits there. |
 | `--open=accounts\|bans` | With `server`: the host's screen showing the accounts, or the bans. |
 | `--open=orbit\|crouch\|down` | In the lobby: the camera swung round to the front (looking at yourself), crouching, or looking down at your feet; several joined by `+` (`--open=crouch+down`). |
+| `--open=override` | In a lobby hosted here: the host's override on (as 1025), for the host and the program's bots, which then wear what can be unlocked. |
+| `--open=prizes:<kind>:<n>`, `--open=wheel:N`, `--open=wardrobe:N` | The prize counter at the n-th thing of a kind (`clothes`, `room`, `emote` ...); the emote wheel pointing at its N-th emote; the wardrobe at the N-th thing in its list. |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
 
@@ -530,6 +587,7 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 |---|---|---|
 | `lobby_feminine.glb`, `lobby_masculine.glb` | `lobby_characters.py` | The two characters: about 120,000 triangles each **with the whole wardrobe** - a player wears a small part of it, and only that is drawn. |
 | `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. |
+| `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
 
 Each is also saved there as a `.blend`, to open and change in Blender. After
@@ -547,18 +605,23 @@ java -cp <the game's classpath> com.larsons.game.tools.ModelSheet spec=sheet.txt
 
 Each line of the spec is one picture: `body | look | clip@seconds (or rest) | turn in degrees | framing | label`,
 where the look is the wardrobe's (`shirt=tee;pants=jeans;shoes=boots;shoes.color=7a5232`, with `hide=<part>`
-to leave a part out and see what is under it) and the framing is `full`, `upper`, `crotch`, `feet`,
-`lfoot`, `rfoot` or `eyes`. `models=` points it at freshly built `.glb` files instead of `assets/models/`.
+to leave a part out and see what is under it) and the framing is `full`, `upper`, `chest`, `crotch`,
+`feet`, `shoes` (both feet, wide enough for the clown shoes), `lfoot`, `rfoot` or `eyes`, and `lit=yes` in the look
+lights the light-up sneakers' soles. `models=` points it at freshly built `.glb` files instead of `assets/models/`.
 
 **The characters** are mid-poly versions of the generic feminine and masculine
 models: the same skeleton (Mixamo's bone names), proportions and UVs, the
 body's skin at about half its triangles, cut into regions (head, chest, belly,
-hips, arms, legs, feet ...) so that clothes can hide what they cover. Their 16
+hips, arms, legs, feet ...) so that clothes can hide what they cover. Their 24
 animations are made on that skeleton with the generic models' own animation
 machinery: the idle, the fall, the talk, the laugh, surprise, cry and anger
 are the generic models' own actions, carried over; the walk, run, sprint,
 crouch and jump are their gaits made again with the hands empty (Larson's
-Game's hold a sword and shield); the wave, the cheer and the dance are new.
+Game's hold a sword and shield); the wave, the cheer and the dance are new,
+and so are the prize counter's: the finger gun (with a wink), the ballet
+pirouette, the dap, a facepalm for "Bruh", a bell rung and two thumbs up for
+"Taco Bell", the weighing hands of "Six Seven", and a pat and a treat held out
+for the pets to come.
 Every wardrobe item is a part of
 the model named `<slot>_<style>` (`shirt_tee`, `hat_beanie` ...), skinned to the
 same skeleton, and says which regions it covers; the game shows the worn parts
@@ -576,7 +639,12 @@ kept when the script runs again (`--new-art` makes new placeholder art).
 `CABINET_*` (where a cabinet stands), `USE_*` (something to use, with its kind,
 label, reach and facing), and its lamps. The host sends the room's boxes to
 every player as they join, so the movement is the same on every computer
-whatever its copy of the model says.
+whatever its copy of the model says. Its floor, walls, ceiling, doors and
+posters are one part, `arcade_shell` (with its lamps marked `shell`), which
+is what a room from the prize counter takes the place of: that room's model
+brings its own surfaces and lamps (`flicker` on a flame's) and, on an empty
+named `THEME`, the light round it - the sky and ground light, the fog, the
+colour behind everything and, outdoors, the sun.
 
 ---
 
@@ -659,13 +727,17 @@ The tests run a host and players on real sockets on the test machine.
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 217 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 233 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), accounts over real sockets (making one, signing in, the daily
   tokens once a day, wrong PINs resting an account, a reset PIN, an account
   in use, bans, running out of tries, a round with wagers paid by the table,
-  the accounts kept when the lobby closes mid-round), every line of the
+  the accounts kept when the lobby closes mid-round), the prize counter over
+  real sockets (tickets spent, the sponsored line paying, prizes and pets
+  turned away, unlocks kept with the account, a look showing only what its
+  player owns, the host's override), the counter's catalogue and prices,
+  every room's model and light, every line of the
   reward table and its rounding, a cabinet's rounds (stakes, places,
   leaving mid-round, playing alone), PINs, the sealed sign-in, the
   encrypted accounts file (the wrong key, a missing key, a changed file, a
@@ -685,7 +757,10 @@ The tests run a host and players on real sockets on the test machine.
   against the others in the lobby.
 - **Each cabinet its own art**, painted on the template.
 - **Arcade music**: the music is still Larson's Game's for now.
-- **The prize counter**: tickets for cosmetics, and the prizes to collect.
+- **Pets** at the prize counter: puppies and kittens (ten breeds each), lizards,
+  snails, a tiger, a tiny narwhal, a stegosaurus and a space alien, following
+  you round the lobby; the puppies and kittens to pet and feed treats from the
+  snack machine.
 - Rewards for playing alone, and each game's own reward table where it needs
   one.
 - The machines working.

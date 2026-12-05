@@ -59,6 +59,30 @@ class VaultTest {
     }
 
     @Test
+    void whatWasUnlockedAndThePlacesForThePrizesComeBackToo() throws IOException {
+        Vault v = withAnAccount();
+        Account a = v.find("Larson");
+        assertTrue(a.unlock("hat_tophat"));
+        assertTrue(a.unlock("pet_puppy:3"));
+        assertFalse(a.unlock("hat_tophat"), "once is enough");
+        assertFalse(a.unlock(" "));
+        a.finished(1);
+        a.finished(1);
+        a.finished(2);
+        a.finished(3);
+        v.save();
+        byte[] onDisk = Files.readAllBytes(dir.resolve(Vault.VAULT));
+        assertFalse(new String(onDisk, StandardCharsets.ISO_8859_1).contains("tophat"), "sealed like the rest");
+        Account back = Vault.open(dir).find("Larson");
+        assertEquals(List.of("hat_tophat", "pet_puppy:3"), List.copyOf(back.unlocks()), "in the order they came");
+        assertTrue(back.unlocked("pet_puppy:3"));
+        assertFalse(back.unlocked("pet_puppy"), "a breed, not the whole kind");
+        assertEquals(2, back.firsts());
+        assertEquals(1, back.seconds());
+        assertEquals(1250, back.tickets());
+    }
+
+    @Test
     void theKeyIsForThisUserAlone() throws IOException {
         Vault.open(dir);
         Path key = dir.resolve(Vault.KEY);

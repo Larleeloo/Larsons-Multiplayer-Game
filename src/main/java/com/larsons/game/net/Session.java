@@ -7,6 +7,7 @@ import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.Predictor;
 import com.larsons.game.lobby.World;
+import com.larsons.game.tokens.Owned;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -88,6 +89,10 @@ public final class Session implements AutoCloseable {
     private Protocol.Wallet wallet;
     private final List<Protocol.Wallet> walletNews = new ArrayList<>();
     private final Map<String, Cabinet> cabinets = new LinkedHashMap<>();
+    private Protocol.Unlocks unlocks;
+    private Owned owned = Owned.NOTHING;
+    private int unlocksSeen;
+    private final List<Protocol.PetAction> petNews = new ArrayList<>();
 
     private Session(Client client) {
         this.client = client;
@@ -151,6 +156,15 @@ public final class Session implements AutoCloseable {
             case Client.WalletChanged w -> {
                 wallet = w.wallet();
                 if (!wallet.why().isBlank()) walletNews.add(wallet);
+            }
+            case Client.UnlocksChanged u -> {
+                unlocks = u.unlocks();
+                owned = unlocks.override() ? Owned.everything(unlocks.ids()) : Owned.of(unlocks.ids());
+                unlocksSeen++;
+            }
+            case Client.PetActed p -> {
+                petNews.add(p.action());
+                if (petNews.size() > 64) petNews.remove(0);
             }
             case Client.MatchChanged m -> {
                 if (m.state().seats().isEmpty()) cabinets.remove(m.state().cabinet());
@@ -288,6 +302,40 @@ public final class Session implements AutoCloseable {
     public List<Protocol.Wallet> takeWalletNews() {
         List<Protocol.Wallet> out = List.copyOf(walletNews);
         walletNews.clear();
+        return out;
+    }
+
+    // ------------------------------------------------------------------ cosmetics
+
+    /** What the player owns here ({@link Owned#NOTHING} before the host says). */
+    public Owned owned() {
+        return owned;
+    }
+
+    /** The host's last word on what the player owns (null before it says): the override, the firsts and seconds. */
+    public Protocol.Unlocks unlocks() {
+        return unlocks;
+    }
+
+    /** How many times the host has told what the player owns (to notice a change). */
+    public int unlocksCount() {
+        return unlocksSeen;
+    }
+
+    /** Unlock {@code id} at the prize counter. */
+    public void unlock(String id) {
+        client.unlock(id);
+    }
+
+    /** Pet (or feed) player {@code owner}'s pet. */
+    public void pet(int owner, int action) {
+        client.pet(owner, action);
+    }
+
+    /** Pets petted or fed since the last call, oldest first. */
+    public List<Protocol.PetAction> takePetNews() {
+        List<Protocol.PetAction> out = List.copyOf(petNews);
+        petNews.clear();
         return out;
     }
 

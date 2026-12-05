@@ -7,9 +7,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -42,6 +44,11 @@ public final class Assets implements AutoCloseable {
     private final int total;
     private RoomLayout layout;
     private long started = System.nanoTime();
+    // the rooms players unlock: read when first wanted (RoomTheme)
+    private final Map<String, Future<Model.Data>> themeReads = new HashMap<>();
+    private final Map<String, RoomTheme> themes = new HashMap<>();
+    private final Set<String> themesMissing = new HashSet<>();
+    private ExecutorService themePool;
 
     /** Start reading the models in {@code dir} ({@code assets/models}). */
     public Assets(Path dir) {
@@ -137,6 +144,56 @@ public final class Assets implements AutoCloseable {
         return layout;
     }
 
+    /**
+     * The room a player has unlocked, by name ({@code office}, {@code medieval},
+     * {@code beach}), once it is read and on the graphics card: null until then,
+     * and when its file is missing or cannot be read. The first call starts
+     * reading it in the background; a later one (each frame, on the window's
+     * thread) puts it on the card once it is read.
+     */
+    public RoomTheme theme(String name) {
+        if (!RoomTheme.valid(name) || themesMissing.contains(name)) return null;
+        RoomTheme t = themes.get(name);
+        if (t != null) return t;
+        Future<Model.Data> f = themeReads.get(name);
+        if (f == null) {
+            Path p = dir.resolve(RoomTheme.file(name));
+            if (!Files.isRegularFile(p)) {
+                themesMissing.add(name);
+                System.err.println("[arcade] no room " + p);
+                return null;
+            }
+            if (themePool == null) {
+                themePool = Executors.newSingleThreadExecutor(r -> {
+                    Thread th = new Thread(r, "room-reader");
+                    th.setDaemon(true);
+                    return th;
+                });
+            }
+            themeReads.put(name, themePool.submit(() -> Model.read(p)));
+            return null;
+        }
+        if (!f.isDone()) return null;
+        themeReads.remove(name);
+        try {
+            Model.Data d = f.get();
+            Model m = Model.upload(d);
+            models.put(RoomTheme.file(name), m);
+            t = RoomTheme.of(name, m, d.gltf());
+            themes.put(name, t);
+            System.out.printf("[arcade] room %s: %d parts, %,d triangles, %d lamps%n", name, m.parts.size(),
+                    m.triangles(), t.lamps.size());
+            return t;
+        } catch (ExecutionException | RuntimeException ex) {
+            Throwable why = ex instanceof ExecutionException ee && ee.getCause() != null ? ee.getCause() : ex;
+            themesMissing.add(name);
+            System.err.println("[arcade] cannot load the room " + name + ": " + why);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+        return null;
+    }
+
     /** The body a look is built on (its model), or null while it is loading or when it is missing. */
     public Avatar.Body body(String body) {
         Avatar.Body b = bodies.get(Appearance.MASCULINE.equals(body) ? Appearance.MASCULINE : Appearance.FEMININE);
@@ -146,6 +203,7 @@ public final class Assets implements AutoCloseable {
     @Override
     public void close() {
         pool.shutdownNow();
+        if (themePool != null) themePool.shutdownNow();
         for (Model m : models.values()) m.close();
         models.clear();
     }

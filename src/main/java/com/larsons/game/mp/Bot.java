@@ -8,6 +8,7 @@ import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Session;
 import com.larsons.game.tokens.Match;
+import com.larsons.game.tokens.Unlockables;
 
 import java.util.Random;
 import java.util.Set;
@@ -52,6 +53,8 @@ final class Bot implements AutoCloseable {
     private World.Usable cabinet;
     private boolean seated;
     private double heading, nextLook;
+    /** Whether the host's override is on for it ({@code --open=override}: everything it asks to wear shown). */
+    boolean overridden;
 
     /**
      * Player number {@code n}, joining {@code host}:{@code port} once {@code
@@ -68,9 +71,30 @@ final class Bot implements AutoCloseable {
         this.base = NAMES[n % NAMES.length];
         this.name = base;
         String body = random.nextBoolean() ? Appearance.FEMININE : Appearance.MASCULINE;
-        this.look = Cosmetics.random(body, random);
+        this.look = dressUp(Cosmetics.random(body, random), random);
         wait = 0.5 + random.nextDouble() * 2;
         hello = random.nextDouble() < 0.6 ? 1 + random.nextDouble() * 3 : -1;
+    }
+
+    /**
+     * {@code look} with a nameplate and now and then something from the prize
+     * counter: a bot has none of it unlocked, so the host shows it only under
+     * its override ({@code --open=override}), for pictures of them.
+     */
+    private static Appearance dressUp(Appearance look, Random random) {
+        Appearance out = look;
+        if (random.nextDouble() < 0.75) out = out.with(Unlockables.PLATE, Plates.ALL[random.nextInt(Plates.ALL.length)]);
+        if (random.nextDouble() < 0.5) {
+            java.util.List<Unlockables.Item> clothes = Unlockables.of(Unlockables.Kind.CLOTHES);
+            Unlockables.Item i = clothes.get(random.nextInt(clothes.size()));
+            out = out.with(i.slot(), i.style());
+        }
+        return Cosmetics.clean(out);
+    }
+
+    /** Its player's number in the lobby (0: not in yet). */
+    int id() {
+        return session != null && session.joined() ? session.myId() : 0;
     }
 
     void update(double dt) {
