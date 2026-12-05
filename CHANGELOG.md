@@ -9,6 +9,37 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.4.0
+
+**Pets: adopt one at the prize counter, and it follows you round the lobby.**
+
+- **Eight kinds to adopt**, on the prize counter's first tab: a puppy
+  (10,000 tickets) in ten breeds - Golden Retriever, Black Labrador,
+  Dalmatian, Corgi, Beagle, Husky, Pug, German Shepherd, Dachshund and Shiba
+  Inu; a kitten (10,000) in ten - Orange Tabby, Siamese, Black Cat, Calico,
+  Tuxedo, Russian Blue, Bengal, Sphynx, Scottish Fold and Maine Coon; a
+  lizard (20,000) in three colours; a snail (7,500) in five, which hurries
+  to keep up; a full-sized tiger (75,000); a tiny narwhal (200,000) in three
+  colours, swimming through the air beside you; a tiny stegosaurus (500,000)
+  in three; and a space alien (1,000,000) in twenty glowing patterns.
+- **A surprise each time.** Adopting gives you a breed or colour of that pet
+  you have not got yet, picked at random by the host, and adopting again
+  another, until you have them all. The host keeps them with your account.
+- **One out with you at a time.** The counter shows the one chosen beside
+  your character: step through the ones you have with < and >, and take the
+  one shown out with you, or leave it at home. Under the host's override
+  (1025) every breed is there to choose.
+- **It follows you.** Along the way you went, at a walk, a trot or a gallop
+  to keep up; it comes to your side when you stop, sits, then lies down for
+  a rest, and hops when you jump beside it. Everyone sees everyone's pet.
+- **Petting and treats.** Walk up to a puppy or a kitten (yours or anyone's)
+  and press E (or X) to pet it: it turns to you, happy. The snack machine
+  drops a treat; with it in hand, E feeds a puppy or a kitten instead.
+- The models are mid-poly (about 10,000 triangles each) and fully animated:
+  walk, run, sprint, idle, sit, lie and jump, and for the puppies and
+  kittens happy and eat.
+- A lobby's host and players need 0.4.0 together.
+
 ## 0.3.0
 
 **The prize counter: cosmetics for tickets and for winning.**

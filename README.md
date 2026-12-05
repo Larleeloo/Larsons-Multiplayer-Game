@@ -8,8 +8,9 @@ character. One player hosts from their own computer and everyone else
 connects to that address. Every lobby keeps its own **accounts** (a name and
 a six-digit PIN) with each player's **tokens, tickets and prizes**: tokens
 come every day, and are wagered at the cabinets, whose rounds pay out by
-place; tickets unlock cosmetics at the **prize counter** - nameplates,
-clothes, emotes, voice lines and whole rooms of your own. The cabinets' own
+place; tickets unlock cosmetics at the **prize counter** - pets that follow
+you round, nameplates, clothes, emotes, voice lines and whole rooms of your
+own. The cabinets' own
 mini-games come later; for now each runs the same stand-in, Lucky Draw, so
 the wagers can be played for real.
 
@@ -37,14 +38,14 @@ networking, characters and room. The models come from the
 - [The game at a glance](#the-game-at-a-glance)
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
-  lobby, tokens and wagers, the prize counter, the wardrobe, the settings
+  lobby, tokens and wagers, the prize counter, pets, the wardrobe, the settings
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
 - [Controls](#controls): keyboard and mouse, Xbox controller
 - [Sharing the game](#sharing-the-game): the zip for friends
 - [A lobby with no window](#a-lobby-with-no-window): the dedicated server
 - [Trying things out](#trying-things-out): bots, and the command line's options
-- [The models](#the-models): the characters, the cosmetics, the room, the cabinet
+- [The models](#the-models): the characters, the cosmetics, the pets, the room, the cabinet
 - [How the multiplayer works](#how-the-multiplayer-works)
 - [Under the hood](#under-the-hood): drawing, speed, the code, the tests
 - [What comes next](#what-comes-next)
@@ -67,15 +68,21 @@ networking, characters and room. The models come from the
   200 tokens. Sit down at a cabinet, wager some and play: the places are
   paid in tokens, tickets and prizes by the reward table, more the more
   players there are. No wager, no reward: with none you play for fun.
-- **The prize counter.** Tickets unlock cosmetics there: a rainbow
+- **The prize counter.** Tickets unlock cosmetics there: pets, a rainbow
   nameplate, a glowing tophat, glowing mesh shirt and pants, light-up
   sneakers, a 10 gallon hat, a sheriff's badge and shirt, clown shoes that
   honk, the finger gun, ballet and dap emotes, three voice lines ("Bruh",
   "Six Seven", and "Taco Bell", which pays you) and three rooms - an office,
   a castle and a beach front - that only you see. The silver, gold and
   platinum nameplates are won by finishing first or second often enough.
-  Pets are listed, coming in the next update. The host can open everything
-  to look at and wear with **1025** on the number pad.
+  The host can open everything to look at and wear with **1025** on the
+  number pad.
+- **Pets.** Adopt one at the prize counter and it follows you round the
+  lobby: puppies and kittens (ten breeds each, to pet and to feed treats from
+  the snack machine), lizards, snails, a full-sized tiger, tiny narwhals that
+  swim through the air, tiny stegosaurs and a space alien in twenty glowing
+  patterns. Each adoption is a breed or colour you have not got yet, picked
+  at random; you choose which one goes out with you.
 - **The arcade.** A room 30 by 20 metres: 29 arcade cabinets in rows, three
   pinball tables, an air hockey table, a claw machine, a prize counter with its
   shelves of plush, a token machine, a snack machine, a lit dance floor, a mirror
@@ -261,9 +268,12 @@ press. Walk up to something and look at it, and its name and what **E** (or
 - **The mirror** by the entrance, under the STYLE sign: the wardrobe.
 - **The prize counter**, in the back right corner: what tickets unlock
   ([The prize counter](#the-prize-counter)).
-- **The token machine** says how many tokens you have. The other machines
-  (the snack machine, the claw machine, the pinball tables, the air hockey
-  table) are there to look at for now.
+- **A puppy or a kitten** - yours or anyone's: pet it, or feed it the treat
+  in your hand ([Pets](#pets)).
+- **The token machine** says how many tokens you have, and **the snack
+  machine** drops a treat for a puppy or a kitten. The other machines (the
+  claw machine, the pinball tables, the air hockey table) are there to look
+  at for now.
 
 Your tokens and tickets show at the top left, and each change - today's
 tokens, a wager staked, a reward - pops up as it happens.
@@ -381,13 +391,49 @@ light round you - sunlight through office windows, torches on castle stone,
 the sea and the sky at the beach - for you alone: everyone else sees the
 arcade, or their own room, and the cabinets, machines and walls to bump into
 stay where they are for all. A room is put on (and taken off again) at the
-counter. The **pets** are listed and come with the next update.
+counter. The **pets** are below.
 
 **The host's override**: in a lobby you host, type **1025** on the number
 pad and everything is open for you to try on and wear, without a ticket
 spent - to see what there is. 1025 again (or leaving) turns it off, and you
 are back to what your account has. It works only for the host's own game, on
 the host's computer.
+
+### Pets
+
+<p align="center">
+  <img src="docs/arcade/prize-counter.png" width="49%" alt="The prize counter's Pets tab just after adopting: a Shiba Inu puppy, the third of ten breeds, sitting beside the character, and the toast Adopted: a Shiba Inu puppy!">
+  <img src="docs/arcade/pets.png" width="49%" alt="A full-sized tiger following its owner past the claw machine">
+</p>
+
+On the prize counter's **Pets** tab, **Adopt** asks the host for one: you get a
+breed (or colour, or pattern) of it you have not got yet, picked at random, and
+adopting again gets you another, until you have them all. The counter shows the
+one chosen standing beside your character: **<** and **>** step through the ones
+you have (before you have any, through every one there is, to look at), **Take it
+with you** sends the one shown out with you - one pet at a time - and **Leave it
+at home** keeps it in. Under the host's override every breed is there to choose.
+
+| Pet | Tickets | Breeds, colours or patterns |
+|---|---|---|
+| Puppy | 10,000 | 10: Golden Retriever, Black Labrador, Dalmatian, Corgi, Beagle, Husky, Pug, German Shepherd, Dachshund, Shiba Inu |
+| Kitten | 10,000 | 10: Orange Tabby, Siamese, Black Cat, Calico, Tuxedo, Russian Blue, Bengal, Sphynx, Scottish Fold, Maine Coon |
+| Lizard | 20,000 | 3: Emerald, Sapphire, Ember |
+| Snail (it hurries) | 7,500 | 5: Garden, Candy Pink, Ocean Blue, Sunshine, Lilac |
+| Tiger (full-sized) | 75,000 | 1: Bengal Tiger |
+| Tiny Narwhal (swims through the air beside you) | 200,000 | 3: Arctic, Bubblegum, Lagoon |
+| Stegosaurus (tiny) | 500,000 | 3: Fern, Violet, Sunset |
+| Space Alien | 1,000,000 | 20 glowing patterns: Nebula, Aurora, Toxic Glow, Galaxy Swirl, Neon Tiger, Holographic, Lava Lamp, Electric Zebra, Cosmic Leopard, Checker Pop, Circuit, Rainbow Bands, Starfield, Plasma, Coral Reef, Frostbite, Gold Leaf, Ultra Camo, Candy Stripe, Void Bloom |
+
+Your pet follows you round the lobby, along the way you went: it walks, trots
+or gallops to keep up, comes to your side when you stop, sits after a few
+seconds and lies down for a rest after a while, and hops when you jump beside
+it. Lose it (a long way off, or up on something) and it comes back to you.
+Everyone sees everyone's pet. Walk up to a **puppy or a kitten** - yours or
+anyone's - and press **E** (or **X**) to pet it: it turns to you, happy. The
+**snack machine** drops a treat; with it in hand, **E** by a puppy or a kitten
+feeds it instead. Each pet you adopt will also be yours to play as in the
+cabinets' games, once they come.
 
 ### The wardrobe
 
@@ -572,7 +618,8 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=accounts\|bans` | With `server`: the host's screen showing the accounts, or the bans. |
 | `--open=orbit\|crouch\|down` | In the lobby: the camera swung round to the front (looking at yourself), crouching, or looking down at your feet; several joined by `+` (`--open=crouch+down`). |
 | `--open=override` | In a lobby hosted here: the host's override on (as 1025), for the host and the program's bots, which then wear what can be unlocked. |
-| `--open=prizes:<kind>:<n>`, `--open=wheel:N`, `--open=wardrobe:N` | The prize counter at the n-th thing of a kind (`clothes`, `room`, `emote` ...); the emote wheel pointing at its N-th emote; the wardrobe at the N-th thing in its list. |
+| `--open=prizes:<kind>:<n>`, `--open=wheel:N`, `--open=wardrobe:N` | The prize counter at the n-th thing of a kind (`pet`, `clothes`, `room`, `emote` ...), and with `:buy` after it (`--open=prizes:pet:0:buy`) asking the host for it at once (adopting a pet); the emote wheel pointing at its N-th emote; the wardrobe at the N-th thing in its list. |
+| `--open=walk\|run\|petting\|treat\|petcam` | In the lobby: going round in a wide circle at a walk or a run (your pet following); turned to your own pet, petting it now and then (`treat`: with a treat in hand, so it is fed); the camera close on your own pet. |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
 
@@ -589,6 +636,7 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 | `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. |
 | `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
+| `pets/pet_<kind>_<n>.glb` (`pet_puppy_0.glb` ... `pet_alien_19.glb`, 55 in all) | `lobby_pets.py` (with `pets_*.py`) | The pets, one file a breed, colour or pattern (`n` counts from 0 in the prize counter's order): about 10,000 triangles each, skinned, with their walk, run, sprint, idle, sit, lie and jump (and, for the puppies and kittens, happy and eat), and their speeds and size in the armature's extras. |
 
 Each is also saved there as a `.blend`, to open and change in Blender. After
 running a script again, copy its `.glb` from `multiplayer_lobby/export/` into
@@ -608,6 +656,8 @@ where the look is the wardrobe's (`shirt=tee;pants=jeans;shoes=boots;shoes.color
 to leave a part out and see what is under it) and the framing is `full`, `upper`, `chest`, `crotch`,
 `feet`, `shoes` (both feet, wide enough for the clown shoes), `lfoot`, `rfoot` or `eyes`, and `lit=yes` in the look
 lights the light-up sneakers' soles. `models=` points it at freshly built `.glb` files instead of `assets/models/`.
+A pet's tile is `pet:pets/pet_puppy_0.glb | variant=0 | clip@seconds | turn | framing | label`, framed `full`,
+`top` (from above), `head`, `ears`, `feet` or `@<bone>` (close on that bone, as `@shell`).
 
 **The characters** are mid-poly versions of the generic feminine and masculine
 models: the same skeleton (Mixamo's bone names), proportions and UVs, the
@@ -621,12 +671,19 @@ Game's hold a sword and shield); the wave, the cheer and the dance are new,
 and so are the prize counter's: the finger gun (with a wink), the ballet
 pirouette, the dap, a facepalm for "Bruh", a bell rung and two thumbs up for
 "Taco Bell", the weighing hands of "Six Seven", and a pat and a treat held out
-for the pets to come.
+for the puppies and kittens.
 Every wardrobe item is a part of
 the model named `<slot>_<style>` (`shirt_tee`, `hat_beanie` ...), skinned to the
 same skeleton, and says which regions it covers; the game shows the worn parts
 and the skin nothing covers, and tints each with the player's colours (the
 textures are neutral for that).
+
+**The pets** are built in Blender from smooth shapes blended together into one
+skin, its coat (or shell, scales or pattern) painted texel by texel with soft
+shading in its creases, then rigged and animated by the script: a breed changes
+the shape, the coat and the gait. The puppies, kittens, tiger and stegosaurs
+share one four-legged body plan, and the lizard, the snail, the narwhal and the
+alien each have their own.
 
 **The cabinet** is one model the room repeats: a cabinet's side art and its
 screen are two textures (`arcade_cabinet_art.png`, `arcade_cabinet_screen.png`
@@ -727,16 +784,18 @@ The tests run a host and players on real sockets on the test machine.
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 233 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 235 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), accounts over real sockets (making one, signing in, the daily
   tokens once a day, wrong PINs resting an account, a reset PIN, an account
   in use, bans, running out of tries, a round with wagers paid by the table,
   the accounts kept when the lobby closes mid-round), the prize counter over
-  real sockets (tickets spent, the sponsored line paying, prizes and pets
-  turned away, unlocks kept with the account, a look showing only what its
-  player owns, the host's override), the counter's catalogue and prices,
+  real sockets (tickets spent, the sponsored line paying, prizes turned
+  away, unlocks kept with the account, a look showing only what its player
+  owns, the host's override, each pet adopted a breed not had yet until there
+  are none left), the counter's catalogue and prices, every pet's model (each
+  breed's file, its clips, its speeds and size),
   every room's model and light, every line of the
   reward table and its rounding, a cabinet's rounds (stakes, places,
   leaving mid-round, playing alone), PINs, the sealed sign-in, the
@@ -757,10 +816,8 @@ The tests run a host and players on real sockets on the test machine.
   against the others in the lobby.
 - **Each cabinet its own art**, painted on the template.
 - **Arcade music**: the music is still Larson's Game's for now.
-- **Pets** at the prize counter: puppies and kittens (ten breeds each), lizards,
-  snails, a tiger, a tiny narwhal, a stegosaurus and a space alien, following
-  you round the lobby; the puppies and kittens to pet and feed treats from the
-  snack machine.
+- **Pets as characters to play** in the cabinets' games, once they come:
+  each pet adopted is yours to play as there.
 - Rewards for playing alone, and each game's own reward table where it needs
   one.
 - The machines working.
