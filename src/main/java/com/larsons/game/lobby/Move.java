@@ -57,6 +57,15 @@ public final class Move {
         s.pitch = (float) Math.max(-1.45, Math.min(1.45, in.pitch));
         boolean pressed = in.has(PlayerInput.JUMP) && (s.lastButtons & PlayerInput.JUMP) == 0;
         s.lastButtons = in.buttons;
+        if (s.seated) {
+            // in a chair: held there (the host stands them up), the head free to look round
+            s.vx = s.vy = s.vz = 0;
+            s.onGround = true;
+            s.crouching = s.sprinting = s.walking = false;
+            s.emote = 0;
+            s.emoteLeft = 0;
+            return;
+        }
 
         // crouching: down at once, up only where there is room to stand
         if (in.has(PlayerInput.CROUCH)) {
@@ -281,7 +290,48 @@ public final class Move {
         s.pitch = 0;
         s.onGround = true;
         s.crouching = s.sprinting = s.walking = false;
+        s.seated = false;
         s.emote = 0;
         s.emoteLeft = 0;
+    }
+
+    /** Sit {@code s} in chair {@code at}: still, facing the way the chair does, the look turned that way too. */
+    public static void sit(PlayerState s, World.Seat at) {
+        s.x = at.x();
+        s.y = at.y();
+        s.z = at.z();
+        s.vx = s.vy = s.vz = 0;
+        s.seated = true;
+        s.seatYaw = (float) at.yaw();
+        s.onGround = true;
+        s.crouching = s.sprinting = s.walking = false;
+        s.emote = 0;
+        s.emoteLeft = 0;
+    }
+
+    /**
+     * Stand {@code s} up from chair {@code at}: on their feet a step behind it (or to a side, or
+     * wherever there is room), facing the table still.
+     */
+    public static void standUp(World w, PlayerState s, World.Seat at) {
+        double bx = -StrictMath.sin(at.yaw()), bz = -StrictMath.cos(at.yaw());
+        double rx = -bz, rz = bx;
+        double[][] tries = {{bx, bz, 0.75}, {bx, bz, 1.0}, {bx + rx, bz + rz, 0.75}, {bx - rx, bz - rz, 0.75},
+                {bx, bz, 1.4}, {rx, rz, 0.9}, {-rx, -rz, 0.9}};
+        s.seated = false;
+        s.vx = s.vy = s.vz = 0;
+        for (double[] t : tries) {
+            double len = StrictMath.hypot(t[0], t[1]);
+            double x = at.x() + t[0] / len * t[2], z = at.z() + t[1] / len * t[2];
+            if (fits(w, x, at.y(), z, HEIGHT)) {
+                s.x = x;
+                s.y = at.y();
+                s.z = z;
+                return;
+            }
+        }
+        s.x = at.x() + bx * 1.0;
+        s.y = at.y();
+        s.z = at.z() + bz * 1.0;
     }
 }

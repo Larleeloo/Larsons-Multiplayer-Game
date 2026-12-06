@@ -19,14 +19,16 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /**
- * The arcade's models - the room, its cabinet, the casino through its doorway
+ * The arcade's models - the room, its cabinet, the casino through its doorway (and the cards and
+ * chips its poker tables deal: {@link TableProps})
  * and the two bodies - read and decoded on background threads while the window
  * is already up, then put on the graphics card one a frame ({@link #pump}, on
  * the window's thread).
  *
  * <p>A model that is missing or cannot be read is reported and left out: the
  * room falls back to the plain one ({@link RoomLayout#fallback}), a missing
- * casino leaves its doorway a door frame, a body that is missing draws nothing.
+ * casino leaves its doorway a door frame, missing cards and chips leave its tables bare (the hand
+ * is still played, on the screen), a body that is missing draws nothing.
  */
 public final class Assets implements AutoCloseable {
 
@@ -64,7 +66,7 @@ public final class Assets implements AutoCloseable {
             t.setDaemon(true);
             return t;
         });
-        List<String> files = List.of(ROOM, CABINET, CASINO, bodyFile(Appearance.FEMININE),
+        List<String> files = List.of(ROOM, CABINET, CASINO, TableProps.FILE, bodyFile(Appearance.FEMININE),
                 bodyFile(Appearance.MASCULINE));
         for (String f : files) {
             Path p = dir.resolve(f);
@@ -154,6 +156,11 @@ public final class Assets implements AutoCloseable {
     /** The casino's model (drawn where the layout's casino area puts it), or null. */
     public Model casino() {
         return models.get(CASINO);
+    }
+
+    /** The cards, chips and dealer's button of the casino's poker tables ({@link TableProps}), or null. */
+    public Model pokerProps() {
+        return models.get(TableProps.FILE);
     }
 
     /** The room's layout: where it is solid, the spawns, the cabinets, the lamps (once read). */

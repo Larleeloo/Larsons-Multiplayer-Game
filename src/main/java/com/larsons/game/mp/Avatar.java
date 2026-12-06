@@ -61,7 +61,7 @@ public final class Avatar {
         public final Model model;
         public final Set<String> parts;
         public final Map<String, List<String>> covers = new HashMap<>();
-        final Clip idle, walk, run, sprint, crouchIdle, crouchWalk, jump, fall;
+        final Clip idle, walk, run, sprint, crouchIdle, crouchWalk, jump, fall, sit;
         final Map<Emote, Clip> emotes = new LinkedHashMap<>();
         final int hips;
 
@@ -84,6 +84,7 @@ public final class Avatar {
             crouchWalk = model.clip("crouch_walk");
             jump = model.clip("jump");
             fall = model.clip("fall");
+            sit = model.clip("sit");
             for (Emote e : Emote.values()) {
                 Clip c = model.clip(e.clip);
                 if (c != null) emotes.put(e, c);
@@ -92,7 +93,7 @@ public final class Avatar {
         }
     }
 
-    private enum Mode { MOVE, CROUCH, AIR, EMOTE }
+    private enum Mode { MOVE, CROUCH, AIR, EMOTE, SIT }
 
     private final Body body;
     private final Skeleton sk;
@@ -101,12 +102,14 @@ public final class Avatar {
     private final Map<String, float[]> tints = new HashMap<>();
     private final float[] pose, target, a, b, from, world, skin;
     private final float[] matrix = new float[16];
+    /** Where in the sitting loop this one is (so a table of them does not breathe as one). */
+    private final double sitOffset = Math.random() * 4;
 
     private Mode mode = Mode.MOVE;
     private double fade;
     /** The walk cycle's place, 0..1: the same for every gait, so the feet stay in step as they blend. */
     private double phase;
-    private double idleTime, crouchTime, airTime, emoteTime, groundTime;
+    private double idleTime, crouchTime, airTime, emoteTime, groundTime, sitTime;
     private Emote emote;
     private int emoteSeq = -1;
     private double bodyYaw;
@@ -246,7 +249,8 @@ public final class Avatar {
             emoteSeq = s.emoteSeq;
         }
         emote = e;
-        Mode want = !s.onGround && airTime > 0.06 ? Mode.AIR
+        Mode want = s.seated ? Mode.SIT
+                : !s.onGround && airTime > 0.06 ? Mode.AIR
                 : emote != null && body.emotes.containsKey(emote) && speed < 0.6 ? Mode.EMOTE
                 : s.crouching ? Mode.CROUCH : Mode.MOVE;
         if (want != mode) {
@@ -261,6 +265,7 @@ public final class Avatar {
         idleTime += dt;
         crouchTime += dt;
         emoteTime += dt;
+        sitTime += dt;
         boolean backward = speed > 0.3 && Math.abs(wrap(moveYaw - s.yaw)) > Math.toRadians(100);
         sk.rest(target);
         switch (mode) {
@@ -270,6 +275,11 @@ public final class Avatar {
                     new Clip[]{body.crouchWalk != null ? body.crouchWalk : body.walk},
                     new double[]{Move.CROUCH_SPEED});
             case AIR -> air();
+            case SIT -> {
+                // in a chair: sitting, each player at their own point in the loop (no table of them breathing as one)
+                Clip c = body.sit != null ? body.sit : body.idle;
+                if (c != null) c.sample((float) (sitTime + sitOffset), true, target);
+            }
             case EMOTE -> {
                 Clip c = body.emotes.get(emote);
                 boolean loop = c.duration < emote.seconds - 0.05;
@@ -374,6 +384,11 @@ public final class Avatar {
 
     /** Which way the body faces: where it moves (backward: ahead), or, standing, where it looks once that is far round. */
     private void turn(double dt, PlayerState s) {
+        if (s.seated) {
+            // the way the chair faces, at once (they were put there)
+            bodyYaw = wrap(s.seatYaw);
+            return;
+        }
         double want;
         double rate;
         if (speed > 0.4 && mode != Mode.EMOTE) {

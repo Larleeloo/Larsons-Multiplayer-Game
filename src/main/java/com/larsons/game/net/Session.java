@@ -45,6 +45,19 @@ public final class Session implements AutoCloseable {
         }
     }
 
+    /** A casino table as last heard, and when ({@link System#nanoTime}): its seconds left count down from then. */
+    public record Table(Protocol.TableState state, long heard) {
+        /** Seconds left of its countdown, turn or results now. */
+        public double left() {
+            return Math.max(0, state.left() - (System.nanoTime() - heard) / 1e9);
+        }
+
+        /** The seat {@code id} sits in, or null. */
+        public Protocol.TableSeat seatOf(int id) {
+            return state.seatOf(id);
+        }
+    }
+
     /** Someone in the lobby. */
     public static final class Person {
         public final int id;
@@ -101,6 +114,7 @@ public final class Session implements AutoCloseable {
     private Protocol.Wallet wallet;
     private final List<Protocol.Wallet> walletNews = new ArrayList<>();
     private final Map<String, Cabinet> cabinets = new LinkedHashMap<>();
+    private final Map<String, Table> tables = new LinkedHashMap<>();
     private Protocol.Unlocks unlocks;
     private Owned owned = Owned.NOTHING;
     private int unlocksSeen;
@@ -197,6 +211,7 @@ public final class Session implements AutoCloseable {
                     jukeboxListings++;
                 }
             }
+            case Client.TableChanged t -> tables.put(t.state().id(), new Table(t.state(), t.received()));
             case Client.MatchChanged m -> {
                 if (m.state().seats().isEmpty()) cabinets.remove(m.state().cabinet());
                 else cabinets.put(m.state().cabinet(), new Cabinet(m.state(), m.received()));
@@ -422,6 +437,42 @@ public final class Session implements AutoCloseable {
     public Cabinet myCabinet() {
         for (Cabinet c : cabinets.values()) if (c.seat(myId) != null) return c;
         return null;
+    }
+
+    /** Every casino table, as last heard, by its id. */
+    public Map<String, Table> tables() {
+        return Collections.unmodifiableMap(tables);
+    }
+
+    /** Casino table {@code id}, or null (none heard of). */
+    public Table table(String id) {
+        return tables.get(id);
+    }
+
+    /** The table the player sits at, or null. */
+    public Table myTable() {
+        for (Table t : tables.values()) if (t.seatOf(myId) != null) return t;
+        return null;
+    }
+
+    /** Sit down at casino table {@code id} (the host picks the free chair nearest the player). */
+    public void sitAtTable(String id) {
+        client.table(id, Protocol.TABLE_SIT, 0);
+    }
+
+    /** Get up from casino table {@code id} (folding a hand the player is in). */
+    public void leaveTable(String id) {
+        client.table(id, Protocol.TABLE_LEAVE, 0);
+    }
+
+    /** Ready (or not) for the next hand at casino table {@code id}. */
+    public void tableReady(String id, boolean ready) {
+        client.table(id, ready ? Protocol.TABLE_READY : Protocol.TABLE_NOT_READY, 0);
+    }
+
+    /** A move in the hand at table {@code id}: {@code casino/Holdem}'s FOLD, CHECK, CALL, RAISE (to {@code amount}), ALL_IN. */
+    public void tableAct(String id, int action, long amount) {
+        client.table(id, action, amount);
     }
 
     /** Sit down at cabinet {@code id}'s game. */

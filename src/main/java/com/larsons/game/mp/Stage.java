@@ -52,6 +52,8 @@ public final class Stage {
     private int camRoom;
     private World.Portal door;
     private boolean doorOpen;
+    /** What lies on the casino's tables this frame (the cards and chips), set before each {@link #begin}; null: none. */
+    private java.util.function.Consumer<Renderer> onTables;
 
     public Stage(Renderer renderer, Assets assets) {
         this.renderer = renderer;
@@ -92,6 +94,15 @@ public final class Stage {
      */
     public void theme(String name) {
         themeWanted = name;
+    }
+
+    /**
+     * What to draw on the casino's tables in the next frame (its cards and chips: {@link TableProps}),
+     * drawn with the casino wherever it is seen - in its room, or through the doorway. Once a frame,
+     * like {@link #theme}.
+     */
+    public void onTables(java.util.function.Consumer<Renderer> draw) {
+        onTables = draw;
     }
 
     /** The unlocked room shown in the last frame, or null. */
@@ -242,6 +253,7 @@ public final class Stage {
             doorOpen = true;
         }
         renderer.pen();
+        onTables = null;
     }
 
     private static boolean isCasino(World w, int room) {
@@ -255,6 +267,7 @@ public final class Stage {
             for (Renderer.Light l : casinoLamps) renderer.light(l);
             Model casino = assets.casino();
             if (casino != null) renderer.draw(casino, casinoAt, null, null, null, 1);
+            if (onTables != null) onTables.accept(renderer);
             return;
         }
         for (Renderer.Light l : lamps) renderer.light(l);

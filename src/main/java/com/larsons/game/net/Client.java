@@ -47,7 +47,11 @@ public final class Client implements AutoCloseable {
 
     /** Something that happened, for the game's thread. */
     public sealed interface Event permits Welcomed, Joined, Left, Look, Chat, Pings, Snap, Ended, SignInAsked,
-            SignInFailed, WalletChanged, MatchChanged, UnlocksChanged, PetActed, JukeboxChanged, JukeboxListed {}
+            SignInFailed, WalletChanged, MatchChanged, UnlocksChanged, PetActed, JukeboxChanged, JukeboxListed,
+            TableChanged {}
+
+    /** A casino table changed (as this player is told it), and when it was heard ({@link System#nanoTime}). */
+    public record TableChanged(Protocol.TableState state, long received) implements Event {}
 
     /** What the jukebox plays and what waits changed, and when it was heard ({@link System#nanoTime}). */
     public record JukeboxChanged(Protocol.JukeboxState state, long received) implements Event {}
@@ -241,6 +245,7 @@ public final class Client implements AutoCloseable {
                 case Protocol.S_SIGN_IN_FAILED -> events.add(new SignInFailed(Protocol.SignInFailed.decode(r)));
                 case Protocol.S_WALLET -> events.add(new WalletChanged(Protocol.Wallet.decode(r)));
                 case Protocol.S_MATCH -> events.add(new MatchChanged(Protocol.MatchState.decode(r), System.nanoTime()));
+                case Protocol.S_TABLE -> events.add(new TableChanged(Protocol.TableState.decode(r), System.nanoTime()));
                 case Protocol.S_UNLOCKS -> events.add(new UnlocksChanged(Protocol.Unlocks.decode(r)));
                 case Protocol.S_PET -> events.add(new PetActed(Protocol.PetAction.decode(r)));
                 case Protocol.S_JUKEBOX -> events.add(new JukeboxChanged(Protocol.JukeboxState.decode(r),
@@ -467,6 +472,12 @@ public final class Client implements AutoCloseable {
     }
 
     /** The wager for the next round at the cabinet the player sits at. */
+    /** Ask casino table {@code id}: {@code Protocol.TABLE_SIT}..., or a move in the hand ({@code casino/Holdem}). */
+    public void table(String id, int action, long amount) {
+        Link l = link;
+        if (l != null && status == Status.IN) l.send(Protocol.table(id, action, amount));
+    }
+
     public void wager(long tokens) {
         Link l = link;
         if (l != null && status == Status.IN) l.send(Protocol.frame(Protocol.C_MATCH_WAGER, new Wire.Writer().i64(tokens)));

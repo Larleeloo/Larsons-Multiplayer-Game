@@ -31,6 +31,13 @@ import java.util.List;
  * table ({@code tokens/Match}); everyone in the lobby is told how each
  * cabinet's game stands.
  *
+ * <p><b>The casino's tables.</b> At a Texas hold'em table a player sits
+ * down in one of its nine chairs (the host seats them there: {@code
+ * PlayerState#seated}), says they are ready, and bets tokens straight from
+ * their account as the hand goes round ({@code casino/Holdem}). Everyone in
+ * the lobby is told how each table stands, each with only their own cards
+ * face up until the showdown ({@link TableState}).
+ *
  * <p><b>Cosmetics.</b> A player asks to unlock something at the prize counter
  * ({@code tokens/Unlockables}); the host takes the tickets, keeps it with the
  * account and tells the player all they own. A look shows what its player
@@ -63,7 +70,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 5;
+    public static final int VERSION = 6;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -85,12 +92,12 @@ public final class Protocol {
     // --- TCP, player to host
     public static final int C_HELLO = 1, C_CHAT = 2, C_APPEARANCE = 3, C_PING = 4, C_BYE = 5, C_INPUTS = 6,
             C_UDP_OK = 7, C_UDP_LOST = 8, C_SIGN_IN = 9, C_MATCH_JOIN = 10, C_MATCH_LEAVE = 11, C_MATCH_WAGER = 12,
-            C_MATCH_READY = 13, C_UNLOCK = 14, C_PET = 15, C_JUKEBOX = 16;
+            C_MATCH_READY = 13, C_UNLOCK = 14, C_PET = 15, C_JUKEBOX = 16, C_TABLE = 17;
     // --- TCP, host to player
     public static final int S_WELCOME = 20, S_REJECT = 21, S_JOINED = 22, S_LEFT = 23, S_APPEARANCE = 24,
             S_CHAT = 25, S_PONG = 26, S_SNAPSHOT = 27, S_PINGS = 28, S_WORLD = 29, S_SIGN_IN = 30,
             S_SIGN_IN_FAILED = 31, S_WALLET = 32, S_MATCH = 33, S_UNLOCKS = 34, S_PET = 35, S_JUKEBOX = 36,
-            S_JUKEBOX_SONGS = 37;
+            S_JUKEBOX_SONGS = 37, S_TABLE = 38;
     // --- UDP (both ways)
     public static final int U_HELLO = 40, U_HELLO_ACK = 41, U_INPUTS = 42, U_SNAPSHOT = 43;
 
@@ -355,6 +362,105 @@ public final class Protocol {
                         r.i16(), r.i64(), r.i64(), r.u16()));
             }
             return new MatchState(cabinet, label, game, title, blurb, phase, left, players, round, seats);
+        }
+    }
+
+    // ------------------------------------------------------------------ the casino's tables
+
+    /** What a player asks of a table ({@link #table}): sit down (in the chair nearest them), get up, be ready or not. */
+    public static final int TABLE_SIT = 10, TABLE_LEAVE = 11, TABLE_READY = 12, TABLE_NOT_READY = 13;
+    // (and a move in the hand: casino/Holdem's FOLD 1, CHECK 2, CALL 3, RAISE 4 to the amount, ALL_IN 5)
+
+    /** A player's ask of table {@code id}: one of {@link #TABLE_SIT}..., or a move in the hand with its amount. */
+    public static byte[] table(String id, int action, long amount) {
+        return frame(C_TABLE, new Wire.Writer(80).str(id, 64).u8(action).i64(amount));
+    }
+
+    /** A seat's flags in a {@link TableSeat}. */
+    public static final int SEAT_READY = 1, SEAT_IN_HAND = 2, SEAT_FOLDED = 4, SEAT_ALL_IN = 8, SEAT_LEFT = 16,
+            SEAT_SHOWN = 32, SEAT_WINNER = 64, SEAT_CAN_RAISE = 128;
+
+    /**
+     * One taken seat at a table: which ({@code index}, 0-8), who ({@code player}), how they stand
+     * ({@code flags}: {@link #SEAT_READY}...), their bet this round and all they put in this hand, the
+     * tokens they have (what they can still bet), their two cards ({@code casino/Cards}: hidden but
+     * to them, until shown), what they last did and how much, and at the end what they won and their
+     * hand ({@code casino/HandRank}, -1: none shown).
+     */
+    public record TableSeat(int index, int player, int flags, long bet, long put, long tokens, int card0, int card1,
+                            int last, long lastAmount, long won, int hand) {
+        public boolean has(int flag) {
+            return (flags & flag) != 0;
+        }
+    }
+
+    /** A pot at the showdown: how much, and the seats that won it (a bit each). */
+    public record TablePot(long amount, int winners) {}
+
+    /**
+     * How a table stands, as one player is told it: its blinds, its phase ({@code Holdem.Phase}) and
+     * the betting round, seconds left (of the countdown, the turn, the results), whether the next cards
+     * are on their way, the hand's number, the button's seat and whose turn it is (-1: nobody's), the
+     * bet to match and the least raise, the pot, the cards on the table, the seats taken, what just
+     * happened, and at the end the pots and who won them.
+     */
+    public record TableState(String id, String label, long small, long big, int phase, int street, double left,
+                             boolean dealing, int hand, int button, int actor, long currentBet, long minRaiseTo,
+                             long pot, int[] board, List<TableSeat> seats, String news, List<TablePot> pots) {
+        public byte[] encode() {
+            Wire.Writer w = new Wire.Writer(256 + seats.size() * 64).str(id, 64).str(label, 120).i64(small).i64(big)
+                    .u8(phase).u8(street).i16((int) Math.round(Math.max(0, Math.min(655, left)) * 100))
+                    .bool(dealing).i32(hand).u8(button + 1).u8(actor + 1).i64(currentBet).i64(minRaiseTo).i64(pot)
+                    .u8(board.length);
+            for (int c : board) w.u8(c);
+            w.u8(seats.size());
+            for (TableSeat s : seats) {
+                w.u8(s.index).u8(s.player).u8(s.flags).i64(s.bet).i64(s.put).i64(s.tokens).u8(s.card0).u8(s.card1)
+                        .u8(s.last).i64(s.lastAmount).i64(s.won).i32(s.hand);
+            }
+            w.str(news, MAX_TEXT).u8(pots.size());
+            for (TablePot p : pots) w.i64(p.amount).i16(p.winners);
+            return frame(S_TABLE, w);
+        }
+
+        public static TableState decode(Wire.Reader r) {
+            String id = r.str(64), label = r.str(120);
+            long small = r.i64(), big = r.i64();
+            int phase = r.u8(), street = r.u8();
+            double left = r.u16() / 100.0;
+            boolean dealing = r.bool();
+            int hand = r.i32(), button = r.u8() - 1, actor = r.u8() - 1;
+            long currentBet = r.i64(), minRaise = r.i64(), pot = r.i64();
+            int nb = r.u8();
+            if (nb > 5) throw new Wire.Malformed("more than five cards on a table");
+            int[] board = new int[nb];
+            for (int i = 0; i < nb; i++) board[i] = r.u8();
+            int n = r.u8();
+            if (n > 9) throw new Wire.Malformed("more than nine at a table");
+            List<TableSeat> seats = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                seats.add(new TableSeat(r.u8(), r.u8(), r.u8(), r.i64(), r.i64(), r.i64(), r.u8(), r.u8(), r.u8(),
+                        r.i64(), r.i64(), r.i32()));
+            }
+            String news = r.str(MAX_TEXT);
+            int np = r.u8();
+            if (np > 9) throw new Wire.Malformed("more than nine pots");
+            List<TablePot> pots = new ArrayList<>(np);
+            for (int i = 0; i < np; i++) pots.add(new TablePot(r.i64(), r.u16()));
+            return new TableState(id, label, small, big, phase, street, left, dealing, hand, button, actor, currentBet,
+                    minRaise, pot, board, seats, news, pots);
+        }
+
+        /** The seat {@code player} sits in, or null. */
+        public TableSeat seatOf(int player) {
+            for (TableSeat s : seats) if (s.player == player && !s.has(SEAT_LEFT)) return s;
+            return null;
+        }
+
+        /** Seat {@code index}, or null when nobody sits there. */
+        public TableSeat seat(int index) {
+            for (TableSeat s : seats) if (s.index == index) return s;
+            return null;
         }
     }
 
