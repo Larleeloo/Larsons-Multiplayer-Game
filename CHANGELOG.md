@@ -20,6 +20,16 @@ middle one for new things to do, the first for a big change.
   now padded on the side you lean against, with a wooden shell behind it
   and closed at the top, the bottom and both ends, so it shows from every
   side.
+- **The host can give out tokens and tickets.** On the host's screen,
+  **Give...** on a player's row (or on an account's row in Accounts, in the
+  lobby or not) opens a little window: type how many tokens and tickets, or
+  add 10, 100 or 1,000 at a press, then **Give**. **Give everyone...** gives
+  each player in the lobby the same. A player in the lobby is told at once
+  ("The host gave you 100 tokens and 20 tickets."); one who is away is told
+  the next time they join. **Take back** takes them away again, for a slip
+  (never below none). At most 1,000,000 of each at a time, and the log says
+  what was given. A lobby with no window does the same with
+  `give <name> <tokens> <tickets>` and `giveall <tokens> <tickets>`.
 - A lobby's host and players need 0.7.0 together: share a new zip.
 
 ## 0.6.0

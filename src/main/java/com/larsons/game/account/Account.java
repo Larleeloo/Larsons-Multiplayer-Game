@@ -34,6 +34,11 @@ public final class Account {
     long wagered;
     /** First and second places in rounds of two or more that they wagered on (the prize nameplates count them). */
     int firsts, seconds;
+    /**
+     * What the host gave (or took back) while the account was not in its
+     * lobby, not told to the player yet: told, and cleared, when they next join.
+     */
+    long giftTokens, giftTickets;
     /** The cosmetics unlocked, by id ({@code hat_tophat}, a pet's breed {@code pet_puppy:3}), in the order they came. */
     final Set<String> unlocks = new LinkedHashSet<>();
     /** What a newer version of the game wrote here that this one does not know: kept as it was. */
@@ -118,6 +123,15 @@ public final class Account {
         return seconds;
     }
 
+    /** Tokens the host gave (below none: took back) while the account was away, not told to its player yet. */
+    public long giftTokens() {
+        return giftTokens;
+    }
+
+    public long giftTickets() {
+        return giftTickets;
+    }
+
     /** What it has unlocked, by id, oldest first. */
     public Set<String> unlocks() {
         return Collections.unmodifiableSet(unlocks);
@@ -151,6 +165,33 @@ public final class Account {
 
     public void addPrizes(int n) {
         prizes = (int) Math.max(0, Math.min(Integer.MAX_VALUE, (long) prizes + n));
+    }
+
+    /**
+     * The host gives {@code tokens} and {@code tickets} (a minus takes them
+     * back, never below none); {@code away}: the player is not in the lobby to
+     * be told, so it is kept to tell them when they next join ({@link
+     * #takeGifts}). Returns what changed: {tokens, tickets}.
+     */
+    public long[] give(long tokens, long tickets, boolean away) {
+        long t0 = this.tokens, k0 = this.tickets;
+        addTokens(tokens);
+        addTickets(tickets);
+        long[] changed = {this.tokens - t0, this.tickets - k0};
+        if (away) {
+            giftTokens = saturated(giftTokens, changed[0]);
+            giftTickets = saturated(giftTickets, changed[1]);
+        }
+        return changed;
+    }
+
+    /** What the host gave while the account was away, {tokens, tickets} (null: nothing): told now, so cleared. */
+    public long[] takeGifts() {
+        if (giftTokens == 0 && giftTickets == 0) return null;
+        long[] g = {giftTokens, giftTickets};
+        giftTokens = 0;
+        giftTickets = 0;
+        return g;
     }
 
     public void daily(String day) {
@@ -199,6 +240,8 @@ public final class Account {
         j.put("firsts", firsts);
         j.put("seconds", seconds);
         j.put("unlocks", new ArrayList<>(unlocks));
+        if (giftTokens != 0) j.put("giftTokens", giftTokens);
+        if (giftTickets != 0) j.put("giftTickets", giftTickets);
         return j;
     }
 
@@ -220,6 +263,8 @@ public final class Account {
         a.wagered = Math.max(0, (long) Json.num(j, "wagered", 0));
         a.firsts = (int) Math.max(0, Json.num(j, "firsts", 0));
         a.seconds = (int) Math.max(0, Json.num(j, "seconds", 0));
+        a.giftTokens = (long) Json.num(j, "giftTokens", 0);
+        a.giftTickets = (long) Json.num(j, "giftTickets", 0);
         if (j.get("unlocks") instanceof List<?> list) {
             for (Object o : list) if (o instanceof String s && !s.isBlank()) a.unlocks.add(s.strip());
         }
@@ -228,5 +273,5 @@ public final class Account {
     }
 
     private static final java.util.Set<String> KNOWN = java.util.Set.of("name", "pin", "created", "lastSeen", "tokens",
-            "tickets", "prizes", "dailyDay", "games", "wins", "wagered", "firsts", "seconds", "unlocks");
+            "tickets", "prizes", "dailyDay", "games", "wins", "wagered", "firsts", "seconds", "unlocks", "giftTokens", "giftTickets");
 }

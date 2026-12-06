@@ -83,6 +83,23 @@ class VaultTest {
     }
 
     @Test
+    void whatTheHostGaveWhileTheyWereAwayIsKeptUntilTheyAreTold() throws IOException {
+        Vault v = withAnAccount();
+        Account a = v.find("Larson");
+        assertArrayEquals(new long[]{100, 5}, a.give(100, 5, true));
+        assertArrayEquals(new long[]{-440, 0}, a.give(-1000, 0, true), "never below none");
+        assertArrayEquals(new long[]{0, 1}, a.give(0, 1, false), "in the lobby: told at once, not kept");
+        v.save();
+        Account back = Vault.open(dir).find("Larson");
+        assertEquals(0, back.tokens());
+        assertEquals(1256, back.tickets());
+        assertEquals(-340, back.giftTokens());
+        assertEquals(5, back.giftTickets());
+        assertArrayEquals(new long[]{-340, 5}, back.takeGifts());
+        assertNull(back.takeGifts(), "told once");
+    }
+
+    @Test
     void theKeyIsForThisUserAlone() throws IOException {
         Vault.open(dir);
         Path key = dir.resolve(Vault.KEY);
