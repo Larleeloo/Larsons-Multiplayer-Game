@@ -117,7 +117,7 @@ final class WardrobeScreen extends Screen {
         Avatar me = inLobby() ? arcade.crowd().avatar(arcade.session().myId()) : null;
         stage.theme(me == null ? null : me.look().get(Unlockables.ROOM));
         stage.begin(dt, fw, fh);
-        if (inLobby()) arcade.crowd().draw(stage.renderer(), arcade.session().myId(), -1, null);
+        if (inLobby()) arcade.crowd().draw(stage, arcade.session().myId(), -1, null);
         Avatar.Body body = arcade.assets().body(look.body());
         if (body != null) {
             if (avatar == null || avatar.body() != body) avatar = new Avatar(body, look);

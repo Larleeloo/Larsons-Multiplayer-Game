@@ -226,9 +226,14 @@ public final class Avatar {
         }
         double dx = s.x - x, dz = s.z - z;
         double measured = Math.hypot(dx, dz) / dt;
-        if (measured > 12) measured = Math.hypot(s.vx, s.vz);          // a teleport (a spawn): not a speed
+        boolean put = measured > 12;        // a teleport (a spawn, a doorway into another room): not a speed
+        if (put) measured = Math.hypot(s.vx, s.vz);
         speed += (measured - speed) * Math.min(1, dt * 12);
-        if (Math.hypot(dx, dz) > 1e-5) moveYaw = Math.atan2(dx, dz);
+        if (put) {
+            if (Math.hypot(s.vx, s.vz) > 0.05) moveYaw = Math.atan2(s.vx, s.vz);
+        } else if (Math.hypot(dx, dz) > 1e-5) {
+            moveYaw = Math.atan2(dx, dz);
+        }
         x = s.x;
         y = s.y;
         z = s.z;
@@ -428,6 +433,22 @@ public final class Avatar {
      */
     public void draw(Renderer r, Predicate<String> also, float alpha) {
         draw(r, also, alpha, 0, 0);
+    }
+
+    /** How far round where it stands a character reaches (a swinging arm, a stride): what a doorway may cut. */
+    public static final double REACH = 0.75;
+
+    /** Where it was last placed (its feet). */
+    public double x() {
+        return x;
+    }
+
+    public double y() {
+        return y;
+    }
+
+    public double z() {
+        return z;
     }
 
     /** {@link #draw(Renderer, Predicate, float)}, moved {@code (dx, dz)} along the floor (the body under a first-person camera). */

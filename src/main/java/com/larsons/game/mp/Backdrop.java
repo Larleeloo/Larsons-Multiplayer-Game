@@ -48,7 +48,7 @@ final class Backdrop {
         arcade.crowd().listener(stage.camera.x, stage.camera.y, stage.camera.z, stage.camera.yaw);
         stage.begin(dt, fw, fh);
         if (arcade.session() != null && arcade.session().joined()) {
-            arcade.crowd().draw(stage.renderer(), -1, -1, null);
+            arcade.crowd().draw(stage, -1, -1, null);
         } else if (character) {
             Appearance look = arcade.lobby().look;
             Avatar.Body body = arcade.assets().body(look.body());

@@ -79,13 +79,17 @@ public final class Crowd {
             if (one.avatar == null || one.avatar.body() != body) one.avatar = new Avatar(body, look);
             else one.avatar.setLook(look);
             one.avatar.update(dt, e.getValue());
-            steps(one, e.getValue(), dt, id == s.myId());
+            steps(one, e.getValue(), dt, id == s.myId(), s.world());
             pet(one, look, e.getValue(), dt, s.world());
         }
         for (Integer id : gone) people.remove(id);
     }
 
-    /** The pet {@code look} has out, following its owner (none: none; its model still loading: none yet). */
+    /**
+     * The pet {@code look} has out, following its owner (none: none; its model still loading: none yet).
+     * An owner gone through the casino's doorway is followed there: the pet goes after them as if
+     * they were beyond the doorway in its own room, and through the doorway after them.
+     */
     private void pet(One one, Appearance look, PlayerState st, double dt, World w) {
         Unlockables.PetPick pick = Unlockables.pet(look.get(Unlockables.PET));
         if (pick == null) {
@@ -98,7 +102,27 @@ public final class Crowd {
             return;
         }
         if (one.pet == null || one.pet.body() != body || !one.pet.pick().equals(pick)) one.pet = new Pet(body, pick);
-        one.pet.update(dt, w, st.x, st.y, st.z, one.avatar.facing(), one.avatar.speed(), st.onGround);
+        Pet pet = one.pet;
+        double ox = st.x, oy = st.y, oz = st.z;
+        if (w != null && pet.placed()) {
+            int there = w.roomAt(pet.x(), pet.z()), owner = w.roomAt(ox, oz);
+            World.Portal p = there == owner ? null : w.portal(there, owner);
+            if (p != null) {
+                double vx = ox - p.tx(), vz = oz - p.tz();
+                if (Math.hypot(vx - pet.x(), vz - pet.z()) < Pet.LOST) {
+                    ox = vx;
+                    oy -= p.ty();
+                    oz = vz;
+                }
+            }
+        }
+        double px = pet.x(), py = pet.y(), pz = pet.z();
+        boolean was = pet.placed();
+        pet.update(dt, w, ox, oy, oz, one.avatar.facing(), one.avatar.speed(), st.onGround);
+        if (w != null && was && Math.hypot(pet.x() - px, pet.z() - pz) < 2) {
+            World.Portal through = w.crossing(px, pz, pet.x(), pet.z(), py);
+            if (through != null) pet.shift(through.tx(), through.ty(), through.tz());
+        }
     }
 
     /**
@@ -141,10 +165,11 @@ public final class Crowd {
     }
 
     /** A footstep each half stride on the ground, a sound when a jump leaves it and when it lands. */
-    private void steps(One one, PlayerState st, double dt, boolean mine) {
+    private void steps(One one, PlayerState st, double dt, boolean mine, World w) {
         double v = one.avatar.speed();
         boolean ground = st.onGround;
-        double dx = st.x - listenX, dz = st.z - listenZ, dy = st.y - listenY;
+        double[] at = heard(w, st.x, st.y, st.z);
+        double dx = at[0] - listenX, dz = at[2] - listenZ, dy = at[1] - listenY;
         double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
         double near = mine ? 1 : Math.max(0, 1 - dist / 14.0);
         double pan = 0;
@@ -214,16 +239,31 @@ public final class Crowd {
     }
 
     /**
-     * Draw everyone but {@code skip} (-1: no one left out), and every pet;
-     * {@code parts} picks among the parts of player {@code partsFor} alone.
+     * Draw everyone but {@code skip} (-1: no one left out), and every pet, where the stage's camera sees
+     * them (in its room, and through the casino's doorway); {@code parts} picks among the parts of
+     * player {@code partsFor} alone.
      */
-    public void draw(Renderer r, int skip, int partsFor, Predicate<String> parts) {
+    public void draw(Stage stage, int skip, int partsFor, Predicate<String> parts) {
+        Renderer r = stage.renderer();
         for (Map.Entry<Integer, One> e : people.entrySet()) {
             // (every pet, the one of the player left out too: they draw themselves, not their pet)
-            if (e.getValue().pet != null) e.getValue().pet.draw(r);
-            if (e.getKey() == skip || e.getValue().avatar == null) continue;
-            e.getValue().avatar.draw(r, e.getKey() == partsFor ? parts : null, 1);
+            Pet pet = e.getValue().pet;
+            if (pet != null && pet.placed()) {
+                stage.place(pet.x(), pet.y(), pet.z(), pet.reach(), () -> pet.draw(r));
+            }
+            Avatar a = e.getValue().avatar;
+            if (e.getKey() == skip || a == null) continue;
+            Predicate<String> also = e.getKey() == partsFor ? parts : null;
+            stage.place(a.x(), a.y(), a.z(), Avatar.REACH, () -> a.draw(r, also, 1));
         }
+    }
+
+    /** Where (x, y, z) is heard from: through the casino's doorway when it is in the other room. */
+    private double[] heard(World w, double x, double y, double z) {
+        if (w == null) return new double[]{x, y, z};
+        int there = w.roomAt(x, z), here = w.roomAt(listenX, listenZ);
+        World.Portal p = there == here ? null : w.portal(here, there);
+        return p == null ? new double[]{x, y, z} : new double[]{x - p.tx(), y - p.ty(), z - p.tz()};
     }
 
     public void clear() {

@@ -63,7 +63,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;

@@ -20,7 +20,8 @@ import java.util.function.UnaryOperator;
  * --bots=N}): it signs in like anyone (to an account of its own on the host,
  * with a PIN only the host's vault can make: {@code Vault.botPin}), in a look
  * picked at random, and wanders the arcade - walking to a spot, standing a
- * while, now and then waving, dancing, hopping or saying something. When a
+ * while, now and then waving, dancing, hopping or saying something, and now
+ * and then going through the doorway to wander the casino a while. When a
  * real player sits down at a cabinet, bots wander over and join the game,
  * each wagering a few tokens, so the wagers can be tried without friends.
  */
@@ -48,6 +49,8 @@ final class Bot implements AutoCloseable {
     private final Random random;
     private final PlayerInput want = new PlayerInput();
     private double tx, tz, wait, stuck, lastDist, yaw, hello;
+    /** The leg of the way it is on ({@link #waypoint}). */
+    private int leg;
     private boolean walking, started;
     /** A cabinet it is heading for (or sits at), and how long it has been heading there. */
     private World.Usable cabinet;
@@ -140,9 +143,17 @@ final class Bot implements AutoCloseable {
             want.moveZ = 0;
             wait -= dt;
             if (wait <= 0) {
-                // somewhere to go, in the open part of the room
-                tx = world.minX + 2 + random.nextDouble() * (world.maxX - world.minX - 4);
-                tz = world.minZ + 2 + random.nextDouble() * (world.maxZ - world.minZ - 4);
+                // somewhere to go, in the open part of the room it is in - or, now and then, of the other
+                // room, through the doorway
+                World w = world();
+                int room = w.roomAt(me.x, me.z);
+                if (w.rooms().size() > 1 && random.nextDouble() < (room == 0 ? TO_CASINO : BACK)) {
+                    World.Portal p = w.portalIn(room);
+                    if (p != null) room = p.to();
+                }
+                World.Room r = w.rooms().get(room);
+                tx = r.minX() + 2 + random.nextDouble() * (r.maxX() - r.minX() - 4);
+                tz = r.minZ() + 2 + random.nextDouble() * (r.maxZ() - r.minZ() - 4);
                 walking = true;
                 stuck = 0;
                 lastDist = Double.MAX_VALUE;
@@ -161,9 +172,46 @@ final class Bot implements AutoCloseable {
         want.pitch = 0;
     }
 
-    /** One step towards (tx, tz); true once there (or stuck). */
+    /**
+     * How often a bot's next spot is in the other room (through the doorway): from the arcade (the first
+     * room), and back from the casino - so about a third of them are in the casino at a time.
+     */
+    static final double TO_CASINO = 0.15, BACK = 0.3;
+
+    /** The world as the host has it (as it was made here until it has said). */
+    private World world() {
+        return session != null && session.world() != null ? session.world() : world;
+    }
+
+    /**
+     * Where to head for on the way to (tx, tz), and which leg of the way that is: there (0), in the same
+     * room; else first a spot square in front of the doorway into its room (1), then straight on through
+     * the doorway's middle (2).
+     */
+    static double[] waypoint(World w, double x, double z, double tx, double tz) {
+        int here = w.roomAt(x, z), there = w.roomAt(tx, tz);
+        if (here == there) return new double[]{tx, tz, 0};
+        World.Portal p = w.portal(here, there);
+        if (p == null) return new double[]{tx, tz, 0};
+        double front = p.front(x, z), side = p.side(x, z);
+        if (front > 0 && front < 2.2 && Math.abs(side) < p.width() / 2 - 0.35) {
+            // lined up in front of it: on through it (until it is through: then it is in the other room)
+            return new double[]{p.x() - p.nx() * 1.5, p.z() - p.nz() * 1.5, 2};
+        }
+        return new double[]{p.x() + p.nx() * 1.4, p.z() + p.nz() * 1.4, 1};
+    }
+
+    /** One step towards (tx, tz) (through the doorway, when it is in the other room); true once there (or stuck). */
     private boolean walkTo(double dt, PlayerState me, double near) {
-        double dx = tx - me.x, dz = tz - me.z, d = Math.hypot(dx, dz);
+        double[] way = waypoint(world(), me.x, me.z, tx, tz);
+        int now = (int) way[2];
+        if (now != leg) {
+            leg = now;
+            lastDist = Double.MAX_VALUE;
+            stuck = 0;
+        }
+        double dx = way[0] - me.x, dz = way[1] - me.z;
+        double d = Math.hypot(dx, dz);
         double want0 = Math.atan2(dx, dz);
         yaw += Math.IEEEremainder(want0 - yaw, 2 * Math.PI) * Math.min(1, dt * 4);
         want.moveZ = 1;
@@ -175,7 +223,7 @@ final class Bot implements AutoCloseable {
         } else {
             stuck += dt;
         }
-        return d < near || stuck > 1.5;
+        return leg == 0 && d < near || stuck > 1.5;
     }
 
     /**

@@ -175,6 +175,29 @@ public final class Pet {
         return yaw;
     }
 
+    /** How far round where it stands it reaches (its nose, its tail): what a doorway may cut. */
+    public double reach() {
+        return radius + body.size * 1.2;
+    }
+
+    /**
+     * Moved by (dx, dy, dz) at once, with everything it keeps of where it is going: through the
+     * casino's doorway after its owner, on from the other room's doorway.
+     */
+    public void shift(double dx, double dy, double dz) {
+        x += dx;
+        y += dy;
+        z += dz;
+        groundY += dy;
+        for (double[] p : trail) {
+            p[0] += dx;
+            p[1] += dy;
+            p[2] += dz;
+        }
+        comeX += dx;
+        comeZ += dz;
+    }
+
     // ------------------------------------------------------------------ following
 
     /**

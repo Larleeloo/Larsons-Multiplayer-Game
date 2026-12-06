@@ -26,6 +26,15 @@ import static org.lwjgl.opengl.GL33C.*;
  * are glTF's metallic-roughness ones. Everything is drawn {@code renderScale}
  * of the window's size with multisampling, into a floating-point picture, so
  * a lamp or a screen can be far brighter than white until the tone mapping.
+ *
+ * <p><b>A doorway into another room.</b> A frame may show a second room
+ * through a doorway ({@link #portal}): that room is drawn in the same camera's
+ * picture, moved to stand behind the doorway, but only where the doorway's
+ * opening is seen (a stencil, where its quad is in front of what is already
+ * drawn), and only what is behind the doorway's plane (a clip plane) - with
+ * its own lamps and the light round it. What is drawn goes to the room the
+ * pen is in ({@link #pen}): its view, moved by an offset, cut by a plane of its
+ * own (a player halfway through a doorway is half in each room).
  */
 public final class Renderer implements AutoCloseable {
 
@@ -75,9 +84,33 @@ public final class Renderer implements AutoCloseable {
     }
 
     private record Draw(Model model, Model.Part part, Model.Material mat, float[] matrix, int bones, float[] tint,
-                        float fade, float dist) {}
+                        float fade, float dist, float[] clip) {}
 
-    private final Shader scene, blob, down, up, composite;
+    /** What one room of the frame draws: the room itself (0) and, through a doorway, another (1). */
+    private static final class View {
+        final List<Draw> draws = new ArrayList<>();
+        /** x, y, z, radius, strength and the clip plane (a, b, c, d) of each blob. */
+        final List<float[]> blobs = new ArrayList<>();
+        final List<Light> lights = new ArrayList<>();
+        /** The light round it (view 1; view 0 uses the options). */
+        final Options env = new Options();
+        /** What of it is kept: a x + b y + c z + d >= 0 (null: all). */
+        float[] plane;
+        /** The doorway's four corners, x y z each, round its edge (view 1). */
+        final float[] quad = new float[12];
+
+        void clear() {
+            draws.clear();
+            blobs.clear();
+            lights.clear();
+            plane = null;
+        }
+    }
+
+    /** No plane: everything kept. */
+    private static final float[] KEEP_ALL = {0, 0, 0, 1};
+
+    private final Shader scene, blob, down, up, composite, portal;
     private final int emptyVao;
     private final int[] boneUbos = new int[48];
     private final FloatBuffer boneData = MemoryUtil.memAllocFloat(MAX_BONES * 16);
@@ -88,13 +121,20 @@ public final class Renderer implements AutoCloseable {
     private int width, height, samples = -1;
     private int msFbo, msColor, msDepth;
     private int fbo, color, depth;
+    // (the depth buffers carry a stencil: where a doorway's opening is seen)
     private final int[] bloomTex = new int[6], bloomFbo = new int[6];
     private final int[][] bloomSize = new int[6][2];
     private int bloomLevels;
 
-    private final List<Draw> draws = new ArrayList<>();
-    private final List<float[]> blobs = new ArrayList<>();
-    private final List<Light> lights = new ArrayList<>();
+    private final View[] views = {new View(), new View()};
+    private boolean through;
+    /** Where what is drawn goes: its view, moved by (penX, penY, penZ), cut by penClip (null: not cut). */
+    private int pen;
+    private float penX, penY, penZ;
+    private float[] penClip;
+    /** Lights moved by the pen's offset, kept from frame to frame. */
+    private final List<Light> moved = new ArrayList<>();
+    private int movedUsed;
     private Camera camera;
     private Options options = new Options();
     private int drawCalls, triangles;
@@ -109,6 +149,7 @@ public final class Renderer implements AutoCloseable {
         down = new Shader("bloom-down", QUAD_VS, DOWN_FS);
         up = new Shader("bloom-up", QUAD_VS, UP_FS);
         composite = new Shader("composite", QUAD_VS, COMPOSITE_FS);
+        portal = new Shader("doorway", PORTAL_VS, PORTAL_FS);
         emptyVao = glGenVertexArrays();
         int block = glGetUniformBlockIndex(scene.id(), "Bones");
         if (block >= 0) glUniformBlockBinding(scene.id(), block, 0);
@@ -145,9 +186,10 @@ public final class Renderer implements AutoCloseable {
     /** Start a frame seen by {@code cam} on a window {@code fbW} x {@code fbH} pixels. */
     public void begin(Camera cam, int fbW, int fbH) {
         camera = cam;
-        draws.clear();
-        blobs.clear();
-        lights.clear();
+        for (View v : views) v.clear();
+        through = false;
+        pen();
+        movedUsed = 0;
         bonesUsed = 0;
         drawCalls = triangles = 0;
         int w = Math.max(16, Math.round(fbW * options.renderScale));
@@ -158,9 +200,65 @@ public final class Renderer implements AutoCloseable {
         cam.update(w / (double) h);
     }
 
-    /** The lights of this frame (the nearest {@link Options#maxLights} are used). */
+    /**
+     * This frame shows another room through a doorway: where its opening is seen ({@code quad}, its four
+     * corners round its edge, x y z each), the other room is drawn - what the pen puts in view 1 - with
+     * only what lies where {@code plane} (a, b, c, d: a x + b y + c z + d >= 0) keeps, in the light of
+     * {@code env} (its sky, ground, fog and clear colours, and sun).
+     */
+    public void portal(float[] quad, float[] plane, Options env) {
+        View v = views[1];
+        System.arraycopy(quad, 0, v.quad, 0, 12);
+        v.plane = plane.clone();
+        v.env.sky = env.sky;
+        v.env.ground = env.ground;
+        v.env.fog = env.fog;
+        v.env.fogDensity = env.fogDensity;
+        v.env.clear = env.clear;
+        v.env.sun = env.sun;
+        v.env.sunColor = env.sunColor;
+        through = true;
+    }
+
+    /** Whether this frame shows another room through a doorway. */
+    public boolean throughDoorway() {
+        return through;
+    }
+
+    /**
+     * What is drawn from now on ({@link #draw}, {@link #shadow}, {@link #light}) goes to view {@code view}
+     * (0: the room the camera is in; 1: the one through the doorway), moved by (ox, oy, oz), and of it
+     * only what {@code clip} keeps (a, b, c, d in where it is drawn: a x + b y + c z + d >= 0; null: all).
+     */
+    public void pen(int view, double ox, double oy, double oz, float[] clip) {
+        pen = Math.max(0, Math.min(1, view));
+        penX = (float) ox;
+        penY = (float) oy;
+        penZ = (float) oz;
+        penClip = clip;
+    }
+
+    /** The pen back to the room the camera is in, not moved, not cut. */
+    public void pen() {
+        pen(0, 0, 0, 0, null);
+    }
+
+    /** The lights of this frame (the nearest {@link Options#maxLights} are used), into the pen's view. */
     public void light(Light l) {
-        lights.add(l);
+        if (penX == 0 && penY == 0 && penZ == 0) {
+            views[pen].lights.add(l);
+            return;
+        }
+        if (movedUsed == moved.size()) moved.add(new Light());
+        Light m = moved.get(movedUsed++);
+        m.set(l.x + penX, l.y + penY, l.z + penZ, l.r, l.g, l.b, l.range);
+        m.spot = l.spot;
+        m.dx = l.dx;
+        m.dy = l.dy;
+        m.dz = l.dz;
+        m.cosInner = l.cosInner;
+        m.cosOuter = l.cosOuter;
+        views[pen].lights.add(m);
     }
 
     /**
@@ -181,15 +279,24 @@ public final class Renderer implements AutoCloseable {
             glBufferSubData(GL_UNIFORM_BUFFER, 0, boneData);
             glBindBuffer(GL_UNIFORM_BUFFER, 0);
         }
+        boolean moving = penX != 0 || penY != 0 || penZ != 0;
+        float[] placed = matrix;
+        if (moving) {
+            placed = matrix.clone();
+            placed[12] += penX;
+            placed[13] += penY;
+            placed[14] += penZ;
+        }
+        View v = views[pen];
         for (Model.Part p : model.parts) {
             if (show != null && !show.test(p)) continue;
             float[] m;
             if (p.skinned) {
                 if (ubo < 0) continue;
-                m = matrix;
+                m = placed;
             } else {
                 float[] nw = model.nodeWorld[p.node];
-                m = M4.mul(matrix, nw);
+                m = M4.mul(placed, nw);
                 // cull what cannot be seen
                 float[] c = M4.transform(m, p.cx, p.cy, p.cz);
                 float sc = (float) Math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
@@ -199,14 +306,16 @@ public final class Renderer implements AutoCloseable {
                     ? model.materials.get(p.material) : null;
             float[] tint = mat != null && mat.tint != null && tints != null ? tints.apply(mat.tint) : null;
             float dx = (float) (m[12] - camera.x), dy = (float) (m[13] - camera.y), dz = (float) (m[14] - camera.z);
-            draws.add(new Draw(model, p, mat, m, p.skinned ? ubo : -1, tint == null ? WHITE3 : tint, fade,
-                    dx * dx + dy * dy + dz * dz));
+            v.draws.add(new Draw(model, p, mat, m, p.skinned ? ubo : -1, tint == null ? WHITE3 : tint, fade,
+                    dx * dx + dy * dy + dz * dz, penClip));
         }
     }
 
     /** A soft dark patch on the floor at (x, y, z), {@code radius} across, {@code strength} dark (0..1). */
     public void shadow(double x, double y, double z, double radius, double strength) {
-        blobs.add(new float[]{(float) x, (float) y + 0.012f, (float) z, (float) radius, (float) strength});
+        float[] c = penClip == null ? KEEP_ALL : penClip;
+        views[pen].blobs.add(new float[]{(float) x + penX, (float) y + 0.012f + penY, (float) z + penZ, (float) radius,
+                (float) strength, c[0], c[1], c[2], c[3]});
     }
 
     /** Finish the frame: draw everything, then bloom and tone map onto the window ({@code fbW} x {@code fbH}). */
@@ -215,7 +324,9 @@ public final class Renderer implements AutoCloseable {
         glViewport(0, 0, width, height);
         float[] cc = options.clear;
         glClearColor(cc[0], cc[1], cc[2], 1);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glClearStencil(0);
+        glStencilMask(0xFF);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_LEQUAL);
         glDepthMask(true);
@@ -223,36 +334,31 @@ public final class Renderer implements AutoCloseable {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_BACK);
         if (samples > 0) glEnable(GL_MULTISAMPLE);
+        glEnable(GL_CLIP_DISTANCE0);
+        glEnable(GL_CLIP_DISTANCE1);
 
-        scene.use();
-        scene.setMatrix("uViewProj", camera.viewProj());
-        scene.set("uCamPos", (float) camera.x, (float) camera.y, (float) camera.z);
-        scene.set("uSkyColor", options.sky[0], options.sky[1], options.sky[2]);
-        scene.set("uGroundColor", options.ground[0], options.ground[1], options.ground[2]);
-        scene.set("uFogColor", options.fog[0], options.fog[1], options.fog[2]);
-        scene.set("uFogDensity", options.fogDensity);
-        boolean sunny = options.sun != null && options.sunColor != null;
-        scene.set("uSunDir", sunny ? options.sun[0] : 0, sunny ? options.sun[1] : 1, sunny ? options.sun[2] : 0);
-        scene.set("uSunColor", sunny ? options.sunColor[0] : 0, sunny ? options.sunColor[1] : 0,
-                sunny ? options.sunColor[2] : 0);
-        uploadLights();
-
-        // opaque and cut-out first (near to far, so what is hidden costs less), then see-through far to near
+        // the room the camera is in: opaque and cut-out first (near to far, so what is hidden costs less)
+        View room = views[0];
         List<Draw> solid = new ArrayList<>(), clear = new ArrayList<>();
-        for (Draw d : draws) ((d.mat != null && d.mat.blend) || d.fade < 0.999f ? clear : solid).add(d);
-        solid.sort((a, b) -> Float.compare(a.dist, b.dist));
-        clear.sort((a, b) -> Float.compare(b.dist, a.dist));
+        split(room, solid, clear);
+        look(options, room);
         for (Draw d : solid) drawOne(d);
+        // the room through the doorway, where its opening is seen
+        if (through) doorway(views[1]);
+        // then the see-through things far to near
+        look(options, room);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(false);
-        drawBlobs();
+        drawBlobs(room);
         scene.use();
         for (Draw d : clear) drawOne(d);
         glDepthMask(true);
         glDisable(GL_BLEND);
         glDisable(GL_CULL_FACE);
         glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CLIP_DISTANCE0);
+        glDisable(GL_CLIP_DISTANCE1);
         glBindVertexArray(0);
 
         // resolve the multisampled picture
@@ -289,7 +395,115 @@ public final class Renderer implements AutoCloseable {
         glUseProgram(0);
     }
 
-    private void uploadLights() {
+    /** A view's draws: opaque and cut-out ones near to far, see-through ones far to near. */
+    private static void split(View v, List<Draw> solid, List<Draw> clear) {
+        for (Draw d : v.draws) ((d.mat != null && d.mat.blend) || d.fade < 0.999f ? clear : solid).add(d);
+        solid.sort((a, b) -> Float.compare(a.dist, b.dist));
+        clear.sort((a, b) -> Float.compare(b.dist, a.dist));
+    }
+
+    /** The scene shader set for a view: the camera, the light round it ({@code env}), its lamps, its plane. */
+    private void look(Options env, View v) {
+        scene.use();
+        scene.setMatrix("uViewProj", camera.viewProj());
+        scene.set("uCamPos", (float) camera.x, (float) camera.y, (float) camera.z);
+        scene.set("uSkyColor", env.sky[0], env.sky[1], env.sky[2]);
+        scene.set("uGroundColor", env.ground[0], env.ground[1], env.ground[2]);
+        scene.set("uFogColor", env.fog[0], env.fog[1], env.fog[2]);
+        scene.set("uFogDensity", env.fogDensity);
+        boolean sunny = env.sun != null && env.sunColor != null;
+        scene.set("uSunDir", sunny ? env.sun[0] : 0, sunny ? env.sun[1] : 1, sunny ? env.sun[2] : 0);
+        scene.set("uSunColor", sunny ? env.sunColor[0] : 0, sunny ? env.sunColor[1] : 0,
+                sunny ? env.sunColor[2] : 0);
+        uploadLights(v.lights);
+        viewPlane = v.plane == null ? KEEP_ALL : v.plane;
+    }
+
+    private float[] viewPlane = KEEP_ALL;
+    private final float[] clipPlanes = new float[8];
+
+    /** Both clip planes for what is drawn next: the view's, and the draw's own (null: none). */
+    private void clipFor(Shader sh, float[] own) {
+        float[] o = own == null ? KEEP_ALL : own;
+        System.arraycopy(viewPlane, 0, clipPlanes, 0, 4);
+        System.arraycopy(o, 0, clipPlanes, 4, 4);
+        sh.set4v("uClip", clipPlanes);
+    }
+
+    /**
+     * The room through the doorway: marked in the stencil where the doorway's opening is in front of what
+     * is drawn, cleared there to that room's own colour and depth, drawn there (only what lies behind the
+     * doorway), and the opening's own depth put back over it, so what of this room is drawn after it -
+     * the see-through things - is hidden behind it as by a pane.
+     */
+    private void doorway(View v) {
+        glDisable(GL_CLIP_DISTANCE0);
+        glDisable(GL_CLIP_DISTANCE1);
+        glEnable(GL_STENCIL_TEST);
+        glStencilMask(0xFF);
+        glStencilFunc(GL_ALWAYS, 1, 0xFF);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+        glColorMask(false, false, false, false);
+        glDepthMask(false);
+        glDisable(GL_CULL_FACE);
+        // (clamped, not clipped: a camera stepping through the doorway is nearer it than its near plane)
+        glEnable(GL_DEPTH_CLAMP);
+        portal.use();
+        portal.setMatrix("uViewProj", camera.viewProj());
+        portal.set3v("uQuad", v.quad);
+        portal.set("uFull", 0);
+        glBindVertexArray(emptyVao);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        // inside it: the far plane's depth and the other room's colour behind everything
+        glStencilFunc(GL_EQUAL, 1, 0xFF);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+        glColorMask(true, true, true, true);
+        glDepthMask(true);
+        glDepthFunc(GL_ALWAYS);
+        float[] cc = v.env.clear;
+        portal.set("uFull", 1);
+        portal.set("uColor", cc[0], cc[1], cc[2]);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glDepthFunc(GL_LEQUAL);
+        glDisable(GL_DEPTH_CLAMP);
+        // the other room
+        glEnable(GL_CULL_FACE);
+        glEnable(GL_CLIP_DISTANCE0);
+        glEnable(GL_CLIP_DISTANCE1);
+        List<Draw> solid = new ArrayList<>(), clear = new ArrayList<>();
+        split(v, solid, clear);
+        look(v.env, v);
+        for (Draw d : solid) drawOne(d);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(false);
+        drawBlobs(v);
+        scene.use();
+        for (Draw d : clear) drawOne(d);
+        glDepthMask(true);
+        glDisable(GL_BLEND);
+        // the opening's depth back over it
+        glDisable(GL_CLIP_DISTANCE0);
+        glDisable(GL_CLIP_DISTANCE1);
+        glColorMask(false, false, false, false);
+        glDepthFunc(GL_ALWAYS);
+        glEnable(GL_DEPTH_CLAMP);
+        glDisable(GL_CULL_FACE);
+        portal.use();
+        portal.set("uFull", 0);
+        glBindVertexArray(emptyVao);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glDisable(GL_DEPTH_CLAMP);
+        glDepthFunc(GL_LEQUAL);
+        glColorMask(true, true, true, true);
+        glDisable(GL_STENCIL_TEST);
+        glEnable(GL_CULL_FACE);
+        glEnable(GL_CLIP_DISTANCE0);
+        glEnable(GL_CLIP_DISTANCE1);
+        viewPlane = KEEP_ALL;
+    }
+
+    private void uploadLights(List<Light> lights) {
         // the lights nearest the camera, if there are more than the shader takes
         int max = Math.min(MAX_LIGHTS, Math.max(0, options.maxLights));
         if (lights.size() > max) {
@@ -327,6 +541,7 @@ public final class Renderer implements AutoCloseable {
 
     private void drawOne(Draw d) {
         Model.Material mat = d.mat;
+        clipFor(scene, d.clip);
         scene.setMatrix("uModel", d.matrix);
         scene.set("uSkinned", d.bones >= 0 ? 1 : 0);
         glBindBufferBase(GL_UNIFORM_BUFFER, 0, d.bones >= 0 ? boneUbos[d.bones] : dummyUbo);
@@ -365,8 +580,10 @@ public final class Renderer implements AutoCloseable {
         triangles += p.count / 3;
     }
 
-    private void drawBlobs() {
-        if (blobs.isEmpty()) return;
+    private final float[] blobClip = new float[4];
+
+    private void drawBlobs(View v) {
+        if (v.blobs.isEmpty()) return;
         glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(-1, -1);
@@ -374,7 +591,9 @@ public final class Renderer implements AutoCloseable {
         blob.use();
         blob.setMatrix("uViewProj", camera.viewProj());
         glBindVertexArray(emptyVao);
-        for (float[] b : blobs) {
+        for (float[] b : v.blobs) {
+            System.arraycopy(b, 5, blobClip, 0, 4);
+            clipFor(blob, blobClip);
             blob.set("uBlob", b[0], b[1], b[2], b[3]);
             blob.set("uStrength", b[4]);
             glDrawArrays(GL_TRIANGLES, 0, 6);
@@ -430,8 +649,8 @@ public final class Renderer implements AutoCloseable {
         if (samples == 0) {
             depth = glGenRenderbuffers();
             glBindRenderbuffer(GL_RENDERBUFFER, depth);
-            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
-            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depth);
         }
         check("picture");
         if (samples > 0) {
@@ -443,8 +662,8 @@ public final class Renderer implements AutoCloseable {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor);
             msDepth = glGenRenderbuffers();
             glBindRenderbuffer(GL_RENDERBUFFER, msDepth);
-            glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, w, h);
-            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth);
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH24_STENCIL8, w, h);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, msDepth);
             check("multisampled picture");
         }
         // bloom: half size, then halved down to about 1/64
@@ -536,6 +755,7 @@ public final class Renderer implements AutoCloseable {
         down.close();
         up.close();
         composite.close();
+        portal.close();
     }
 
     // ------------------------------------------------------------------ shaders
@@ -551,7 +771,9 @@ public final class Renderer implements AutoCloseable {
             uniform mat4 uModel;
             uniform mat4 uViewProj;
             uniform int uSkinned;
+            uniform vec4 uClip[2];
             layout(std140) uniform Bones { mat4 uBones[160]; };
+            out float gl_ClipDistance[2];
             out vec3 vPos;
             out vec3 vNormal;
             out vec2 vUv;
@@ -568,6 +790,9 @@ public final class Renderer implements AutoCloseable {
                 vNormal = mat3(m) * aNormal;
                 vUv = aUv;
                 vColor = aColor;
+                // what a doorway's room keeps (the part behind the doorway), and a draw's own cut
+                gl_ClipDistance[0] = dot(uClip[0], wp);
+                gl_ClipDistance[1] = dot(uClip[1], wp);
                 gl_Position = uViewProj * wp;
             }
             """;
@@ -685,12 +910,42 @@ public final class Renderer implements AutoCloseable {
             #version 330 core
             uniform mat4 uViewProj;
             uniform vec4 uBlob;
+            uniform vec4 uClip[2];
+            out float gl_ClipDistance[2];
             out vec2 vXY;
             void main() {
                 const vec2 c[6] = vec2[6](vec2(-1,-1), vec2(1,-1), vec2(1,1), vec2(-1,-1), vec2(1,1), vec2(-1,1));
                 vXY = c[gl_VertexID];
                 vec3 p = uBlob.xyz + vec3(vXY.x * uBlob.w, 0.0, vXY.y * uBlob.w);
+                gl_ClipDistance[0] = dot(uClip[0], vec4(p, 1.0));
+                gl_ClipDistance[1] = dot(uClip[1], vec4(p, 1.0));
                 gl_Position = uViewProj * vec4(p, 1.0);
+            }
+            """;
+
+    /** A doorway's opening (two triangles through its four corners), or the whole picture at the far plane. */
+    static final String PORTAL_VS = """
+            #version 330 core
+            uniform mat4 uViewProj;
+            uniform vec3 uQuad[4];
+            uniform int uFull;
+            void main() {
+                if (uFull == 1) {
+                    vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+                    gl_Position = vec4(p, 1.0, 1.0);
+                } else {
+                    const int k[6] = int[6](0, 1, 2, 0, 2, 3);
+                    gl_Position = uViewProj * vec4(uQuad[k[gl_VertexID]], 1.0);
+                }
+            }
+            """;
+
+    static final String PORTAL_FS = """
+            #version 330 core
+            uniform vec3 uColor;
+            out vec4 oColor;
+            void main() {
+                oColor = vec4(uColor, 1.0);
             }
             """;
 
