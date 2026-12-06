@@ -31,7 +31,7 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/wardrobe.png" width="49%" alt="The wardrobe: the list of what can be worn on the left, the character in front of the mirror on the right">
 </p>
 <p align="center">
-  <img src="docs/arcade/host.png" width="49%" alt="The host's screen: the players in the lobby with their tokens, what has happened, the addresses to give out">
+  <img src="docs/arcade/host.png" width="49%" alt="The host's screen: the players in the lobby with their tokens and Give, Remove and Ban, what has happened, the addresses to give out">
   <img src="docs/arcade/emotes.png" width="49%" alt="The emote wheel over the arcade">
 </p>
 <p align="center">
@@ -68,7 +68,8 @@ networking, characters and room. The models come from the
   hosted on the player's own internet address, on a port of four digits that
   the host forwards on their router (TCP and UDP). The host's screen shows who
   is in, their ping and tokens, what has happened, the accounts and bans, and
-  the addresses to give out.
+  the addresses to give out; from it the host can give players tokens and
+  tickets.
 - **An account in every lobby.** Joining asks for your account there - a
   name and a six-digit PIN - or to make one. The host keeps the accounts,
   encrypted, with a hash of each PIN (never the PIN itself).
@@ -231,7 +232,8 @@ front screen with a message saying so (a round being played is called off,
 and every wager on it given back).
 
 <p align="center">
-  <img src="docs/arcade/accounts.png" width="70%" alt="The host's screen with the Accounts list: each account's tokens, tickets, prizes, when it was last seen, and Reset PIN">
+  <img src="docs/arcade/accounts.png" width="49%" alt="The host's screen with the Accounts list: each account's tokens, tickets, prizes, when it was last seen, Give and Reset PIN">
+  <img src="docs/arcade/give.png" width="49%" alt="The give window over the host's screen: how many tokens and tickets to give a player, with +10, +100 and +1,000, and Give, Take back and Cancel">
 </p>
 
 **The accounts** of everyone who plays in lobbies on this computer are kept
@@ -242,6 +244,15 @@ whatever the version of the game ([Saves and versions](#saves-and-versions)).
 Each PIN is kept as a slow salted hash, so not even you can read it; a player
 who forgot theirs asks you, and **Reset PIN** lets them set a new one the
 next time they sign in.
+
+**Giving tokens and tickets.** **Give...** on a player's row (or on an
+account's row in the Accounts list, whether or not they are in the lobby)
+opens a little window: type how many tokens and tickets, or add 10, 100 or
+1,000 at a press, then **Give**. **Give everyone...**, over the players, gives
+each player in the lobby the same. A player in the lobby is told at once ("The
+host gave you 100 tokens and 20 tickets."); one who is away is told the next
+time they join. **Take back** takes them away again, for a slip (never below
+none). At most 1,000,000 of each at a time; the log says what was given.
 
 **Banning.** **Ban** (pressed twice, to be sure) sends a player away for good:
 their account, and the internet address they are connected from, stay out
@@ -662,6 +673,8 @@ the accounts are, and keeps a log on the console. Its commands:
 | `bans`, `unban <number>` | The bans, numbered, and lifting one. |
 | `accounts` | Every account: tokens, tickets, prizes, when it was last seen. |
 | `resetpin <name>` | Clear an account's PIN, for a player who forgot it: their next sign-in sets a new one. |
+| `give <name> <tokens> <tickets>` | Give an account tokens and tickets (`give Ann 100 0`; a minus takes them back, never below none): they are told at once if they are in the lobby, or when they next join. |
+| `giveall <tokens> <tickets>` | The same to everyone in the lobby. |
 | `stop` | Close the lobby. |
 
 ---
@@ -691,6 +704,8 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=pause\|chat\|wheel\|players\|settings[:tab]` | A menu open from the start. |
 | `--open=cabinet`, `--open=cabinet+ready` | In the lobby: sat down at the nearest cabinet; with `ready`, wagering ten tokens and ready as soon as someone else sits there. |
 | `--open=accounts\|bans` | With `server`: the host's screen showing the accounts, or the bans. |
+| `--open=give:T:K`, `--open=give-all:T:K` | With `server`: the give window open, T tokens and K tickets typed in, for the first player in the lobby, or for everyone. |
+| `--open=gift:T:K` | In a lobby hosted here: the host giving your own player T tokens and K tickets (the note it brings). |
 | `--open=orbit\|crouch\|down` | In the lobby: the camera swung round to the front (looking at yourself), crouching, or looking down at your feet; several joined by `+` (`--open=crouch+down`). |
 | `--open=override` | In a lobby hosted here: the host's override on (as 1025), for the host and the program's bots, which then wear what can be unlocked. |
 | `--open=jukebox`, `--open=jukebox:N`, `--open=jukebox:N:close` | In the lobby: at the jukebox; with N, putting N songs on (a token each) as it opens; with `close`, walking away again once they are on (the song playing shows at the top left). |

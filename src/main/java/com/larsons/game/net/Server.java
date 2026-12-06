@@ -91,6 +91,10 @@ import java.util.concurrent.locks.LockSupport;
  * prize nameplates. The host's own game can show its player everything
  * ({@link #override}: 1025 on the number pad).
  *
+ * <p><b>Gifts.</b> The host can give tokens and tickets to an account, or to
+ * everyone in the lobby, and take them back ({@link #give}); a player in the
+ * lobby is told at once, one away when they next join.
+ *
  * <p><b>Addresses.</b> A player's internet address is used only while they are
  * connected, never written down - not in the log, not on the host's screen -
  * except in a ban the host places on a player who is in the lobby.
@@ -222,6 +226,8 @@ public final class Server implements AutoCloseable {
     static final long LOCK_SECONDS = 300;
     /** Bytes a second a player may send before it is taken for a flood. */
     static final long FLOOD = 1 << 20;
+    /** The most tokens, and tickets, the host gives or takes back at a time ({@link #give}): a slip's extra zeros stop here. */
+    public static final long MAX_GIFT = 1_000_000;
     /** Connections at once, players and newcomers, and newcomers from one address. */
     static final int MAX_CONNECTIONS = Protocol.MAX_PLAYERS + 16, MAX_GUESTS_PER_ADDRESS = 4;
 
@@ -882,6 +888,11 @@ public final class Server implements AutoCloseable {
         link.send(worldFrame);
         sendSnapshotTo(p, Protocol.snapshotEntries(entries()));
         wallet(p, 0, 0, 0, Protocol.WALLET_BALANCE, note == null ? "" : note);
+        long[] gifts = account.takeGifts();
+        if (gifts != null) {
+            wallet(p, gifts[0], gifts[1], 0, Protocol.WALLET_GIFT, "While you were away, the host "
+                    + Tokens.gift(gifts[0], gifts[1], "you") + ".");
+        }
         sendUnlocks(p);
         String today = LocalDate.now(clock).toString();
         if (Tokens.dailyDue(account.dailyDay(), LocalDate.now(clock))) {
@@ -1812,6 +1823,56 @@ public final class Server implements AutoCloseable {
             log(a.name() + "'s PIN was reset: the next sign-in to it sets a new one.");
             saveVault(false);
         }));
+    }
+
+    /**
+     * The host gives {@code tokens} and {@code tickets} to the account called
+     * {@code name} (in any case) - or, with no name (null), to everyone in the
+     * lobby, each the same. A minus takes them back, never below none. At most
+     * {@link #MAX_GIFT} of each at a time. A player in the lobby is told at
+     * once; an account that is not in it is told when its player next joins.
+     */
+    public void give(String name, long tokens, long tickets) {
+        long t = Math.max(-MAX_GIFT, Math.min(MAX_GIFT, tokens)), k = Math.max(-MAX_GIFT, Math.min(MAX_GIFT, tickets));
+        if (t == 0 && k == 0) return;
+        events.add(new Command(() -> {
+            if (name == null) {
+                if (players.isEmpty()) {
+                    log("No one is in the lobby to give to.");
+                    return;
+                }
+                for (Player p : players.values()) gift(p.account, p, t, k);
+                log("The host " + Tokens.gift(t, k, "everyone in the lobby (" + Tokens.count(players.size(), "player")
+                        + ")") + (players.size() > 1 ? ", each." : "."));
+            } else {
+                Account a = vault.find(name);
+                if (a == null) {
+                    log("No account called " + Protocol.cleanChat(name) + ".");
+                    return;
+                }
+                Player in = null;
+                for (Player p : players.values()) if (p.account == a) in = p;
+                long[] changed = gift(a, in, t, k);
+                if (changed[0] == 0 && changed[1] == 0) {
+                    log(a.name() + " had none of that to take back.");
+                    return;
+                }
+                log("The host " + Tokens.gift(changed[0], changed[1], a.name()) + (in == null
+                        ? " (not in the lobby: told when they next join)." : "."));
+            }
+            saveVault(false);
+            updateRoster();
+        }));
+    }
+
+    /** One account's gift: changed, and its player told if they are in the lobby ({@code in}). Returns what changed. */
+    private long[] gift(Account a, Player in, long tokens, long tickets) {
+        long[] changed = a.give(tokens, tickets, in == null);
+        if (in != null && (changed[0] != 0 || changed[1] != 0)) {
+            wallet(in, changed[0], changed[1], 0, Protocol.WALLET_GIFT, "The host " + Tokens.gift(changed[0],
+                    changed[1], "you") + ".");
+        }
+        return changed;
     }
 
     /**

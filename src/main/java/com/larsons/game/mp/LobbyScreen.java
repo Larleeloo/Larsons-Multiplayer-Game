@@ -537,7 +537,8 @@ final class LobbyScreen extends Screen {
      * (1025); {@code prizes:<kind>:<n>}: the prize counter open at the n-th thing of a kind (from 0), and
      * {@code prizes:<kind>:<n>:buy} asking the host for it at once (adopting a pet, unlocking the rest);
      * jukebox: at the jukebox, and {@code jukebox:N} putting N songs on (a token each) as it opens
-     * ({@code jukebox:N:close}: and closing it again once they are on, to see the lobby with a song playing).
+     * ({@code jukebox:N:close}: and closing it again once they are on, to see the lobby with a song playing);
+     * {@code gift:T:K} (hosting here): the host giving its own player T tokens and K tickets, as from the host's screen.
      */
     private void openAsAsked(String asked) {
         if (asked == null) return;
@@ -590,7 +591,16 @@ final class LobbyScreen extends Screen {
             case "poker" -> holdPoker = "poker_1";
             case "jukebox" -> openJukebox();
             default -> {
-                if (what.startsWith("jukebox:")) {
+                if (what.startsWith("gift:") && arcade.server() != null && arcade.session() != null) {
+                    // the host gives its own player tokens (and tickets), as from the host's screen: the toast it brings
+                    String[] p = what.substring(5).split(":");
+                    try {
+                        arcade.server().give(arcade.session().account(), Long.parseLong(p[0]),
+                                p.length > 1 ? Long.parseLong(p[1]) : 0);
+                    } catch (NumberFormatException e) {
+                        arcade.server().give(arcade.session().account(), 100, 0);
+                    }
+                } else if (what.startsWith("jukebox:")) {
                     // at the jukebox, putting songs on as it opens (and with ":close", walking away after)
                     String[] p = what.substring(8).split(":");
                     int n;

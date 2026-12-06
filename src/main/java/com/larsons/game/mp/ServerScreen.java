@@ -1,8 +1,11 @@
 package com.larsons.game.mp;
 
 import com.larsons.game.net.Addresses;
+import com.larsons.game.input.Input;
 import com.larsons.game.net.Server;
+import com.larsons.game.tokens.Tokens;
 import com.larsons.game.ui.Theme;
+import com.larsons.game.ui.Ui;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -13,11 +16,16 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
 
 /**
  * The host's dashboard while a lobby is open here: who is in it (their
- * tokens, ping, how long they have been in, and buttons to remove or ban
- * them), what has happened, the accounts kept here (with a way to reset a
- * forgotten PIN) and the bans, a line to say to everyone, where players find
- * this computer - and the way into the lobby, or to close it. Players'
- * addresses are not shown: the host never keeps them, except in a ban.
+ * tokens, ping, how long they have been in, and buttons to give them tokens
+ * and tickets, remove or ban them), what has happened, the accounts kept here
+ * (with a way to give each tokens and tickets, and to reset a forgotten PIN)
+ * and the bans, a line to say to everyone, where players find this computer -
+ * and the way into the lobby, or to close it. Players' addresses are not
+ * shown: the host never keeps them, except in a ban.
+ *
+ * <p>Giving opens a little window over the rest ({@link #giveWindow}): how
+ * many tokens and tickets, typed or added ten, a hundred or a thousand at a
+ * press, then Give - or Take back, for a slip.
  */
 final class ServerScreen extends Screen {
 
@@ -32,6 +40,16 @@ final class ServerScreen extends Screen {
     /** A button waiting to be pressed again to be sure ("ban:3", "pin:Larson"), and until when. */
     private String sure;
     private double sureUntil, time;
+    /** The give window: open, for whom (an account's name; null: everyone in the lobby), how many of each. */
+    private boolean giving;
+    private String giveTo;
+    private final Field giveTokens = Field.digits("", 7), giveTickets = Field.digits("", 7);
+    /** --open=give: the window to open for the first account in the lobby, once there is one; with these amounts. */
+    private boolean giveFirst;
+    private String giveAsked = "";
+    /** What the host gave last, said on the right for a few seconds. */
+    private String notice;
+    private double noticeUntil;
 
     ServerScreen(Arcade arcade) {
         super(arcade);
@@ -40,6 +58,12 @@ final class ServerScreen extends Screen {
         String open = arcade.options().open();
         if ("accounts".equals(open)) tab = 1;
         else if ("bans".equals(open)) tab = 2;
+        // (--open=give[:tokens[:tickets]]: the give window for the first player in; give-all: for everyone)
+        if (open != null && open.startsWith("give")) {
+            giveAsked = open.contains(":") ? open.substring(open.indexOf(':') + 1) : "";
+            if (open.startsWith("give-all")) openGive(null);
+            else giveFirst = true;
+        }
     }
 
     @Override
@@ -60,6 +84,17 @@ final class ServerScreen extends Screen {
         ui.begin();
         var in = ui.input();
         boolean inLobby = arcade.session() != null && arcade.session().joined();
+        if (giveFirst) {
+            for (Server.AccountInfo a : s.accounts()) {
+                if (!a.online()) continue;
+                giveFirst = false;
+                openGive(a.name());
+                break;
+            }
+        }
+        // the give window takes the keys and the pointer: the screen beneath reads none
+        boolean wasMuted = in.muted();
+        if (giving) in.setMuted(true);
         if (!Field.anyTyping() && in.pressed(GLFW_KEY_ESCAPE)) {
             in.consumeKey(GLFW_KEY_ESCAPE);
             if (confirmClose) confirmClose = false;
@@ -79,9 +114,10 @@ final class ServerScreen extends Screen {
         // --- who is here
         List<Server.PlayerInfo> players = s.players();
         ui.text(ui.body, "Players  " + players.size() + " / " + s.config().maxPlayers(), cx, cy, Theme.TITLE);
+        if (ui.button("Give everyone...", cx + leftW - 170, cy - 4, 170, 28, false, !players.isEmpty())) openGive(null);
         float ty = cy + 30;
-        float[] col = {0, leftW * 0.30f, leftW * 0.47f, leftW * 0.59f, leftW * 0.70f, leftW * 0.85f};
-        String[] head = {"Name", "Tokens", "Ping", "In for", "", ""};
+        float[] col = {0, leftW * 0.27f, leftW * 0.40f, leftW * 0.51f, leftW * 0.62f, leftW * 0.74f, leftW * 0.87f};
+        String[] head = {"Name", "Tokens", "Ping", "In for", "", "", ""};
         for (int i = 0; i < head.length; i++) ui.text(ui.tiny, head[i], cx + col[i], ty, Theme.HINT);
         ty += 20;
         if (players.isEmpty()) {
@@ -102,8 +138,9 @@ final class ServerScreen extends Screen {
             ui.text(ui.small, p.pingMs() < 0 ? "-" : p.pingMs() + " ms" + (p.udp() ? "" : " (TCP)"), cx + col[2],
                     ty + 5, p.pingMs() > 150 ? Theme.WARNING : Theme.ITEM);
             ui.text(ui.small, time(p.seconds()), cx + col[3], ty + 5, Theme.ITEM);
-            if (ui.button("Remove", cx + col[4], ty, col[5] - col[4] - 6, 26)) s.kick(p.id(), "");
-            if (sureButton("ban:" + p.id(), "Ban", cx + col[5], ty, leftW - col[5], 26)) {
+            if (ui.button("Give...", cx + col[4], ty, col[5] - col[4] - 6, 26)) openGive(p.name());
+            if (ui.button("Remove", cx + col[5], ty, col[6] - col[5] - 6, 26)) s.kick(p.id(), "");
+            if (sureButton("ban:" + p.id(), "Ban", cx + col[6], ty, leftW - col[6], 26)) {
                 s.ban(p.id(), "");
             }
             ty += 32;
@@ -169,6 +206,7 @@ final class ServerScreen extends Screen {
             say.text = "";
         }
         ry += 56;
+        if (notice != null && time < noticeUntil) ui.paragraph(ui.small, notice, rightX, ry, rightW, Theme.OK);
 
         float by = y + h - 62;
         if (ui.button(inLobby ? "Back into the lobby" : "Join the lobby", rightX, by - 52, rightW, 42)) {
@@ -190,13 +228,120 @@ final class ServerScreen extends Screen {
         } else if (ui.button("Close the lobby", rightX, by, rightW, 42)) {
             confirmClose = true;
         }
+        in.setMuted(wasMuted);
+        if (giving) giveWindow(s, in);
         ui.end();
     }
 
-    /** The accounts kept here: what each has, when it was last seen, and resetting a forgotten PIN. */
+    /** The give window, for {@code to} (an account's name; null: everyone in the lobby), its amounts empty. */
+    private void openGive(String to) {
+        giving = true;
+        giveTo = to;
+        String[] asked = giveAsked.split(":");
+        giveTokens.text = asked.length > 0 ? asked[0].replaceAll("\\D", "") : "";
+        giveTickets.text = asked.length > 1 ? asked[1].replaceAll("\\D", "") : "";
+        giveAsked = "";
+        Field.stopTyping();
+    }
+
+    /**
+     * The give window over the screen: whom it is for and what they have, how
+     * many tokens and tickets (typed, or added ten, a hundred or a thousand at
+     * a press), and Give, Take back (for a slip: never below none) or Cancel.
+     */
+    private void giveWindow(Server s, Input in) {
+        List<Server.PlayerInfo> players = s.players();
+        Server.AccountInfo account = null;
+        if (giveTo != null) for (Server.AccountInfo a : s.accounts()) if (a.name().equals(giveTo)) account = a;
+        float w = Math.min(600, ui.width() - 40), h = Math.min(330, ui.height() - 40);
+        float x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
+        ui.scrim();
+        ui.panel(x, y, w, h);
+        float cx = x + 24, cy = y + 18, cw = w - 48;
+        String title, sub;
+        if (giveTo == null) {
+            title = "Give everyone in the lobby";
+            sub = players.isEmpty() ? "No one is in the lobby now." : "Each of the " + Tokens.count(players.size(),
+                    "player") + " in it gets the same, and is told at once.";
+        } else {
+            title = "Give " + giveTo;
+            sub = account == null ? "" : giveTo + " has " + Tokens.count(account.tokens(), "token") + " and "
+                    + Tokens.count(account.tickets(), "ticket") + (account.online() ? ", and is in the lobby: told"
+                    + " at once." : ", and is not in the lobby: told when they next join.");
+        }
+        cy += Neon.heading(ui, Ui.fit(ui.large, title, cw), sub, cx, cy, cw) + 6;
+
+        float labelW = 96, fieldW = 160, qx = cx + labelW + fieldW + 14;
+        boolean enter = false;
+        Neon.label(ui, "Tokens", cx, cy, 38);
+        enter |= giveTokens.draw(ui, cx + labelW, cy, fieldW, 38, "0");
+        more(giveTokens, qx, cy, cx + cw - qx);
+        cy += 50;
+        Neon.label(ui, "Tickets", cx, cy, 38);
+        enter |= giveTickets.draw(ui, cx + labelW, cy, fieldW, 38, "0");
+        more(giveTickets, qx, cy, cx + cw - qx);
+        cy += 54;
+
+        long tokens = amount(giveTokens), tickets = amount(giveTickets);
+        boolean tooMany = tokens > Server.MAX_GIFT || tickets > Server.MAX_GIFT;
+        boolean ok = (tokens > 0 || tickets > 0) && !tooMany && (giveTo != null ? account != null : !players.isEmpty());
+        if (tooMany) {
+            ui.paragraph(ui.small, "At most " + String.format(Locale.ROOT, "%,d", Server.MAX_GIFT) + " of each at a"
+                    + " time.", cx, cy, cw, Theme.WARNING);
+        } else {
+            Neon.note(ui, "Take back takes them away again, for a slip (never below none).", cx, cy, cw);
+        }
+
+        float by = y + h - 62, bw = (cw - 24) / 3;
+        if (ui.button("Give", cx, by, bw, 42, false, ok) || (enter && ok)) give(s, tokens, tickets, players.size());
+        else if (ui.button("Take back", cx + bw + 12, by, bw, 42, false, ok)) give(s, -tokens, -tickets, players.size());
+        if (ui.button("Cancel", cx + 2 * (bw + 12), by, bw, 42)) giving = false;
+        if (!Field.anyTyping() && in.pressed(GLFW_KEY_ESCAPE)) {
+            in.consumeKey(GLFW_KEY_ESCAPE);
+            giving = false;
+        }
+        if (!giving) Field.stopTyping();
+    }
+
+    /** +10, +100, +1,000: added to what {@code f} says (no more than the most at a time). */
+    private void more(Field f, float x, float y, float w) {
+        long[] adds = {10, 100, 1000};
+        float bw = Math.min(84, (w - 12) / 3);
+        for (long a : adds) {
+            if (ui.button(String.format(Locale.ROOT, "+%,d", a), x, y, bw, 38)) {
+                f.text = String.valueOf(Math.min(Server.MAX_GIFT, Math.max(0, amount(f)) + a));
+            }
+            x += bw + 6;
+        }
+    }
+
+    /** The number a field says (none: 0). */
+    private static long amount(Field f) {
+        String t = f.text.strip();
+        if (t.isEmpty()) return 0;
+        try {
+            return Long.parseLong(t);
+        } catch (NumberFormatException e) {
+            return Long.MAX_VALUE;
+        }
+    }
+
+    /** Give (or, below none, take back) and say so on the right; the window closes. */
+    private void give(Server s, long tokens, long tickets, int inLobby) {
+        s.give(giveTo, tokens, tickets);
+        notice = "You " + Tokens.gift(tokens, tickets, giveTo == null ? "everyone in the lobby" : giveTo)
+                + (giveTo == null && inLobby > 1 ? ", each." : ".");
+        noticeUntil = time + 8;
+        giving = false;
+    }
+
+    /**
+     * The accounts kept here: what each has, when it was last seen, giving it
+     * tokens and tickets, and resetting a forgotten PIN.
+     */
     private void accounts(Server s, List<Server.AccountInfo> list, float x, float y, float w, float h) {
-        float[] col = {8, w * 0.27f, w * 0.39f, w * 0.51f, w * 0.60f, w * 0.80f};
-        String[] head = {"Account", "Tokens", "Tickets", "Prizes", "Last seen", ""};
+        float[] col = {8, w * 0.25f, w * 0.36f, w * 0.46f, w * 0.53f, w * 0.73f, w * 0.85f};
+        String[] head = {"Account", "Tokens", "Tickets", "Prizes", "Last seen", "", ""};
         for (int i = 0; i < head.length; i++) ui.text(ui.tiny, head[i], x + col[i], y + 4, Theme.HINT);
         Path folder = s.vaultFolder();
         float top = y + 24, bottom = y + h - (folder != null ? 22 : 4), row = 28;
@@ -217,9 +362,10 @@ final class ServerScreen extends Screen {
             ui.text(ui.small, String.format(Locale.ROOT, "%,d", a.tickets()), x + col[2], ry + 4, Theme.ITEM);
             ui.text(ui.small, String.valueOf(a.prizes()), x + col[3], ry + 4, Theme.ITEM);
             ui.text(ui.small, seen(a.lastSeen()), x + col[4], ry + 4, Theme.ITEM);
+            if (ui.button("Give...", x + col[5], ry, col[6] - col[5] - 6, 24)) openGive(a.name());
             if (a.pinReset()) {
-                ui.text(ui.tiny, "PIN reset", x + col[5], ry + 6, Theme.HINT);
-            } else if (sureButton("pin:" + a.name(), "Reset PIN", x + col[5], ry, w - col[5] - 8, 24)) {
+                ui.text(ui.tiny, "PIN reset", x + col[6], ry + 6, Theme.HINT);
+            } else if (sureButton("pin:" + a.name(), "Reset PIN", x + col[6], ry, w - col[6] - 8, 24)) {
                 s.resetPin(a.name());
             }
             ry += row;

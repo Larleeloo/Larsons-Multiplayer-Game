@@ -166,7 +166,7 @@ public final class Protocol {
 
     /** What a wallet message is about. */
     public static final int WALLET_BALANCE = 0, WALLET_DAILY = 1, WALLET_STAKE = 2, WALLET_REWARD = 3,
-            WALLET_UNLOCK = 4, WALLET_PRIZE = 5, WALLET_JUKEBOX = 6;
+            WALLET_UNLOCK = 4, WALLET_PRIZE = 5, WALLET_JUKEBOX = 6, WALLET_GIFT = 7;
 
     /** What the player's account has now, what changed and why (a toast says so). */
     public record Wallet(long tokens, long tickets, int prizes, long tokensChange, long ticketsChange,
