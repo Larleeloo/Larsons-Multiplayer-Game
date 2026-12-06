@@ -47,6 +47,12 @@ public final class World {
     public record Usable(String kind, String id, String label, double x, double y, double z, double radius,
                          double facing) {}
 
+    /**
+     * A chair to sit in at something usable ({@code usable}: a casino table's id), the {@code index}-th
+     * round it: where the sitter's feet go (the chair's middle, on the floor) and the way they face.
+     */
+    public record Seat(String usable, int index, double x, double y, double z, double yaw) {}
+
     /** A room: its name ({@code arcade}, {@code casino}) and its floor's extent (its walls' outsides). */
     public record Room(String name, double minX, double minZ, double maxX, double maxZ) {
 
@@ -109,13 +115,15 @@ public final class World {
     }
 
     /** The most of each a world may have (what one message from the host can carry). */
-    public static final int MAX_BOXES = 1500, MAX_SPAWNS = 64, MAX_USABLES = 96, MAX_ROOMS = 8, MAX_PORTALS = 16;
+    public static final int MAX_BOXES = 1500, MAX_SPAWNS = 64, MAX_USABLES = 96, MAX_ROOMS = 8, MAX_PORTALS = 16,
+            MAX_SEATS = 160;
 
     private final List<Box> boxes;
     private final List<Spawn> spawns;
     private final List<Usable> usables;
     private final List<Room> rooms;
     private final List<Portal> portals;
+    private final List<Seat> seats;
     /** The extent of all its rooms (players are kept inside their room whatever the boxes say). */
     public final double minX, minZ, maxX, maxZ;
     /** Spatial grid over the boxes, for quick queries. */
@@ -131,6 +139,13 @@ public final class World {
 
     /** Its rooms (none overlapping) and the doorways between them. */
     public World(List<Box> boxes, List<Spawn> spawns, List<Usable> usables, List<Room> rooms, List<Portal> portals) {
+        this(boxes, spawns, usables, rooms, portals, List.of());
+    }
+
+    /** ... and the chairs at its tables. */
+    public World(List<Box> boxes, List<Spawn> spawns, List<Usable> usables, List<Room> rooms, List<Portal> portals,
+                 List<Seat> seats) {
+        if (seats.size() > MAX_SEATS) throw new IllegalArgumentException("a world of " + seats.size() + " seats");
         if (boxes.size() > MAX_BOXES || spawns.size() > MAX_SPAWNS || usables.size() > MAX_USABLES
                 || rooms.size() > MAX_ROOMS || portals.size() > MAX_PORTALS) {
             throw new IllegalArgumentException("a world of " + boxes.size() + " boxes, " + spawns.size()
@@ -157,6 +172,7 @@ public final class World {
         this.usables = List.copyOf(usables);
         this.rooms = List.copyOf(rooms);
         this.portals = List.copyOf(portals);
+        this.seats = List.copyOf(seats);
         this.minX = lx;
         this.minZ = lz;
         this.maxX = hx;
@@ -197,6 +213,31 @@ public final class World {
 
     public List<Portal> portals() {
         return portals;
+    }
+
+    /** Every chair at a table. */
+    public List<Seat> seats() {
+        return seats;
+    }
+
+    /** The chairs round usable thing {@code usable}, in their order round it. */
+    public List<Seat> seats(String usable) {
+        List<Seat> out = new ArrayList<>();
+        for (Seat s : seats) if (s.usable.equals(usable)) out.add(s);
+        out.sort((a, b) -> Integer.compare(a.index, b.index));
+        return out;
+    }
+
+    /** Chair {@code index} round {@code usable}, or null. */
+    public Seat seat(String usable, int index) {
+        for (Seat s : seats) if (s.index == index && s.usable.equals(usable)) return s;
+        return null;
+    }
+
+    /** The usable thing called {@code id}, or null. */
+    public Usable usable(String id) {
+        for (Usable u : usables) if (u.id.equals(id)) return u;
+        return null;
     }
 
     /** The room (x, z) is in: the one it is inside, else the nearest (its number in {@link #rooms}). */
@@ -308,6 +349,11 @@ public final class World {
             w.u8(p.room).u8(p.to).f32((float) p.x).f32((float) p.y).f32((float) p.z).i16(Wire.packAngle(p.yaw));
             w.f32((float) p.width).f32((float) p.height).f32((float) p.tx).f32((float) p.ty).f32((float) p.tz);
         }
+        w.u8(seats.size());
+        for (Seat s : seats) {
+            w.str(s.usable, 64).u8(s.index).f32((float) s.x).f32((float) s.y).f32((float) s.z)
+                    .i16(Wire.packAngle(s.yaw));
+        }
     }
 
     public static World read(Wire.Reader r) {
@@ -342,8 +388,17 @@ public final class World {
                 double x = r.f32(), y = r.f32(), z = r.f32(), yaw = (float) Wire.unpackAngle(r.u16());
                 portals.add(new Portal(room, to, x, y, z, yaw, r.f32(), r.f32(), r.f32(), r.f32(), r.f32()));
             }
+            int nc = r.u8();
+            if (nc > MAX_SEATS) throw new Wire.Malformed("a world of " + nc + " seats");
+            List<Seat> seats = new ArrayList<>(nc);
+            for (int i = 0; i < nc; i++) {
+                String usable = r.str(64);
+                int index = r.u8();
+                double x = r.f32(), y = r.f32(), z = r.f32();
+                seats.add(new Seat(usable, index, x, y, z, (float) Wire.unpackAngle(r.u16())));
+            }
             if (rooms.isEmpty()) rooms.add(new Room("arcade", minX, minZ, maxX, maxZ));
-            return new World(boxes, spawns, usables, rooms, portals);
+            return new World(boxes, spawns, usables, rooms, portals, seats);
         } catch (IllegalArgumentException e) {
             throw new Wire.Malformed(e.getMessage());
         }

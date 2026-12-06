@@ -39,6 +39,27 @@ public final class Tokens {
         return String.format(Locale.ROOT, "%,d", n) + " " + noun + (n == 1 ? "" : "s");
     }
 
+    /** "100 tokens and 5 tickets", "1 token", "5 tickets" (what is none is left out; both none: ""). */
+    public static String both(long tokens, long tickets) {
+        String t = tokens == 0 ? "" : count(tokens, "token"), k = tickets == 0 ? "" : count(tickets, "ticket");
+        return t.isEmpty() ? k : k.isEmpty() ? t : t + " and " + k;
+    }
+
+    /**
+     * What the host gave {@code who} (a minus: took back), as the log and the
+     * player's toast say it: "gave Ann 100 tokens and 5 tickets", "took back 50
+     * tokens from Ann", "gave you 100 tokens and took back 5 tickets"; nothing
+     * changed: "gave Ann nothing".
+     */
+    public static String gift(long tokens, long tickets, String who) {
+        String gave = both(Math.max(0, tokens), Math.max(0, tickets));
+        String took = both(-Math.min(0, tokens), -Math.min(0, tickets));
+        if (gave.isEmpty() && took.isEmpty()) return "gave " + who + " nothing";
+        if (took.isEmpty()) return "gave " + who + " " + gave;
+        if (gave.isEmpty()) return "took back " + took + " from " + who;
+        return "gave " + who + " " + gave + " and took back " + took;
+    }
+
     /** "1st", "2nd", "3rd", "11th", "22nd". */
     public static String place(int n) {
         int t = n % 100;

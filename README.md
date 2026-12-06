@@ -10,9 +10,10 @@ a six-digit PIN) with each player's **tokens, tickets and prizes**: tokens
 come every day, and are wagered at the cabinets, whose rounds pay out by
 place; tickets unlock cosmetics at the **prize counter** - pets that follow
 you round, nameplates, clothes, emotes, voice lines and whole rooms of your
-own. Through a doorway by the prize counter is a grand **casino**, its poker,
-blackjack, craps and roulette tables, slot machines and big wheels waiting for
-their games. The cabinets' own
+own. Through a doorway by the prize counter is a grand **casino**, where the
+poker tables deal **Texas hold'em** for up to nine players a table, bet in
+tokens - its blackjack, craps and roulette tables, slot machines and big
+wheels still waiting for their games. The cabinets' own
 mini-games come later; for now each runs the same stand-in, Lucky Draw, so
 the wagers can be played for real.
 
@@ -31,12 +32,16 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/wardrobe.png" width="49%" alt="The wardrobe: the list of what can be worn on the left, the character in front of the mirror on the right">
 </p>
 <p align="center">
-  <img src="docs/arcade/host.png" width="49%" alt="The host's screen: the players in the lobby with their tokens, what has happened, the addresses to give out">
+  <img src="docs/arcade/host.png" width="49%" alt="The host's screen: the players in the lobby with their tokens and Give, Remove and Ban, what has happened, the addresses to give out">
   <img src="docs/arcade/emotes.png" width="49%" alt="The emote wheel over the arcade">
 </p>
 <p align="center">
   <img src="docs/arcade/casino-door.png" width="49%" alt="Over the shoulder, walking up to the casino's doorway by the prize counter: through the door frame, the casino's red carpet, chandelier and cashier's cage">
   <img src="docs/arcade/casino.png" width="49%" alt="Inside the casino: the red carpet to the domed middle under the great chandelier, tables to either side, the cashier's cage between the two big wheels at the back">
+</p>
+<p align="center">
+  <img src="docs/arcade/poker.png" width="49%" alt="Sitting at a Texas hold'em table after the showdown: the five cards in the middle and the hands that were shown, face up, and the dealer's button; on the panel your two cards, the board, Neon winning 175 tokens with a full house, and Ready for the next hand">
+  <img src="docs/arcade/poker-table.png" width="49%" alt="A poker table from across the room at the end of a hand: seven players sitting in its armchairs, their hands on the rail, the cards on the felt, their names over their heads">
 </p>
 
 ## Contents
@@ -44,8 +49,8 @@ networking, characters and room. The models come from the
 - [The game at a glance](#the-game-at-a-glance)
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
-  lobby, the casino, tokens and wagers, the prize counter, pets, the jukebox,
-  the wardrobe, the settings
+  lobby, the casino, Texas hold'em, tokens and wagers, the prize counter,
+  pets, the jukebox, the wardrobe, the settings
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
 - [Controls](#controls): keyboard and mouse, Xbox controller
@@ -68,7 +73,8 @@ networking, characters and room. The models come from the
   hosted on the player's own internet address, on a port of four digits that
   the host forwards on their router (TCP and UDP). The host's screen shows who
   is in, their ping and tokens, what has happened, the accounts and bans, and
-  the addresses to give out.
+  the addresses to give out; from it the host can give players tokens and
+  tickets.
 - **An account in every lobby.** Joining asks for your account there - a
   name and a six-digit PIN - or to make one. The host keeps the accounts,
   encrypted, with a hash of each PIN (never the PIN itself).
@@ -112,8 +118,12 @@ networking, characters and room. The models come from the
   it is just a frame - a grand hall of its own, 34 by 28 metres under a
   painted dome: three Texas hold'em tables, four blackjack tables, two craps
   tables, two roulette tables, 32 slot machines, two big wheels, the
-  cashier's cage, a lounge bar and a grand piano on a stage. Their games come
-  later.
+  cashier's cage, a lounge bar and a grand piano on a stage.
+- **Texas hold'em.** Sit down at one of the three poker tables, up to nine
+  to a table, and play no-limit hold'em for tokens: every bet comes straight
+  out of your own, every pot you win goes straight back in, and you are seen
+  sitting there, cards and chips on the felt in front of you. The rest of the
+  casino's games come later.
 - **Moving about.** First person, or over the shoulder (**V** / **Y**).
   Walking, running, sprinting, walking slowly, crouching and jumping, with the
   head bobbing as you walk (it can be turned off) and the view widening a
@@ -231,7 +241,8 @@ front screen with a message saying so (a round being played is called off,
 and every wager on it given back).
 
 <p align="center">
-  <img src="docs/arcade/accounts.png" width="70%" alt="The host's screen with the Accounts list: each account's tokens, tickets, prizes, when it was last seen, and Reset PIN">
+  <img src="docs/arcade/accounts.png" width="49%" alt="The host's screen with the Accounts list: each account's tokens, tickets, prizes, when it was last seen, Give and Reset PIN">
+  <img src="docs/arcade/give.png" width="49%" alt="The give window over the host's screen: how many tokens and tickets to give a player, with +10, +100 and +1,000, and Give, Take back and Cancel">
 </p>
 
 **The accounts** of everyone who plays in lobbies on this computer are kept
@@ -242,6 +253,15 @@ whatever the version of the game ([Saves and versions](#saves-and-versions)).
 Each PIN is kept as a slow salted hash, so not even you can read it; a player
 who forgot theirs asks you, and **Reset PIN** lets them set a new one the
 next time they sign in.
+
+**Giving tokens and tickets.** **Give...** on a player's row (or on an
+account's row in the Accounts list, whether or not they are in the lobby)
+opens a little window: type how many tokens and tickets, or add 10, 100 or
+1,000 at a press, then **Give**. **Give everyone...**, over the players, gives
+each player in the lobby the same. A player in the lobby is told at once ("The
+host gave you 100 tokens and 20 tickets."); one who is away is told the next
+time they join. **Take back** takes them away again, for a slip (never below
+none). At most 1,000,000 of each at a time; the log says what was given.
 
 **Banning.** **Ban** (pressed twice, to be sure) sends a player away for good:
 their account, and the internet address they are connected from, stay out
@@ -343,8 +363,54 @@ stand the slot machines, four banks of eight; on the left the two craps tables
 and, along the wall, the lounge bar; on the right the two roulette tables and
 a grand piano on its stage; in the back corners the poker room's three Texas
 hold'em tables and the four blackjack tables; on the back wall the cashier's
-cage between the two big wheels. Walk up to any of them and press **E** (or
-**X**): their games come later, so for now each says so.
+cage between the two big wheels. Walk up to a poker table and press **E** (or
+**X**) to sit down and play ([Texas hold'em](#texas-holdem)); the other games
+come later, so for now each says so.
+
+### Texas hold'em
+
+The poker room's three tables deal no-limit Texas hold'em, up to nine players
+at each. The tables differ in their blinds: table 1's are 1 and 2 tokens,
+table 2's 2 and 4, table 3's 5 and 10 (walking up to one says which).
+
+- **Sitting down.** Walk up to a table and press **E** (or **X**): you sit
+  down in the free chair nearest you - everyone sees you there, your hands on
+  the rail - and the view turns to the table. You need at least the big
+  blind. The arrow keys or the right stick look round the table; **Enter**
+  chats; **Get up** (top right) stands you up again.
+- **The hand.** Once everyone sitting there is ready (two or more), the
+  dealer deals: the button moves round, the two players after it put in the
+  small and the big blind, and everyone gets two cards. Then a round of
+  betting, the flop (three cards in the middle), another round, the turn, a
+  round, the river, a last round and the showdown: the best five cards of
+  each player's two and the five in the middle win the pot. On your turn:
+  **Fold**, **Check** (nothing to call) or **Call**, **Bet** or **Raise** to
+  any amount from the least raise to all you have (the slider, **-** and
+  **+**, or Least, ½ pot, Pot), or **All in**. A raise must be at least the
+  last raise; someone all in for less than that does not open the betting
+  again. You have 30 seconds; then you check if you can, else fold.
+- **Tokens, straight.** Each blind, call and raise comes out of your tokens
+  as you make it, and a pot you win goes straight back in; a toast says what
+  the hand cost or won you. When someone is all in, the pot is split into a
+  main pot and side pots, each won by the best hand among those in it; a tie
+  splits a pot (an odd token to the first winner after the button); a bet
+  nobody called comes back. A hand everyone else folds to is won without
+  showing.
+- **What you see.** On the felt: the cards (your own face up for you alone,
+  everyone else's face down until the showdown), the flop, turn and river on
+  the places printed for them, the bets in chips in front of each player, the
+  pot, the dealer's button. On the screen: your two cards and the board, the
+  pot, what you have so far, who sits where with their tokens and what they
+  last did, whose turn it is and how long is left, and what just happened.
+- **Between hands** everyone says they are ready again (**Ready for the next
+  hand**). A player left with less than the big blind gets up. **Get up** in
+  the middle of a hand folds it (what you put in stays in the pot), and so
+  does leaving the lobby; **Esc** gets up between hands and opens the menu in
+  the middle of one.
+
+The bots (`--bots=N`) come over and sit down at a table a real player sits
+at, and play their hands with their own tokens - tightly, by how good their
+cards are, with the odd bluff.
 
 ### Tokens and wagers
 
@@ -662,6 +728,8 @@ the accounts are, and keeps a log on the console. Its commands:
 | `bans`, `unban <number>` | The bans, numbered, and lifting one. |
 | `accounts` | Every account: tokens, tickets, prizes, when it was last seen. |
 | `resetpin <name>` | Clear an account's PIN, for a player who forgot it: their next sign-in sets a new one. |
+| `give <name> <tokens> <tickets>` | Give an account tokens and tickets (`give Ann 100 0`; a minus takes them back, never below none): they are told at once if they are in the lobby, or when they next join. |
+| `giveall <tokens> <tickets>` | The same to everyone in the lobby. |
 | `stop` | Close the lobby. |
 
 ---
@@ -691,12 +759,15 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=pause\|chat\|wheel\|players\|settings[:tab]` | A menu open from the start. |
 | `--open=cabinet`, `--open=cabinet+ready` | In the lobby: sat down at the nearest cabinet; with `ready`, wagering ten tokens and ready as soon as someone else sits there. |
 | `--open=accounts\|bans` | With `server`: the host's screen showing the accounts, or the bans. |
+| `--open=give:T:K`, `--open=give-all:T:K` | With `server`: the give window open, T tokens and K tickets typed in, for the first player in the lobby, or for everyone. |
+| `--open=gift:T:K` | In a lobby hosted here: the host giving your own player T tokens and K tickets (the note it brings). |
 | `--open=orbit\|crouch\|down` | In the lobby: the camera swung round to the front (looking at yourself), crouching, or looking down at your feet; several joined by `+` (`--open=crouch+down`). |
 | `--open=override` | In a lobby hosted here: the host's override on (as 1025), for the host and the program's bots, which then wear what can be unlocked. |
 | `--open=jukebox`, `--open=jukebox:N`, `--open=jukebox:N:close` | In the lobby: at the jukebox; with N, putting N songs on (a token each) as it opens; with `close`, walking away again once they are on (the song playing shows at the top left). |
 | `--open=prizes:<kind>:<n>`, `--open=wheel:N`, `--open=wardrobe:N` | The prize counter at the n-th thing of a kind (`pet`, `clothes`, `room`, `emote` ...), and with `:buy` after it (`--open=prizes:pet:0:buy`) asking the host for it at once (adopting a pet); the emote wheel pointing at its N-th emote; the wardrobe at the N-th thing in its list. |
 | `--open=walk\|run\|petting\|treat\|petcam` | In the lobby: going round in a wide circle at a walk or a run (your pet following); turned to your own pet, petting it now and then (`treat`: with a treat in hand, so it is fed); the camera close on your own pet. |
 | `--open=casino`, `--open=casino+walk` | In the lobby: walking to the casino's doorway, through it and a few steps in (with `walk`, at a walk), the way the bots go. |
+| `--open=poker`, `--open=poker:N`, `+ready`, `+play` | In the lobby: walking into the casino to poker table 1 (or N) and sitting down there; with `ready`, ready for every hand; with `play`, playing each turn too (checking, calling, folding to big bets). With `--bots=6` the bots come and sit down too, and hands are played. |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. The casino is 100 m away along -z: its entrance's middle is at (0, 0, -86) and its own (x, z) is at (x, z - 100) (`--camera=0,1.75,-95,0,-3` looks from inside it out through its entrance). |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
 
@@ -709,11 +780,12 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 
 | File (in `assets/models/`) | Made by | What it is |
 |---|---|---|
-| `lobby_feminine.glb`, `lobby_masculine.glb` | `lobby_characters.py` | The two characters: about 120,000 triangles each **with the whole wardrobe** - a player wears a small part of it, and only that is drawn. |
+| `lobby_feminine.glb`, `lobby_masculine.glb` | `lobby_characters.py` | The two characters: about 120,000 triangles each **with the whole wardrobe** - a player wears a small part of it, and only that is drawn. Their clips include `sit`, sitting at a poker table with both hands on its rail. |
 | `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. |
 | `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
-| `casino_room.glb` | `casino_room.py` (`casino_art.py` paints its textures) | The casino: its hall, tables, slot machines, wheels, cage, bar and stage, about 90,000 triangles, with its own markers and lamps. |
+| `casino_room.glb` | `casino_room.py` (`casino_art.py` paints its textures) | The casino: its hall, tables, slot machines, wheels, cage, bar and stage, about 90,000 triangles, with its own markers and lamps (a `SEAT_` marker on each poker chair). |
+| `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck, also kept as `assets/casino/poker_cards.png` for the poker panel) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. |
 | `pets/pet_<kind>_<n>.glb` (`pet_puppy_0.glb` ... `pet_alien_19.glb`, 55 in all) | `lobby_pets.py` (with `pets_*.py`) | The pets, one file a breed, colour or pattern (`n` counts from 0 in the prize counter's order): about 10,000 triangles each, skinned, with their walk, run, sprint, idle, sit, lie and jump (and, for the puppies and kittens, happy and eat), and their speeds and size in the armature's extras. |
 
 Each is also saved there as a `.blend`, to open and change in Blender. After
@@ -846,6 +918,12 @@ versions are kept in `larsons unfinished game/`.
   (`tokens/Match` runs a cabinet's rounds, `tokens/Rewards` is the table);
   the players are told their balance and what changed, and a player's game
   can ask for a wager but never set a balance.
+- **The host deals.** Each poker table is the host's (`casino/Holdem`: the
+  rules; `casino/HandRank`: what five cards of seven are worth): it shuffles,
+  deals, takes each bet from the account and pays each pot, and tells each
+  player the table as they may see it - their own cards, nobody else's until
+  the showdown. Sitting down puts the player in a chair the host holds them
+  in (the sitting is part of everyone's copy of them).
 - **Kind refusals.** A full lobby or a different version of the game (both
   numbers said) is said in words, a wrong PIN says how many tries are left, a
   player who floods the host is let go, and strays on the port are ignored
@@ -854,7 +932,8 @@ versions are kept in `larsons unfinished game/`.
 The networking is in `net/` (`Server`, `Client`, `Session`, `Protocol`,
 `Wire`, `Link`, `Addresses`), the rules both sides share in `lobby/`, the
 accounts and saves in `account/` (`Vault`, `Account`, `Pins`, `SignInSeal`,
-`PlayerSave`, `SaveFolder`), the tokens and the cabinets' rounds in `tokens/`.
+`PlayerSave`, `SaveFolder`), the tokens and the cabinets' rounds in `tokens/`,
+the casino's games in `casino/`.
 The tests run a host and players on real sockets on the test machine.
 
 ---
@@ -883,12 +962,14 @@ The tests run a host and players on real sockets on the test machine.
   game was doing (`logs/`).
 - **The code.** The arcade is `mp/` (the loop and its screens: `Arcade`,
   `LaunchScreen`, `HostScreen`, `JoinScreen`, `ConnectingScreen` (signing
-  in), `ServerScreen`, `LobbyScreen`, `CabinetPanel`, `WardrobeScreen`,
-  `ArcadeSettings`; the characters and their clothes: `Avatar`, `Cosmetics`,
-  `Crowd`; the room: `Stage`, `RoomLayout`, `Assets`; `Bot`,
-  `DedicatedServer`), the networking is `net/`, the rules both sides share
-  `lobby/`, the accounts and saves `account/`, tokens and the cabinets'
-  rounds `tokens/`, the version `GameVersion`, the 3D renderer `g3d/`. The
+  in), `ServerScreen`, `LobbyScreen`, `CabinetPanel`, `HoldemPanel`,
+  `WardrobeScreen`, `ArcadeSettings`; the characters and their clothes:
+  `Avatar`, `Cosmetics`, `Crowd`; the room: `Stage`, `RoomLayout`, `Assets`,
+  `TableProps` (the cards and chips on the poker tables); `Bot`, `Paths` (the
+  bots' way round things), `DedicatedServer`), the networking is `net/`, the
+  rules both sides share `lobby/`, the accounts and saves `account/`, tokens
+  and the cabinets' rounds `tokens/`, the casino's games `casino/`, the
+  version `GameVersion`, the 3D renderer `g3d/`. The
   window, input (keyboard, mouse, controllers, the rebindable controls),
   interface, sound and settings are Larson's Game's, with the arcade's look
   (neon) and actions added.
@@ -939,7 +1020,7 @@ The tests run a host and players on real sockets on the test machine.
 
 - **The mini-games**: walk up to a cabinet, press E, and play - alone or
   against the others in the lobby.
-- **The casino's games**: Texas hold'em, blackjack, craps, roulette, the slot
+- **The rest of the casino's games**: blackjack, craps, roulette, the slot
   machines and the big wheels, at their tables in the casino.
 - **Each cabinet its own art**, painted on the template.
 - **Pets as characters to play** in the cabinets' games, once they come:

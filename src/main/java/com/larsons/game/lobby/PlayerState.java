@@ -9,12 +9,19 @@ import com.larsons.game.net.Wire;
  */
 public final class PlayerState {
 
-    public static final int ON_GROUND = 1, CROUCHING = 2, SPRINTING = 4, WALKING = 8;
+    public static final int ON_GROUND = 1, CROUCHING = 2, SPRINTING = 4, WALKING = 8, SEATED = 16;
 
     public double x, y, z;
     public double vx, vy, vz;
     public float yaw, pitch;
     public boolean onGround = true, crouching, sprinting, walking;
+    /**
+     * Sitting in a chair (at a casino table) - put there and stood up again by
+     * the host alone - facing {@code seatYaw} (radians): held there, whatever
+     * the stick says, the head still free to look round.
+     */
+    public boolean seated;
+    public float seatYaw;
     /** The buttons of the last input played (a jump is a press, not a hold). */
     public int lastButtons;
     /** The emote playing (0: none), and a counter that changes each time one starts (so the same twice replays). */
@@ -41,6 +48,8 @@ public final class PlayerState {
         crouching = o.crouching;
         sprinting = o.sprinting;
         walking = o.walking;
+        seated = o.seated;
+        seatYaw = o.seatYaw;
         lastButtons = o.lastButtons;
         emote = o.emote;
         emoteSeq = o.emoteSeq;
@@ -50,7 +59,7 @@ public final class PlayerState {
 
     public int flags() {
         return (onGround ? ON_GROUND : 0) | (crouching ? CROUCHING : 0) | (sprinting ? SPRINTING : 0)
-                | (walking ? WALKING : 0);
+                | (walking ? WALKING : 0) | (seated ? SEATED : 0);
     }
 
     public void setFlags(int f) {
@@ -58,6 +67,7 @@ public final class PlayerState {
         crouching = (f & CROUCHING) != 0;
         sprinting = (f & SPRINTING) != 0;
         walking = (f & WALKING) != 0;
+        seated = (f & SEATED) != 0;
     }
 
     /** Ground speed, metres a second. */
@@ -82,6 +92,7 @@ public final class PlayerState {
         w.u8(emote);
         w.u8(emoteSeq);
         w.i16((int) Math.round(Math.max(0, Math.min(30, emoteLeft)) * 1000));
+        w.i16(Wire.packAngle(seatYaw));
     }
 
     public static PlayerState read(Wire.Reader r) {
@@ -99,11 +110,12 @@ public final class PlayerState {
         s.emote = r.u8();
         s.emoteSeq = r.u8();
         s.emoteLeft = r.u16() / 1000.0;
+        s.seatYaw = (float) Wire.unpackAngle(r.u16());
         return s;
     }
 
     /** Bytes {@link #write} takes. */
-    public static final int BYTES = 6 * 4 + 2 + 2 + 4 + 2;
+    public static final int BYTES = 6 * 4 + 2 + 2 + 4 + 2 + 2;
 
     /** Round to what the wire carries (the host's copy after a snapshot is exactly this). */
     public PlayerState quantize() {
@@ -116,12 +128,13 @@ public final class PlayerState {
         yaw = (float) Wire.unpackAngle(Wire.packAngle(yaw));
         pitch = (float) Wire.unpackPitch((short) Wire.packPitch(pitch));
         emoteLeft = Math.round(Math.max(0, Math.min(30, emoteLeft)) * 1000) / 1000.0;
+        seatYaw = (float) Wire.unpackAngle(Wire.packAngle(seatYaw));
         return this;
     }
 
     @Override
     public String toString() {
         return String.format("(%.3f, %.3f, %.3f) v(%.2f, %.2f, %.2f)%s%s", x, y, z, vx, vy, vz,
-                onGround ? " ground" : " air", crouching ? " crouch" : "");
+                onGround ? " ground" : " air", crouching ? " crouch" : seated ? " seated" : "");
     }
 }

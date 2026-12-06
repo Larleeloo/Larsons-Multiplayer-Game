@@ -1,5 +1,8 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.casino.Cards;
+import com.larsons.game.casino.HandRank;
+import com.larsons.game.casino.Holdem;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.Emote;
 import com.larsons.game.lobby.PlayerInput;
@@ -23,7 +26,10 @@ import java.util.function.UnaryOperator;
  * while, now and then waving, dancing, hopping or saying something, and now
  * and then going through the doorway to wander the casino a while. When a
  * real player sits down at a cabinet, bots wander over and join the game,
- * each wagering a few tokens, so the wagers can be tried without friends.
+ * each wagering a few tokens, so the wagers can be tried without friends; and
+ * when one sits down at a poker table, bots come and sit down there too, and
+ * play their hands (tightly, by a rough idea of how good their cards are, with
+ * the odd bluff), for real tokens of their own.
  */
 final class Bot implements AutoCloseable {
 
@@ -49,13 +55,19 @@ final class Bot implements AutoCloseable {
     private final Random random;
     private final PlayerInput want = new PlayerInput();
     private double tx, tz, wait, stuck, lastDist, yaw, hello;
-    /** The leg of the way it is on ({@link #waypoint}). */
+    /** The leg of the way it is on ({@link #waypoint}), and which corner of the way round things in a room. */
     private int leg;
+    private final Paths.Follow way = new Paths.Follow();
     private boolean walking, started;
     /** A cabinet it is heading for (or sits at), and how long it has been heading there. */
     private World.Usable cabinet;
     private boolean seated;
     private double heading, nextLook;
+    /** A poker table it is heading for (or sits at); when its turn there began, and how long it thinks. */
+    private World.Usable pokerTable;
+    private boolean atTable;
+    private double turnWait = -1, readyWait = -1, nextTable;
+    private String turnKey = "";
     /** Whether the host's override is on for it ({@code --open=override}: everything it asks to wear shown). */
     boolean overridden;
 
@@ -133,7 +145,7 @@ final class Bot implements AutoCloseable {
         }
         if (hello > 0 && (hello -= dt) <= 0) session.say(HELLOS[random.nextInt(HELLOS.length)]);
         want.buttons = 0;
-        if (cabinets(dt, me)) {
+        if (cabinets(dt, me) || tables(dt, me)) {
             want.yaw = (float) yaw;
             want.pitch = 0;
             return;
@@ -201,10 +213,13 @@ final class Bot implements AutoCloseable {
         return new double[]{p.x() + p.nx() * 1.4, p.z() + p.nz() * 1.4, 1};
     }
 
-    /** One step towards (tx, tz) (through the doorway, when it is in the other room); true once there (or stuck). */
+    /**
+     * One step towards (tx, tz) (through the doorway, when it is in the other room, and round what stands
+     * in the way: {@link Paths}); true once there (or stuck).
+     */
     private boolean walkTo(double dt, PlayerState me, double near) {
-        double[] way = waypoint(world(), me.x, me.z, tx, tz);
-        int now = (int) way[2];
+        double[] way = this.way.next(world(), me.x, me.z, tx, tz);
+        int now = (int) way[2] * 1000 + (int) way[3];
         if (now != leg) {
             leg = now;
             lastDist = Double.MAX_VALUE;
@@ -223,7 +238,8 @@ final class Bot implements AutoCloseable {
         } else {
             stuck += dt;
         }
-        return leg == 0 && d < near || stuck > 1.5;
+        if (stuck > 1.5) this.way.again();
+        return way[2] == 0 && Math.hypot(tx - me.x, tz - me.z) < near || stuck > 1.5;
     }
 
     /**
@@ -233,7 +249,7 @@ final class Bot implements AutoCloseable {
      */
     private boolean cabinets(double dt, PlayerState me) {
         if (cabinet == null) {
-            if ((nextLook -= dt) > 0) return false;
+            if (pokerTable != null || (nextLook -= dt) > 0) return false;
             nextLook = 1 + random.nextDouble() * 2;
             for (Session.Cabinet c : session.cabinets().values()) {
                 int phase = c.state().phase();
@@ -297,6 +313,205 @@ final class Bot implements AutoCloseable {
             if (phase == Match.Phase.RESULTS && seat.place() == 1 && random.nextDouble() < 0.5) session.say("gg!");
         }
         return true;
+    }
+
+    /**
+     * The poker tables: off to one a real player sits at (with a chair or two left free for anyone
+     * else), then sitting there, ready for each hand and playing it, until the real players have gone.
+     * True while it is busy with one (walking there or sitting).
+     */
+    private boolean tables(double dt, PlayerState me) {
+        if (pokerTable == null) {
+            if (cabinet != null || (nextTable -= dt) > 0) return false;
+            nextTable = 1 + random.nextDouble() * 2;
+            for (Session.Table t : session.tables().values()) {
+                if (!someoneReal(t.state()) || taken(t.state()) >= Holdem.SEATS - 2) continue;
+                if (random.nextDouble() > 0.6) continue;
+                long tokens = session.wallet() == null ? 0 : session.wallet().tokens();
+                if (tokens < t.state().big() * 10) continue;           // (too few to play: it stays out)
+                pokerTable = usable(t.state().id());
+                if (pokerTable == null) continue;
+                double[] to = chairApproach(world(), t.state(), pokerTable, me.x, me.z);
+                tx = to[0];
+                tz = to[1];
+                heading = 0;
+                stuck = 0;
+                lastDist = Double.MAX_VALUE;
+                atTable = false;
+                walking = false;
+                return true;
+            }
+            return false;
+        }
+        Session.Table t = session.table(pokerTable.id());
+        if (!atTable) {
+            heading += dt;
+            if (t == null || !someoneReal(t.state()) || heading > 40) {
+                pokerTable = null;
+                return false;
+            }
+            // (up to a free chair, then the host sits it in the free chair nearest it)
+            if (walkTo(dt, me, 0.5)) {
+                want.moveZ = 0;
+                session.sitAtTable(pokerTable.id());
+                atTable = true;
+                heading = 0;
+            }
+            return true;
+        }
+        want.moveX = 0;
+        want.moveZ = 0;
+        Protocol.TableState st = t == null ? null : t.state();
+        Protocol.TableSeat seat = st == null ? null : st.seatOf(session.myId());
+        heading += dt;
+        if (seat == null) {
+            if (heading > 3) {
+                pokerTable = null;          // never sat down (full, too few tokens?), or stood up
+                atTable = false;
+                nextTable = 4 + random.nextDouble() * 4;
+            }
+            return pokerTable != null;
+        }
+        heading = 0;
+        yaw = me.seatYaw;
+        Holdem.Phase phase = Holdem.Phase.values()[Math.min(3, st.phase())];
+        boolean inHand = phase == Holdem.Phase.PLAYING && seat.has(Protocol.SEAT_IN_HAND)
+                && !seat.has(Protocol.SEAT_FOLDED);
+        if (!someoneReal(st) && !inHand) {
+            session.leaveTable(pokerTable.id());
+            pokerTable = null;
+            atTable = false;
+            wait = 1 + random.nextDouble() * 3;
+            nextTable = 3;
+            return false;
+        }
+        if (!seat.has(Protocol.SEAT_READY) && phase != Holdem.Phase.PLAYING) {
+            if (readyWait < 0) readyWait = 0.6 + random.nextDouble() * 2.2;
+            if ((readyWait -= dt) <= 0) {
+                readyWait = -1;
+                session.tableReady(pokerTable.id(), true);
+                if (phase == Holdem.Phase.RESULTS && seat.won() > 0 && random.nextDouble() < 0.4) {
+                    session.say(random.nextBoolean() ? "nice pot!" : "I'll take that");
+                }
+            }
+        }
+        if (inHand && st.actor() == seat.index() && !st.dealing()) {
+            String key = st.hand() + "|" + st.street() + "|" + st.currentBet();
+            if (!key.equals(turnKey)) {
+                turnKey = key;
+                turnWait = 0.9 + random.nextDouble() * 2.3;
+            }
+            if (turnWait >= 0 && (turnWait -= dt) < 0) {
+                long[] move = move(st, seat, random);
+                session.tableAct(pokerTable.id(), (int) move[0], move[1]);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * What a bot does on its turn: {action, amount} ({@code casino/Holdem}'s), by how good its two cards
+     * are with the board so far ({@link #strength}) against what calling costs, now and then raising a
+     * strong hand (or bluffing a weak one when it costs nothing to check).
+     */
+    static long[] move(Protocol.TableState st, Protocol.TableSeat seat, java.util.random.RandomGenerator random) {
+        long toCall = Math.max(0, st.currentBet() - seat.bet());
+        long most = seat.bet() + seat.tokens();
+        boolean canRaise = seat.has(Protocol.SEAT_CAN_RAISE) && most > st.currentBet();
+        double strength = strength(new int[]{seat.card0(), seat.card1()}, st.board());
+        double odds = toCall == 0 ? 0 : toCall / (double) (st.pot() + toCall);
+        // (bigger bets, relative to the blinds, make it raise less)
+        double heat = Math.min(1, st.currentBet() / (double) Math.max(1, st.big() * 12));
+        long pot = st.pot() + toCall;
+        if (canRaise && (strength > 0.72 && random.nextDouble() < 0.65 - heat * 0.4
+                || toCall == 0 && random.nextDouble() < 0.07)) {
+            long to = st.currentBet() + Math.max(st.big(), pot / (random.nextBoolean() ? 2 : 1));
+            to = Math.max(st.minRaiseTo(), Math.min(most, to));
+            return new long[]{to >= most ? Holdem.ALL_IN : Holdem.RAISE, to};
+        }
+        if (toCall == 0) return new long[]{Holdem.CHECK, 0};
+        if (strength >= odds + 0.08 || toCall <= st.big() && strength > 0.2 || random.nextDouble() < 0.05) {
+            return new long[]{Holdem.CALL, 0};
+        }
+        return new long[]{Holdem.FOLD, 0};
+    }
+
+    /** How good two cards are with the board so far, roughly: 0 (nothing) to 1 (as good as it gets). */
+    static double strength(int[] hole, int[] board) {
+        if (!Cards.real(hole[0]) || !Cards.real(hole[1])) return 0;
+        int a = Cards.rank(hole[0]), b = Cards.rank(hole[1]);
+        if (board.length < 3) {
+            // before the flop: high cards, a pair, suited, close together
+            int hi = Math.max(a, b), lo = Math.min(a, b);
+            double v = (hi + lo) / 24.0 * 0.55;
+            if (a == b) v = 0.5 + a / 12.0 * 0.45;
+            if (Cards.suit(hole[0]) == Cards.suit(hole[1])) v += 0.06;
+            if (a != b && hi - lo <= 2) v += 0.04;
+            return Math.min(1, v);
+        }
+        HandRank.Best best = HandRank.of(hole, board);
+        int topBoard = 0;
+        for (int c : board) topBoard = Math.max(topBoard, Cards.rank(c));
+        return switch (best.kind()) {
+            case HandRank.HIGH_CARD -> 0.08 + Math.max(a, b) / 12.0 * 0.12;
+            case HandRank.PAIR -> {
+                // (a pair the board makes on its own is little; the top pair, or one in hand, more)
+                boolean own = a == b || inPair(best, a) || inPair(best, b);
+                yield !own ? 0.15 : a == b && a > topBoard || pairRank(best) >= topBoard ? 0.62 : 0.42;
+            }
+            case HandRank.TWO_PAIR -> 0.72;
+            case HandRank.THREE -> 0.8;
+            case HandRank.STRAIGHT -> 0.86;
+            case HandRank.FLUSH -> 0.9;
+            default -> 0.97;
+        };
+    }
+
+    private static boolean inPair(HandRank.Best best, int rank) {
+        return pairRank(best) == rank;
+    }
+
+    /** The rank of the pair in a one-pair hand (its first two cards, as HandRank orders them: the pair first). */
+    private static int pairRank(HandRank.Best best) {
+        return (best.value() >> 16) & 15;
+    }
+
+    /**
+     * Where to walk to, to sit down at table {@code table}: just behind its free chair nearest (x, z)
+     * (the table and its chairs are one solid block), or its middle when it has no chairs.
+     */
+    static double[] chairApproach(World w, Protocol.TableState st, World.Usable table, double x, double z) {
+        double[] best = {table.x(), table.z()};
+        double bestD = Double.MAX_VALUE;
+        for (World.Seat c : w.seats(table.id())) {
+            if (st != null) {
+                Protocol.TableSeat taken = st.seat(c.index());
+                if (taken != null && !taken.has(Protocol.SEAT_LEFT)) continue;
+            }
+            double ax = c.x() - Math.sin(c.yaw()) * 0.75, az = c.z() - Math.cos(c.yaw()) * 0.75;
+            double d = Math.hypot(ax - x, az - z);
+            if (d < bestD) {
+                bestD = d;
+                best = new double[]{ax, az};
+            }
+        }
+        return best;
+    }
+
+    private static int taken(Protocol.TableState st) {
+        int n = 0;
+        for (Protocol.TableSeat s : st.seats()) if (!s.has(Protocol.SEAT_LEFT)) n++;
+        return n;
+    }
+
+    /** Whether anyone at table {@code st} is a real player, not one of the program's bots. */
+    private boolean someoneReal(Protocol.TableState st) {
+        for (Protocol.TableSeat s : st.seats()) {
+            if (s.has(Protocol.SEAT_LEFT) || s.player() == session.myId()) continue;
+            Session.Person p = session.person(s.player());
+            if (p != null && !BOTS.contains(p.name)) return true;
+        }
+        return false;
     }
 
     /** Whether anyone at {@code c} is a real player, not one of the program's bots. */

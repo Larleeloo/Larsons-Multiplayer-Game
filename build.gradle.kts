@@ -247,8 +247,8 @@ val gameJar = tasks.register<Jar>("gameJar") {
 // The IntelliJ profile "Build Game to Share (zip)" runs it. One folder,
 // Larsons-Arcade/, with the jar (the game, LWJGL and every system's natives),
 // a launcher to double-click for Windows, macOS and Linux, HOW TO PLAY.txt
-// (all three from dist/), and what the arcade needs of assets/: its models
-// and its sounds - the jukebox's songs too, any MP3 dropped into
+// (all three from dist/), and what the arcade needs of assets/: its models,
+// the casino's deck of cards (assets/casino) and its sounds - the jukebox's songs too, any MP3 dropped into
 // assets/sounds/jukebox (or straight into assets/sounds), so everyone who
 // unzips it hears them. Nobody needs an IDE, or anything but Java 21, to play it.
 
@@ -273,10 +273,10 @@ tasks.register<Zip>("shareZip") {
                 permissions { unix("rwxr-xr-x") }
             }
         }
-        // the arcade's own: its room, cabinet and players, and its sounds and music
+        // the arcade's own: its room, cabinet and players, the casino's cards, and its sounds and music
         from("assets") {
             into("assets")
-            include("models/**", "sounds/**")
+            include("models/**", "casino/**", "sounds/**")
             exclude("**/.gitkeep", "**/.DS_Store", "**/Thumbs.db")
         }
     }
@@ -284,8 +284,8 @@ tasks.register<Zip>("shareZip") {
     // never a zip without the arcade in it
     val models = file("assets/models")
     doFirst {
-        val needed = listOf("arcade_room.glb", "arcade_cabinet.glb", "casino_room.glb", "lobby_feminine.glb",
-            "lobby_masculine.glb")
+        val needed = listOf("arcade_room.glb", "arcade_cabinet.glb", "casino_room.glb", "poker_props.glb",
+            "lobby_feminine.glb", "lobby_masculine.glb")
         val missing = needed.filter { !models.resolve(it).isFile }
         if (missing.isNotEmpty()) {
             throw GradleException("assets/models is missing ${missing.joinToString()}: copy them from the "

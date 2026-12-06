@@ -166,6 +166,60 @@ class CasinoTest {
     }
 
     @Test
+    void eachPokerTableHasNineChairsRoundIt() {
+        int tables = 0;
+        for (World.Usable u : world.usables()) {
+            if (!u.id().startsWith("poker_")) continue;
+            tables++;
+            List<World.Seat> chairs = world.seats(u.id());
+            assertEquals(9, chairs.size(), u.id());
+            for (int i = 0; i < chairs.size(); i++) {
+                World.Seat c = chairs.get(i);
+                assertEquals(i, c.index(), u.id() + "'s chairs are numbered round it");
+                assertEquals(casino, world.roomAt(c.x(), c.z()));
+                assertEquals(0, c.y(), 0.01, "on the floor");
+                double d = Math.hypot(u.x() - c.x(), u.z() - c.z());
+                assertTrue(d > 1.0 && d < 2.4, u.id() + " chair " + i + " is " + d + " m from its middle");
+                // facing the table: toward its middle line (its middle, give or take its length)
+                double toward = Math.sin(c.yaw()) * (u.x() - c.x()) + Math.cos(c.yaw()) * (u.z() - c.z());
+                assertTrue(toward > 0.8, u.id() + " chair " + i + " faces away");
+            }
+            for (int i = 0; i < chairs.size(); i++) {
+                for (int j = i + 1; j < chairs.size(); j++) {
+                    double gap = Math.hypot(chairs.get(i).x() - chairs.get(j).x(), chairs.get(i).z() - chairs.get(j).z());
+                    assertTrue(gap > 0.5, u.id() + " chairs " + i + " and " + j + " are " + gap + " m apart");
+                }
+            }
+        }
+        assertEquals(3, tables);
+    }
+
+    @Test
+    void aPlayerWalksFromWhereTheyArriveToEachPokerTable() {
+        for (World.Usable u : world.usables()) {
+            if (!u.id().startsWith("poker_")) continue;
+            PlayerState s = new PlayerState();
+            Move.place(s, world.spawn(0));
+            // the way --open=poker and the bots go: through the doorway, to behind the free chair nearest
+            double[] to = Bot.chairApproach(world, null, u, s.x, s.z);
+            Paths.Follow way = new Paths.Follow();
+            PlayerInput in = new PlayerInput();
+            boolean there = false;
+            for (int i = 0; i < 40 * Move.TICK_RATE && !there; i++) {
+                double[] next = way.next(world, s.x, s.z, to[0], to[1]);
+                there = next[2] == 0 && Math.hypot(to[0] - s.x, to[1] - s.z) < 0.3;
+                in.moveZ = 1;
+                in.yaw = (float) Math.atan2(next[0] - s.x, next[1] - s.z);
+                Move.step(world, s, in.quantize());
+                s.quantize();
+            }
+            assertTrue(there, u.id() + ": stuck at " + s.x + ", " + s.z);
+            // (and there, near enough for the host to sit them down)
+            assertTrue(Math.hypot(u.x() - s.x, u.z() - s.z) < 4.0, u.id());
+        }
+    }
+
+    @Test
     void theCasinoHasItsTablesSlotMachinesAndWheels() {
         Map<String, Integer> games = new TreeMap<>();
         for (World.Usable u : world.usables()) {

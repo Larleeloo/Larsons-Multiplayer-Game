@@ -90,6 +90,26 @@ public final class DedicatedServer {
         server.close();
     }
 
+    /** Two whole numbers, tokens and tickets (null: they are not). */
+    private static long[] amounts(String tokens, String tickets) {
+        try {
+            return new long[]{Long.parseLong(tokens), Long.parseLong(tickets)};
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** The give and giveall commands: {@code who} null for everyone in the lobby. */
+    private static void give(Server server, String who, long[] n) {
+        if (n[0] == 0 && n[1] == 0) {
+            System.out.println("Nothing to give.");
+        } else if (Math.abs(n[0]) > Server.MAX_GIFT || Math.abs(n[1]) > Server.MAX_GIFT) {
+            System.out.printf(Locale.ROOT, "At most %,d of each at a time.%n", Server.MAX_GIFT);
+        } else {
+            server.give(who, n[0], n[1]);
+        }
+    }
+
     private static void commands(Server server) {
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         try {
@@ -110,6 +130,12 @@ public final class DedicatedServer {
                               accounts            every account: tokens, tickets, prizes, last seen
                               resetpin <name>     clear an account's PIN, for a player who forgot it: the next
                                                   sign-in to it sets a new one
+                              give <name> <tokens> <tickets>
+                                                  give an account tokens and tickets (a minus takes them back,
+                                                  never below none): told at once if they are in the lobby,
+                                                  or when they next join (give Ann 100 0)
+                              giveall <tokens> <tickets>
+                                                  the same to everyone in the lobby
                               stop                close the lobby (quit, exit too)""");
                     case "players", "who", "list" -> {
                         var ps = server.players();
@@ -160,6 +186,23 @@ public final class DedicatedServer {
                     case "resetpin" -> {
                         if (rest.isBlank()) System.out.println("resetpin <name> - the account's name");
                         else server.resetPin(rest);
+                    }
+                    case "give" -> {
+                        // the name may have spaces: the last two words are the amounts
+                        String[] parts = rest.split("\\s+");
+                        long[] n = parts.length >= 3 ? amounts(parts[parts.length - 2], parts[parts.length - 1]) : null;
+                        if (n == null) {
+                            System.out.println("give <name> <tokens> <tickets> - a minus takes them back (give Ann 100 0)");
+                        } else {
+                            String who = rest.replaceFirst("\\s+\\S+\\s+\\S+$", "").strip();
+                            give(server, who, n);
+                        }
+                    }
+                    case "giveall" -> {
+                        String[] parts = rest.split("\\s+");
+                        long[] n = parts.length == 2 ? amounts(parts[0], parts[1]) : null;
+                        if (n == null) System.out.println("giveall <tokens> <tickets> - a minus takes them back");
+                        else give(server, null, n);
                     }
                     case "say" -> server.say(rest);
                     case "kick" -> {

@@ -29,6 +29,9 @@ import java.util.Map;
  *   <li>{@code PORTAL_<to>}: a doorway into the room {@code to} (the middle of
  *       its sill), its front facing {@code yaw} (degrees), its opening {@code
  *       width} x {@code height} metres;</li>
+ *   <li>{@code SEAT_<usable>_<n>}: a chair at something usable (a casino
+ *       table): {@code usable}, its {@code index} round it (from 0) and the
+ *       {@code yaw} (degrees) someone sitting in it faces;</li>
  *   <li>{@code ENV}: the light round a room of its own (the casino): {@code
  *       sky}, {@code ground}, {@code fog}, {@code fog_density}, {@code clear};</li>
  * </ul>
@@ -104,6 +107,7 @@ public final class RoomLayout {
         List<Cabinet> cabinets = new ArrayList<>();
         List<Lamp> lamps = new ArrayList<>();
         List<Door> doors = new ArrayList<>();
+        List<World.Seat> seats = new ArrayList<>();
         Map<String, Object> env = Map.of();
         double minX = Double.MAX_VALUE, minZ = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
         for (int i = 0; i < g.nodes.size(); i++) {
@@ -141,6 +145,9 @@ public final class RoomLayout {
             } else if (name.startsWith("PORTAL_")) {
                 doors.add(new Door(str(ex, "to", name.substring(7).toLowerCase()), round(x), round(Math.max(0, y)),
                         round(z), Math.toRadians(num(ex, "yaw", 0)), num(ex, "width", 1.0), num(ex, "height", 2.2)));
+            } else if (name.startsWith("SEAT_")) {
+                seats.add(new World.Seat(str(ex, "usable", ""), (int) num(ex, "index", 0), round(x), round(Math.max(0, y)),
+                        round(z), Math.toRadians(num(ex, "yaw", 0))));
             } else if (name.equals("ENV") && ex != null) {
                 env = ex;
             }
@@ -152,8 +159,10 @@ public final class RoomLayout {
         while (boxes.size() > World.MAX_BOXES) boxes.remove(boxes.size() - 1);
         while (usables.size() > World.MAX_USABLES) usables.remove(usables.size() - 1);
         while (spawns.size() > World.MAX_SPAWNS) spawns.remove(spawns.size() - 1);
-        return new RoomLayout(new World(boxes, spawns, usables, minX, minZ, maxX, maxZ), cabinets, lamps, doors, env,
-                null);
+        while (seats.size() > World.MAX_SEATS) seats.remove(seats.size() - 1);
+        World plain = new World(boxes, spawns, usables, minX, minZ, maxX, maxZ);
+        World world = seats.isEmpty() ? plain : new World(boxes, spawns, usables, plain.rooms(), List.of(), seats);
+        return new RoomLayout(world, cabinets, lamps, doors, env, null);
     }
 
     /**
@@ -178,6 +187,11 @@ public final class RoomLayout {
         }
         while (boxes.size() > World.MAX_BOXES) boxes.remove(boxes.size() - 1);
         while (usables.size() > World.MAX_USABLES) usables.remove(usables.size() - 1);
+        List<World.Seat> seats = new ArrayList<>(a.seats());
+        for (World.Seat s : c.seats()) {
+            seats.add(new World.Seat(s.usable(), s.index(), s.x() + ox, s.y() + oy, s.z() + oz, s.yaw()));
+        }
+        while (seats.size() > World.MAX_SEATS) seats.remove(seats.size() - 1);
         World.Room ra = a.rooms().get(0), rc = c.rooms().get(0);
         List<World.Room> rooms = List.of(new World.Room("arcade", ra.minX(), ra.minZ(), ra.maxX(), ra.maxZ()),
                 new World.Room("casino", rc.minX() + ox, rc.minZ() + oz, rc.maxX() + ox, rc.maxZ() + oz));
@@ -194,8 +208,8 @@ public final class RoomLayout {
         List<Area> areas = List.of(new Area("arcade", 0, 0, 0, arcade.lamps, arcade.env),
                 new Area("casino", ox, oy, oz, lamps, casino.env));
         List<Door> doors = new ArrayList<>(arcade.doors);
-        return new RoomLayout(new World(boxes, a.spawns(), usables, rooms, portals), arcade.cabinets, arcade.lamps,
-                doors, arcade.env, areas);
+        return new RoomLayout(new World(boxes, a.spawns(), usables, rooms, portals, seats), arcade.cabinets,
+                arcade.lamps, doors, arcade.env, areas);
     }
 
     private static Door door(List<Door> doors, String to) {
