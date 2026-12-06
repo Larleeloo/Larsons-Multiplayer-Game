@@ -11,8 +11,42 @@ middle one for new things to do, the first for a big change.
 
 ## 0.7.0
 
-**The casino's seats, fixed.**
+**Texas hold'em at the casino's poker tables, its seats fixed, and the host
+giving out tokens and tickets.**
 
+- **Texas hold'em at the casino's three poker tables**, up to nine players
+  at each. Walk up to one and press **E** (or **X**): you sit down in the
+  free chair nearest you, and everyone sees you sitting there, your hands on
+  the rail (a new sitting animation for both bodies). Once everyone sitting
+  there is ready - two or more - the hand is dealt: the blinds, two cards
+  each, a round of betting before the flop, after it, after the turn and
+  after the river, then the showdown. No limit: **Fold**, **Check** or
+  **Call**, **Bet** or **Raise** (any amount from the least raise to all you
+  have, on a slider or Least, ½ pot, Pot) and **All in**. A raise must be at
+  least the last one; side pots when someone is all in; a tie splits the
+  pot. Each player has 30 seconds a turn (then checks if they can, else
+  folds). After the hand everyone says they are ready again.
+- **Tokens are bet straight from your own.** Each blind, call and raise
+  comes out of your tokens as you make it, and a pot you win goes straight
+  back in (a toast says what the hand cost or won you). Table 1's blinds are
+  1 and 2 tokens, table 2's 2 and 4, table 3's 5 and 10; you need the big
+  blind to sit down, and a player left with less gets up after the hand.
+  **Get up** in the middle of a hand folds it (what you put in stays in the
+  pot); so does leaving the lobby.
+- **On the table**: the cards are dealt onto the felt (your own face up for
+  you alone, everyone else's face down until the showdown shows them), the
+  flop, turn and river on the places printed for them, the bets and the pot
+  in chips, the dealer's button. On the screen: your cards and the board,
+  the pot, what you have so far ("Two pair, kings and nines"), who sits
+  where with their tokens and what they did, whose turn it is and how long
+  is left. The arrow keys or the right stick look round the table; **Enter**
+  chats; **Esc** gets up between hands (in one, it opens the menu).
+- **The bots play too**: with `--bots=N`, bots come over and sit down at a
+  table a real player sits at and play their hands with their own tokens -
+  tightly, by how good their cards are, with the odd bluff. Bots now find
+  their way round tables and machines instead of walking into them.
+  `--open=poker` (or `poker:N`, with `+ready` or `+play`) walks you to a
+  table and sits you down there, for trying it out.
 - **Every seat in the casino has a back you can see.** The stools at the
   blackjack and roulette tables, the slot machines and the bar, and the
   armchairs round the poker tables showed their backs only from behind:

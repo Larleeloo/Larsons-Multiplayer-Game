@@ -845,7 +845,8 @@ final class LobbyScreen extends Screen {
                 double[] eye = {stg.camera.x, stg.camera.y, stg.camera.z};
                 double dist = Math.hypot(seen[0] - eye[0], seen[2] - eye[2]);
                 if (dist > 28) continue;
-                float[] at = stg.camera.project(seen[0], seen[1] + (st.crouching ? 1.45 : 2.0), seen[2], w, h);
+                double over = st.seated ? 1.5 : st.crouching ? 1.45 : 2.0;     // (over a seated player's head too)
+                float[] at = stg.camera.project(seen[0], seen[1] + over, seen[2], w, h);
                 if (at == null || at[2] > 1) continue;
                 float a = (float) Math.max(0.25, Math.min(1, 1.6 - dist / 14));
                 float nw = Plates.width(ui.small, p.name);
