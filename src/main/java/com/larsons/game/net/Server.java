@@ -1300,8 +1300,8 @@ public final class Server implements AutoCloseable {
     static long[] blinds(String id) {
         return switch (id) {
             case "poker_1" -> new long[]{1, 2};
-            case "poker_2" -> new long[]{5, 10};
-            case "poker_3" -> new long[]{25, 50};
+            case "poker_2" -> new long[]{2, 4};
+            case "poker_3" -> new long[]{5, 10};
             default -> id.startsWith("poker_") ? new long[]{1, 2} : null;
         };
     }

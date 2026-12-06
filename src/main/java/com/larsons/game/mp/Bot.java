@@ -55,8 +55,9 @@ final class Bot implements AutoCloseable {
     private final Random random;
     private final PlayerInput want = new PlayerInput();
     private double tx, tz, wait, stuck, lastDist, yaw, hello;
-    /** The leg of the way it is on ({@link #waypoint}). */
+    /** The leg of the way it is on ({@link #waypoint}), and which corner of the way round things in a room. */
     private int leg;
+    private final Paths.Follow way = new Paths.Follow();
     private boolean walking, started;
     /** A cabinet it is heading for (or sits at), and how long it has been heading there. */
     private World.Usable cabinet;
@@ -212,10 +213,13 @@ final class Bot implements AutoCloseable {
         return new double[]{p.x() + p.nx() * 1.4, p.z() + p.nz() * 1.4, 1};
     }
 
-    /** One step towards (tx, tz) (through the doorway, when it is in the other room); true once there (or stuck). */
+    /**
+     * One step towards (tx, tz) (through the doorway, when it is in the other room, and round what stands
+     * in the way: {@link Paths}); true once there (or stuck).
+     */
     private boolean walkTo(double dt, PlayerState me, double near) {
-        double[] way = waypoint(world(), me.x, me.z, tx, tz);
-        int now = (int) way[2];
+        double[] way = this.way.next(world(), me.x, me.z, tx, tz);
+        int now = (int) way[2] * 1000 + (int) way[3];
         if (now != leg) {
             leg = now;
             lastDist = Double.MAX_VALUE;
@@ -234,7 +238,8 @@ final class Bot implements AutoCloseable {
         } else {
             stuck += dt;
         }
-        return leg == 0 && d < near || stuck > 1.5;
+        if (stuck > 1.5) this.way.again();
+        return way[2] == 0 && Math.hypot(tx - me.x, tz - me.z) < near || stuck > 1.5;
     }
 
     /**

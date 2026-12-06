@@ -31,6 +31,11 @@ final class TableProps {
     static final String FILE = "poker_props.glb";
     /** How high the felt is, and the card's and chip's sizes (as {@code casino_props.py} makes them), metres. */
     static final double FELT = 0.7625, CARD_W = 0.063 * 1.35, CARD_H = 0.088 * 1.35, CHIP_H = 0.0042;
+    /**
+     * Along the table and across it from its middle: the gap between the cards in the middle, how far they are
+     * toward the players' side, and how far the pot is toward the dealer's (beyond the felt's name).
+     */
+    static final double BOARD_GAP = 0.1366, BOARD_Z = 0.023, POT_Z = -0.32;
     /** From a chair's middle toward the table: where its cards lie, its bet, and the button (beside the cards). */
     static final double CARDS_IN = 0.84, BET_IN = 0.99, BUTTON_SIDE = 0.15;
     /** What each chip is worth, by its kind (casino_art's CHIPS: white, red, green, black, purple, gold). */
@@ -67,10 +72,11 @@ final class TableProps {
         double dealerX = u.x() - fx * 0.55, dealerZ = u.z() - fz * 0.55;
         boolean live = st.phase() == Holdem.Phase.PLAYING.ordinal() || st.phase() == Holdem.Phase.RESULTS.ordinal();
         String hand = st.id() + "|" + st.hand() + "|";
-        // the cards in the middle, read from the players across from the dealer (its front turned round: u's facing)
+        // the cards in the middle, on the places printed for them on the felt (casino_art's felt_poker), read from
+        // the players across from the dealer (the table's front turned round: u's facing)
         int[] board = live ? st.board() : new int[0];
         for (int i = 0; i < board.length; i++) {
-            double x = u.x() + rx * (i - 2) * 0.095 + fx * 0.06, z = u.z() + rz * (i - 2) * 0.095 + fz * 0.06;
+            double x = u.x() + rx * (i - 2) * BOARD_GAP + fx * BOARD_Z, z = u.z() + rz * (i - 2) * BOARD_GAP + fz * BOARD_Z;
             card(r, props, board[i], x, FELT, z, u.facing(), dealerX, dealerZ, hand + "b" + i, now);
         }
         long bets = 0;
@@ -106,7 +112,7 @@ final class TableProps {
         // the pot: all put in but the bets still in front of the players
         if (st.phase() == Holdem.Phase.PLAYING.ordinal()) {
             long pot = st.pot() - bets;
-            if (pot > 0) chips(r, props, pot, u.x() - fx * 0.22, u.z() - fz * 0.22, rx, rz, 2, yaw);
+            if (pot > 0) chips(r, props, pot, u.x() + fx * POT_Z, u.z() + fz * POT_Z, rx, rz, 2, yaw);
         }
     }
 

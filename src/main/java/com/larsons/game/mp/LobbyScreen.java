@@ -85,6 +85,7 @@ final class LobbyScreen extends Screen {
     private String holdPoker;
     private int pokerAuto;
     private double pokerBest = Double.MAX_VALUE, pokerStuck;
+    private final Paths.Follow pokerWay = new Paths.Follow();
     private double pettingAgain = 2.5;
     private int holdWheelPick = 2;
     /**
@@ -187,7 +188,7 @@ final class LobbyScreen extends Screen {
         Input in = ui.input();
         LobbySettings ls = arcade.lobby();
         if (!Field.anyTyping()) {
-            if (!panelOpen() && in.pressed(Action.PAUSE)) {
+            if ((!panelOpen() || paused) && in.pressed(Action.PAUSE)) {
                 in.consume(Action.PAUSE);
                 if (wheelOpen) {
                     wheelOpen = false;
@@ -242,7 +243,7 @@ final class LobbyScreen extends Screen {
         }
         if (holdPoker != null && now != null && s.world() != null) {
             // (--open=poker: the way bots go, to behind a free chair, then sitting down there)
-            World.Usable table = holdPoker.isEmpty() ? nearestTable(s.world()) : s.world().usable(holdPoker);
+            World.Usable table = s.world().usable(holdPoker);
             Session.Table at = table == null ? null : s.table(table.id());
             double[] to = table == null ? null : Bot.chairApproach(s.world(), at == null ? null : at.state(), table,
                     now.x, now.z);
@@ -259,7 +260,7 @@ final class LobbyScreen extends Screen {
                 holdPoker = null;
                 use(table);
             } else {
-                double[] way = Bot.waypoint(s.world(), now.x, now.z, to[0], to[1]);
+                double[] way = pokerWay.next(s.world(), now.x, now.z, to[0], to[1]);
                 double turn = Math.IEEEremainder(Math.atan2(way[0] - now.x, way[1] - now.z) - yaw, 2 * Math.PI);
                 yaw += turn * Math.min(1, dt * 5);
                 want.yaw = (float) yaw;
@@ -368,20 +369,6 @@ final class LobbyScreen extends Screen {
 
     /** How near a pet must be to be petted, metres. */
     static final double PET_REACH = 1.7;
-
-    /** The casino's poker table nearest its entrance (for {@code --open=poker}), or null. */
-    private static World.Usable nearestTable(World w) {
-        int casino = w.room("casino");
-        World.Portal in = casino < 0 ? null : w.portalIn(casino);
-        World.Usable best = null;
-        for (World.Usable u : w.usables()) {
-            if (!u.id().startsWith("poker_") || in == null) continue;
-            if (best == null || Math.hypot(u.x() - in.x(), u.z() - in.z()) < Math.hypot(best.x() - in.x(), best.z() - in.z())) {
-                best = u;
-            }
-        }
-        return best;
-    }
 
     /**
      * In a chair at a poker table, or not: sitting down turns the view to the table (and a player the
@@ -544,8 +531,8 @@ final class LobbyScreen extends Screen {
      * into the casino and a few metres on (with walk: walking, not running); petting: petting their own pet now and then
      * (treat: a treat in hand first, so it is fed); petcam: the camera close on the player's own pet; down:
      * looking down at the feet; cabinet: sitting down at the nearest cabinet; ready (after cabinet): wagering ten
-     * and ready there; poker ({@code poker:N}): walking to the casino's poker table nearest its entrance (the
-     * N-th) and sitting down, and with ready, ready for every hand (play: playing each turn too: checking, calling, folding to
+     * and ready there; poker ({@code poker:N}): walking to the casino's first poker table (the N-th) and sitting
+     * down, and with ready, ready for every hand (play: playing each turn too: checking, calling, folding to
      * big bets); {@code wheel:N}: the wheel pointing at its N-th emote; override: the host's override on
      * (1025); {@code prizes:<kind>:<n>}: the prize counter open at the n-th thing of a kind (from 0), and
      * {@code prizes:<kind>:<n>:buy} asking the host for it at once (adopting a pet, unlocking the rest);
@@ -600,7 +587,7 @@ final class LobbyScreen extends Screen {
                 pokerAuto = Math.max(pokerAuto, 1);
             }
             case "play" -> pokerAuto = 2;
-            case "poker" -> holdPoker = "";
+            case "poker" -> holdPoker = "poker_1";
             case "jukebox" -> openJukebox();
             default -> {
                 if (what.startsWith("jukebox:")) {
@@ -819,6 +806,12 @@ final class LobbyScreen extends Screen {
         if (cabinetPanel != null && !paused && !cabinetPanel.draw(s, dt)) cabinetPanel = null;
         if (jukeboxPanel != null && !paused && !jukeboxPanel.draw(s, dt)) jukeboxPanel = null;
         if (holdemPanel != null && !paused && !holdemPanel.draw(s, dt)) holdemPanel = null;
+        if (holdemPanel != null && holdemPanel.takeMenu()) {
+            // (Esc in the middle of a hand: the menu, the hand going on under it)
+            paused = true;
+            confirmLeave = false;
+            Sounds.play(SoundKeys.ui("pause"));
+        }
         if (paused) pauseMenu(s);
         ui.end();
     }

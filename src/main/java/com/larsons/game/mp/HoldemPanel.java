@@ -55,6 +55,8 @@ final class HoldemPanel {
     /** --open=poker+ready / +play: ready for every hand by itself, and (play) checking or calling on its turn. */
     private boolean autoReady, autoPlay;
     private double autoAt = -1, turnAt;
+    /** Esc in the middle of a hand: the lobby's menu, not up from the table ({@link #takeMenu}). */
+    private boolean menu;
 
     private static Texture deck;
     private static boolean deckTried;
@@ -71,6 +73,13 @@ final class HoldemPanel {
     /** Where the panel at the foot of the screen begins (the toasts go above it). */
     float top() {
         return top;
+    }
+
+    /** Whether Esc asked for the lobby's menu since last asked (it does in the middle of a hand). */
+    boolean takeMenu() {
+        boolean m = menu;
+        menu = false;
+        return m;
     }
 
     /** Ready for every hand by itself ({@code --open=poker+ready}); with {@code play}, its turns played too. */
@@ -103,14 +112,14 @@ final class HoldemPanel {
         }
         foot(s, t, st, me, phase, inHand, myTurn);
 
-        // Esc: up from the table between hands (in one, the player folds with Get up, on purpose)
+        // Esc: up from the table between hands; in one, the lobby's menu (folding is Get up's, on purpose)
         boolean esc = !Field.anyTyping() && (ui.input().pressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE)
                 || ui.input().pressed(com.larsons.game.input.Action.PAUSE));
         if (esc) {
             ui.input().consumeKey(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
             ui.input().consume(com.larsons.game.input.Action.PAUSE);
             if (inHand && !me.has(Protocol.SEAT_FOLDED)) {
-                arcade.toast("You're in this hand: fold first, or Get up (which folds it).", Theme.BRASS_LIGHT);
+                menu = true;
             } else {
                 s.leaveTable(table);
                 Sounds.play(SoundKeys.ui("back"));

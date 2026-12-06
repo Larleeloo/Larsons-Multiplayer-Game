@@ -202,7 +202,18 @@ class CasinoTest {
             Move.place(s, world.spawn(0));
             // the way --open=poker and the bots go: through the doorway, to behind the free chair nearest
             double[] to = Bot.chairApproach(world, null, u, s.x, s.z);
-            assertTrue(walk(s, to[0], to[1], 40), u.id() + ": stuck at " + s.x + ", " + s.z);
+            Paths.Follow way = new Paths.Follow();
+            PlayerInput in = new PlayerInput();
+            boolean there = false;
+            for (int i = 0; i < 40 * Move.TICK_RATE && !there; i++) {
+                double[] next = way.next(world, s.x, s.z, to[0], to[1]);
+                there = next[2] == 0 && Math.hypot(to[0] - s.x, to[1] - s.z) < 0.3;
+                in.moveZ = 1;
+                in.yaw = (float) Math.atan2(next[0] - s.x, next[1] - s.z);
+                Move.step(world, s, in.quantize());
+                s.quantize();
+            }
+            assertTrue(there, u.id() + ": stuck at " + s.x + ", " + s.z);
             // (and there, near enough for the host to sit them down)
             assertTrue(Math.hypot(u.x() - s.x, u.z() - s.z) < 4.0, u.id());
         }
