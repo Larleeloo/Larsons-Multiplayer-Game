@@ -179,7 +179,7 @@ final class ShopScreen extends Screen {
         // a room picked in the list is tried here as the rest are: shown round the counter
         stage.theme(look.get(Unlockables.ROOM));
         stage.begin(dt, fw, fh);
-        arcade.crowd().draw(stage.renderer(), s.myId(), -1, null);
+        arcade.crowd().draw(stage, s.myId(), -1, null);
         Avatar.Body body = arcade.assets().body(look.body());
         if (body != null) {
             if (avatar == null || avatar.body() != body) avatar = new Avatar(body, look);

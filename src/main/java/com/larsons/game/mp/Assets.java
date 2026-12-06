@@ -19,17 +19,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /**
- * The arcade's models - the room, its cabinet and the two bodies - read and
- * decoded on background threads while the window is already up, then put on
- * the graphics card one a frame ({@link #pump}, on the window's thread).
+ * The arcade's models - the room, its cabinet, the casino through its doorway
+ * and the two bodies - read and decoded on background threads while the window
+ * is already up, then put on the graphics card one a frame ({@link #pump}, on
+ * the window's thread).
  *
  * <p>A model that is missing or cannot be read is reported and left out: the
- * room falls back to the plain one ({@link RoomLayout#fallback}), a body that
- * is missing draws nothing.
+ * room falls back to the plain one ({@link RoomLayout#fallback}), a missing
+ * casino leaves its doorway a door frame, a body that is missing draws nothing.
  */
 public final class Assets implements AutoCloseable {
 
-    public static final String ROOM = "arcade_room.glb", CABINET = "arcade_cabinet.glb";
+    public static final String ROOM = "arcade_room.glb", CABINET = "arcade_cabinet.glb", CASINO = RoomLayout.CASINO;
 
     /** The model each body is drawn with. */
     public static String bodyFile(String body) {
@@ -43,7 +44,7 @@ public final class Assets implements AutoCloseable {
     private final List<String> problems = new ArrayList<>();
     private final Map<String, Avatar.Body> bodies = new HashMap<>();
     private final int total;
-    private RoomLayout layout;
+    private RoomLayout layout, arcadeLayout, casinoLayout;
     private long started = System.nanoTime();
     // the rooms players unlock: read when first wanted (RoomTheme)
     private final Map<String, Future<Model.Data>> themeReads = new HashMap<>();
@@ -63,7 +64,8 @@ public final class Assets implements AutoCloseable {
             t.setDaemon(true);
             return t;
         });
-        List<String> files = List.of(ROOM, CABINET, bodyFile(Appearance.FEMININE), bodyFile(Appearance.MASCULINE));
+        List<String> files = List.of(ROOM, CABINET, CASINO, bodyFile(Appearance.FEMININE),
+                bodyFile(Appearance.MASCULINE));
         for (String f : files) {
             Path p = dir.resolve(f);
             if (!Files.isRegularFile(p)) {
@@ -91,7 +93,8 @@ public final class Assets implements AutoCloseable {
             String file = e.getKey();
             try {
                 Model.Data d = e.getValue().get();
-                if (file.equals(ROOM)) layout = RoomLayout.of(d.gltf());
+                if (file.equals(ROOM)) arcadeLayout = RoomLayout.of(d.gltf());
+                if (file.equals(CASINO)) casinoLayout = RoomLayout.of(d.gltf());
                 Model m = Model.upload(d);
                 models.put(file, m);
                 if (file.startsWith("lobby_")) {
@@ -110,6 +113,10 @@ public final class Assets implements AutoCloseable {
             break;
         }
         if (reading.isEmpty()) {
+            // the arcade, with the casino joined on through its doorway (once both are read)
+            if (layout == null && arcadeLayout != null) {
+                layout = casinoLayout == null ? arcadeLayout : RoomLayout.join(arcadeLayout, casinoLayout);
+            }
             if (layout == null) layout = RoomLayout.fallback();
             System.out.printf("[arcade] models ready in %.1f s%n", (System.nanoTime() - started) / 1e9);
             pool.shutdown();
@@ -142,6 +149,11 @@ public final class Assets implements AutoCloseable {
 
     public Model cabinet() {
         return models.get(CABINET);
+    }
+
+    /** The casino's model (drawn where the layout's casino area puts it), or null. */
+    public Model casino() {
+        return models.get(CASINO);
     }
 
     /** The room's layout: where it is solid, the spawns, the cabinets, the lamps (once read). */

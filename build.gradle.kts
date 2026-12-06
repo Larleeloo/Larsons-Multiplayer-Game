@@ -284,7 +284,8 @@ tasks.register<Zip>("shareZip") {
     // never a zip without the arcade in it
     val models = file("assets/models")
     doFirst {
-        val needed = listOf("arcade_room.glb", "arcade_cabinet.glb", "lobby_feminine.glb", "lobby_masculine.glb")
+        val needed = listOf("arcade_room.glb", "arcade_cabinet.glb", "casino_room.glb", "lobby_feminine.glb",
+            "lobby_masculine.glb")
         val missing = needed.filter { !models.resolve(it).isFile }
         if (missing.isNotEmpty()) {
             throw GradleException("assets/models is missing ${missing.joinToString()}: copy them from the "

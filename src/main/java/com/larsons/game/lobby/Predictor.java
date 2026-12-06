@@ -26,6 +26,8 @@ public final class Predictor {
     static final double SMOOTH_MAX = 2.5;
     /** How long a correction takes to fade, seconds (to a third of it). */
     static final double SMOOTH_TIME = 0.1;
+    /** A tick that moved the player farther than this went through a doorway (metres; a sprint is 0.12). */
+    static final double THROUGH = 1.0;
 
     private final PlayerInput[] inputs = new PlayerInput[HISTORY];
     private final PlayerState[] after = new PlayerState[HISTORY];
@@ -65,8 +67,25 @@ public final class Predictor {
         prev.copyFrom(now);
         Move.step(w, now, in);
         now.quantize();
+        through();
         remember(in.seq, in, now);
         return in;
+    }
+
+    /**
+     * After a tick that went through a doorway into another room (a jump far farther than any step):
+     * the last tick's step taken on this side of it, so the player is drawn coming out of the doorway
+     * rather than flying across the world between the two.
+     */
+    private void through() {
+        double dx = now.x - prev.x, dy = now.y - prev.y, dz = now.z - prev.z;
+        if (dx * dx + dy * dy + dz * dz < THROUGH * THROUGH) return;
+        prev.copyFrom(now);
+        prev.x -= now.vx * Move.TICK;
+        prev.y -= now.vy * Move.TICK;
+        prev.z -= now.vz * Move.TICK;
+        // (and what was left of a correction belongs to where the player was)
+        errX = errY = errZ = 0;
     }
 
     /**
@@ -104,6 +123,14 @@ public final class Predictor {
             prev.x -= dx;           // nothing to play again: the last tick's step moves over with it
             prev.y -= dy;
             prev.z -= dz;
+        }
+        double sx = now.x - prev.x, sy = now.y - prev.y, sz = now.z - prev.z;
+        if (sx * sx + sy * sy + sz * sz >= THROUGH * THROUGH) {
+            // (the last tick played again went through a doorway: drawn coming out of it)
+            prev.copyFrom(now);
+            prev.x -= now.vx * Move.TICK;
+            prev.y -= now.vy * Move.TICK;
+            prev.z -= now.vz * Move.TICK;
         }
         if (!complete) {
             Arrays.fill(seqs, Integer.MIN_VALUE);

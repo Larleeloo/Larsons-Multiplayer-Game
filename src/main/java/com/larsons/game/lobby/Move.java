@@ -131,20 +131,30 @@ public final class Move {
     /**
      * Move across the ground by (dx, dz), sliding along whatever is in the way
      * - but not what is at most {@code step} above the feet, which is walked onto.
+     * Through a doorway into another room ({@link World.Portal}), from in front:
+     * on from the other room's doorway.
      */
     static void slide(World w, PlayerState s, double dx, double dz, double height, double step) {
         // in pieces no longer than half the radius, so nothing thin is stepped through
         double dist = StrictMath.hypot(dx, dz);
         int pieces = Math.max(1, (int) Math.ceil(dist / (RADIUS * 0.5)));
         for (int p = 0; p < pieces; p++) {
+            double x0 = s.x, z0 = s.z;
             double nx = s.x + dx / pieces, nz = s.z + dz / pieces;
             double[] out = resolve(w, nx, s.y, nz, height, step, s);
             s.x = out[0];
             s.z = out[1];
+            World.Portal through = w.crossing(x0, z0, s.x, s.z, s.y);
+            if (through != null) {
+                s.x += through.tx();
+                s.y += through.ty();
+                s.z += through.tz();
+            }
         }
         // the room's walls, whatever else
-        s.x = Math.max(w.minX + RADIUS, Math.min(w.maxX - RADIUS, s.x));
-        s.z = Math.max(w.minZ + RADIUS, Math.min(w.maxZ - RADIUS, s.z));
+        World.Room r = w.rooms().get(w.roomAt(s.x, s.z));
+        s.x = Math.max(r.minX() + RADIUS, Math.min(r.maxX() - RADIUS, s.x));
+        s.z = Math.max(r.minZ() + RADIUS, Math.min(r.maxZ() - RADIUS, s.z));
     }
 
     /**

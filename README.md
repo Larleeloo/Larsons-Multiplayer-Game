@@ -10,7 +10,9 @@ a six-digit PIN) with each player's **tokens, tickets and prizes**: tokens
 come every day, and are wagered at the cabinets, whose rounds pay out by
 place; tickets unlock cosmetics at the **prize counter** - pets that follow
 you round, nameplates, clothes, emotes, voice lines and whole rooms of your
-own. The cabinets' own
+own. Through a doorway by the prize counter is a grand **casino**, its poker,
+blackjack, craps and roulette tables, slot machines and big wheels waiting for
+their games. The cabinets' own
 mini-games come later; for now each runs the same stand-in, Lucky Draw, so
 the wagers can be played for real.
 
@@ -32,21 +34,25 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/host.png" width="49%" alt="The host's screen: the players in the lobby with their tokens, what has happened, the addresses to give out">
   <img src="docs/arcade/emotes.png" width="49%" alt="The emote wheel over the arcade">
 </p>
+<p align="center">
+  <img src="docs/arcade/casino-door.png" width="49%" alt="Over the shoulder, walking up to the casino's doorway by the prize counter: through the door frame, the casino's red carpet, chandelier and cashier's cage">
+  <img src="docs/arcade/casino.png" width="49%" alt="Inside the casino: the red carpet to the domed middle under the great chandelier, tables to either side, the cashier's cage between the two big wheels at the back">
+</p>
 
 ## Contents
 
 - [The game at a glance](#the-game-at-a-glance)
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
-  lobby, tokens and wagers, the prize counter, pets, the jukebox, the wardrobe,
-  the settings
+  lobby, the casino, tokens and wagers, the prize counter, pets, the jukebox,
+  the wardrobe, the settings
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
 - [Controls](#controls): keyboard and mouse, Xbox controller
 - [Sharing the game](#sharing-the-game): the zip for friends
 - [A lobby with no window](#a-lobby-with-no-window): the dedicated server
 - [Trying things out](#trying-things-out): bots, and the command line's options
-- [The models](#the-models): the characters, the cosmetics, the pets, the room, the cabinet
+- [The models](#the-models): the characters, the cosmetics, the pets, the room, the casino, the cabinet
 - [The music](#the-music): the arcade's twenty songs, made as MIDI files
 - [How the multiplayer works](#how-the-multiplayer-works)
 - [Under the hood](#under-the-hood): drawing, speed, the code, the tests
@@ -101,6 +107,13 @@ networking, characters and room. The models come from the
   under a STYLE sign, neon signs (LARSON'S ARCADE, HIGH SCORE, GAME ON, PLAYER
   1, PLAYER 2 ...), posters, a carpet straight out of the nineties, and 24
   lamps. Walk up to a cabinet or a machine and press **E** (or **X**).
+- **The casino.** By the prize counter stands a door frame with CASINO in
+  lights over it, and through it - only through it: from the side or behind
+  it is just a frame - a grand hall of its own, 34 by 28 metres under a
+  painted dome: three Texas hold'em tables, four blackjack tables, two craps
+  tables, two roulette tables, 32 slot machines, two big wheels, the
+  cashier's cage, a lounge bar and a grand piano on a stage. Their games come
+  later.
 - **Moving about.** First person, or over the shoulder (**V** / **Y**).
   Walking, running, sprinting, walking slowly, crouching and jumping, with the
   head bobbing as you walk (it can be turned off) and the view widening a
@@ -286,6 +299,8 @@ press. Walk up to something and look at it, and its name and what **E** (or
   machine** drops a treat for a puppy or a kitten. The other machines (the
   claw machine, the pinball tables, the air hockey table) are there to look
   at for now.
+- **The casino's doorway**, beside the prize counter: walk through it
+  ([The casino](#the-casino)).
 
 Your tokens and tickets show at the top left, and each change - today's
 tokens, a wager staked, a reward - pops up as it happens.
@@ -310,6 +325,26 @@ to the front, while you keep facing where you were. Let go and it comes back.
 host's screen (when you host), leave the lobby (or close it, when you host),
 quit. It says which account you are signed in to. The lobby carries on around
 you while it is open.
+
+### The casino
+
+The door frame beside the prize counter, with CASINO in lights over it, is a
+doorway into somewhere else. From in front you see the casino through it; from
+the side, or from behind, it is only a door frame standing in the arcade. Walk
+through it and you are in the casino, coming in at its entrance; walk back out
+through the entrance and you step out of the door frame, facing the arcade.
+Everyone sees everyone through it - players, bots and pets - and someone
+halfway through is half in each place. Your pet follows you in, and the bots
+wander in now and then.
+
+Inside, a red carpet runs from the entrance between velvet ropes to the middle
+of the hall, under the painted dome and the great chandelier. To either side
+stand the slot machines, four banks of eight; on the left the two craps tables
+and, along the wall, the lounge bar; on the right the two roulette tables and
+a grand piano on its stage; in the back corners the poker room's three Texas
+hold'em tables and the four blackjack tables; on the back wall the cashier's
+cage between the two big wheels. Walk up to any of them and press **E** (or
+**X**): their games come later, so for now each says so.
 
 ### Tokens and wagers
 
@@ -613,7 +648,7 @@ java -jar larsons-arcade.jar --server --port=7777 --name="Friday Night" --welcom
 
 Without options it takes the port, name, welcome message and size the game's
 host screen saved last (`config/lobby.json`). It reads the same room from
-`assets/models/arcade_room.glb`, keeps the players' accounts in the same place
+`assets/models/arcade_room.glb` (and the casino from `casino_room.glb`), keeps the players' accounts in the same place
 as the host's screen does ([Saves and versions](#saves-and-versions); or
 `--saves=<folder>`), prints its version, the addresses players use and where
 the accounts are, and keeps a log on the console. Its commands:
@@ -661,7 +696,8 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=jukebox`, `--open=jukebox:N`, `--open=jukebox:N:close` | In the lobby: at the jukebox; with N, putting N songs on (a token each) as it opens; with `close`, walking away again once they are on (the song playing shows at the top left). |
 | `--open=prizes:<kind>:<n>`, `--open=wheel:N`, `--open=wardrobe:N` | The prize counter at the n-th thing of a kind (`pet`, `clothes`, `room`, `emote` ...), and with `:buy` after it (`--open=prizes:pet:0:buy`) asking the host for it at once (adopting a pet); the emote wheel pointing at its N-th emote; the wardrobe at the N-th thing in its list. |
 | `--open=walk\|run\|petting\|treat\|petcam` | In the lobby: going round in a wide circle at a walk or a run (your pet following); turned to your own pet, petting it now and then (`treat`: with a treat in hand, so it is fed); the camera close on your own pet. |
-| `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. |
+| `--open=casino`, `--open=casino+walk` | In the lobby: walking to the casino's doorway, through it and a few steps in (with `walk`, at a walk), the way the bots go. |
+| `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. The casino is 100 m away along -z: its entrance's middle is at (0, 0, -86) and its own (x, z) is at (x, z - 100) (`--camera=0,1.75,-95,0,-3` looks from inside it out through its entrance). |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
 
 ---
@@ -677,6 +713,7 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 | `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. |
 | `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
+| `casino_room.glb` | `casino_room.py` (`casino_art.py` paints its textures) | The casino: its hall, tables, slot machines, wheels, cage, bar and stage, about 90,000 triangles, with its own markers and lamps. |
 | `pets/pet_<kind>_<n>.glb` (`pet_puppy_0.glb` ... `pet_alien_19.glb`, 55 in all) | `lobby_pets.py` (with `pets_*.py`) | The pets, one file a breed, colour or pattern (`n` counts from 0 in the prize counter's order): about 10,000 triangles each, skinned, with their walk, run, sprint, idle, sit, lie and jump (and, for the puppies and kittens, happy and eat), and their speeds and size in the armature's extras. |
 
 Each is also saved there as a `.blend`, to open and change in Blender. After
@@ -743,6 +780,18 @@ is what a room from the prize counter takes the place of: that room's model
 brings its own surfaces and lamps (`flicker` on a flame's) and, on an empty
 named `THEME`, the light round it - the sky and ground light, the fog, the
 colour behind everything and, outdoors, the sun.
+
+**The casino** is a model of its own, marked the same way (it has no spawns:
+everyone arrives in the arcade; every `USE_*` in it is of kind `casino`), with
+its light on an empty named `ENV` (as a room's `THEME`). The two are joined by
+a pair of empties: the arcade's `PORTAL_casino`, the middle of the door frame's
+sill, and the casino's `PORTAL_arcade`, the middle of its entrance's, each
+with the way its front faces (`yaw`), its opening (`width`, `height`) and where
+it leads (`to`). The game stands the casino 100 m away from the arcade, along
+-z, so the two never overlap, and makes the pair one doorway: walking through
+one from in front comes out of the other, going on the same way. The room's
+boxes, its things to use and its two rooms and their doorway go to every
+player the same way.
 
 ---
 
@@ -818,6 +867,15 @@ The tests run a host and players on real sockets on the test machine.
   multisampling, and the arcade drawn into a picture of its own (at the
   resolution the settings say) and then fitted to the window with the colour
   settings, the menus drawn sharp over it. Only what the camera sees is drawn.
+- **The doorway.** The room the camera is in is drawn as it always was; when
+  the casino's doorway is in front of the camera and in sight, its opening is
+  marked in the stencil buffer and the other room is drawn into it alone - moved
+  to stand behind the opening, with its own lamps and light, clipped to what
+  lies beyond the doorway's plane. Anyone halfway through is drawn in both,
+  each part clipped at the plane. The camera itself goes through with the
+  player (over the shoulder, it can be in the room behind them), and its view
+  of the walls, the names over heads and the footsteps heard all go through too
+  (`Stage`, `Renderer`).
 - **Speed.** Models load on two threads behind the loading screen and go to
   the graphics card one a frame. The frame pacer holds the chosen frame rate
   (or vsync) evenly, the collector (ZGC) never stops a frame for more than a
@@ -841,7 +899,7 @@ The tests run a host and players on real sockets on the test machine.
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 252 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 273 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), accounts over real sockets (making one, signing in, the daily
@@ -865,9 +923,14 @@ The tests run a host and players on real sockets on the test machine.
   newer version's fields kept), the player's save, the version against the
   changelog, bots sitting down to play, the movement and prediction, the room read
   from its model (spawns in the open, every cabinet playable, the lamps the
-  renderer can light), the characters' models against the wardrobe (every part
+  renderer can light), the casino joined to it (one doorway, by the prize
+  counter, its opening clear, a walk from where players arrive into the casino
+  and back, its tables, machines and wheels to use, its own lamps and light),
+  walking through a doorway (from in front only, the same on every computer,
+  over the wire), the characters' models against the wardrobe (every part
   and animation there, every shoe following its own foot), the settings file,
-  the camera's collision with the walls, bots joining a real lobby, and every
+  the camera's collision with the walls (and through the doorway), bots
+  joining a real lobby, and every
   sound the arcade plays having its file.
 
 ---
@@ -876,6 +939,8 @@ The tests run a host and players on real sockets on the test machine.
 
 - **The mini-games**: walk up to a cabinet, press E, and play - alone or
   against the others in the lobby.
+- **The casino's games**: Texas hold'em, blackjack, craps, roulette, the slot
+  machines and the big wheels, at their tables in the casino.
 - **Each cabinet its own art**, painted on the template.
 - **Pets as characters to play** in the cabinets' games, once they come:
   each pet adopted is yours to play as there.

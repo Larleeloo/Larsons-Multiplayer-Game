@@ -53,7 +53,7 @@ public final class DedicatedServer {
             System.exit(2);
             return;
         }
-        RoomLayout room = RoomLayout.readOrFallback(settings.assets.resolve("models").resolve(Assets.ROOM));
+        RoomLayout room = RoomLayout.readRooms(settings.assets.resolve("models"));
         Server server;
         try {
             Vault vault = Vault.open(SaveFolder.hostFolder());

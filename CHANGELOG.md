@@ -9,6 +9,34 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.6.0
+
+**The casino: a doorway by the prize counter into a grand casino.**
+
+- **A doorway by the prize counter**: a free-standing door frame of
+  mahogany, marble and gold, with CASINO in lights over it. Look through it
+  from in front and the casino is there behind it; from the side or from
+  behind, it is only a door frame. Walk through and you are in the casino;
+  walk back out through its entrance and you come out of the door frame in
+  the arcade. The camera, other players, bots and pets are seen through it
+  as you would expect, and someone halfway through is half in each place.
+- **The casino** is a hall of its own: red damask walls, marble columns and
+  paintings in gilt frames, a coffered ceiling with a painted dome and
+  crystal chandeliers, and a red carpet from the entrance between velvet
+  ropes. In it: three Texas hold'em tables in the poker room, four
+  blackjack tables, two craps tables, two roulette tables, thirty-two slot
+  machines in four banks, two big wheels (the Big Six), the cashier's cage,
+  a lounge bar, and a grand piano on a little stage.
+- **The games come later.** Each table, machine and wheel can be walked up
+  to and named (press E), and says its game is coming soon.
+- **Your pet follows you in**, and the bots wander in now and then (about a
+  third of them are in the casino at a time) and back out again.
+- The arcade is otherwise as it was, in its own look and in the office,
+  castle and beach rooms: the doorway is the only thing added to it.
+- Trying it out: `--open=casino` walks you through the doorway and a few
+  steps in (`--open=casino+walk` at a walk).
+- A lobby's host and players need 0.6.0 together: share a new zip.
+
 ## 0.5.0
 
 **The jukebox, and the arcade's music made funky.**

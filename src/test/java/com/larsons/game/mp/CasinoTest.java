@@ -1,0 +1,220 @@
+package com.larsons.game.mp;
+
+import com.larsons.game.g3d.Renderer;
+import com.larsons.game.lobby.Move;
+import com.larsons.game.lobby.PlayerInput;
+import com.larsons.game.lobby.PlayerState;
+import com.larsons.game.lobby.World;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The casino, read as the host reads it with the arcade ({@link RoomLayout#readRooms}): a room of its own,
+ * away from the arcade, behind the doorway by the prize counter, with its tables, slot machines and wheels
+ * to use (their games come later), its own lamps and light.
+ */
+class CasinoTest {
+
+    static final Path MODELS = Path.of("assets", "models");
+    static RoomLayout both;
+    static World world;
+    static int arcade, casino;
+
+    @BeforeAll
+    static void read() {
+        both = RoomLayout.readRooms(MODELS);
+        // (as every machine has it: the host sends it rounded)
+        world = both.world.quantized();
+        arcade = world.room("arcade");
+        casino = world.room("casino");
+    }
+
+    @Test
+    void theArcadeAndTheCasinoAreTwoRoomsJoinedByOneDoorway() {
+        assertEquals(2, world.rooms().size(), "the casino's file is read with the arcade's");
+        assertEquals(0, arcade, "the arcade first: players arrive there");
+        assertEquals(1, casino);
+        assertEquals(2, world.portals().size());
+        World.Portal in = world.portal(arcade, casino), out = world.portal(casino, arcade);
+        assertNotNull(in);
+        assertNotNull(out);
+        // each doorway's other side is the other: the same opening, facing the other way
+        assertEquals(out.x(), in.x() + in.tx(), 1e-3);
+        assertEquals(out.y(), in.y() + in.ty(), 1e-3);
+        assertEquals(out.z(), in.z() + in.tz(), 1e-3);
+        assertEquals(-in.tx(), out.tx(), 1e-3);
+        assertEquals(-in.tz(), out.tz(), 1e-3);
+        assertEquals(in.width(), out.width(), 1e-3);
+        assertEquals(in.height(), out.height(), 1e-3);
+        assertEquals(-1, in.nx() * out.nx() + in.nz() * out.nz(), 1e-3, "facing opposite ways");
+        assertTrue(in.width() >= 1.2 && in.height() >= 2.2, "wide and high enough to walk through: " + in);
+        // a space of its own: none of the casino overlaps the arcade, so neither shows in the other
+        World.Room a = world.rooms().get(arcade), c = world.rooms().get(casino);
+        assertTrue(c.maxZ() < a.minZ() - 20 || c.minZ() > a.maxZ() + 20 || c.maxX() < a.minX() - 20
+                || c.minX() > a.maxX() + 20, a + " and " + c);
+        assertTrue(c.contains(out.x() + out.nx() * 2, out.z() + out.nz() * 2), "the casino's doorway leads into it");
+        for (World.Spawn s : world.spawns()) assertEquals(arcade, world.roomAt(s.x(), s.z()), "arriving: " + s);
+    }
+
+    @Test
+    void theDoorwayStandsByThePrizeCounter() {
+        World.Usable prizes = null;
+        for (World.Usable u : world.usables()) if ("prizes".equals(u.id())) prizes = u;
+        assertNotNull(prizes, "the prize counter");
+        World.Portal in = world.portal(arcade, casino);
+        // the counter: the waist-high boxes by the place to shop at it
+        double d = Double.MAX_VALUE;
+        for (World.Box b : world.near(prizes.x(), prizes.z(), 1.5)) {
+            if (b.maxY() < 0.9 || b.maxY() > 1.2) continue;
+            double cx = Math.max(b.minX(), Math.min(in.x(), b.maxX())), cz = Math.max(b.minZ(), Math.min(in.z(), b.maxZ()));
+            d = Math.min(d, Math.hypot(in.x() - cx, in.z() - cz));
+        }
+        assertTrue(d < 5, "the doorway is " + d + " m from the prize counter");
+        assertTrue(world.rooms().get(arcade).contains(in.x(), in.z()));
+        // its front - the casino's side - faces into the room, toward where players arrive
+        World.Spawn s = world.spawn(0);
+        assertTrue(in.front(s.x(), s.z()) > 0, "players arrive in front of it");
+        // the arcade's own model marks only this doorway; the casino's only its entrance
+        assertEquals(List.of("casino"), both.doors.stream().map(RoomLayout.Door::to).toList());
+    }
+
+    @Test
+    void theOpeningIsClearOnEachSide() {
+        // a player fits through it: nothing solid below head height in the opening or the 1.5 m in front of it
+        // (behind each doorway is the other room's side of it)
+        for (World.Portal p : world.portals()) {
+            double half = p.width() / 2 - Move.RADIUS - 0.01;
+            for (double f = 0.0; f <= 1.5; f += 0.05) {
+                for (double s = -half; s <= half; s += 0.05) {
+                    double x = p.x() + p.nx() * f + p.nz() * s, z = p.z() + p.nz() * f - p.nx() * s;
+                    for (World.Box b : world.near(x, z, Move.RADIUS)) {
+                        if (b.minY() > p.y() + 1.9 || b.maxY() < p.y() + Move.STEP) continue;
+                        double cx = Math.max(b.minX(), Math.min(x, b.maxX())), cz = Math.max(b.minZ(), Math.min(z, b.maxZ()));
+                        assertTrue(Math.hypot(x - cx, z - cz) >= Move.RADIUS - 1e-6,
+                                "in the way through " + world.rooms().get(p.room()).name() + "'s doorway: " + b);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void aPlayerWalksFromWhereTheyArriveIntoTheCasinoAndBack() {
+        PlayerState s = new PlayerState();
+        World.Spawn spawn = world.spawn(0);
+        Move.place(s, spawn);
+        // the way the bots go (and --open=casino): square in front of the doorway, then on through it
+        double[] there = {0, 0};
+        World.Portal out = world.portal(casino, arcade);
+        there[0] = out.x() + out.nx() * 4;
+        there[1] = out.z() + out.nz() * 4;
+        assertTrue(walk(s, there[0], there[1], 20), "stuck at " + s.x + ", " + s.z);
+        assertEquals(casino, world.roomAt(s.x, s.z));
+        // the casino's middle, under the dome, and back out to where they came in
+        assertTrue(walk(s, out.x() + out.nx() * 13, out.z() + out.nz() * 13, 20), "stuck at " + s.x + ", " + s.z);
+        assertTrue(walk(s, spawn.x(), spawn.z(), 30), "stuck at " + s.x + ", " + s.z);
+        assertEquals(arcade, world.roomAt(s.x, s.z));
+        assertEquals(0, s.y, 1e-6, "on the floor all the way");
+    }
+
+    /** Walk to (tx, tz) the way a bot does ({@link Bot#waypoint}); true once there. */
+    private static boolean walk(PlayerState s, double tx, double tz, double seconds) {
+        PlayerInput in = new PlayerInput();
+        for (int i = 0; i < seconds * Move.TICK_RATE; i++) {
+            double[] way = Bot.waypoint(world, s.x, s.z, tx, tz);
+            if (way[2] == 0 && Math.hypot(tx - s.x, tz - s.z) < 0.3) return true;
+            in.moveZ = 1;
+            in.yaw = (float) Math.atan2(way[0] - s.x, way[1] - s.z);
+            Move.step(world, s, in.quantize());
+            s.quantize();
+        }
+        return false;
+    }
+
+    @Test
+    void theWayThroughGoesSquareInFrontFirst() {
+        World.Portal in = world.portal(arcade, casino);
+        World.Spawn spawn = world.spawn(0);
+        double tx = in.x() + in.tx() - in.nx() * 4, tz = in.z() + in.tz() - in.nz() * 4;
+        // from where players arrive: to the spot in front of the doorway
+        double[] way = Bot.waypoint(world, spawn.x(), spawn.z(), tx, tz);
+        assertEquals(1, way[2]);
+        assertEquals(1.4, in.front(way[0], way[1]), 1e-6);
+        assertEquals(0, in.side(way[0], way[1]), 1e-6);
+        // there (or anywhere lined up in front, even a step from the opening): on through it
+        for (double f : new double[]{1.4, 0.5, 0.05}) {
+            double x = in.x() + in.nx() * f, z = in.z() + in.nz() * f;
+            way = Bot.waypoint(world, x, z, tx, tz);
+            assertEquals(2, way[2], "lined up " + f + " m in front");
+            assertTrue(in.front(way[0], way[1]) < 0, "heading through it");
+        }
+        // in the same room: straight there
+        assertEquals(0, Bot.waypoint(world, tx + 1, tz, tx, tz)[2]);
+        // --open=casino stops a few metres in
+        PlayerState at = new PlayerState();
+        Move.place(at, new World.Spawn(tx, 0, tz, 0));
+        assertNull(LobbyScreen.intoCasino(world, at));
+        Move.place(at, spawn);
+        assertNotNull(LobbyScreen.intoCasino(world, at));
+    }
+
+    @Test
+    void theCasinoHasItsTablesSlotMachinesAndWheels() {
+        Map<String, Integer> games = new TreeMap<>();
+        for (World.Usable u : world.usables()) {
+            boolean inCasino = world.roomAt(u.x(), u.z()) == casino;
+            assertEquals(inCasino, "casino".equals(u.kind()), u.id() + " (" + u.kind() + ")");
+            if (!inCasino) continue;
+            assertTrue(world.rooms().get(casino).contains(u.x(), u.z()), u.id());
+            assertFalse(u.label().isBlank(), u.id());
+            assertTrue(u.radius() > 0.5 && u.radius() < 4, u.id() + " radius " + u.radius());
+            games.merge(u.id().replaceAll("_\\d+$", ""), 1, Integer::sum);
+            // standing back from it, facing it, there is something of the casino's to use in reach
+            double x = u.x() - Math.sin(u.facing()) * 0.4, z = u.z() - Math.cos(u.facing()) * 0.4;
+            World.Usable got = world.usableAt(x, z, u.facing());
+            assertNotNull(got, "nothing to use in front of " + u.id());
+            assertEquals("casino", got.kind());
+        }
+        // Texas hold'em, blackjack, craps and roulette tables, slot machines and the big wheels; the cashier and
+        // the bar
+        for (String game : List.of("poker", "blackjack", "craps", "roulette", "slots", "big_six", "bar")) {
+            assertTrue(games.getOrDefault(game, 0) >= 1, "no " + game + ": " + games);
+        }
+        assertEquals(1, games.get("cashier"));
+        assertTrue(games.get("slots") >= 16, games.toString());
+    }
+
+    @Test
+    void theCasinoHasItsOwnLampsAndLight() {
+        RoomLayout.Area area = null;
+        for (RoomLayout.Area a : both.areas) if (a.name().equals("casino")) area = a;
+        assertNotNull(area);
+        assertFalse(area.lamps().isEmpty());
+        assertTrue(area.lamps().size() <= Renderer.MAX_LIGHTS, area.lamps().size() + " lamps");
+        for (RoomLayout.Lamp l : area.lamps()) {
+            assertEquals(casino, world.roomAt(l.x(), l.z()), "a casino lamp where the casino is: " + l);
+            assertTrue(l.watts() > 0 && l.range() > 0, l.toString());
+        }
+        for (String key : List.of("sky", "ground", "fog", "fog_density", "clear")) {
+            assertTrue(area.env().containsKey(key), "its light has " + key + ": " + area.env());
+        }
+        // the arcade keeps its own lamps (and the doorway brought none: see RoomThemeTest)
+        assertEquals(both.lamps, both.areas.get(0).lamps());
+    }
+
+    @Test
+    void withoutTheCasinosFileTheArcadeIsAlone() throws Exception {
+        RoomLayout alone = RoomLayout.read(MODELS.resolve(Assets.ROOM));
+        assertEquals(1, alone.world.rooms().size());
+        assertTrue(alone.world.portals().isEmpty());
+        assertEquals(alone.world.boxes().size() + RoomLayout.read(MODELS.resolve(RoomLayout.CASINO)).world.boxes().size(),
+                both.world.boxes().size(), "the casino's walls and furniture added to the arcade's");
+    }
+}

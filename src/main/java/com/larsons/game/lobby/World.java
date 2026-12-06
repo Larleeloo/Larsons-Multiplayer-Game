@@ -15,6 +15,13 @@ import java.util.List;
  * <p>Made from the arcade room's model ({@code COL_*}, {@code SPAWN_*} and
  * {@code USE_*} markers, see {@code mp/RoomLayout}), or {@link #fallback}
  * when the model is not there.
+ *
+ * <p><b>Rooms and doorways.</b> A world may be more than one room ({@link
+ * Room}): the arcade, and the casino built well away from it. A {@link Portal}
+ * is a doorway in one room that opens into another: walking through it from
+ * in front ({@link Move}) puts a player at the other room's doorway, moved by
+ * the portal's {@code (tx, ty, tz)} - a pure move, never a turn, so they go on
+ * the same way they were going. Its back and its sides are only a door frame.
  */
 public final class World {
 
@@ -40,34 +47,120 @@ public final class World {
     public record Usable(String kind, String id, String label, double x, double y, double z, double radius,
                          double facing) {}
 
+    /** A room: its name ({@code arcade}, {@code casino}) and its floor's extent (its walls' outsides). */
+    public record Room(String name, double minX, double minZ, double maxX, double maxZ) {
+
+        public Room {
+            if (!(maxX > minX && maxZ > minZ)) throw new IllegalArgumentException("a room with no floor");
+        }
+
+        public boolean contains(double x, double z) {
+            return x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+        }
+
+        /** How far (x, z) is outside it (0 inside). */
+        public double distance(double x, double z) {
+            double dx = Math.max(0, Math.max(minX - x, x - maxX)), dz = Math.max(0, Math.max(minZ - z, z - maxZ));
+            return Math.hypot(dx, dz);
+        }
+    }
+
+    /**
+     * A doorway in room {@code room} into room {@code to}: the middle of its sill at (x, y, z), its front
+     * facing {@code yaw} (radians, 0: +z), its opening {@code width} x {@code height}. Walking through it
+     * from in front moves a player by (tx, ty, tz): from here to the other room's doorway, whose front
+     * faces the other way.
+     */
+    public record Portal(int room, int to, double x, double y, double z, double yaw, double width, double height,
+                         double tx, double ty, double tz) {
+
+        /** The way its front faces: (x, z). */
+        public double nx() {
+            return StrictMath.sin(yaw);
+        }
+
+        public double nz() {
+            return StrictMath.cos(yaw);
+        }
+
+        /** How far (x, z) is in front of it (negative: behind). */
+        public double front(double px, double pz) {
+            return (px - x) * nx() + (pz - z) * nz();
+        }
+
+        /** How far (x, z) is to its side, along its sill (0: the middle of the opening). */
+        public double side(double px, double pz) {
+            return (px - x) * nz() - (pz - z) * nx();
+        }
+
+        /**
+         * Whether going from (x0, z0) to (x1, z1), feet at y, goes through its opening from in front:
+         * from in front of it (or on it) to behind it, crossing within its width, the feet within its
+         * height.
+         */
+        public boolean crossed(double x0, double z0, double x1, double z1, double y) {
+            double d0 = front(x0, z0), d1 = front(x1, z1);
+            if (!(d0 >= 0 && d1 < 0)) return false;
+            if (y < this.y - 0.5 || y > this.y + height) return false;
+            double t = d0 / (d0 - d1);
+            double s = side(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t);
+            return Math.abs(s) <= width / 2;
+        }
+    }
+
     /** The most of each a world may have (what one message from the host can carry). */
-    public static final int MAX_BOXES = 1500, MAX_SPAWNS = 64, MAX_USABLES = 96;
+    public static final int MAX_BOXES = 1500, MAX_SPAWNS = 64, MAX_USABLES = 96, MAX_ROOMS = 8, MAX_PORTALS = 16;
 
     private final List<Box> boxes;
     private final List<Spawn> spawns;
     private final List<Usable> usables;
-    /** The room's extent (players are kept inside it whatever the boxes say). */
+    private final List<Room> rooms;
+    private final List<Portal> portals;
+    /** The extent of all its rooms (players are kept inside their room whatever the boxes say). */
     public final double minX, minZ, maxX, maxZ;
     /** Spatial grid over the boxes, for quick queries. */
     private final double cell = 2.0;
     private final int gx, gz;
     private final List<List<Box>> grid;
 
+    /** One room, {@code minX..maxX} by {@code minZ..maxZ}, with no doorways. */
     public World(List<Box> boxes, List<Spawn> spawns, List<Usable> usables,
                  double minX, double minZ, double maxX, double maxZ) {
-        if (boxes.size() > MAX_BOXES || spawns.size() > MAX_SPAWNS || usables.size() > MAX_USABLES) {
+        this(boxes, spawns, usables, List.of(new Room("arcade", minX, minZ, maxX, maxZ)), List.of());
+    }
+
+    /** Its rooms (none overlapping) and the doorways between them. */
+    public World(List<Box> boxes, List<Spawn> spawns, List<Usable> usables, List<Room> rooms, List<Portal> portals) {
+        if (boxes.size() > MAX_BOXES || spawns.size() > MAX_SPAWNS || usables.size() > MAX_USABLES
+                || rooms.size() > MAX_ROOMS || portals.size() > MAX_PORTALS) {
             throw new IllegalArgumentException("a world of " + boxes.size() + " boxes, " + spawns.size()
-                    + " spawns and " + usables.size() + " usable things is more than one message carries");
+                    + " spawns, " + usables.size() + " usable things, " + rooms.size() + " rooms and "
+                    + portals.size() + " doorways is more than one message carries");
         }
-        if (!(maxX > minX && maxZ > minZ)) throw new IllegalArgumentException("a room with no floor");
+        if (rooms.isEmpty()) throw new IllegalArgumentException("a world with no room");
+        for (Portal p : portals) {
+            if (p.room < 0 || p.room >= rooms.size() || p.to < 0 || p.to >= rooms.size() || p.room == p.to) {
+                throw new IllegalArgumentException("a doorway from room " + p.room + " to room " + p.to);
+            }
+        }
+        double lx = Double.MAX_VALUE, lz = Double.MAX_VALUE, hx = -Double.MAX_VALUE, hz = -Double.MAX_VALUE;
+        for (Room r : rooms) {
+            lx = Math.min(lx, r.minX);
+            lz = Math.min(lz, r.minZ);
+            hx = Math.max(hx, r.maxX);
+            hz = Math.max(hz, r.maxZ);
+        }
         this.boxes = List.copyOf(boxes);
-        this.spawns = spawns.isEmpty() ? List.of(new Spawn((minX + maxX) / 2, 0, (minZ + maxZ) / 2, 0))
-                : List.copyOf(spawns);
+        Room first = rooms.get(0);
+        this.spawns = spawns.isEmpty() ? List.of(new Spawn((first.minX + first.maxX) / 2, 0,
+                (first.minZ + first.maxZ) / 2, 0)) : List.copyOf(spawns);
         this.usables = List.copyOf(usables);
-        this.minX = minX;
-        this.minZ = minZ;
-        this.maxX = maxX;
-        this.maxZ = maxZ;
+        this.rooms = List.copyOf(rooms);
+        this.portals = List.copyOf(portals);
+        this.minX = lx;
+        this.minZ = lz;
+        this.maxX = hx;
+        this.maxZ = hz;
         gx = Math.max(1, (int) Math.ceil((maxX - minX) / cell));
         gz = Math.max(1, (int) Math.ceil((maxZ - minZ) / cell));
         grid = new ArrayList<>(gx * gz);
@@ -96,6 +189,56 @@ public final class World {
 
     public List<Usable> usables() {
         return usables;
+    }
+
+    public List<Room> rooms() {
+        return rooms;
+    }
+
+    public List<Portal> portals() {
+        return portals;
+    }
+
+    /** The room (x, z) is in: the one it is inside, else the nearest (its number in {@link #rooms}). */
+    public int roomAt(double x, double z) {
+        if (rooms.size() == 1) return 0;
+        int best = 0;
+        double bestD = Double.MAX_VALUE;
+        for (int i = 0; i < rooms.size(); i++) {
+            double d = rooms.get(i).distance(x, z);
+            if (d == 0) return i;
+            if (d < bestD) {
+                bestD = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** The room {@code name} names (its number in {@link #rooms}), or -1. */
+    public int room(String name) {
+        for (int i = 0; i < rooms.size(); i++) if (rooms.get(i).name.equals(name)) return i;
+        return -1;
+    }
+
+    /** The doorway in room {@code room} into room {@code to}, or null. */
+    public Portal portal(int room, int to) {
+        for (Portal p : portals) if (p.room == room && p.to == to) return p;
+        return null;
+    }
+
+    /** The first doorway in room {@code room} (into anywhere), or null. */
+    public Portal portalIn(int room) {
+        for (Portal p : portals) if (p.room == room) return p;
+        return null;
+    }
+
+    /** The doorway going from (x0, z0) to (x1, z1), feet at y, goes through from in front, or null. */
+    public Portal crossing(double x0, double z0, double x1, double z1, double y) {
+        if (portals.isEmpty()) return null;
+        int room = roomAt(x0, z0);
+        for (Portal p : portals) if (p.room == room && p.crossed(x0, z0, x1, z1, y)) return p;
+        return null;
     }
 
     /** The boxes near the circle at (x, z) of radius r (each once; possibly some farther). */
@@ -158,6 +301,13 @@ public final class World {
             w.str(u.kind, 32).str(u.id, 64).str(u.label, 96);
             w.f32((float) u.x).f32((float) u.y).f32((float) u.z).f32((float) u.radius).i16(Wire.packAngle(u.facing));
         }
+        w.u8(rooms.size());
+        for (Room r : rooms) w.str(r.name, 32).f32((float) r.minX).f32((float) r.minZ).f32((float) r.maxX).f32((float) r.maxZ);
+        w.u8(portals.size());
+        for (Portal p : portals) {
+            w.u8(p.room).u8(p.to).f32((float) p.x).f32((float) p.y).f32((float) p.z).i16(Wire.packAngle(p.yaw));
+            w.f32((float) p.width).f32((float) p.height).f32((float) p.tx).f32((float) p.ty).f32((float) p.tz);
+        }
     }
 
     public static World read(Wire.Reader r) {
@@ -180,7 +330,20 @@ public final class World {
                 double x = r.f32(), y = r.f32(), z = r.f32(), radius = r.f32();
                 usables.add(new Usable(kind, id, label, x, y, z, radius, (float) Wire.unpackAngle(r.u16())));
             }
-            return new World(boxes, spawns, usables, minX, minZ, maxX, maxZ);
+            int nr = r.u8();
+            if (nr > MAX_ROOMS) throw new Wire.Malformed("a world of " + nr + " rooms");
+            List<Room> rooms = new ArrayList<>(nr);
+            for (int i = 0; i < nr; i++) rooms.add(new Room(r.str(32), r.f32(), r.f32(), r.f32(), r.f32()));
+            int np = r.u8();
+            if (np > MAX_PORTALS) throw new Wire.Malformed("a world of " + np + " doorways");
+            List<Portal> portals = new ArrayList<>(np);
+            for (int i = 0; i < np; i++) {
+                int room = r.u8(), to = r.u8();
+                double x = r.f32(), y = r.f32(), z = r.f32(), yaw = (float) Wire.unpackAngle(r.u16());
+                portals.add(new Portal(room, to, x, y, z, yaw, r.f32(), r.f32(), r.f32(), r.f32(), r.f32()));
+            }
+            if (rooms.isEmpty()) rooms.add(new Room("arcade", minX, minZ, maxX, maxZ));
+            return new World(boxes, spawns, usables, rooms, portals);
         } catch (IllegalArgumentException e) {
             throw new Wire.Malformed(e.getMessage());
         }

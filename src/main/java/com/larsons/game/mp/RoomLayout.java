@@ -26,6 +26,11 @@ import java.util.Map;
  *   <li>{@code USE_<id>}: something to walk up to and use - its {@code kind},
  *       {@code label}, {@code radius} (metres) and {@code facing} (degrees, the
  *       way the player faces to use it);</li>
+ *   <li>{@code PORTAL_<to>}: a doorway into the room {@code to} (the middle of
+ *       its sill), its front facing {@code yaw} (degrees), its opening {@code
+ *       width} x {@code height} metres;</li>
+ *   <li>{@code ENV}: the light round a room of its own (the casino): {@code
+ *       sky}, {@code ground}, {@code fog}, {@code fog_density}, {@code clear};</li>
  * </ul>
  *
  * and its point lights ({@code KHR_lights_punctual}, Blender's watts, and a
@@ -33,6 +38,13 @@ import java.util.Map;
  * room a player has unlocked replaces - see {@link RoomTheme}). The host reads
  * the same file without a window ({@link #read}), so the dedicated server
  * needs no graphics.
+ *
+ * <p><b>The casino.</b> A room of its own ({@code casino_room.glb}, made by
+ * {@code casino_room.py}), joined to the arcade by its doorway ({@link #join}):
+ * it is built {@link #CASINO_OFFSET} away, out of sight and reach of the
+ * arcade, and the two doorways ({@code PORTAL_casino} in the arcade, {@code
+ * PORTAL_arcade} in the casino) make one: walking through one comes out of the
+ * other, and the game draws the other room through it ({@link Stage}).
  */
 public final class RoomLayout {
 
@@ -47,14 +59,40 @@ public final class RoomLayout {
     public record Lamp(double x, double y, double z, float r, float g, float b, double watts, double range,
                        boolean shell, boolean flicker) {}
 
+    /** A doorway marker as the room's file has it ({@code PORTAL_<to>}): yaw in radians. */
+    public record Door(String to, double x, double y, double z, double yaw, double width, double height) {}
+
+    /**
+     * A room of the layout as it is drawn: its name, where its model is put (the offset it was built
+     * at), its lamps (where they are in the world) and the light round it ({@code ENV}; empty: the
+     * renderer's own).
+     */
+    public record Area(String name, double ox, double oy, double oz, List<Lamp> lamps, Map<String, Object> env) {}
+
+    /** The casino's file, and where it is put: well away from the arcade, so nothing of one is near the other. */
+    public static final String CASINO = "casino_room.glb";
+    public static final double[] CASINO_OFFSET = {0, 0, -100};
+
     public final World world;
     public final List<Cabinet> cabinets;
+    /** The arcade's own lamps (its first area's). */
     public final List<Lamp> lamps;
+    /** Its doorways, as read (in the file's own places, before any join). */
+    public final List<Door> doors;
+    /** Its ENV marker's properties (empty: none). */
+    public final Map<String, Object> env;
+    /** Its rooms as they are drawn, in the order of {@code world.rooms()}. */
+    public final List<Area> areas;
 
-    private RoomLayout(World world, List<Cabinet> cabinets, List<Lamp> lamps) {
+    private RoomLayout(World world, List<Cabinet> cabinets, List<Lamp> lamps, List<Door> doors,
+                       Map<String, Object> env, List<Area> areas) {
         this.world = world;
         this.cabinets = List.copyOf(cabinets);
         this.lamps = List.copyOf(lamps);
+        this.doors = List.copyOf(doors);
+        this.env = env == null ? Map.of() : env;
+        this.areas = areas == null ? List.of(new Area(world.rooms().get(0).name(), 0, 0, 0, this.lamps, this.env))
+                : List.copyOf(areas);
     }
 
     /** The room's layout from its glTF (the markers' and lights' world positions). */
@@ -65,6 +103,8 @@ public final class RoomLayout {
         List<World.Usable> usables = new ArrayList<>();
         List<Cabinet> cabinets = new ArrayList<>();
         List<Lamp> lamps = new ArrayList<>();
+        List<Door> doors = new ArrayList<>();
+        Map<String, Object> env = Map.of();
         double minX = Double.MAX_VALUE, minZ = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
         for (int i = 0; i < g.nodes.size(); i++) {
             Gltf.Node n = g.nodes.get(i);
@@ -98,6 +138,11 @@ public final class RoomLayout {
                 String id = name.substring(4);
                 usables.add(new World.Usable(str(ex, "kind", "machine"), id, str(ex, "label", id), x, y, z,
                         num(ex, "radius", 1.0), Math.toRadians(num(ex, "facing", 0))));
+            } else if (name.startsWith("PORTAL_")) {
+                doors.add(new Door(str(ex, "to", name.substring(7).toLowerCase()), round(x), round(Math.max(0, y)),
+                        round(z), Math.toRadians(num(ex, "yaw", 0)), num(ex, "width", 1.0), num(ex, "height", 2.2)));
+            } else if (name.equals("ENV") && ex != null) {
+                env = ex;
             }
             Lamp lamp = lamp(g, n, m);
             if (lamp != null) lamps.add(lamp);
@@ -107,7 +152,71 @@ public final class RoomLayout {
         while (boxes.size() > World.MAX_BOXES) boxes.remove(boxes.size() - 1);
         while (usables.size() > World.MAX_USABLES) usables.remove(usables.size() - 1);
         while (spawns.size() > World.MAX_SPAWNS) spawns.remove(spawns.size() - 1);
-        return new RoomLayout(new World(boxes, spawns, usables, minX, minZ, maxX, maxZ), cabinets, lamps);
+        return new RoomLayout(new World(boxes, spawns, usables, minX, minZ, maxX, maxZ), cabinets, lamps, doors, env,
+                null);
+    }
+
+    /**
+     * The arcade with the casino joined to it: the casino's boxes, things to use and lamps put {@link
+     * #CASINO_OFFSET} away, the two rooms, and the arcade's {@code PORTAL_casino} and the casino's {@code
+     * PORTAL_arcade} made one doorway. The arcade alone when either has no such doorway.
+     */
+    public static RoomLayout join(RoomLayout arcade, RoomLayout casino) {
+        Door out = door(arcade.doors, "casino"), in = door(casino.doors, "arcade");
+        if (out == null || in == null || arcade.world.rooms().size() != 1) return arcade;
+        double ox = CASINO_OFFSET[0], oy = CASINO_OFFSET[1], oz = CASINO_OFFSET[2];
+        World a = arcade.world, c = casino.world;
+        List<World.Box> boxes = new ArrayList<>(a.boxes());
+        for (World.Box b : c.boxes()) {
+            boxes.add(new World.Box(b.minX() + ox, b.minY() + oy, b.minZ() + oz, b.maxX() + ox, b.maxY() + oy,
+                    b.maxZ() + oz));
+        }
+        List<World.Usable> usables = new ArrayList<>(a.usables());
+        for (World.Usable u : c.usables()) {
+            usables.add(new World.Usable(u.kind(), u.id(), u.label(), u.x() + ox, u.y() + oy, u.z() + oz, u.radius(),
+                    u.facing()));
+        }
+        while (boxes.size() > World.MAX_BOXES) boxes.remove(boxes.size() - 1);
+        while (usables.size() > World.MAX_USABLES) usables.remove(usables.size() - 1);
+        World.Room ra = a.rooms().get(0), rc = c.rooms().get(0);
+        List<World.Room> rooms = List.of(new World.Room("arcade", ra.minX(), ra.minZ(), ra.maxX(), ra.maxZ()),
+                new World.Room("casino", rc.minX() + ox, rc.minZ() + oz, rc.maxX() + ox, rc.maxZ() + oz));
+        double ix = in.x + ox, iy = in.y + oy, iz = in.z + oz;
+        List<World.Portal> portals = List.of(
+                new World.Portal(0, 1, out.x, out.y, out.z, out.yaw, out.width, out.height, ix - out.x, iy - out.y,
+                        iz - out.z),
+                new World.Portal(1, 0, ix, iy, iz, in.yaw, in.width, in.height, out.x - ix, out.y - iy, out.z - iz));
+        List<Lamp> lamps = new ArrayList<>();
+        for (Lamp l : casino.lamps) {
+            lamps.add(new Lamp(l.x() + ox, l.y() + oy, l.z() + oz, l.r(), l.g(), l.b(), l.watts(), l.range(), false,
+                    l.flicker()));
+        }
+        List<Area> areas = List.of(new Area("arcade", 0, 0, 0, arcade.lamps, arcade.env),
+                new Area("casino", ox, oy, oz, lamps, casino.env));
+        List<Door> doors = new ArrayList<>(arcade.doors);
+        return new RoomLayout(new World(boxes, a.spawns(), usables, rooms, portals), arcade.cabinets, arcade.lamps,
+                doors, arcade.env, areas);
+    }
+
+    private static Door door(List<Door> doors, String to) {
+        for (Door d : doors) if (d.to.equals(to)) return d;
+        return null;
+    }
+
+    /**
+     * The arcade ({@code assets/models/arcade_room.glb}) with the casino joined to it when its file is
+     * there ({@link #join}); the plain room when the arcade's own is missing or cannot be read.
+     */
+    public static RoomLayout readRooms(Path models) {
+        RoomLayout arcade = readOrFallback(models.resolve(Assets.ROOM));
+        Path casino = models.resolve(CASINO);
+        if (!Files.isRegularFile(casino)) return arcade;
+        try {
+            return join(arcade, read(casino));
+        } catch (IOException | RuntimeException e) {
+            System.err.println("[room] cannot read " + casino + ": " + e.getMessage() + " - the arcade alone");
+            return arcade;
+        }
     }
 
     /** The point (or spot) light node {@code n} carries, placed by its world matrix {@code m}, or null. */
@@ -156,7 +265,7 @@ public final class RoomLayout {
         for (int i = -1; i <= 1; i++) {
             for (int j = -1; j <= 1; j += 2) lamps.add(new Lamp(i * 9, 3.6, j * 5, 0.9f, 0.9f, 1f, 160, 10, true, false));
         }
-        return new RoomLayout(w, cabs, lamps);
+        return new RoomLayout(w, cabs, lamps, List.of(), Map.of(), null);
     }
 
     static double num(Map<String, Object> m, String key, double fallback) {

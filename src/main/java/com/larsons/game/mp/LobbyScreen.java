@@ -70,6 +70,8 @@ final class LobbyScreen extends Screen {
     private int holdCircle;
     /** {@code --open=petting}: the player turned to their own pet, petting it now and then (a treat: feeding it). */
     private boolean holdPetting;
+    /** {@code --open=casino}: the player walking to the casino's doorway and on through it, a few metres in. */
+    private boolean holdCasino;
     private double pettingAgain = 2.5;
     private int holdWheelPick = 2;
     /**
@@ -213,10 +215,22 @@ final class LobbyScreen extends Screen {
         }
         double mx = in.value(Action.MOVE_RIGHT) - in.value(Action.MOVE_LEFT);
         double mz = in.value(Action.MOVE_FORWARD) - in.value(Action.MOVE_BACK);
-        if (holdCircle > 0) {
+        if (holdCircle > 0 && !holdCasino) {
             mz = 1;
             yaw = Math.IEEEremainder(yaw + dt * (holdCircle == 1 ? 0.3 : 0.55), 2 * Math.PI);
             want.yaw = (float) yaw;
+        }
+        if (holdCasino && now != null) {
+            // (--open=casino: the way bots go - square in front of the doorway, through it, then a few metres in)
+            double[] way = intoCasino(s.world(), now);
+            if (way != null) {
+                double turn = Math.IEEEremainder(Math.atan2(way[0] - now.x, way[1] - now.z) - yaw, 2 * Math.PI);
+                yaw += turn * Math.min(1, dt * 5);
+                want.yaw = (float) yaw;
+                mz = Math.abs(turn) < 1.2 ? 1 : 0;
+            } else {
+                mz = 0;
+            }
         }
         want.moveX = (float) Math.max(-1, Math.min(1, mx));
         want.moveZ = (float) Math.max(-1, Math.min(1, mz));
@@ -291,6 +305,19 @@ final class LobbyScreen extends Screen {
             in.consume(Action.PLAY);
             use(usable);
         }
+    }
+
+    /**
+     * Where {@code --open=casino} heads next (x, z), or null once it is in the casino, four metres past the
+     * doorway (or there is no casino).
+     */
+    static double[] intoCasino(World w, PlayerState me) {
+        int casino = w == null ? -1 : w.room("casino");
+        World.Portal in = casino < 0 ? null : w.portalIn(casino);
+        if (in == null) return null;
+        double tx = in.x() + in.nx() * 4, tz = in.z() + in.nz() * 4;
+        if (w.roomAt(me.x, me.z) == casino && Math.hypot(tx - me.x, tz - me.z) < 0.4) return null;
+        return Bot.waypoint(w, me.x, me.z, tx, tz);
     }
 
     /** How near a pet must be to be petted, metres. */
@@ -387,7 +414,8 @@ final class LobbyScreen extends Screen {
                     case "tokens" -> "You have " + Tokens.count(tokens, "token") + ". The first sign-in of each day brings "
                             + Tokens.DAILY_LEAST + " to " + Tokens.DAILY_MOST + " more.";
                     case "air_hockey" -> "Air hockey is coming soon - find someone to play.";
-                    default -> u.label() + ": coming soon!";
+                    default -> "casino".equals(u.kind()) ? u.label() + ": the casino's games are coming soon."
+                            : u.label() + ": coming soon!";
                 }, Theme.BRASS_LIGHT);
             }
         }
@@ -404,9 +432,10 @@ final class LobbyScreen extends Screen {
     }
 
     /**
-     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|petting|treat|petcam|cabinet|ready|override|prizes|jukebox} (several
-     * joined by {@code +}): that menu up from the start; orbit: the player seen from in front; crouch: crouching;
-     * walk, run: going round in a wide circle (a pet following); petting: petting their own pet now and then
+     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|casino|petting|treat|petcam|cabinet|ready|override|prizes|jukebox}
+     * (several joined by {@code +}): that menu up from the start; orbit: the player seen from in front; crouch:
+     * crouching; walk, run: going round in a wide circle (a pet following); casino: walking through the doorway
+     * into the casino and a few metres on (with walk: walking, not running); petting: petting their own pet now and then
      * (treat: a treat in hand first, so it is fed); petcam: the camera close on the player's own pet; down:
      * looking down at the feet; cabinet: sitting down at the nearest cabinet; ready (after cabinet): wagering ten
      * and ready there; {@code wheel:N}: the wheel pointing at its N-th emote; override: the host's override on
@@ -438,6 +467,7 @@ final class LobbyScreen extends Screen {
             case "crouch" -> holdCrouch = true;
             case "walk" -> holdCircle = 1;
             case "petting" -> holdPetting = true;
+            case "casino" -> holdCasino = true;
             case "treat" -> treat = true;
             case "petcam" -> petCam = true;
             case "run" -> holdCircle = 2;
@@ -546,12 +576,15 @@ final class LobbyScreen extends Screen {
         double fx = Math.sin(yaw) * Math.cos(pitch), fy = Math.sin(pitch), fz = Math.cos(yaw) * Math.cos(pitch);
         double cx, cy, cz, cyaw = yaw, cpitch = pitch;
         World world = stage.world();
+        // (each camera's place is reached from the player's head: through the casino's doorway, when the way
+        // there goes through it, it is in the other room - Stage.carry - and its rays go on through it)
+        double headX = me.x, headY = me.y + (me.crouching ? 1.15 : 1.55), headZ = me.z;
         if (third) {
             // behind, over the right shoulder, pulled in short of the walls
-            double px = me.x, py = me.y + (me.crouching ? 1.15 : 1.55), pz = me.z;
+            double px = me.x, py = headY, pz = me.z;
             double rx = -Math.cos(yaw) * 0.38, rz = Math.sin(yaw) * 0.38;
             double ox = px + rx, oz = pz + rz;
-            double free = Stage.cast(world, ox, py, oz, -fx, -fy, -fz, 3.2);
+            double free = Stage.castThrough(world, ox, py, oz, -fx, -fy, -fz, 3.2);
             camDist += (Math.max(0.4, Math.min(2.7, free - 0.25)) - camDist) * Math.min(1, dt * (free < camDist ? 20 : 4));
             cx = ox - fx * camDist;
             cy = py - fy * camDist;
@@ -566,7 +599,7 @@ final class LobbyScreen extends Screen {
                 // an emote seen from in front, then back to the eyes
                 double e = emoteView * emoteView * (3 - 2 * emoteView);
                 double tx = me.x + Math.sin(facing) * 2.3, tz = me.z + Math.cos(facing) * 2.3, ty = me.y + 1.35;
-                double hit = Stage.cast(world, me.x, ty, me.z, Math.sin(facing), 0, Math.cos(facing), 2.3);
+                double hit = Stage.castThrough(world, me.x, ty, me.z, Math.sin(facing), 0, Math.cos(facing), 2.3);
                 tx = me.x + Math.sin(facing) * Math.max(0.6, hit - 0.25);
                 tz = me.z + Math.cos(facing) * Math.max(0.6, hit - 0.25);
                 cx += (tx - cx) * e;
@@ -588,7 +621,7 @@ final class LobbyScreen extends Screen {
             double oyaw = yaw + orbitYaw, op = orbitPitch;
             double dx = Math.sin(oyaw) * Math.cos(op), dy = Math.sin(op), dz = Math.cos(oyaw) * Math.cos(op);
             double tx = me.x, ty = me.y + (me.crouching ? 0.7 : 1.0), tz = me.z;
-            double free = Stage.cast(world, tx, ty, tz, -dx, -dy, -dz, 3.0);
+            double free = Stage.castThrough(world, tx, ty, tz, -dx, -dy, -dz, 3.0);
             double dist = Math.max(0.5, Math.min(2.5, free - 0.25));
             cx += (tx - dx * dist - cx) * e;
             cy += (ty - dy * dist - cy) * e;
@@ -596,6 +629,10 @@ final class LobbyScreen extends Screen {
             cyaw += Math.IEEEremainder(oyaw - cyaw, 2 * Math.PI) * e;
             cpitch += (op - cpitch) * e;
         }
+        double[] real = Stage.carry(world, headX, headY, headZ, cx, cy, cz);
+        cx = real[0];
+        cy = real[1];
+        cz = real[2];
         Pet myPet = petCam ? arcade.crowd().pet(s.myId()) : null;
         if (myPet != null && myPet.placed()) {
             // in front of the pet and a little to its left, looking down at it (a still's camera: it turns as the
@@ -612,7 +649,7 @@ final class LobbyScreen extends Screen {
             cpitch = Math.atan2(ay, Math.hypot(ax, az));
         }
         stage.camera.x = cx;
-        stage.camera.y = Math.min(3.95, cy);
+        stage.camera.y = Math.min(stage.ceiling(cx, cz), cy);
         stage.camera.z = cz;
         stage.camera.yaw = cyaw;
         stage.camera.pitch = cpitch;
@@ -631,7 +668,7 @@ final class LobbyScreen extends Screen {
         // the room this player has unlocked and uses, as the host has their look (only they see it)
         stage.theme(mine == null ? null : mine.look().get(Unlockables.ROOM));
         stage.begin(dt, fw, fh);
-        arcade.crowd().draw(stage.renderer(), s.myId(), -1, null);
+        arcade.crowd().draw(stage, s.myId(), -1, null);
         if (mine != null) {
             if (firstPerson) {
                 // the body under the eyes, a little behind them, without its head: as far behind as its
@@ -642,10 +679,11 @@ final class LobbyScreen extends Screen {
                     double ahead = (head[0] - me.x) * Math.sin(facing) + (head[2] - me.z) * Math.cos(facing);
                     back += Math.max(0, ahead);
                 }
-                mine.draw(stage.renderer(), p -> !Avatar.headPart(p), 1, -Math.sin(facing) * back,
-                        -Math.cos(facing) * back);
+                double bx = -Math.sin(facing) * back, bz = -Math.cos(facing) * back;
+                stage.place(mine.x() + bx, mine.y(), mine.z() + bz, Avatar.REACH,
+                        () -> mine.draw(stage.renderer(), p -> !Avatar.headPart(p), 1, bx, bz));
             } else {
-                mine.draw(stage.renderer(), null, 1);
+                stage.place(mine.x(), mine.y(), mine.z(), Avatar.REACH, () -> mine.draw(stage.renderer(), null, 1));
             }
         }
         stage.end(fw, fh);
@@ -671,9 +709,14 @@ final class LobbyScreen extends Screen {
                 if (p.id == s.myId()) continue;
                 PlayerState st = arcade.crowd().state(p.id);
                 if (st == null) continue;
-                double dist = Math.hypot(st.x - me.x, st.z - me.z);
+                // (where they are seen: in this room, or through the casino's doorway)
+                double[] seen = arcade.stage().seen(st.x, st.y, st.z);
+                if (seen == null) continue;
+                Stage stg = arcade.stage();
+                double[] eye = {stg.camera.x, stg.camera.y, stg.camera.z};
+                double dist = Math.hypot(seen[0] - eye[0], seen[2] - eye[2]);
                 if (dist > 28) continue;
-                float[] at = arcade.stage().camera.project(st.x, st.y + (st.crouching ? 1.45 : 2.0), st.z, w, h);
+                float[] at = stg.camera.project(seen[0], seen[1] + (st.crouching ? 1.45 : 2.0), seen[2], w, h);
                 if (at == null || at[2] > 1) continue;
                 float a = (float) Math.max(0.25, Math.min(1, 1.6 - dist / 14));
                 float nw = Plates.width(ui.small, p.name);

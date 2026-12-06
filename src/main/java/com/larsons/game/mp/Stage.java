@@ -17,6 +17,15 @@ import java.util.List;
  * #end}. A screen that shows a room a player has unlocked names it ({@link
  * #theme}) before each {@link #begin}: that room's walls, floor, ceiling,
  * lamps and light then take the place of the arcade's own, for that frame.
+ *
+ * <p><b>The casino's doorway.</b> The camera is in one room (the arcade or
+ * the casino, whichever its place is in). That room is drawn; and when the
+ * camera is in front of the room's doorway with its opening in sight, the
+ * other room is drawn through it - moved to stand behind the doorway, in its
+ * own light (the renderer's second view). A player or a pet is drawn where it
+ * is seen ({@link #place}): in its room, through the doorway, and halfway
+ * through one, the half on each side in each room. From the side or from
+ * behind, a doorway is only a door frame.
  */
 public final class Stage {
 
@@ -31,9 +40,18 @@ public final class Stage {
     private static final java.util.function.Predicate<Model.Part> NOT_SHELL = p -> !RoomTheme.shell(p);
     /** The light round the arcade's own room. */
     private final Renderer.Options plain = new Renderer.Options();
+    /** The light round the arcade as shown (its own, or a theme's), and round the casino. */
+    private final Renderer.Options arcadeEnv = new Renderer.Options(), casinoEnv = new Renderer.Options();
+    /** The casino's lamps, its model's place. */
+    private final List<Renderer.Light> casinoLamps = new ArrayList<>();
+    private final float[] casinoAt = M4.identity();
     private String themeWanted;
     private RoomTheme themeShown;
     private double time;
+    /** This frame: the room the camera is in, its doorway (null: none) and whether the room beyond it is drawn. */
+    private int camRoom;
+    private World.Portal door;
+    private boolean doorOpen;
 
     public Stage(Renderer renderer, Assets assets) {
         this.renderer = renderer;
@@ -52,6 +70,19 @@ public final class Stage {
         plain.fog = o.fog;
         plain.fogDensity = o.fogDensity;
         plain.clear = o.clear;
+        copyEnv(plain, arcadeEnv);
+        copyEnv(plain, casinoEnv);
+    }
+
+    /** The light round a room (sky, ground, fog, clear, sun) from one set of options to another. */
+    static void copyEnv(Renderer.Options from, Renderer.Options to) {
+        to.sky = from.sky;
+        to.ground = from.ground;
+        to.fog = from.fog;
+        to.fogDensity = from.fogDensity;
+        to.clear = from.clear;
+        to.sun = from.sun;
+        to.sunColor = from.sunColor;
     }
 
     /**
@@ -92,6 +123,39 @@ public final class Stage {
             M4.placement(c.x(), 0, c.z(), c.yaw(), 1, m, 0);
             cabinets.add(m);
         }
+        // the casino: its lamps, where its model goes, the light round it
+        casinoLamps.clear();
+        copyEnv(plain, casinoEnv);
+        int c = l.world.room("casino");
+        if (c >= 0 && c < l.areas.size()) {
+            RoomLayout.Area a = l.areas.get(c);
+            for (RoomLayout.Lamp lamp : a.lamps()) {
+                float k = (float) lamp.watts() * Renderer.WATTS;
+                casinoLamps.add(new Renderer.Light().set((float) lamp.x(), (float) lamp.y(), (float) lamp.z(),
+                        lamp.r() * k, lamp.g() * k, lamp.b() * k, (float) lamp.range()));
+            }
+            M4.placement(a.ox(), a.oy(), a.oz(), 0, 1, casinoAt, 0);
+            float[] sky = floats(a.env(), "sky"), ground = floats(a.env(), "ground"), fog = floats(a.env(), "fog"),
+                    clear = floats(a.env(), "clear");
+            if (sky != null) casinoEnv.sky = sky;
+            if (ground != null) casinoEnv.ground = ground;
+            if (fog != null) casinoEnv.fog = fog;
+            if (clear != null) casinoEnv.clear = clear;
+            double fd = RoomLayout.num(a.env(), "fog_density", -1);
+            if (fd >= 0) casinoEnv.fogDensity = (float) fd;
+            casinoEnv.sun = null;
+            casinoEnv.sunColor = null;
+        }
+    }
+
+    private static float[] floats(java.util.Map<String, Object> m, String key) {
+        if (m == null || !(m.get(key) instanceof List<?> list) || list.size() != 3) return null;
+        float[] out = new float[3];
+        for (int i = 0; i < 3; i++) {
+            if (!(list.get(i) instanceof Number n)) return null;
+            out[i] = n.floatValue();
+        }
+        return out;
     }
 
     /** The lamps of the room as it is shown: its own, or (under an unlocked room) all but its shell's and the room's. */
@@ -106,7 +170,7 @@ public final class Stage {
             lamps.add(new Renderer.Light().set((float) lamp.x(), (float) lamp.y(), (float) lamp.z(), lamp.r() * k,
                     lamp.g() * k, lamp.b() * k, (float) lamp.range()));
         }
-        Renderer.Options o = renderer.options();
+        Renderer.Options o = arcadeEnv;
         if (themeShown != null) {
             themeShown.apply(o, plain);
         } else {
@@ -158,20 +222,154 @@ public final class Stage {
             themeShown = theme;
             relight();
         }
-        renderer.begin(camera, fbW, fbH);
         for (int i = 0; i < lamps.size(); i++) {
             if (lampsFrom.get(i).flicker()) flicker(lamps.get(i), lampsFrom.get(i), i);
-            renderer.light(lamps.get(i));
         }
-        Model room = assets.room();
-        if (room != null) renderer.draw(room, IDENTITY, null, theme == null ? null : NOT_SHELL, null, 1);
+        World w = world();
+        camRoom = w.roomAt(camera.x, camera.z);
+        door = w.portalIn(camRoom);
+        boolean inCasino = isCasino(w, camRoom);
+        copyEnv(inCasino ? casinoEnv : arcadeEnv, renderer.options());
+        renderer.begin(camera, fbW, fbH);
+        // the room the camera is in
+        drawRoom(w, camRoom, 0, 0, 0, 0, theme);
+        // and the one through its doorway, when the camera is in front of it and its opening is in sight
+        doorOpen = false;
+        if (door != null && door.front(camera.x, camera.z) > 0 && sees(door)) {
+            World.Portal p = door;
+            renderer.portal(corners(p), behind(p), isCasino(w, p.to()) ? casinoEnv : arcadeEnv);
+            drawRoom(w, p.to(), 1, -p.tx(), -p.ty(), -p.tz(), theme);
+            doorOpen = true;
+        }
+        renderer.pen();
+    }
+
+    private static boolean isCasino(World w, int room) {
+        return room >= 0 && room < w.rooms().size() && "casino".equals(w.rooms().get(room).name());
+    }
+
+    /** Room {@code room} into the renderer's view {@code view}, moved by (ox, oy, oz): its lamps and its models. */
+    private void drawRoom(World w, int room, int view, double ox, double oy, double oz, RoomTheme theme) {
+        renderer.pen(view, ox, oy, oz, null);
+        if (isCasino(w, room)) {
+            for (Renderer.Light l : casinoLamps) renderer.light(l);
+            Model casino = assets.casino();
+            if (casino != null) renderer.draw(casino, casinoAt, null, null, null, 1);
+            return;
+        }
+        for (Renderer.Light l : lamps) renderer.light(l);
+        Model model = assets.room();
+        if (model != null) renderer.draw(model, IDENTITY, null, theme == null ? null : NOT_SHELL, null, 1);
         if (theme != null && theme.model != null) renderer.draw(theme.model, IDENTITY, null, null, null, 1);
         Model cab = assets.cabinet();
         if (cab != null) {
             for (float[] m : cabinets) {
-                if (camera.sees(m[12], 1, m[14], 1.4)) renderer.draw(cab, m, null, null, null, 1);
+                if (camera.sees(m[12] + ox, 1 + oy, m[14] + oz, 1.4)) renderer.draw(cab, m, null, null, null, 1);
             }
         }
+    }
+
+    /** A doorway's opening, its four corners round its edge (x y z each), a little wider than it is. */
+    static float[] corners(World.Portal p) {
+        // (2 cm into the jambs, the head and the floor: no crack of this room left round the other)
+        double hw = p.width() / 2 + 0.02, y0 = p.y() - 0.02, y1 = p.y() + p.height() + 0.02;
+        double sx = p.nz(), sz = -p.nx();     // along its sill
+        return new float[]{
+                (float) (p.x() - sx * hw), (float) y0, (float) (p.z() - sz * hw),
+                (float) (p.x() + sx * hw), (float) y0, (float) (p.z() + sz * hw),
+                (float) (p.x() + sx * hw), (float) y1, (float) (p.z() + sz * hw),
+                (float) (p.x() - sx * hw), (float) y1, (float) (p.z() - sz * hw)};
+    }
+
+    /** The plane keeping what is behind a doorway (a x + b y + c z + d >= 0). */
+    static float[] behind(World.Portal p) {
+        return new float[]{(float) -p.nx(), 0, (float) -p.nz(), (float) (p.x() * p.nx() + p.z() * p.nz())};
+    }
+
+    /** The plane keeping what is in front of a doorway. */
+    static float[] inFront(World.Portal p) {
+        return new float[]{(float) p.nx(), 0, (float) p.nz(), (float) -(p.x() * p.nx() + p.z() * p.nz())};
+    }
+
+    /** Whether the camera's picture takes in some of a doorway's opening. */
+    private boolean sees(World.Portal p) {
+        double cx = p.x(), cy = p.y() + p.height() / 2, cz = p.z();
+        double r = Math.hypot(p.width() / 2, p.height() / 2) + 0.05;
+        return camera.sees(cx, cy, cz, r);
+    }
+
+    /**
+     * Draw something at (x, y, z), about {@code r} round (a player, a pet), where it is seen this frame:
+     * {@code draw} draws it at (x, y, z) into the renderer, and is called once for each place - in its
+     * room, through the doorway, and, halfway through a doorway, the part on each side in the room
+     * that side is in. Not at all when it is in a room neither seen nor through the doorway.
+     */
+    public void place(double x, double y, double z, double r, Runnable draw) {
+        World w = world();
+        int room = w.roomAt(x, z);
+        World.Portal own = w.portalIn(room);
+        boolean halfway = own != null && halfway(own, x, y, z, r);
+        if (room == camRoom) {
+            renderer.pen(0, 0, 0, 0, halfway ? inFront(own) : null);
+            draw.run();
+            // its part through the doorway, in the room beyond (what is behind the doorway, as that view keeps)
+            if (halfway && doorOpen && own == door) {
+                renderer.pen(1, 0, 0, 0, null);
+                draw.run();
+            }
+        } else if (door != null && room == door.to()) {
+            double ox = -door.tx(), oy = -door.ty(), oz = -door.tz();
+            if (doorOpen) {
+                renderer.pen(1, ox, oy, oz, null);
+                draw.run();
+            }
+            // its part still out through its doorway, in the camera's room: in front of the doorway here
+            if (halfway && own != null && own.to() == camRoom) {
+                renderer.pen(0, ox, oy, oz, inFront(door));
+                draw.run();
+            }
+        }
+        renderer.pen();
+    }
+
+    /** Whether something at (x, y, z), about r round, is partway through doorway {@code p}'s opening. */
+    static boolean halfway(World.Portal p, double x, double y, double z, double r) {
+        return Math.abs(p.front(x, z)) < r && Math.abs(p.side(x, z)) < p.width() / 2 && y > p.y() - 1
+                && y < p.y() + p.height();
+    }
+
+    /**
+     * Where something at (x, y, z) is seen from the camera's room: there, in that room; moved to
+     * behind the doorway, in the room beyond it; null when in neither.
+     */
+    public double[] seen(double x, double y, double z) {
+        World w = world();
+        int room = w.roomAt(x, z);
+        if (room == camRoom) return new double[]{x, y, z};
+        if (door != null && room == door.to()) return new double[]{x - door.tx(), y - door.ty(), z - door.tz()};
+        return null;
+    }
+
+    /** Whether the room beyond the camera's doorway is drawn through it this frame. */
+    public boolean doorOpen() {
+        return doorOpen;
+    }
+
+    /** The room the camera is in this frame (its number in the world's rooms). */
+    public int cameraRoom() {
+        return camRoom;
+    }
+
+    /** The highest a camera may be in the room at (x, z): a little under its ceiling (its walls' tops). */
+    public double ceiling(double x, double z) {
+        World w = world();
+        World.Room r = w.rooms().get(w.roomAt(x, z));
+        double top = 0;
+        for (World.Box b : w.boxes()) {
+            if (b.maxY() > top && b.minX() >= r.minX() - 0.01 && b.maxX() <= r.maxX() + 0.01
+                    && b.minZ() >= r.minZ() - 0.01 && b.maxZ() <= r.maxZ() + 0.01) top = b.maxY();
+        }
+        return top > 1 ? top - 0.25 : 3.95;
     }
 
     public void end(int fbW, int fbH) {
@@ -190,6 +388,48 @@ public final class Stage {
         camera.z = z;
         camera.yaw = Math.atan2(tx - x, tz - z);
         camera.pitch = Math.atan2(ty - y, Math.hypot(tx - x, tz - z));
+    }
+
+    /**
+     * As {@link #cast}, but on through a doorway's opening into the room beyond (from in front): how far
+     * the ray goes before meeting a box, on whichever side.
+     */
+    public static double castThrough(World w, double ox, double oy, double oz, double dx, double dy, double dz,
+                                     double max) {
+        double best = cast(w, ox, oy, oz, dx, dy, dz, max);
+        int room = w.roomAt(ox, oz);
+        for (World.Portal p : w.portals()) {
+            if (p.room() != room) continue;
+            double d0 = p.front(ox, oz), rate = dx * p.nx() + dz * p.nz();
+            if (d0 < 0 || rate > -1e-9) continue;
+            double t = d0 / -rate;
+            if (t >= best) continue;
+            double hx = ox + dx * t, hy = oy + dy * t, hz = oz + dz * t;
+            if (Math.abs(p.side(hx, hz)) > p.width() / 2 || hy < p.y() || hy > p.y() + p.height()) continue;
+            return t + cast(w, hx + p.tx(), hy + p.ty(), hz + p.tz(), dx, dy, dz, max - t);
+        }
+        return best;
+    }
+
+    /**
+     * Where a camera at (tx, ty, tz), seen as reached from (fx, fy, fz) - the player's head - really is:
+     * there, or, when the way there goes through a doorway's opening from in front, as far again from
+     * the doorway beyond it, in the other room.
+     */
+    public static double[] carry(World w, double fx, double fy, double fz, double tx, double ty, double tz) {
+        int room = w.roomAt(fx, fz);
+        for (World.Portal p : w.portals()) {
+            if (p.room() != room) continue;
+            double d0 = p.front(fx, fz), d1 = p.front(tx, tz);
+            if (!(d0 >= 0 && d1 < 0)) continue;
+            double t = d0 / (d0 - d1);
+            double hx = fx + (tx - fx) * t, hy = fy + (ty - fy) * t, hz = fz + (tz - fz) * t;
+            if (Math.abs(p.side(hx, hz)) > p.width() / 2 + 0.05 || hy < p.y() - 0.5 || hy > p.y() + p.height() + 0.5) {
+                continue;
+            }
+            return new double[]{tx + p.tx(), ty + p.ty(), tz + p.tz()};
+        }
+        return new double[]{tx, ty, tz};
     }
 
     /**
