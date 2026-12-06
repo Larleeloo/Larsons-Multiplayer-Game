@@ -9,6 +9,19 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.7.0
+
+**The casino's seats, fixed.**
+
+- **Every seat in the casino has a back you can see.** The stools at the
+  blackjack and roulette tables, the slot machines and the bar, and the
+  armchairs round the poker tables showed their backs only from behind:
+  from the front, where you sit down, the back was not there. Each back is
+  now padded on the side you lean against, with a wooden shell behind it
+  and closed at the top, the bottom and both ends, so it shows from every
+  side.
+- A lobby's host and players need 0.7.0 together: share a new zip.
+
 ## 0.6.0
 
 **The casino: a doorway by the prize counter into a grand casino.**
