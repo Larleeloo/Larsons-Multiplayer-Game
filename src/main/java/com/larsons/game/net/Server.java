@@ -5,6 +5,8 @@ import com.larsons.game.account.Account;
 import com.larsons.game.account.Pins;
 import com.larsons.game.account.SignInSeal;
 import com.larsons.game.account.Vault;
+import com.larsons.game.casino.Cards;
+import com.larsons.game.casino.Holdem;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.Emote;
 import com.larsons.game.lobby.Move;
@@ -69,6 +71,13 @@ import java.util.concurrent.locks.LockSupport;
  * <p><b>Cabinets.</b> At each cabinet a {@link Match} gathers players, takes
  * their wagers, plays its game and pays out by the reward table.
  *
+ * <p><b>The casino's tables.</b> Each Texas hold'em table ({@code poker_1}
+ * to {@code poker_3} in the casino, with the chairs the room's model marks)
+ * is a {@link Holdem} the host deals: a player sitting down is put in the
+ * chair nearest them, held there until they get up, and bets their account's
+ * tokens straight into the pot. Each player is told how every table stands,
+ * with only their own cards face up.
+ *
  * <p><b>The jukebox.</b> A token puts a song in the jukebox's queue, and a
  * token skips the one playing ({@link Jukebox}); everyone is told what plays
  * and how far in it is. Its songs are read from the sound folder ({@link
@@ -81,6 +90,10 @@ import java.util.concurrent.locks.LockSupport;
  * Finishing first or second often enough in rounds with a wager wins the
  * prize nameplates. The host's own game can show its player everything
  * ({@link #override}: 1025 on the number pad).
+ *
+ * <p><b>Gifts.</b> The host can give tokens and tickets to an account, or to
+ * everyone in the lobby, and take them back ({@link #give}); a player in the
+ * lobby is told at once, one away when they next join.
  *
  * <p><b>Addresses.</b> A player's internet address is used only while they are
  * connected, never written down - not in the log, not on the host's screen -
@@ -161,6 +174,9 @@ public final class Server implements AutoCloseable {
         final int token;
         /** The cabinet they sit at (null: none). */
         String cabinet;
+        /** The casino table they sit at (null: none), and its chair. */
+        String table;
+        World.Seat chair;
         final long joined = System.nanoTime();
         final PlayerState state = new PlayerState();
         final ArrayDeque<PlayerInput> pending = new ArrayDeque<>();
@@ -210,6 +226,8 @@ public final class Server implements AutoCloseable {
     static final long LOCK_SECONDS = 300;
     /** Bytes a second a player may send before it is taken for a flood. */
     static final long FLOOD = 1 << 20;
+    /** The most tokens, and tickets, the host gives or takes back at a time ({@link #give}): a slip's extra zeros stop here. */
+    public static final long MAX_GIFT = 1_000_000;
     /** Connections at once, players and newcomers, and newcomers from one address. */
     static final int MAX_CONNECTIONS = Protocol.MAX_PLAYERS + 16, MAX_GUESTS_PER_ADDRESS = 4;
 
@@ -290,8 +308,51 @@ public final class Server implements AutoCloseable {
         }
     };
 
+    /** What the accounts do for the casino's tables: a bet taken as it is put in, a pot paid as it is won. */
+    private final Holdem.Bank tableBank = new Holdem.Bank() {
+        @Override
+        public long tokens(int player) {
+            Player p = players.get(player);
+            return p == null ? 0 : p.account.tokens();
+        }
+
+        @Override
+        public void take(int player, long amount) {
+            Player p = players.get(player);
+            if (p == null || amount <= 0) return;
+            p.account.addTokens(-amount);
+            wallet(p, -amount, 0, 0, Protocol.WALLET_STAKE, "");
+            vaultChanged();
+        }
+
+        @Override
+        public void give(int player, long amount) {
+            Player p = players.get(player);
+            if (p == null || amount <= 0) return;
+            p.account.addTokens(amount);
+            wallet(p, amount, 0, 0, Protocol.WALLET_STAKE, "");
+            vaultChanged();
+        }
+
+        @Override
+        public void hand(int player, long put, long won, String why) {
+            Player p = players.get(player);
+            if (p == null) return;
+            if (put > 0) p.account.played(put, won > put);
+            if (!why.isBlank()) wallet(p, won - put, 0, 0, Protocol.WALLET_REWARD, why);
+            vaultChanged();
+        }
+
+        @Override
+        public String name(int player) {
+            Player p = players.get(player);
+            return p == null ? "Someone" : p.name;
+        }
+    };
+
     // the tick thread's own
     private final Map<Link, Guest> guests = new HashMap<>();
+    private final Map<String, Holdem> tables = new LinkedHashMap<>();
     private final Map<Integer, Player> players = new LinkedHashMap<>();
     private final Map<String, World.Usable> cabinets = new LinkedHashMap<>();
     private final Map<String, Match> matches = new LinkedHashMap<>();
@@ -327,6 +388,12 @@ public final class Server implements AutoCloseable {
         this.tcp = tcp;
         this.udp = udp;
         for (World.Usable u : world.usables()) if ("cabinet".equals(u.kind())) cabinets.put(u.id(), u);
+        for (World.Usable u : world.usables()) {
+            long[] blinds = blinds(u.id());
+            if (blinds != null && world.seats(u.id()).size() >= 2) {
+                tables.put(u.id(), new Holdem(u.id(), u.label(), blinds[0], blinds[1], random));
+            }
+        }
         Wire.Writer w = new Wire.Writer(4096);
         world.write(w);
         worldFrame = Protocol.frame(Protocol.S_WORLD, w);
@@ -506,6 +573,7 @@ public final class Server implements AutoCloseable {
         }
         for (Player p : players.values()) simulate(p);
         matches();
+        tables();
         jukebox.update(1.0 / Move.TICK_RATE);
         if (jukebox.takeChanged()) broadcast(jukeboxState().encode(), null);
         int every = Math.max(1, Move.TICK_RATE / config.snapshotRate());
@@ -820,6 +888,11 @@ public final class Server implements AutoCloseable {
         link.send(worldFrame);
         sendSnapshotTo(p, Protocol.snapshotEntries(entries()));
         wallet(p, 0, 0, 0, Protocol.WALLET_BALANCE, note == null ? "" : note);
+        long[] gifts = account.takeGifts();
+        if (gifts != null) {
+            wallet(p, gifts[0], gifts[1], 0, Protocol.WALLET_GIFT, "While you were away, the host "
+                    + Tokens.gift(gifts[0], gifts[1], "you") + ".");
+        }
         sendUnlocks(p);
         String today = LocalDate.now(clock).toString();
         if (Tokens.dailyDue(account.dailyDay(), LocalDate.now(clock))) {
@@ -829,6 +902,7 @@ public final class Server implements AutoCloseable {
             wallet(p, n, 0, 0, Protocol.WALLET_DAILY, "Today's tokens: +" + n);
         }
         for (Match m : matches.values()) link.send(matchState(m).encode());
+        for (Holdem t : tables.values()) link.send(tableState(t, p).encode());
         for (byte[] page : jukeboxPages()) link.send(page);
         link.send(jukeboxState().encode());
         broadcast(Protocol.joined(new Protocol.Member(id, p.name, p.look.toLine())), p);
@@ -913,6 +987,11 @@ public final class Server implements AutoCloseable {
                 boolean ready = r.bool();
                 Match m = p.cabinet == null ? null : matches.get(p.cabinet);
                 if (m != null) m.ready(p.id, ready);
+            }
+            case Protocol.C_TABLE -> {
+                String id = r.str(64);
+                int action = r.u8();
+                tableAsk(p, id, action, r.i64());
             }
             case Protocol.C_SIGN_IN -> { /* signed in already */ }
             default -> { /* a newer player's message: not for this host */ }
@@ -1157,6 +1236,16 @@ public final class Server implements AutoCloseable {
     private void sitDown(Player p, String id) {
         World.Usable u = cabinets.get(id);
         if (u == null || id.equals(p.cabinet)) return;
+        if (p.table != null) {
+            Holdem t = tables.get(p.table);
+            Holdem.Seat at = t == null ? null : t.seat(Math.max(0, t.seatOf(p.id)));
+            if (t != null && t.phase() == Holdem.Phase.PLAYING && at != null && at.player == p.id && at.inHand
+                    && !at.folded) {
+                p.link.send(Protocol.chat(Protocol.FROM_HOST, "Your hand at " + t.label() + " is still on."));
+                return;
+            }
+            leaveTable(p);
+        }
         if (p.cabinet != null) {
             Match old = matches.get(p.cabinet);
             Match.Seat seat = old == null ? null : old.seat(p.id);
@@ -1214,6 +1303,162 @@ public final class Server implements AutoCloseable {
         }
         return new Protocol.MatchState(m.cabinet(), m.label(), m.game().id(), m.game().title(), m.game().blurb(),
                 m.phase().ordinal(), m.left(), m.players(), m.round(), seats);
+    }
+
+    // ------------------------------------------------------------------ the casino's tables
+
+    /** The blinds at casino table {@code id} (small, big), or null when it is no poker table. */
+    static long[] blinds(String id) {
+        return switch (id) {
+            case "poker_1" -> new long[]{1, 2};
+            case "poker_2" -> new long[]{2, 4};
+            case "poker_3" -> new long[]{5, 10};
+            default -> id.startsWith("poker_") ? new long[]{1, 2} : null;
+        };
+    }
+
+    /** How far from a table's middle a player may be to sit down at it (metres). */
+    static final double TABLE_REACH = 4.5;
+
+    /** {@code p} asks table {@code id}: to sit, get up, be ready, or a move in the hand. */
+    private void tableAsk(Player p, String id, int action, long amount) {
+        Holdem t = tables.get(id);
+        if (t == null) return;
+        switch (action) {
+            case Protocol.TABLE_SIT -> sitAtTable(p, t);
+            case Protocol.TABLE_LEAVE -> {
+                if (id.equals(p.table)) leaveTable(p);
+            }
+            case Protocol.TABLE_READY, Protocol.TABLE_NOT_READY -> {
+                if (!id.equals(p.table)) return;
+                String why = t.ready(p.id, action == Protocol.TABLE_READY, tableBank);
+                if (why != null) notice(p, why);
+            }
+            case Holdem.FOLD, Holdem.CHECK, Holdem.CALL, Holdem.RAISE, Holdem.ALL_IN -> {
+                if (!id.equals(p.table)) return;
+                String why = t.act(p.id, action, amount, tableBank);
+                if (why != null) notice(p, why);
+            }
+            default -> { /* a newer player's ask: not for this host */ }
+        }
+    }
+
+    /** {@code p} sits down at {@code t}: in the free chair nearest them, held there. */
+    private void sitAtTable(Player p, Holdem t) {
+        if (t.id().equals(p.table)) return;
+        World.Usable u = world.usable(t.id());
+        if (u == null || Math.hypot(u.x() - p.state.x, u.z() - p.state.z) > TABLE_REACH) {
+            notice(p, "Walk up to " + t.label() + " to sit down.");
+            return;
+        }
+        if (p.table != null || p.cabinet != null) {
+            if (p.table != null) {
+                Holdem old = tables.get(p.table);
+                int i = old == null ? -1 : old.seatOf(p.id);
+                if (i >= 0 && old.phase() == Holdem.Phase.PLAYING && old.seat(i).inHand && !old.seat(i).folded) {
+                    notice(p, "Your hand at " + old.label() + " is still on.");
+                    return;
+                }
+            }
+            getUp(p);
+            leaveTable(p);
+        }
+        World.Seat best = null;
+        double bestD = Double.MAX_VALUE;
+        for (World.Seat c : world.seats(t.id())) {
+            if (c.index() < 0 || c.index() >= Holdem.SEATS || t.seat(c.index()).player != 0) continue;
+            double d = Math.hypot(c.x() - p.state.x, c.z() - p.state.z);
+            if (d < bestD) {
+                bestD = d;
+                best = c;
+            }
+        }
+        if (best == null) {
+            notice(p, t.label() + " is full: all " + Holdem.SEATS + " seats are taken.");
+            return;
+        }
+        String why = t.sit(p.id, best.index(), tableBank);
+        if (why != null) {
+            notice(p, why);
+            return;
+        }
+        p.table = t.id();
+        p.chair = best;
+        Move.sit(p.state, best);
+        p.state.quantize();
+        log(p.name + " sat down at " + t.label() + ".");
+        updateRoster();
+    }
+
+    /** {@code p} gets up from their table (folding a hand they are in), back on their feet behind the chair. */
+    private void leaveTable(Player p) {
+        if (p.table == null) return;
+        Holdem t = tables.get(p.table);
+        World.Seat chair = p.chair;
+        p.table = null;
+        p.chair = null;
+        if (t != null) t.leave(p.id, tableBank);
+        if (chair != null && p.state.seated) {
+            Move.standUp(world, p.state, chair);
+            p.state.quantize();
+        }
+        updateRoster();
+    }
+
+    /** Every table moved on a tick; everyone told of each that changed (each with their own cards). */
+    private void tables() {
+        for (Holdem t : tables.values()) {
+            t.update(1.0 / Move.TICK_RATE, tableBank);
+            for (int id : t.takeStood()) {
+                Player p = players.get(id);
+                if (p == null || !t.id().equals(p.table)) continue;
+                notice(p, "You're out of tokens for the blinds at " + t.label() + ", so you got up.");
+                World.Seat chair = p.chair;
+                p.table = null;
+                p.chair = null;
+                if (chair != null) {
+                    Move.standUp(world, p.state, chair);
+                    p.state.quantize();
+                }
+                updateRoster();
+            }
+            if (t.takeChanged()) for (Player p : players.values()) p.link.send(tableState(t, p).encode());
+        }
+    }
+
+    /** How table {@code t} stands as {@code viewer} is told it: their own cards, and the rest face down until shown. */
+    private Protocol.TableState tableState(Holdem t, Player viewer) {
+        List<Protocol.TableSeat> seats = new ArrayList<>();
+        for (int i = 0; i < Holdem.SEATS; i++) {
+            Holdem.Seat s = t.seat(i);
+            if (s.player == 0) continue;
+            int flags = (s.ready ? Protocol.SEAT_READY : 0) | (s.inHand ? Protocol.SEAT_IN_HAND : 0)
+                    | (s.folded ? Protocol.SEAT_FOLDED : 0) | (s.allIn ? Protocol.SEAT_ALL_IN : 0)
+                    | (s.left ? Protocol.SEAT_LEFT : 0) | (s.shown ? Protocol.SEAT_SHOWN : 0)
+                    | (s.winner ? Protocol.SEAT_WINNER : 0) | (t.actor() == i && t.canRaise(i) ? Protocol.SEAT_CAN_RAISE : 0);
+            boolean see = s.shown || (viewer != null && viewer.id == s.player && !s.left);
+            int c0 = Cards.NONE, c1 = Cards.NONE;
+            if (s.inHand && Cards.real(s.cards[0])) {
+                if (see) {
+                    c0 = s.cards[0];
+                    c1 = s.cards[1];
+                } else if (!s.folded) {
+                    c0 = c1 = Cards.HIDDEN;
+                }
+            }
+            Player sp = players.get(s.player);
+            seats.add(new Protocol.TableSeat(i, s.player, flags, s.bet, s.put, sp == null ? 0 : sp.account.tokens(),
+                    c0, c1, s.last, s.lastAmount, s.won, s.shown ? s.hand : -1));
+        }
+        List<Protocol.TablePot> pots = new ArrayList<>();
+        for (Holdem.Pot pot : t.pots()) {
+            int mask = 0;
+            for (int w : pot.winners()) mask |= 1 << w;
+            pots.add(new Protocol.TablePot(pot.amount(), mask));
+        }
+        return new Protocol.TableState(t.id(), t.label(), t.small(), t.big(), t.phase().ordinal(), t.street(), t.left(),
+                t.dealing(), t.hand(), t.button(), t.actor(), t.currentBet(), t.minRaiseTo(), t.pot(), t.board(), seats,
+                Protocol.cleanChat(t.news()), pots);
     }
 
     private void chat(Player p, String text) {
@@ -1350,6 +1595,7 @@ public final class Server implements AutoCloseable {
     /** {@code p} is leaving the lobby: up from their cabinet, and their account noted as seen. */
     private void gone(Player p) {
         getUp(p);
+        leaveTable(p);
         p.account.seen(clock.instant().toString());
         vaultChanged();
     }
@@ -1396,8 +1642,9 @@ public final class Server implements AutoCloseable {
         long now = System.nanoTime();
         for (Player p : players.values()) {
             World.Usable at = p.cabinet == null ? null : cabinets.get(p.cabinet);
+            Holdem t = p.table == null ? null : tables.get(p.table);
             list.add(new PlayerInfo(p.id, p.name, p.pingMs, p.udpOk, (now - p.joined) / 1e9, p.link.bytesIn(),
-                    p.link.bytesOut(), p.account.tokens(), at == null ? null : at.label()));
+                    p.link.bytesOut(), p.account.tokens(), at != null ? at.label() : t != null ? t.label() : null));
         }
         roster = List.copyOf(list);
     }
@@ -1579,6 +1826,56 @@ public final class Server implements AutoCloseable {
     }
 
     /**
+     * The host gives {@code tokens} and {@code tickets} to the account called
+     * {@code name} (in any case) - or, with no name (null), to everyone in the
+     * lobby, each the same. A minus takes them back, never below none. At most
+     * {@link #MAX_GIFT} of each at a time. A player in the lobby is told at
+     * once; an account that is not in it is told when its player next joins.
+     */
+    public void give(String name, long tokens, long tickets) {
+        long t = Math.max(-MAX_GIFT, Math.min(MAX_GIFT, tokens)), k = Math.max(-MAX_GIFT, Math.min(MAX_GIFT, tickets));
+        if (t == 0 && k == 0) return;
+        events.add(new Command(() -> {
+            if (name == null) {
+                if (players.isEmpty()) {
+                    log("No one is in the lobby to give to.");
+                    return;
+                }
+                for (Player p : players.values()) gift(p.account, p, t, k);
+                log("The host " + Tokens.gift(t, k, "everyone in the lobby (" + Tokens.count(players.size(), "player")
+                        + ")") + (players.size() > 1 ? ", each." : "."));
+            } else {
+                Account a = vault.find(name);
+                if (a == null) {
+                    log("No account called " + Protocol.cleanChat(name) + ".");
+                    return;
+                }
+                Player in = null;
+                for (Player p : players.values()) if (p.account == a) in = p;
+                long[] changed = gift(a, in, t, k);
+                if (changed[0] == 0 && changed[1] == 0) {
+                    log(a.name() + " had none of that to take back.");
+                    return;
+                }
+                log("The host " + Tokens.gift(changed[0], changed[1], a.name()) + (in == null
+                        ? " (not in the lobby: told when they next join)." : "."));
+            }
+            saveVault(false);
+            updateRoster();
+        }));
+    }
+
+    /** One account's gift: changed, and its player told if they are in the lobby ({@code in}). Returns what changed. */
+    private long[] gift(Account a, Player in, long tokens, long tickets) {
+        long[] changed = a.give(tokens, tickets, in == null);
+        if (in != null && (changed[0] != 0 || changed[1] != 0)) {
+            wallet(in, changed[0], changed[1], 0, Protocol.WALLET_GIFT, "The host " + Tokens.gift(changed[0],
+                    changed[1], "you") + ".");
+        }
+        return changed;
+    }
+
+    /**
      * The host's override (1025 on the number pad, in the host's own game):
      * player {@code id} - the host's own, connected from this computer - is
      * shown every cosmetic there is, to look at and wear, without unlocking
@@ -1656,6 +1953,9 @@ public final class Server implements AutoCloseable {
             }
         }
         matches.clear();
+        // (and a hand cut short: everything put in it back)
+        for (Holdem t : tables.values()) t.refundAll(tableBank);
+        tables.clear();
         for (Player p : new ArrayList<>(players.values())) {
             gone(p);
             p.link.send(bye);

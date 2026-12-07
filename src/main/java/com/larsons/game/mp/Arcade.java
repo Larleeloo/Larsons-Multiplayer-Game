@@ -429,7 +429,8 @@ public final class Arcade implements AutoCloseable, Host {
             boolean got = w.kind() == Protocol.WALLET_UNLOCK || w.kind() == Protocol.WALLET_PRIZE;
             toast(w.why(), got ? Theme.ACCENT : w.kind() == Protocol.WALLET_STAKE || w.tokensChange() < 0 ? Theme.HINT
                     : w.tokensChange() > 0 || w.ticketsChange() > 0 ? Theme.OK : Theme.BRASS_LIGHT);
-            if (w.kind() == Protocol.WALLET_DAILY || w.kind() == Protocol.WALLET_REWARD) {
+            if (w.kind() == Protocol.WALLET_DAILY || w.kind() == Protocol.WALLET_REWARD
+                    || w.kind() == Protocol.WALLET_GIFT) {
                 Sounds.play(SoundKeys.ui(w.tokensChange() > 0 || w.ticketsChange() > 0 ? "shop_sell" : "select"), 0.8);
             } else if (got) {
                 Sounds.play(SoundKeys.ui("shop_sell"), 0.9);

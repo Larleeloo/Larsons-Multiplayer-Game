@@ -5,6 +5,7 @@ import com.larsons.game.account.Vault;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.World;
 import com.larsons.game.tokens.Match;
+import com.larsons.game.tokens.Tokens;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -346,6 +347,113 @@ class AccountsTest {
         Session wrong = atTheDoor(second);
         wrong.signIn("Ben", OTHER);
         assertEquals(Protocol.WRONG_PIN, answer(wrong).code(), "the PINs came back too");
+    }
+
+    /** The first wallet news of the host's gifts {@code s} hears within a few seconds (kept in {@code news}). */
+    private static Protocol.Wallet gift(Session s, List<Protocol.Wallet> news) {
+        news.clear();
+        run(5, () -> {
+            news.addAll(s.takeWalletNews());
+            return news.stream().anyMatch(w -> w.kind() == Protocol.WALLET_GIFT);
+        }, s);
+        return news.stream().filter(w -> w.kind() == Protocol.WALLET_GIFT).findFirst().orElse(null);
+    }
+
+    /** Whether {@code s} hears of no gift from the host for a while. */
+    private static boolean noGift(Session s) {
+        s.takeWalletNews();
+        run(0.8, null, s);
+        return s.takeWalletNews().stream().noneMatch(w -> w.kind() == Protocol.WALLET_GIFT);
+    }
+
+    @Test
+    void theHostGivesTokensAndTicketsAndTakesThemBack() {
+        Server server = hostQuietly();
+        Session ann = join(server, "Ann", PIN);
+        run(10, () -> settled(ann), ann);
+        run(3, () -> account(server, "Ann") != null && account(server, "Ann").online(), ann);
+        long tokens = ann.wallet().tokens();
+        List<Protocol.Wallet> news = new ArrayList<>();
+
+        server.give("ann", 100, 25);
+        Protocol.Wallet w = gift(ann, news);
+        assertNotNull(w, "Ann is told at once");
+        assertEquals(100, w.tokensChange());
+        assertEquals(25, w.ticketsChange());
+        assertEquals("The host gave you 100 tokens and 25 tickets.", w.why());
+        assertEquals(tokens + 100, ann.wallet().tokens());
+        assertEquals(25, ann.wallet().tickets());
+        run(3, () -> account(server, "Ann").tokens() == tokens + 100 && account(server, "Ann").tickets() == 25, ann);
+        assertEquals(tokens + 100, account(server, "Ann").tokens(), "kept with the account");
+
+        // a slip: taken back again, never below none
+        server.give("Ann", -Server.MAX_GIFT * 5, -5);
+        w = gift(ann, news);
+        assertNotNull(w);
+        assertEquals(-(tokens + 100), w.tokensChange(), "all there was, no more");
+        assertEquals(-5, w.ticketsChange());
+        assertEquals("The host took back " + Tokens.count(tokens + 100, "token") + " and 5 tickets from you.", w.why());
+        assertEquals(0, ann.wallet().tokens());
+        assertEquals(20, ann.wallet().tickets());
+
+        // nothing, and nobody of that name: nothing changes
+        server.give("Ann", 0, 0);
+        server.give("Nobody", 10, 0);
+        run(3, () -> server.log().stream().anyMatch(l -> l.contains("No account called Nobody.")), ann);
+        assertTrue(server.log().stream().anyMatch(l -> l.endsWith("The host gave Ann 100 tokens and 25 tickets.")),
+                String.join("\n", server.log()));
+        assertTrue(noGift(ann));
+        assertEquals(20, ann.wallet().tickets());
+    }
+
+    @Test
+    void aGiftWhileAwayIsToldOnceOnTheNextJoin() {
+        Server server = hostQuietly();
+        Session ann = join(server, "Ann", PIN);
+        run(10, () -> settled(ann), ann);
+        ann.close();
+        allGone(server);
+        run(3, () -> account(server, "Ann") != null && !account(server, "Ann").online());
+        long tokens = account(server, "Ann").tokens();
+
+        server.give("Ann", 50, 7);
+        run(3, () -> account(server, "Ann").tickets() == 7);
+        assertEquals(tokens + 50, account(server, "Ann").tokens(), "given at once");
+        assertTrue(server.log().stream().anyMatch(l -> l.contains("The host gave Ann 50 tokens and 7 tickets (not in the"
+                + " lobby: told when they next join).")), String.join("\n", server.log()));
+
+        Session back = join(server, "Ann", PIN);
+        run(10, back::joined, back);
+        Protocol.Wallet w = gift(back, new ArrayList<>());
+        assertNotNull(w, "told on coming back");
+        assertEquals("While you were away, the host gave you 50 tokens and 7 tickets.", w.why());
+        assertEquals(50, w.tokensChange());
+        assertEquals(7, back.wallet().tickets());
+        back.close();
+        allGone(server);
+
+        Session again = join(server, "Ann", PIN);
+        run(10, again::joined, again);
+        run(3, () -> again.wallet() != null, again);
+        assertTrue(noGift(again), "told once");
+        assertEquals(7, again.wallet().tickets());
+    }
+
+    @Test
+    void theHostGivesEveryoneInTheLobbyTheSame() {
+        Server server = hostQuietly();
+        Session ann = join(server, "Ann", PIN), ben = join(server, "Ben", OTHER);
+        run(10, () -> settled(ann) && settled(ben), ann, ben);
+        run(1, null, ann, ben);
+        long a = ann.wallet().tokens(), b = ben.wallet().tokens();
+        server.give(null, 30, 2);
+        run(5, () -> ann.wallet().tickets() == 2 && ben.wallet().tickets() == 2, ann, ben);
+        assertEquals(a + 30, ann.wallet().tokens());
+        assertEquals(b + 30, ben.wallet().tokens());
+        assertEquals(2, ann.wallet().tickets());
+        assertEquals(2, ben.wallet().tickets());
+        assertTrue(server.log().stream().anyMatch(l -> l.endsWith("The host gave everyone in the lobby (2 players) 30"
+                + " tokens and 2 tickets, each.")), String.join("\n", server.log()));
     }
 
     private Server hostQuietly() {
