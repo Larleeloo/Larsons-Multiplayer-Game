@@ -622,14 +622,17 @@ final class LobbyScreen extends Screen {
                         holdWheelPick = 2;
                     }
                 } else if (what.startsWith("wardrobe")) {
-                    // the wardrobe, at the N-th thing in its list
+                    // the wardrobe, at the N-th thing in its list (wardrobe:N:close: come close to the face)
+                    String[] p = what.split(":");
                     int n = 0;
                     try {
-                        n = what.contains(":") ? Integer.parseInt(what.substring(what.indexOf(':') + 1)) : 0;
+                        n = p.length > 1 ? Integer.parseInt(p[1]) : 0;
                     } catch (NumberFormatException e) {
                         n = 0;
                     }
-                    arcade.show(new WardrobeScreen(arcade, this).at(n));
+                    WardrobeScreen w = new WardrobeScreen(arcade, this).at(n);
+                    if (p.length > 2 && p[2].equals("close")) w.closeUp();
+                    arcade.show(w);
                 } else if (what.startsWith("prizes")) {
                     // the prize counter: prizes:<kind>:<n>[:buy], the n-th thing of that kind chosen (from 0)
                     String[] p = what.split(":");

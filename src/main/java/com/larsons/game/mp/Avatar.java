@@ -100,6 +100,8 @@ public final class Avatar {
     private Appearance look;
     private Set<String> show = Set.of();
     private final Map<String, float[]> tints = new HashMap<>();
+    /** How the face's morph targets that are on start ({@link Cosmetics#morphs}). */
+    private List<String> morphs = List.of();
     private final float[] pose, target, a, b, from, world, skin;
     private final float[] matrix = new float[16];
     /** Where in the sitting loop this one is (so a table of them does not breathe as one). */
@@ -156,6 +158,7 @@ public final class Avatar {
         if (clean.equals(this.look)) return;
         this.look = clean;
         show = Cosmetics.parts(clean, body.parts, body.covers);
+        morphs = Cosmetics.morphs(clean);
         tints.clear();
         tints.putAll(tints(clean));
         lightUp = "lightup".equals(Cosmetics.worn(clean, Cosmetics.Slot.SHOES));
@@ -196,13 +199,19 @@ public final class Avatar {
         return (float) (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
     }
 
+    /** How far the morph target {@code name} is on: fully if the look picks the shape it is, else not at all. */
+    double morph(String name) {
+        for (String m : morphs) if (name.startsWith(m)) return 1;
+        return 0;
+    }
+
     /** Whether the part named {@code name} is drawn (worn, or skin nothing covers). */
     public boolean shows(String name) {
         return show.contains(name);
     }
 
-    private static final java.util.List<String> HEAD_ITEMS = java.util.List.of("eyes_", "brows_", "nose_", "mouth_",
-            "ears_", "hair_", "hat_", "glasses_", "earrings_");
+    private static final java.util.List<String> HEAD_ITEMS = java.util.List.of("eyes_", Cosmetics.BROWS, "hair_",
+            "facialhair_", "hat_", "glasses_", "earrings_");
 
     /** The parts of the head and what is worn on it: left out when the player looks through these eyes. */
     public static boolean headPart(String name) {
@@ -471,7 +480,7 @@ public final class Avatar {
         if (!placed) return;
         M4.placement(x + dx, y, z + dz, bodyYaw, 1, matrix, 0);
         r.draw(body.model, matrix, sk == null ? null : skin,
-                p -> show.contains(p.name) && (also == null || also.test(p.name)), tints::get, alpha);
+                p -> show.contains(p.name) && (also == null || also.test(p.name)), tints::get, alpha, this::morph);
         r.shadow(x, y, z, 0.42, 0.55);
     }
 }

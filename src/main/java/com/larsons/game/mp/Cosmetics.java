@@ -15,114 +15,173 @@ import java.util.Set;
  * of the character model's parts that means.
  *
  * <p>Both character models ({@code assets/models/lobby_feminine.glb} and
- * {@code lobby_masculine.glb}) carry every cosmetic as an item named
- * {@code <slot>_<style>} ({@code hair_bob}, {@code shirt_tee}, {@code
- * wrist_watch}), the face's features likewise ({@code eyes_hazel}, {@code
- * nose_button}, {@code mouth_heart}: every variant of each, one worn at a
- * time) and the body ({@code body}, and {@code body_head} above the collar,
- * with holes where the nose and the mouth go). The body, and a garment worn under others,
- * is cut into cells exactly where each garment starts to cover it: a cell is
- * a part named {@code <item>~<n>} ({@code body~12}, {@code socks_crew~3}),
- * and a garment says which cells it hides (its node's {@code covers}), so
- * that nothing it covers is drawn under it and the layers never show through
- * one another. A material says which colour tints it ({@code tint}: skin,
- * hair, shirt, ...).
+ * {@code lobby_masculine.glb}, made from Larson's v2 models) carry every
+ * cosmetic as an item named {@code <slot>_<style>} ({@code hair_bob}, {@code
+ * shirt_tee}, {@code facialhair_goatee}), the eyes in each colour ({@code
+ * eyes_hazel} ...), the eyebrows ({@code brows}) and the body ({@code body},
+ * and {@code body_head} above the collar, with the lashes, teeth and tongue
+ * among its cells). The body, and a garment worn under others, is cut into
+ * cells exactly where each garment starts to cover it: a cell is a part named
+ * {@code <item>~<n>} ({@code body~12}, {@code socks_crew~3}), and a garment
+ * says which cells it hides (its node's {@code covers}), so that nothing it
+ * covers is drawn under it and the layers never show through one another. A
+ * material says which colour tints it ({@code tint}: skin, hair, brows,
+ * shirt, ...): every cosmetic has its own.
  *
- * <p>An {@link Appearance} names a style for each slot ({@code shirt=tee})
- * and a colour for each tint ({@code shirt.color=2f6fd6}); this turns it into
- * the parts to draw and the colours to draw them in.
+ * <p>The face's shapes - the eyes', the eyebrows', the nose's, the mouth's,
+ * the ears' and the chin's - are not parts but the models' morph targets
+ * ({@code EyeShape_03_...}, {@code Jaw_02_...}): five of each beside the
+ * model's own, blended in as the look picks them ({@link #morphs}).
+ *
+ * <p>An {@link Appearance} names a style for each slot ({@code shirt=tee},
+ * {@code chin=2}), a colour for each tint ({@code shirt.color=2f6fd6}) and
+ * the eyes' colour ({@code eyes.color=sapphire}); this turns it into the
+ * parts to draw, the shapes to blend in and the colours to draw them in.
  */
 public final class Cosmetics {
 
     private Cosmetics() {}
 
-    /** A style of a slot: what an appearance calls it, and what the wardrobe does. */
-    public record Style(String key, String label) {}
+    /** A style of a slot: what an appearance calls it, what the wardrobe does, and the body it is for (null: both). */
+    public record Style(String key, String label, String body) {
+        /** Whether it is worn on {@code body}. */
+        public boolean fits(String body) {
+            return this.body == null || this.body.equals(body);
+        }
+    }
 
     /** A colour on offer: 0xRRGGBB and its name. */
     public record Swatch(int rgb, String name) {}
 
+    /** An eye colour: what an appearance calls it ({@code eyes.color=sapphire}), its name, and the colour shown for it. */
+    public record EyeColour(String key, String label, int rgb) {}
+
+    private static final String FEM = Appearance.FEMININE, MASC = Appearance.MASCULINE;
+
     /** What can be worn, one of each. */
     public enum Slot {
-        HAIR("hair", "Hair", "hair", "Bald", option("bob", "Bob"), option("ponytail", "Ponytail"),
+        // (the v2 models' own hair, one for each body, then the earlier styles, moved onto them as they were)
+        HAIR("hair", "Hair", "hair", "Bald", null, forBody("longpart", "Long side part", FEM),
+                forBody("shortpart", "Short side part", MASC), option("bob", "Bob"), option("ponytail", "Ponytail"),
                 option("braids", "Braids"), option("long", "Long curls"), option("waves", "Long waves"),
                 option("pixie", "Pixie"), option("crew", "Crew cut"), option("sidepart", "Side part"),
                 option("undercut", "Undercut")),
-        // the face: one of each always (the eyes' colour is the style itself; the brows take the hair's
-        // colour, the nose, mouth and ears the skin's)
-        EYES("eyes", "Eyes", null, null, option("hazel", "Hazel"), option("brown", "Brown"), option("black", "Black"),
-                option("auburn", "Auburn"), option("copper", "Copper"), option("honeyblonde", "Honey"),
-                option("emerald", "Emerald"), option("mint", "Mint"), option("greenombre", "Green ombre"),
-                option("iceblue", "Ice blue"), option("royalblue", "Royal blue"),
-                option("electricblue", "Electric blue"), option("violetombre", "Violet ombre"),
-                option("pink", "Pink"), option("cherryred", "Cherry red"), option("amberslit", "Amber slit"),
-                option("platinum", "Platinum")),
-        BROWS("brows", "Eyebrows", "hair", null, option("arched", "Arched"), option("soft", "Soft"),
-                option("thin", "Thin")),
-        NOSE("nose", "Nose", "skin", null, option("straight", "Straight"), option("button", "Button"),
-                option("aquiline", "Aquiline")),
-        MOUTH("mouth", "Mouth", "skin", null, option("full", "Full lips"), option("wide", "Wide"),
-                option("heart", "Heart")),
-        EARS("ears", "Ears", "skin", null, option("round", "Round"), option("pointed", "Pointed"),
-                option("elven", "Elven")),
-        HAT("hat", "Hat", "hat", "None", option("cap", "Cap"), option("beanie", "Beanie"),
+        // the face: the shapes Larson made for each body, five beside its own (named as the v2 models name them);
+        // the eyes' colour is picked with their shape, the eyebrows have a colour of their own, the nose, mouth,
+        // ears and chin are skin
+        EYES("eyes", "Eyes", null, "Default", "EyeShape", shapes(
+                new String[]{"Almond upturned", "Doe round", "Hooded sultry", "Wide-set bright", "Soft downturned"},
+                new String[]{"Sharp hunter", "Open expressive", "Deep hooded", "Wide-set alert", "Soft warm"})),
+        BROWS("brows", "Eyebrows", "brows", "Default", "Brow", shapes(
+                new String[]{"Straight natural", "High arch", "Full feathered", "Slender delicate", "Soft rounded"},
+                new String[]{"Straight strong", "Angled defined", "Thick rugged", "Trim clean", "Soft arched"})),
+        NOSE("nose", "Nose", null, "Default", "Nose", shapes(
+                new String[]{"Button upturned", "Classic straight", "Soft rounded", "Slender sculpted",
+                        "Subtle aquiline"},
+                new String[]{"Classic straight", "Strong aquiline", "Broad athletic", "Refined narrow",
+                        "Short upturned"})),
+        MOUTH("mouth", "Mouth", null, "Default", "Mouth", shapes(
+                new String[]{"Full plush", "Heart cupid", "Wide warm", "Delicate thin", "Soft pout"},
+                new String[]{"Full defined", "Classic sculpted", "Wide confident", "Firm trim", "Soft relaxed"})),
+        EARS("ears", "Ears", null, "Default", "Ear", shapes(
+                new String[]{"Petite tucked", "Full drop lobe", "Tall slender oval", "Flared out-turned",
+                        "Elven pointed"},
+                new String[]{"Compact tucked", "Full drop lobe", "Tall slender oval", "Flared out-turned",
+                        "Elven pointed"})),
+        CHIN("chin", "Chin", null, "Default", "Jaw", shapes(
+                new String[]{"Delicate V-heart", "Soft round oval", "Sculpted angular", "Classic soft-square",
+                        "Elongated oval"},
+                new String[]{"Chiseled square", "Strong broad", "Tapered athletic", "Soft oval", "Long angular"})),
+        FACIALHAIR("facialhair", "Facial hair", "facialhair", "None", null, option("stubble", "Stubble"),
+                option("shortbeard", "Short beard"), option("longbeard", "Long beard"), option("mustache", "Mustache"),
+                option("goatee", "Goatee")),
+        HAT("hat", "Hat", "hat", "None", null, option("cap", "Cap"), option("beanie", "Beanie"),
                 option("bucket", "Bucket hat"), option("headphones", "Headphones"),
                 option("tophat", "Glowing tophat"), option("tengallon", "10 gallon hat")),
-        GLASSES("glasses", "Glasses", "glasses", "None", option("round", "Round"), option("square", "Square"),
+        GLASSES("glasses", "Glasses", "glasses", "None", null, option("round", "Round"), option("square", "Square"),
                 option("aviator", "Aviators"), option("visor", "Visor")),
-        EARRINGS("earrings", "Earrings", "jewelry", "None", option("hoops", "Hoops"), option("studs", "Studs")),
-        NECKLACE("necklace", "Necklace", "jewelry", "None", option("chain", "Chain"), option("pendant", "Pendant"),
-                option("badge", "Sheriff's badge")),
-        WRIST("wrist", "Wrist", "jewelry", "None", option("watch", "Watch"), option("bangle", "Bangle")),
-        SHIRT("shirt", "Top", "shirt", "None", option("tee", "T-shirt"), option("longsleeve", "Long sleeves"),
+        EARRINGS("earrings", "Earrings", "earrings", "None", null, option("hoops", "Hoops"), option("studs", "Studs")),
+        NECKLACE("necklace", "Necklace", "necklace", "None", null, option("chain", "Chain"),
+                option("pendant", "Pendant"), option("badge", "Sheriff's badge")),
+        WRIST("wrist", "Wrist", "wrist", "None", null, option("watch", "Watch"), option("bangle", "Bangle")),
+        SHIRT("shirt", "Top", "shirt", "None", null, option("tee", "T-shirt"), option("longsleeve", "Long sleeves"),
                 option("tank", "Tank top"), option("sweatshirt", "Sweatshirt"), option("jacket", "Varsity jacket"),
                 option("crop", "Crop top"), option("mesh", "Glowing mesh shirt"), option("sheriff", "Sheriff's shirt")),
-        UNDERTOP("undertop", "Undershirt", "underwear", "None", option("bandeau", "Bandeau"), option("tank", "Vest")),
-        PANTS("pants", "Bottoms", "pants", "None", option("jeans", "Jeans"), option("joggers", "Joggers"),
+        // (the v2 models' own underwear first)
+        UNDERTOP("undertop", "Undershirt", "undertop", "None", null, forBody("bralette", "Bralette", FEM),
+                option("bandeau", "Bandeau"), option("tank", "Vest")),
+        PANTS("pants", "Bottoms", "pants", "None", null, option("jeans", "Jeans"), option("joggers", "Joggers"),
                 option("shorts", "Shorts"), option("leggings", "Leggings"), option("mesh", "Glowing mesh pants")),
-        UNDERWEAR("underwear", "Underwear", "underwear", null, option("briefs", "Briefs"), option("boxers", "Boxers")),
-        SOCKS("socks", "Socks", "socks", "None", option("ankle", "Ankle socks"), option("crew", "Crew socks"),
+        UNDERWEAR("underwear", "Underwear", "underwear", null, null, forBody("fittedbriefs", "Fitted briefs", FEM),
+                forBody("boxerbriefs", "Boxer briefs", MASC), option("briefs", "Briefs"), option("boxers", "Boxers")),
+        SOCKS("socks", "Socks", "socks", "None", null, option("ankle", "Ankle socks"), option("crew", "Crew socks"),
                 option("knee", "Knee socks")),
-        SHOES("shoes", "Shoes", "shoes", "Barefoot", option("sneakers", "Sneakers"), option("hightops", "High-tops"),
-                option("boots", "Boots"), option("lightup", "Light-up sneakers"), option("clown", "Clown shoes"));
+        SHOES("shoes", "Shoes", "shoes", "Barefoot", null, option("sneakers", "Sneakers"),
+                option("hightops", "High-tops"), option("boots", "Boots"), option("lightup", "Light-up sneakers"),
+                option("clown", "Clown shoes"));
 
         /** What the appearance line calls it, and the start of its parts' names. */
         public final String key;
         public final String label;
-        /** The colour that tints it (several slots share one: the jewellery, the underwear); null: none (the eyes). */
+        /**
+         * The colour that tints it: its own, named as the slot ({@link #TINTS}); null: none to pick (the eyes,
+         * whose colour is one of {@link #EYE_COLOURS}; the nose, mouth, ears and chin, which are the skin).
+         */
         public final String tint;
-        /** What wearing nothing here is called; null: something must be worn. */
+        /** What wearing nothing here is called (for the face's shapes: the model's own); null: something must be worn. */
         public final String none;
+        /** For the face's shapes, how its morph targets' names start ({@code EyeShape}); null: it is worn as parts. */
+        public final String morph;
         public final List<Style> styles;
 
-        Slot(String key, String label, String tint, String none, Style... styles) {
+        Slot(String key, String label, String tint, String none, String morph, Style... styles) {
             this.key = key;
             this.label = label;
             this.tint = tint;
             this.none = none;
+            this.morph = morph;
             this.styles = List.of(styles);
         }
 
-        /** The part of the model {@code style} is. */
+        /** The part of the model {@code style} is (not for the face's shapes: they are no parts). */
         public String part(String style) {
             return key + "_" + style;
         }
 
+        /** Its style called {@code key}, on either body; null: none. */
         public Style style(String key) {
             for (Style s : styles) if (s.key.equals(key)) return s;
             return null;
         }
 
-        /** The styles anyone may wear (those not unlocked at the prize counter), in order. */
-        public List<Style> free() {
+        /** Its style called {@code key} that is worn on {@code body}; null: none. */
+        public Style style(String key, String body) {
+            for (Style s : styles) if (s.key.equals(key) && s.fits(body)) return s;
+            return null;
+        }
+
+        /** The styles worn on {@code body}, in order. */
+        public List<Style> styles(String body) {
             List<Style> out = new ArrayList<>();
-            for (Style s : styles) if (!locked(this, s.key)) out.add(s);
+            for (Style s : styles) if (s.fits(body)) out.add(s);
+            return out;
+        }
+
+        /** The styles anyone on {@code body} may wear (those not unlocked at the prize counter), in order. */
+        public List<Style> free(String body) {
+            List<Style> out = new ArrayList<>();
+            for (Style s : styles(body)) if (!locked(this, s.key)) out.add(s);
             return out;
         }
 
         /** Whether {@code body} must wear something here (underwear always; a top under nothing, on the feminine body). */
         public boolean required(String body) {
             return none == null || (this == UNDERTOP && Appearance.FEMININE.equals(body));
+        }
+
+        /** Whether it is one of the face's shapes (morph targets, no parts). */
+        public boolean shape() {
+            return morph != null;
         }
 
         public static Slot of(String key) {
@@ -132,7 +191,21 @@ public final class Cosmetics {
     }
 
     private static Style option(String key, String label) {
-        return new Style(key, label);
+        return new Style(key, label, null);
+    }
+
+    private static Style forBody(String key, String label, String body) {
+        return new Style(key, label, body);
+    }
+
+    /** A face's five shapes ({@code 1} to {@code 5}), named for each body. */
+    private static Style[] shapes(String[] feminine, String[] masculine) {
+        Style[] out = new Style[10];
+        for (int i = 0; i < 5; i++) {
+            out[i] = forBody(String.valueOf(i + 1), feminine[i], FEM);
+            out[i + 5] = forBody(String.valueOf(i + 1), masculine[i], MASC);
+        }
+        return out;
     }
 
     /** Whether {@code style} of {@code slot} must be unlocked to be worn ({@link Unlockables}). */
@@ -145,8 +218,54 @@ public final class Cosmetics {
         return "mesh".equals(style) && (slot == Slot.SHIRT || slot == Slot.PANTS);
     }
 
+    /**
+     * The styles made for one body that the other body has its own of: a player who changes body keeps
+     * the v2 model's hair and underwear, the other body's.
+     */
+    private static final Map<String, String> COUNTERPART = Map.of("hair=longpart", "shortpart",
+            "hair=shortpart", "longpart", "underwear=fittedbriefs", "boxerbriefs",
+            "underwear=boxerbriefs", "fittedbriefs");
+
     /** The body below the collar, and the head and neck above it (left out when the player looks through its eyes). */
     public static final String BODY = "body", HEAD = "body_head";
+
+    /** The eyebrows, always drawn (in their shape and colour). */
+    public static final String BROWS = "brows";
+
+    /** The look's key for the eyes' colour (one of {@link #EYE_COLOURS}' keys). */
+    public static final String EYE_COLOUR = "eyes.color";
+
+    /**
+     * The eyes' colours: the eyes are drawn as {@code eyes_<key>}. The v2 models' own six are hazel (their
+     * chestnut hazel, the one they start with), brown (deep espresso), honey (honey amber), emerald,
+     * sapphire and silver grey.
+     */
+    public static final List<EyeColour> EYE_COLOURS = List.of(
+            new EyeColour("hazel", "Hazel", 0x6d4520), new EyeColour("brown", "Brown", 0x4a2a17),
+            new EyeColour("black", "Black", 0x231e1b), new EyeColour("auburn", "Auburn", 0x8e3d1a),
+            new EyeColour("copper", "Copper", 0xb86e2a), new EyeColour("honeyblonde", "Honey", 0xa8701f),
+            new EyeColour("emerald", "Emerald", 0x3f8a52), new EyeColour("mint", "Mint", 0x8fd2b4),
+            new EyeColour("greenombre", "Green ombre", 0x6fa83a), new EyeColour("sapphire", "Sapphire", 0x3f78b0),
+            new EyeColour("iceblue", "Ice blue", 0xb4d8f2), new EyeColour("royalblue", "Royal blue", 0x2a50d8),
+            new EyeColour("electricblue", "Electric blue", 0x2ec8ff),
+            new EyeColour("violetombre", "Violet ombre", 0x9a50d2), new EyeColour("pink", "Pink", 0xf08cb8),
+            new EyeColour("cherryred", "Cherry red", 0xd02a2c), new EyeColour("amberslit", "Amber slit", 0xf0a028),
+            new EyeColour("silver", "Silver grey", 0x7d8794), new EyeColour("platinum", "Platinum", 0xdfe3ea));
+
+    /** The eyes' colour before one is chosen (the v2 models' own). */
+    public static final String DEFAULT_EYES = "hazel";
+
+    /** The eye colour called {@code key}, or null. */
+    public static EyeColour eyeColour(String key) {
+        for (EyeColour c : EYE_COLOURS) if (c.key.equals(key)) return c;
+        return null;
+    }
+
+    /** The colour of {@code look}'s eyes (a key of {@link #EYE_COLOURS}). */
+    public static String eyes(Appearance look) {
+        String c = look.get(EYE_COLOUR);
+        return eyeColour(c) == null ? DEFAULT_EYES : c;
+    }
 
     /**
      * What a part belongs to: its name up to a {@code ~} or an {@code @} (the cells of one item: {@code
@@ -169,23 +288,28 @@ public final class Cosmetics {
         return i < 0 ? part.substring(j + 1) : part.substring(j + 1, i);
     }
 
-    /** The slots of the face (always worn, one style each: the features the player picks). */
+    /** The slots of the face's shapes (the model's own, or one of five more). */
     public static final Set<Slot> FACE = java.util.Collections.unmodifiableSet(
-            java.util.EnumSet.of(Slot.EYES, Slot.BROWS, Slot.NOSE, Slot.MOUTH, Slot.EARS));
+            java.util.EnumSet.of(Slot.EYES, Slot.BROWS, Slot.NOSE, Slot.MOUTH, Slot.EARS, Slot.CHIN));
 
-    /** The colours that tint the model, each kept in the appearance as {@code <tint>.color}. */
-    public static final List<String> TINTS = List.of("hair", "hat", "glasses", "jewelry", "shirt", "pants",
-            "underwear", "socks", "shoes");
+    /** The colours that tint the model, each kept in the appearance as {@code <tint>.color}: every one its own. */
+    public static final List<String> TINTS = List.of("hair", "brows", "facialhair", "hat", "glasses", "earrings",
+            "necklace", "wrist", "shirt", "undertop", "pants", "underwear", "socks", "shoes");
 
     /** What each tint is called in the wardrobe. */
     public static String tintLabel(String tint) {
         return switch (tint) {
             case "skin" -> "Skin";
             case "hair" -> "Hair colour";
+            case "brows" -> "Eyebrow colour";
+            case "facialhair" -> "Facial hair colour";
             case "hat" -> "Hat colour";
             case "glasses" -> "Frames";
-            case "jewelry" -> "Jewellery";
+            case "earrings" -> "Earrings colour";
+            case "necklace" -> "Necklace colour";
+            case "wrist" -> "Wrist colour";
             case "shirt" -> "Top colour";
+            case "undertop" -> "Undershirt colour";
             case "pants" -> "Bottoms colour";
             case "underwear" -> "Underwear colour";
             case "socks" -> "Socks colour";
@@ -238,9 +362,9 @@ public final class Cosmetics {
     public static List<Swatch> swatches(String tint) {
         return switch (tint) {
             case "skin" -> SKIN;
-            case "hair" -> HAIR;
+            case "hair", "brows", "facialhair" -> HAIR;
             case "glasses" -> FRAMES;
-            case "jewelry" -> METAL;
+            case "earrings", "necklace", "wrist" -> METAL;
             default -> CLOTH;
         };
     }
@@ -249,13 +373,13 @@ public final class Cosmetics {
     public static int defaultColor(String tint) {
         return switch (tint) {
             case "skin" -> 0xc58c6e;
-            case "hair" -> 0x3b2a1e;
+            case "hair", "brows", "facialhair" -> 0x3b2a1e;
             case "hat" -> 0xc0392b;
             case "glasses" -> 0x151515;
-            case "jewelry" -> 0xe0b040;
+            case "earrings", "necklace", "wrist" -> 0xe0b040;
             case "shirt" -> 0x2f6fd6;
             case "pants" -> 0x33466b;
-            case "underwear" -> 0xf2f2f2;
+            case "underwear", "undertop" -> 0x3a3a3a;         // (the v2 models' own are dark)
             case "socks" -> 0xf2f2f2;
             case "shoes" -> 0xf2f2f2;
             default -> 0xffffff;
@@ -270,32 +394,39 @@ public final class Cosmetics {
 
     // ------------------------------------------------------------------ looks
 
-    /** A new player's look on {@code body}: dressed, in the default colours. */
+    /**
+     * A new player's look on {@code body}: the v2 model's own hair and underwear, dressed, in the default
+     * colours (every one of them its own), the face the model's own.
+     */
     public static Appearance defaults(String body) {
         boolean fem = !Appearance.MASCULINE.equals(body);
         String line = "body=" + (fem ? Appearance.FEMININE : Appearance.MASCULINE) + ";skin=c58c6e;"
-                + "hair=" + (fem ? "bob" : "crew") + ";hair.color=3b2a1e;shirt=tee;shirt.color=2f6fd6;"
-                + "pants=jeans;pants.color=33466b;shoes=sneakers;shoes.color=f2f2f2;socks=crew;socks.color=f2f2f2;"
-                + "underwear=" + (fem ? "briefs" : "boxers") + ";underwear.color=f2f2f2"
-                + (fem ? ";undertop=bandeau" : "")
-                + ";eyes=" + (fem ? "hazel" : "brown") + ";brows=" + (fem ? "arched" : "soft")
-                + ";nose=straight;mouth=full;ears=round";
+                + "hair=" + (fem ? "longpart" : "shortpart") + ";hair.color=3b2a1e;"
+                + EYE_COLOUR + "=" + DEFAULT_EYES + ";brows.color=3b2a1e;facialhair.color=3b2a1e;"
+                + "shirt=tee;shirt.color=2f6fd6;pants=jeans;pants.color=33466b;shoes=sneakers;shoes.color=f2f2f2;"
+                + "socks=crew;socks.color=f2f2f2;underwear=" + (fem ? "fittedbriefs" : "boxerbriefs")
+                + ";underwear.color=3a3a3a" + (fem ? ";undertop=bralette" : "") + ";undertop.color=3a3a3a";
         return Appearance.parse(line);
     }
 
     /**
      * {@code look} made wearable: a style the catalogue does not know taken
-     * off, what must be worn put on (the slot's first style), a colour that
+     * off (one made for the other body: that body's own, if it has one), what
+     * must be worn put on (the slot's first style for the body), a colour that
      * is not a colour dropped. What a player sends is shown only after this.
      */
     public static Appearance clean(Appearance look) {
-        Appearance out = look;
-        String body = look.body();
+        Appearance out = upgrade(look);
+        String body = out.body();
         for (Slot s : Slot.values()) {
             String v = out.get(s.key);
-            if (v != null && s.style(v) == null) out = out.with(s.key, null);
-            if (out.get(s.key) == null && s.required(body)) out = out.with(s.key, s.styles.get(0).key);
+            if (v != null && s.style(v, body) == null) {
+                String other = COUNTERPART.get(s.key + "=" + v);
+                out = out.with(s.key, other != null && s.style(other, body) != null ? other : null);
+            }
+            if (out.get(s.key) == null && s.required(body)) out = out.with(s.key, s.styles(body).get(0).key);
         }
+        if (out.get(EYE_COLOUR) != null && eyeColour(out.get(EYE_COLOUR)) == null) out = out.with(EYE_COLOUR, null);
         for (String t : TINTS) {
             String c = out.get(t + ".color");
             if (c != null && Appearance.hex(c, -1) < 0) out = out.with(t + ".color", null);
@@ -305,49 +436,97 @@ public final class Cosmetics {
     }
 
     /**
+     * A look from before the v2 models (0.8.0) as it is worn now: the eyes' colour was their style ({@code
+     * eyes=hazel}); the earrings, necklace and wrist shared one colour ({@code jewelry.color}), the
+     * undershirt took the underwear's and the eyebrows the hair's - each now starts as that colour, then is
+     * its own. (The earlier face's features are not the v2 models': they are left for the model's own.)
+     */
+    static Appearance upgrade(Appearance look) {
+        Appearance out = look;
+        String eyes = out.get("eyes");
+        if (eyes != null && eyeColour(eyes) != null) {
+            if (out.get(EYE_COLOUR) == null) out = out.with(EYE_COLOUR, eyes);
+            out = out.with("eyes", null);
+        }
+        String jewellery = out.get("jewelry.color");
+        if (jewellery != null) {
+            for (String t : List.of("earrings", "necklace", "wrist")) {
+                if (out.get(t + ".color") == null) out = out.with(t + ".color", jewellery);
+            }
+            out = out.with("jewelry.color", null);
+        }
+        String under = out.get("underwear.color");
+        if (under != null && out.get("undertop.color") == null) out = out.with("undertop.color", under);
+        String hair = out.get("hair.color");
+        if (hair != null && out.get("brows.color") == null) out = out.with("brows.color", hair);
+        if (hair != null && out.get("facialhair.color") == null) out = out.with("facialhair.color", hair);
+        return out;
+    }
+
+    /**
      * A look on {@code body} picked at random: a style for each slot (the
-     * extras - hats, glasses, jewellery - often none), colours from the
-     * swatches, a natural skin tone from {@link #SKIN}.
+     * extras - hats, glasses, jewellery - often none; the face often its own
+     * shape; facial hair more often on the masculine body), colours from the
+     * swatches (the eyebrows and facial hair mostly the hair's), a natural skin
+     * tone from {@link #SKIN}, any eye colour.
      */
     public static Appearance random(String body, java.util.Random r) {
+        boolean fem = !Appearance.MASCULINE.equals(body);
         Appearance a = defaults(body).with("skin", String.format("%06x", SKIN.get(r.nextInt(NATURAL_SKINS)).rgb()));
         for (Slot s : Slot.values()) {
-            if (FACE.contains(s) && s != Slot.EYES && r.nextDouble() < 0.5) continue;    // (often the body's own)
-            boolean extra = switch (s) {
-                case HAT, GLASSES, EARRINGS, NECKLACE, WRIST -> true;
-                default -> false;
+            double bare = switch (s) {
+                case HAT, GLASSES, EARRINGS, NECKLACE, WRIST -> 0.55;
+                case FACIALHAIR -> fem ? 0.95 : 0.5;
+                default -> s.shape() ? 0.35 : 0.08;
             };
-            List<Style> free = s.free();
-            String style = !s.required(body) && r.nextDouble() < (extra ? 0.55 : 0.08) ? null
-                    : free.get(r.nextInt(free.size())).key();
+            List<Style> free = s.free(body);
+            String style = !s.required(body) && r.nextDouble() < bare ? null : free.get(r.nextInt(free.size())).key();
             a = a.with(s.key, style);
         }
+        a = a.with(EYE_COLOUR, EYE_COLOURS.get(r.nextInt(EYE_COLOURS.size())).key());
         for (String t : TINTS) {
             List<Swatch> list = swatches(t);
             a = a.withColor(t, list.get(r.nextInt(list.size())).rgb());
         }
+        for (String t : List.of("brows", "facialhair")) {
+            if (r.nextDouble() < 0.75) a = a.withColor(t, a.color("hair", defaultColor("hair")));
+        }
         return clean(a);
     }
 
-    /** The style {@code look} wears in {@code slot}, or null. */
+    /** The style {@code look} wears in {@code slot}, or null (for the face's shapes: the model's own). */
     public static String worn(Appearance look, Slot slot) {
         String v = look.get(slot.key);
-        return v == null || slot.style(v) == null ? null : v;
+        return v == null || slot.style(v, look.body()) == null ? null : v;
     }
 
     /**
-     * The parts of the model to draw for {@code look}: every cell of what is
-     * worn (of what the model has: {@code available}; the face's features
-     * among it) and of the body, but the cells something worn hides; of an item with variants
-     * ({@link #over}), the one made for what it is worn over. {@code covers}
-     * gives the cells a part hides (its node's {@code covers}).
+     * How the morph targets' names start that {@code look} blends in fully ({@code EyeShape_03_}, {@code
+     * Jaw_02_} ...): one for each of the face's shapes it picks (none for the model's own).
+     */
+    public static List<String> morphs(Appearance look) {
+        List<String> out = new ArrayList<>();
+        for (Slot s : FACE) {
+            String v = worn(look, s);
+            if (v != null) out.add(String.format(java.util.Locale.ROOT, "%s_%02d_", s.morph, Integer.parseInt(v)));
+        }
+        return out;
+    }
+
+    /**
+     * The parts of the model to draw for {@code look}: the body, the eyes in
+     * their colour and the eyebrows, every cell of what is worn (of what the
+     * model has: {@code available}), but the cells something worn hides; of
+     * an item with variants ({@link #over}), the one made for what it is worn
+     * over. {@code covers} gives the cells a part hides (its node's {@code
+     * covers}).
      *
      * <p>Underwear is left off under trousers and an undershirt under a top
      * (the thin layers would show through the thicker ones as the body moves),
      * but for the see-through mesh ones ({@link #sheer}).
      */
     public static Set<String> parts(Appearance look, Collection<String> available, Map<String, ? extends Collection<String>> covers) {
-        Set<String> items = new java.util.HashSet<>(List.of(BODY, HEAD));
+        Set<String> items = new java.util.HashSet<>(List.of(BODY, HEAD, BROWS, "eyes_" + eyes(look)));
         List<String> worn = new ArrayList<>();
         String pantsStyle = worn(look, Slot.PANTS), shirtStyle = worn(look, Slot.SHIRT);
         // (a see-through mesh hides nothing: what is under it is drawn)
@@ -355,7 +534,7 @@ public final class Cosmetics {
         boolean shirt = shirtStyle != null && !sheer(Slot.SHIRT, shirtStyle);
         for (Slot s : Slot.values()) {
             String style = worn(look, s);
-            if (style == null) continue;
+            if (style == null || s.shape()) continue;
             if (s == Slot.UNDERWEAR && pants) continue;
             if (s == Slot.UNDERTOP && shirt) continue;
             items.add(s.part(style));
@@ -383,10 +562,18 @@ public final class Cosmetics {
         return show;
     }
 
-    /** Every item a model may have that this catalogue knows (for checking a model against it: its parts' {@link #item}s). */
-    public static List<String> allParts() {
-        List<String> all = new ArrayList<>(List.of(BODY, HEAD));
-        for (Slot s : Slot.values()) for (Style st : s.styles) all.add(s.part(st.key));
+    /**
+     * Every item the model of {@code body} has that this catalogue knows (for checking a model against it:
+     * its parts' {@link #item}s): the body, the eyes in every colour, the eyebrows, and every style worn as
+     * parts on that body.
+     */
+    public static List<String> allParts(String body) {
+        List<String> all = new ArrayList<>(List.of(BODY, HEAD, BROWS));
+        for (EyeColour c : EYE_COLOURS) all.add("eyes_" + c.key());
+        for (Slot s : Slot.values()) {
+            if (s.shape()) continue;
+            for (Style st : s.styles(body)) all.add(s.part(st.key));
+        }
         return all;
     }
 }

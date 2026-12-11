@@ -2,9 +2,9 @@
 
 **A multiplayer lobby in a big retro arcade.** Up to 16 players walk a
 neon-lit 3D arcade together - in first person or over the shoulder - chat,
-wave, cheer and dance, and change their look at the mirror: hair, clothes,
-shoes, hats, glasses and jewellery on a mid-poly feminine or masculine
-character. One player hosts from their own computer and everyone else
+wave, cheer and dance, and change their look at the mirror: the face (eyes,
+brows, nose, mouth, ears, chin and facial hair), hair, clothes, shoes, hats,
+glasses and jewellery on Larson's v2 feminine or masculine character. One player hosts from their own computer and everyone else
 connects to that address. Every lobby keeps its own **accounts** (a name and
 a six-digit PIN) with each player's **tokens, tickets and prizes**: tokens
 come every day, and are wagered at the cabinets, whose rounds pay out by
@@ -29,7 +29,7 @@ networking, characters and room. The models come from the
 </p>
 <p align="center">
   <img src="docs/arcade/launch.png" width="49%" alt="The front screen: Host a lobby, Connect to a host, Host and play">
-  <img src="docs/arcade/wardrobe.png" width="49%" alt="The wardrobe: the list of what can be worn on the left, the character in front of the mirror on the right">
+  <img src="docs/arcade/wardrobe.png" width="49%" alt="The wardrobe at Eyes: the list of what can be changed and the eye shapes and colours on the left, the character's face close up on the right">
 </p>
 <p align="center">
   <img src="docs/arcade/host.png" width="49%" alt="The host's screen: the players in the lobby with their tokens and Give, Remove and Ban, what has happened, the addresses to give out">
@@ -128,17 +128,17 @@ networking, characters and room. The models come from the
   Walking, running, sprinting, walking slowly, crouching and jumping, with the
   head bobbing as you walk (it can be turned off) and the view widening a
   little at a sprint.
-- **Two characters, one wardrobe.** A feminine and a masculine mid-poly
-  character, made from the 3D-Modeling repository's generic models with the
-  same skeleton and proportions, so the generic models' animations carry
-  over: idle, walk, run, sprint, crouching, jumping, falling, eight
-  emotes and the six to unlock. 51 things to
-  wear in 12 slots - 9 hairstyles, 6 hats, 4 glasses, earrings, necklaces,
-  watches and bangles, 8 tops, 2 undershirts, 5 bottoms, 2 kinds of underwear,
-  3 socks and 5 shoes, 8 of them unlocked at the prize counter - each in the
-  colours you pick; a face to choose (17 eye
-  colours, 3 eyebrows, 3 noses, 3 mouths, 3 ears); and 22 skin colours, 10
-  natural tones and 12 of the arcade's own (reds, greens, blues ...).
+- **Two characters, one wardrobe.** Larson's v2 feminine and masculine
+  characters from the 3D-Modeling repository, with their own hair, faces,
+  underwear and animations: idle, walk, run, sprint, crouching, jumping,
+  falling, eight emotes and the six to unlock. A face to choose: 5 eye shapes
+  in 19 eye colours, 5 eyebrows, 5 noses, 5 mouths, 5 ears, 5 chins and 5
+  kinds of facial hair. Things to wear in 12 slots - 10 hairstyles (each
+  body's own and 9 more), 6 hats, 4 glasses, earrings, necklaces, watches and
+  bangles, 8 tops, undershirts, 5 bottoms, 3 kinds of underwear (each body's
+  own and 2 more), 3 socks and 5 shoes, 8 of them unlocked at the prize
+  counter - each in a colour of its own; and 22 skin colours, 10 natural tones
+  and 12 of the arcade's own (reds, greens, blues ...).
 - **Together.** Names over heads, chat (with what each player says over their
   head for a few seconds), the players list with everyone's ping, and emotes:
   wave, cheer, dance, laugh, talk, cry, anger and surprise, from a wheel or a
@@ -582,18 +582,31 @@ From the front screen (**Your look**), the lobby's mirror, or the menu. On the
 left: your **name** (the one a new account starts with - in a lobby you go by
 your account's), the **body** (feminine or masculine), then the list of what
 can be changed - **skin**, **hair**, **eyes**, **eyebrows**, **nose**,
-**mouth**, **ears**, **hat**, **glasses**, **earrings**, **necklace**,
-**wrist**, **top**, **undershirt**, **bottoms**, **underwear**, **socks**,
-**shoes**, then your **nameplate** - a dot by each one worn. Pick one to see
-its styles (and "none") and its colours. What the prize counter unlocks shows
-with a padlock until you have it. On the right, your character in front of the mirror:
-drag (or the right stick) to turn it, the mouse wheel (or the triggers) to come
-closer. **Surprise me** picks a whole look at random, **Undo changes** puts the
-one you came in with back, **Done** keeps it - and everyone in the lobby sees
-it at once.
+**mouth**, **ears**, **chin**, **facial hair**, **hat**, **glasses**,
+**earrings**, **necklace**, **wrist**, **top**, **undershirt**, **bottoms**,
+**underwear**, **socks**, **shoes**, then your **nameplate** - a dot by each
+one worn or changed. Pick one to see its styles (and "none" or "Default") and
+its colours. What the prize counter unlocks shows with a padlock until you
+have it. On the right, your character in front of the mirror: drag (or the
+right stick) to turn it, the mouse wheel (or the triggers) to come closer.
+**Surprise me** picks a whole look at random, **Undo changes** puts the one
+you came in with back, **Done** keeps it - and everyone in the lobby sees it
+at once.
 
-Some colours are shared: the earrings, necklace and wrist take one metal, the
-underwear and undershirt one colour, the hair and the brows another.
+**The face**: **Eyes** has the eye's shape (Default and five more) and, under
+it, the eye colour (19 of them, from hazel and brown to silver grey and an
+amber slit); **Eyebrows**, **Nose**, **Mouth**, **Ears** and **Chin** each
+have Default and five shapes, which the body's model makes by moving its face
+(each body has its own five); **Facial hair** has stubble, a short beard, a
+long beard, a mustache and a goatee, on either body. Picking one of these
+brings the camera close to the face, and picking something else takes it back.
+The nose, mouth, ears and chin are the colour of your skin.
+
+**Every colour is its own**: the eyebrows, the facial hair and the hair, the
+earrings, the necklace and the wrist, the underwear and the undershirt each
+take a colour of their own (a look saved before 0.8.0 gives the brows and the
+facial hair the hair's colour, and each piece of jewellery the one metal it
+had, to start with).
 
 ### Settings
 
@@ -764,7 +777,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=orbit\|crouch\|down` | In the lobby: the camera swung round to the front (looking at yourself), crouching, or looking down at your feet; several joined by `+` (`--open=crouch+down`). |
 | `--open=override` | In a lobby hosted here: the host's override on (as 1025), for the host and the program's bots, which then wear what can be unlocked. |
 | `--open=jukebox`, `--open=jukebox:N`, `--open=jukebox:N:close` | In the lobby: at the jukebox; with N, putting N songs on (a token each) as it opens; with `close`, walking away again once they are on (the song playing shows at the top left). |
-| `--open=prizes:<kind>:<n>`, `--open=wheel:N`, `--open=wardrobe:N` | The prize counter at the n-th thing of a kind (`pet`, `clothes`, `room`, `emote` ...), and with `:buy` after it (`--open=prizes:pet:0:buy`) asking the host for it at once (adopting a pet); the emote wheel pointing at its N-th emote; the wardrobe at the N-th thing in its list. |
+| `--open=prizes:<kind>:<n>`, `--open=wheel:N`, `--open=wardrobe:N`, `--open=wardrobe:N:close` | The prize counter at the n-th thing of a kind (`pet`, `clothes`, `room`, `emote` ...), and with `:buy` after it (`--open=prizes:pet:0:buy`) asking the host for it at once (adopting a pet); the emote wheel pointing at its N-th emote; the wardrobe at the N-th thing in its list (0 is the skin, 2 the eyes), with `close` already close up (the head and shoulders, or the face for the face's own). |
 | `--open=walk\|run\|petting\|treat\|petcam` | In the lobby: going round in a wide circle at a walk or a run (your pet following); turned to your own pet, petting it now and then (`treat`: with a treat in hand, so it is fed); the camera close on your own pet. |
 | `--open=casino`, `--open=casino+walk` | In the lobby: walking to the casino's doorway, through it and a few steps in (with `walk`, at a walk), the way the bots go. |
 | `--open=poker`, `--open=poker:N`, `+ready`, `+play` | In the lobby: walking into the casino to poker table 1 (or N) and sitting down there; with `ready`, ready for every hand; with `play`, playing each turn too (checking, calling, folding to big bets). With `--bots=6` the bots come and sit down too, and hands are played. |
@@ -780,7 +793,7 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 
 | File (in `assets/models/`) | Made by | What it is |
 |---|---|---|
-| `lobby_feminine.glb`, `lobby_masculine.glb` | `lobby_characters.py` | The two characters: about 120,000 triangles each **with the whole wardrobe** - a player wears a small part of it, and only that is drawn. Their clips include `sit`, sitting at a poker table with both hands on its rail. |
+| `lobby_feminine.glb`, `lobby_masculine.glb` | `lobby_characters_v2.py` (from `feminine_model_v2/` and `masculine_model_v2/`) | The two characters: about 275,000 triangles each **with the whole wardrobe** - a player wears a small part of it, and only that is drawn. The face's shapes are the v2 models' morph targets: five each for the eyes, nose, mouth, chin and ears on the head, and the brows' five on the brows; the eyes, lashes, brows and facial hair follow the eye, mouth and chin shapes with it. Their clips include `sit`, sitting at a poker table with both hands on its rail. |
 | `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. |
 | `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
@@ -802,26 +815,30 @@ java -cp <the game's classpath> com.larsons.game.tools.ModelSheet spec=sheet.txt
 ```
 
 Each line of the spec is one picture: `body | look | clip@seconds (or rest) | turn in degrees | framing | label`,
-where the look is the wardrobe's (`shirt=tee;pants=jeans;shoes=boots;shoes.color=7a5232`, with `hide=<part>`
+where the look is the wardrobe's (`shirt=tee;pants=jeans;shoes=boots;shoes.color=7a5232;eyes=3;eyes.color=sapphire;chin=2`, with `hide=<part>`
 to leave a part out and see what is under it) and the framing is `full`, `upper`, `chest`, `crotch`,
-`feet`, `shoes` (both feet, wide enough for the clown shoes), `lfoot`, `rfoot` or `eyes`, and `lit=yes` in the look
+`feet`, `shoes` (both feet, wide enough for the clown shoes), `lfoot`, `rfoot`, `head`, `face` or `eyes`, and `lit=yes` in the look
 lights the light-up sneakers' soles. `models=` points it at freshly built `.glb` files instead of `assets/models/`.
 A pet's tile is `pet:pets/pet_puppy_0.glb | variant=0 | clip@seconds | turn | framing | label`, framed `full`,
 `top` (from above), `head`, `ears`, `feet` or `@<bone>` (close on that bone, as `@shell`).
 
-**The characters** are mid-poly versions of the generic feminine and masculine
-models: the same skeleton (Mixamo's bone names), proportions and UVs, the
-body's skin at about half its triangles, cut into regions (head, chest, belly,
-hips, arms, legs, feet ...) so that clothes can hide what they cover. Their 24
-animations are made on that skeleton with the generic models' own animation
-machinery: the idle, the fall, the talk, the laugh, surprise, cry and anger
-are the generic models' own actions, carried over; the walk, run, sprint,
-crouch and jump are their gaits made again with the hands empty (Larson's
-Game's hold a sword and shield); the wave, the cheer and the dance are new,
-and so are the prize counter's: the finger gun (with a wink), the ballet
-pirouette, the dap, a facepalm for "Bruh", a bell rung and two thumbs up for
-"Taco Bell", the weighing hands of "Six Seven", and a pat and a treat held out
-for the puppies and kittens.
+**The characters** are Larson's v2 models (`feminine_model_v2/` and
+`masculine_model_v2/` in 3D-Modeling), as they are: the body (cut into
+regions - head, chest, belly, hips, arms, legs, feet ... - so that clothes can
+hide what they cover), its face shapes, eyes (an iris texture painted for each
+eye colour), brows, lashes, teeth and tongue, the five kinds of facial hair,
+each body's own hairstyle and underwear, the skeleton (Mixamo's bone names and
+the face's own bones) and its 25 animations: the idle, the walk, run, sprint,
+crouch and jump, the fall, the talk, the laugh, surprise, cry and anger, the
+wave, the cheer and the dance, and the prize counter's: the finger gun (with
+a wink), the ballet pirouette, the dap, a facepalm for "Bruh", a bell rung and
+two thumbs up for "Taco Bell", the weighing hands of "Six Seven", and a pat and
+a treat held out for the puppies and kittens. The rest of the wardrobe is the
+one made for the earlier characters (`lobby_characters.py`, kept in
+`multiplayer_lobby/export/v1/`), carried over onto the v2 bodies by the
+script - each garment kept to the skin it lay on, hats, glasses and shoes
+moved whole - but not made again for them: some of it fits loosely until it
+is.
 Every wardrobe item is a part of
 the model named `<slot>_<style>` (`shirt_tee`, `hat_beanie` ...), skinned to the
 same skeleton, and says which regions it covers; the game shows the worn parts
@@ -941,7 +958,10 @@ The tests run a host and players on real sockets on the test machine.
 ## Under the hood
 
 - **Drawing.** OpenGL 3.3 core through LWJGL: glTF models with skeletal
-  animation (blended between clips, skinned on the graphics card), up to 32
+  animation (blended between clips, skinned on the graphics card) and morph
+  targets (the face's shapes: each part's targets in a buffer texture, up to
+  eight of them added to its points on the graphics card before the
+  skinning), up to 32
   lamps lighting each frame, sky-and-ground fill light, fog, the neon's bloom,
   multisampling, and the arcade drawn into a picture of its own (at the
   resolution the settings say) and then fitted to the window with the colour
@@ -1008,8 +1028,9 @@ The tests run a host and players on real sockets on the test machine.
   counter, its opening clear, a walk from where players arrive into the casino
   and back, its tables, machines and wheels to use, its own lamps and light),
   walking through a doorway (from in front only, the same on every computer,
-  over the wire), the characters' models against the wardrobe (every part
-  and animation there, every shoe following its own foot), the settings file,
+  over the wire), the characters' models against the wardrobe (every part,
+  face shape and animation there, every shoe following its own foot), the
+  models' face shapes read (sparse ones too), the settings file,
   the camera's collision with the walls (and through the doorway), bots
   joining a real lobby, and every
   sound the arcade plays having its file.
@@ -1023,6 +1044,8 @@ The tests run a host and players on real sockets on the test machine.
 - **The rest of the casino's games**: blackjack, craps, roulette, the slot
   machines and the big wheels, at their tables in the casino.
 - **Each cabinet its own art**, painted on the template.
+- **The wardrobe made again for the v2 bodies** (the clothes, hats and
+  hairstyles carried over from the earlier characters fit them loosely).
 - **Pets as characters to play** in the cabinets' games, once they come:
   each pet adopted is yours to play as there.
 - Rewards for playing alone, and each game's own reward table where it needs

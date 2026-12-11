@@ -28,37 +28,120 @@ class CosmeticsTest {
         assertEquals(a, Cosmetics.clean(a));
         assertNotNull(Cosmetics.worn(a, Cosmetics.Slot.SHIRT));
         assertNotNull(Cosmetics.worn(a, Cosmetics.Slot.PANTS));
-        assertNotNull(Cosmetics.worn(a, Cosmetics.Slot.UNDERWEAR));
+        // the v2 model's own hair and underwear
+        boolean fem = body.equals(Appearance.FEMININE);
+        assertEquals(fem ? "longpart" : "shortpart", Cosmetics.worn(a, Cosmetics.Slot.HAIR));
+        assertEquals(fem ? "fittedbriefs" : "boxerbriefs", Cosmetics.worn(a, Cosmetics.Slot.UNDERWEAR));
+        assertEquals(fem ? "bralette" : null, Cosmetics.worn(a, Cosmetics.Slot.UNDERTOP));
+        // and its own face
+        for (Cosmetics.Slot f : Cosmetics.FACE) assertNull(Cosmetics.worn(a, f), f.key);
+        assertEquals(List.of(), Cosmetics.morphs(a));
+        assertEquals(Cosmetics.DEFAULT_EYES, Cosmetics.eyes(a));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {Appearance.FEMININE, Appearance.MASCULINE})
-    void theFaceIsPickedFeatureByFeatureAndAlwaysWorn(String body) {
+    void theFaceIsPickedShapeByShape(String body) {
         Appearance a = Cosmetics.defaults(body);
         for (Cosmetics.Slot f : Cosmetics.FACE) {
-            assertTrue(f.required(body), f.key + " is always worn");
-            assertNotNull(Cosmetics.worn(a, f), f.key);
+            assertTrue(f.shape(), f.key);
+            assertFalse(f.required(body), f.key + ": the model's own is a choice");
+            assertEquals("Default", f.none);
+            assertEquals(List.of("1", "2", "3", "4", "5"), f.styles(body).stream().map(Cosmetics.Style::key).toList());
         }
-        // a feature taken off comes back as its first style; one changed is drawn instead of the old
-        Appearance bare = Cosmetics.clean(a.with("nose", null).with("eyes", "violetombre").with("mouth", "heart"));
-        assertEquals("straight", bare.get("nose"));
-        Map<String, List<String>> covers = Map.of();
-        List<String> model = List.of("body", "body_head", "eyes_hazel", "eyes_violetombre", "nose_straight",
-                "nose_button", "mouth_full", "mouth_full~1", "mouth_heart", "mouth_heart~1", "mouth_heart~2");
-        Set<String> show = Cosmetics.parts(bare, model, covers);
-        assertTrue(show.containsAll(List.of("eyes_violetombre", "nose_straight", "mouth_heart", "mouth_heart~1",
-                "mouth_heart~2")), show.toString());
-        assertFalse(show.contains("eyes_hazel"));
-        assertFalse(show.contains("mouth_full~1"), "the other mouth's teeth");
-        // the eyes have no colour of their own to pick; the brows share the hair's, the rest the skin's
-        assertNull(Cosmetics.Slot.EYES.tint);
-        assertEquals("hair", Cosmetics.Slot.BROWS.tint);
-        assertEquals("skin", Cosmetics.Slot.NOSE.tint);
+        // each shape blends in its morph targets; one the catalogue does not know is the model's own
+        Appearance shaped = Cosmetics.clean(a.with("eyes", "3").with("chin", "2").with("nose", "button")
+                .with("ears", "5"));
+        assertNull(shaped.get("nose"));
+        assertEquals(List.of("EyeShape_03_", "Ear_05_", "Jaw_02_"), Cosmetics.morphs(shaped));
+        // named as Larson named them, for each body
+        boolean fem = body.equals(Appearance.FEMININE);
+        assertEquals(fem ? "Almond upturned" : "Sharp hunter", Cosmetics.Slot.EYES.style("1", body).label());
+        assertEquals(fem ? "Delicate V-heart" : "Chiseled square", Cosmetics.Slot.CHIN.style("1", body).label());
+        assertEquals("Chin", Cosmetics.Slot.CHIN.label);
+        assertEquals("Facial hair", Cosmetics.Slot.FACIALHAIR.label);
+    }
+
+    @Test
+    void theEyesAreDrawnInTheirColourAndTheBrowsAlways() {
+        Appearance a = Cosmetics.clean(Cosmetics.defaults(Appearance.FEMININE).with(Cosmetics.EYE_COLOUR, "sapphire"));
+        List<String> model = List.of("body", "body_head", "body_head~lashes", "brows", "eyes_hazel", "eyes_sapphire",
+                "facialhair_goatee");
+        Set<String> show = Cosmetics.parts(a, model, Map.of());
+        assertEquals(Set.of("body", "body_head", "body_head~lashes", "brows", "eyes_sapphire"), show);
+        // facial hair is worn like anything else
+        Set<String> bearded = Cosmetics.parts(a.with("facialhair", "goatee"), model, Map.of());
+        assertTrue(bearded.contains("facialhair_goatee"));
+        // a colour that is no eye colour: the eyes' own
+        assertEquals(Cosmetics.DEFAULT_EYES, Cosmetics.eyes(Cosmetics.clean(a.with(Cosmetics.EYE_COLOUR, "plaid"))));
+        assertEquals(19, Cosmetics.EYE_COLOURS.size());
+        assertEquals(19, Cosmetics.EYE_COLOURS.stream().map(Cosmetics.EyeColour::rgb).distinct().count(),
+                "every swatch tells its colour apart");
         // in first person the face is left out with the head
-        for (String p : List.of("eyes_hazel", "brows_soft", "nose_button", "mouth_heart~1", "ears_elven")) {
+        for (String p : List.of("eyes_hazel", "brows", "body_head~lashes", "facialhair_longbeard", "hair_longpart")) {
             assertTrue(Avatar.headPart(p), p);
         }
         assertFalse(Avatar.headPart("shirt_tee"));
+    }
+
+    @Test
+    void everyCosmeticHasItsOwnColour() {
+        Set<String> seen = new HashSet<>();
+        for (Cosmetics.Slot s : Cosmetics.Slot.values()) {
+            if (s.tint == null) continue;
+            assertEquals(s.key, s.tint, s.key + " is tinted by its own colour");
+            assertTrue(seen.add(s.tint));
+            assertTrue(Cosmetics.TINTS.contains(s.tint), s.tint);
+        }
+        assertEquals(seen, Set.copyOf(Cosmetics.TINTS));
+        // the eyebrows no longer take the hair's colour, nor the earrings the necklace's ...
+        Appearance a = Cosmetics.defaults(Appearance.MASCULINE).withColor("hair", 0xe9dcc0).withColor("brows", 0x0f0c0a)
+                .withColor("earrings", 0xd8d8d8).withColor("necklace", 0xe0b040).withColor("underwear", 0x2f6fd6)
+                .withColor("undertop", 0xc0392b);
+        Map<String, float[]> tints = Avatar.tints(a);
+        for (String[] pair : new String[][]{{"hair", "brows"}, {"earrings", "necklace"}, {"underwear", "undertop"}}) {
+            assertFalse(java.util.Arrays.equals(tints.get(pair[0]), tints.get(pair[1])), pair[0] + " / " + pair[1]);
+        }
+    }
+
+    @Test
+    void aLookFromBeforeTheV2ModelsIsWornAsItWas() {
+        Appearance old = Appearance.parse("body=feminine;skin=a8714f;eyes=violetombre;brows=arched;nose=button;"
+                + "mouth=heart;ears=elven;hair=bob;hair.color=e0457b;jewelry.color=d8d8d8;earrings=hoops;"
+                + "underwear=briefs;underwear.color=ff6fae;undertop=bandeau;shirt=tee;shirt.color=2f6fd6");
+        Appearance a = Cosmetics.clean(old);
+        assertEquals("violetombre", Cosmetics.eyes(a), "the eyes' colour was their style");
+        for (Cosmetics.Slot f : Cosmetics.FACE) assertNull(a.get(f.key), "the earlier " + f.key + " is not v2's");
+        assertEquals("e0457b", a.get("brows.color"), "the brows were the hair's colour");
+        assertEquals("e0457b", a.get("facialhair.color"));
+        for (String t : List.of("earrings", "necklace", "wrist")) assertEquals("d8d8d8", a.get(t + ".color"), t);
+        assertNull(a.get("jewelry.color"));
+        assertEquals("ff6fae", a.get("undertop.color"), "the undershirt was the underwear's colour");
+        assertEquals("bob", a.get("hair"));
+        assertEquals("briefs", a.get("underwear"));
+        assertEquals("bandeau", a.get("undertop"));
+        assertEquals(a, Cosmetics.clean(a));
+        // from then on each is its own
+        Appearance b = Cosmetics.clean(a.withColor("hair", 0x0f0c0a));
+        assertEquals("e0457b", b.get("brows.color"));
+    }
+
+    @Test
+    void eachBodyWearsItsOwnV2HairAndUnderwear() {
+        Appearance fem = Cosmetics.defaults(Appearance.FEMININE);
+        assertNotNull(Cosmetics.Slot.HAIR.style("longpart", Appearance.FEMININE));
+        assertNull(Cosmetics.Slot.HAIR.style("longpart", Appearance.MASCULINE));
+        // changing body: the other body's own
+        Appearance masc = Cosmetics.clean(fem.with("body", Appearance.MASCULINE));
+        assertEquals("shortpart", masc.get("hair"));
+        assertEquals("boxerbriefs", masc.get("underwear"));
+        assertNull(masc.get("undertop"), "the bralette is the feminine model's");
+        Appearance back = Cosmetics.clean(masc.with("body", Appearance.FEMININE));
+        assertEquals("longpart", back.get("hair"));
+        assertEquals("fittedbriefs", back.get("underwear"));
+        assertEquals("bralette", back.get("undertop"));
+        // the earlier styles fit both
+        assertEquals("bob", Cosmetics.clean(fem.with("hair", "bob").with("body", Appearance.MASCULINE)).get("hair"));
     }
 
     @Test
@@ -72,11 +155,11 @@ class CosmeticsTest {
         assertNull(a.get("shirt.color"), "not a colour");
         assertNull(a.get("skin"), "not a colour");
         // underwear always; on the feminine body a top under nothing
-        assertEquals(Cosmetics.Slot.UNDERWEAR.styles.get(0).key(), a.get("underwear"));
-        assertEquals(Cosmetics.Slot.UNDERTOP.styles.get(0).key(), a.get("undertop"));
+        assertEquals("fittedbriefs", a.get("underwear"));
+        assertEquals("bralette", a.get("undertop"));
         Appearance m = Cosmetics.clean(Appearance.parse("body=masculine"));
         assertNull(m.get("undertop"));
-        assertNotNull(m.get("underwear"));
+        assertEquals("boxerbriefs", m.get("underwear"));
     }
 
     @ParameterizedTest
@@ -92,41 +175,70 @@ class CosmeticsTest {
     }
 
     @Test
+    void theLongestLookStillFits() {
+        // every slot worn in its longest style, every colour picked, a nameplate, a pet and a room
+        Appearance a = Cosmetics.defaults(Appearance.FEMININE);
+        for (Cosmetics.Slot s : Cosmetics.Slot.values()) {
+            String longest = null;
+            for (Cosmetics.Style st : s.styles(Appearance.FEMININE)) {
+                if (longest == null || st.key().length() > longest.length()) longest = st.key();
+            }
+            a = a.with(s.key, longest);
+        }
+        for (String t : Cosmetics.TINTS) a = a.withColor(t, 0xabcdef);
+        a = a.with(Cosmetics.EYE_COLOUR, "electricblue").with("plate", "rainbow").with("pet", "alien-19")
+                .with("room", "medieval");
+        Appearance line = Appearance.parse(a.toLine());
+        assertEquals(a, line, "nothing cut off: " + a.toLine().length() + " characters");
+        assertEquals(a, Cosmetics.clean(a));
+    }
+
+    @Test
     void underwearStaysOffUnderTrousersAndWhatIsWornCoversTheSkin() {
         Appearance a = Cosmetics.defaults(Appearance.MASCULINE);
         Map<String, List<String>> covers = Map.of("shirt_tee", List.of("chest", "belly"),
                 "pants_jeans", List.of("hips", "groin"));
-        Set<String> show = Cosmetics.parts(a, Cosmetics.allParts(), covers);
+        Set<String> show = Cosmetics.parts(a, Cosmetics.allParts(Appearance.MASCULINE), covers);
         assertTrue(show.contains("shirt_tee"));
         assertTrue(show.contains("pants_jeans"));
-        assertFalse(show.contains("underwear_boxers"), "under the jeans");
+        assertFalse(show.contains("underwear_boxerbriefs"), "under the jeans");
         assertFalse(show.contains("body_chest"), "under the tee");
         assertFalse(show.contains("body_groin"), "under the jeans");
         assertTrue(show.contains("body_head"));
-        for (Cosmetics.Slot f : Cosmetics.FACE) assertTrue(show.contains(f.part(Cosmetics.worn(a, f))), "the " + f.key);
+        assertTrue(show.contains("eyes_hazel"));
+        assertTrue(show.contains("brows"));
 
         Appearance noPants = a.with("pants", null);
-        Set<String> show2 = Cosmetics.parts(noPants, Cosmetics.allParts(), covers);
-        assertTrue(show2.contains("underwear_boxers"));
+        Set<String> show2 = Cosmetics.parts(noPants, Cosmetics.allParts(Appearance.MASCULINE), covers);
+        assertTrue(show2.contains("underwear_boxerbriefs"));
         // a part the model lacks is never asked for
         Set<String> few = Cosmetics.parts(a, List.of("body_head", "shirt_tee"), covers);
         assertEquals(Set.of("body_head", "shirt_tee"), few);
     }
 
-    /** The models from 3D-Modeling and this catalogue have to agree, part for part and clip for clip. */
+    /** The models from 3D-Modeling and this catalogue have to agree, part for part, shape for shape, clip for clip. */
     @ParameterizedTest
     @ValueSource(strings = {Appearance.FEMININE, Appearance.MASCULINE})
-    void theCharacterModelHasEveryPartAndAnimation(String body) throws Exception {
+    void theCharacterModelHasEveryPartShapeAndAnimation(String body) throws Exception {
         Gltf g = Gltf.load(Path.of("assets", "models", Assets.bodyFile(body)));
         Set<String> parts = new HashSet<>();
         Map<String, Object> coversOf = new HashMap<>();
+        Set<String> targets = new HashSet<>();
         for (Gltf.Node n : g.nodes) {
             if (n.mesh < 0) continue;
-            String name = n.name.isEmpty() ? g.meshes.get(n.mesh).name : n.name;
+            Gltf.Mesh mesh = g.meshes.get(n.mesh);
+            String name = n.name.isEmpty() ? mesh.name : n.name;
             parts.add(name);
             if (n.extras.get("covers") != null) coversOf.put(name, n.extras.get("covers"));
+            for (int t = 0; t < mesh.targetNames.size(); t++) {
+                // (a target that moves nothing would be a shape that does not show)
+                float[] d = mesh.primitives.get(0).targetPositions[t];
+                float most = 0;
+                for (float f : d) most = Math.max(most, Math.abs(f));
+                if (most > 1e-4f) targets.add(mesh.targetNames.get(t));
+            }
         }
-        List<String> catalogue = Cosmetics.allParts();
+        List<String> catalogue = Cosmetics.allParts(body);
         for (String p : catalogue) assertTrue(parts.contains(p), body + " model has no " + p);
         // (a part may come in cells, <part>~k, each hidden by what covers it, and in variants made to lie
         // over another item, <part>@<item>: both are the item's)
@@ -138,6 +250,13 @@ class CosmeticsTest {
         // clothes say what they hide
         assertTrue(coversOf.containsKey("shirt_tee"), "shirt_tee covers nothing");
         assertTrue(coversOf.containsKey("pants_jeans"), "pants_jeans covers nothing");
+        // every shape the wardrobe offers is in the model
+        for (Cosmetics.Slot f : Cosmetics.FACE) {
+            for (Cosmetics.Style st : f.styles(body)) {
+                String prefix = Cosmetics.morphs(Appearance.parse("body=" + body + ";" + f.key + "=" + st.key())).get(0);
+                assertTrue(targets.stream().anyMatch(t -> t.startsWith(prefix)), body + " model has no " + prefix + "*");
+            }
+        }
 
         Set<String> clips = new HashSet<>();
         for (Gltf.Animation a : g.animations) clips.add(a.name);

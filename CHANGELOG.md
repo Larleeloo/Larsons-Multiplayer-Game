@@ -9,6 +9,47 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.8.0
+
+**Larson's v2 characters, with faces to choose: eye shapes, chins and facial
+hair, and every cosmetic in a colour of its own.**
+
+- **The v2 characters.** Both bodies are now Larson's redesigned v2 models
+  from the 3D-Modeling repository (`feminine_model_v2/`,
+  `masculine_model_v2/`): their bodies, faces, eyes, brows, lashes, teeth,
+  hair, underwear, skeleton and animations, as they are. Each body's own
+  hairstyle is new in the wardrobe (**Long side part** and **Short side
+  part**), and so is its own underwear (the feminine body's **Fitted
+  briefs** and **Bralette**, the masculine body's **Boxer briefs**); a new
+  player starts in them.
+- **Eyes**: one place for the eyes - their **shape** (Default and five more:
+  Almond upturned, Doe round, Hooded sultry, Wide-set bright and Soft
+  downturned on the feminine body; Sharp hunter, Open expressive, Deep
+  hooded, Wide-set alert and Soft warm on the masculine) and, under it, the
+  **eye colour**, 19 of them.
+- **Eyebrows, Nose, Mouth, Ears** and the new **Chin** each have Default and
+  five shapes of the body's own (Chiseled square, Strong broad, Tapered
+  athletic, Soft oval and Long angular chins, Delicate V-heart to Elongated
+  oval ...), made by the model moving its face, so they show on everyone in
+  the lobby, in every animation.
+- **Facial hair**, new: stubble, a short beard, a long beard, a mustache or a
+  goatee, on either body, in a colour of its own.
+- **Every colour is its own.** The eyebrows no longer take the hair's colour,
+  nor the undershirt the underwear's, nor the earrings, necklace and wrist
+  one metal between them: each has its own swatches. A look saved before
+  starts with the colours it had (the brows and facial hair the hair's), to
+  change one at a time.
+- **The camera comes to the face** when you pick the eyes, eyebrows, nose,
+  mouth, ears, chin or facial hair in the wardrobe, and goes back when you
+  pick something else (the wheel or the triggers still go closer and
+  farther).
+- **The rest of the wardrobe is carried over, not yet made again.** The
+  clothes, shoes, hats, glasses, jewellery and the other hairstyles were made
+  for the earlier characters; they are moved onto the v2 bodies (each
+  garment kept to the skin it lay on, hats, glasses and shoes moved whole),
+  and some fit loosely until they are made for v2.
+- A lobby's host and players need 0.8.0 together: share a new zip.
+
 ## 0.7.0
 
 **Texas hold'em at the casino's poker tables, its seats fixed, and the host

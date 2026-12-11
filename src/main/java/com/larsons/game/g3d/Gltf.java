@@ -21,11 +21,12 @@ import java.util.Map;
  * <p>What is read is what the game draws: the node tree (with each node's
  * name and custom properties - the room's colliders and spawn points are
  * empties named and tagged in Blender), meshes with positions, normals,
- * texture coordinates, vertex colours and up to four bone influences, skins,
- * animations, materials (the metallic-roughness model, emission, alpha), the
- * images still encoded, and {@code KHR_lights_punctual} lights. Nothing here
- * touches OpenGL, so a model can be read on any thread ({@link Model} puts it
- * on the GPU).
+ * texture coordinates, vertex colours, up to four bone influences and morph
+ * targets (the characters' face shapes, by name), skins, animations,
+ * materials (the metallic-roughness model, emission, alpha), the images still
+ * encoded, and {@code KHR_lights_punctual} lights. Nothing here touches
+ * OpenGL, so a model can be read on any thread ({@link Model} puts it on the
+ * GPU).
  */
 public final class Gltf {
 
@@ -62,11 +63,18 @@ public final class Gltf {
         public float[] weights;
         public int[] indices;
         public int material = -1;
+        /**
+         * Its morph targets (shape keys): per target, how far each vertex moves and how its normal turns
+         * when the target is fully on (3 floats a vertex each; a target with no normals: null). Empty: none.
+         */
+        public float[][] targetPositions = new float[0][], targetNormals = new float[0][];
     }
 
     public static final class Mesh {
         public String name = "";
         public final List<Primitive> primitives = new ArrayList<>();
+        /** Its morph targets' names, in order (the mesh's custom property "targetNames", as Blender writes it). */
+        public List<String> targetNames = List.of();
     }
 
     public static final class Node {
@@ -89,7 +97,7 @@ public final class Gltf {
     /** One animated property of one node: TRS keys over time. */
     public static final class Channel {
         public int node;
-        /** "translation", "rotation" or "scale" ("weights", morph targets, is skipped). */
+        /** "translation", "rotation" or "scale" ("weights", animating morph targets, is skipped). */
         public String path;
         public float[] times;
         public float[] values;
@@ -321,7 +329,22 @@ public final class Gltf {
                     for (int i = 0; i < prim.vertexCount; i++) prim.indices[i] = i;
                 }
                 prim.material = num(p, "material", -1);
+                List<Object> targets = list(p, "targets");
+                prim.targetPositions = new float[targets.size()][];
+                prim.targetNormals = new float[targets.size()][];
+                for (int t = 0; t < targets.size(); t++) {
+                    Map<String, Object> tg = Json.asObject(targets.get(t));
+                    prim.targetPositions[t] = tg.containsKey("POSITION") ? floats(num(tg, "POSITION", -1))
+                            : new float[prim.vertexCount * 3];
+                    prim.targetNormals[t] = tg.containsKey("NORMAL") ? floats(num(tg, "NORMAL", -1)) : null;
+                }
                 mesh.primitives.add(prim);
+            }
+            Object names = extras(m).get("targetNames");
+            if (names instanceof List<?> l) {
+                List<String> out = new ArrayList<>();
+                for (Object n : l) out.add(String.valueOf(n));
+                mesh.targetNames = List.copyOf(out);
             }
             meshes.add(mesh);
         }
@@ -459,29 +482,47 @@ public final class Gltf {
         boolean norm = Boolean.TRUE.equals(a.get("normalized"));
         float[] out = new float[count * n];
         int viewIndex = num(a, "bufferView", -1);
-        if (viewIndex < 0) return out;          // all zeros (sparse accessors are not used by Blender's export)
-        ByteBuffer v = view(viewIndex);
-        int stride = num(Json.asObject(list(json, "bufferViews").get(viewIndex)), "byteStride", 0);
-        int size = bytes(ct), elem = size * n;
-        if (stride == 0) stride = elem;
-        int base = num(a, "byteOffset", 0);
-        for (int i = 0; i < count; i++) {
-            int at = base + i * stride;
-            for (int c = 0; c < n; c++) {
-                int p = at + c * size;
-                float f = switch (ct) {
-                    case 5126 -> v.getFloat(p);
-                    case 5121 -> norm ? (v.get(p) & 0xFF) / 255f : (v.get(p) & 0xFF);
-                    case 5120 -> norm ? Math.max(v.get(p) / 127f, -1f) : v.get(p);
-                    case 5123 -> norm ? (v.getShort(p) & 0xFFFF) / 65535f : (v.getShort(p) & 0xFFFF);
-                    case 5122 -> norm ? Math.max(v.getShort(p) / 32767f, -1f) : v.getShort(p);
-                    case 5125 -> (float) (v.getInt(p) & 0xFFFFFFFFL);
-                    default -> 0;
+        if (viewIndex >= 0) {                   // (none: all zeros, unless sparse values go over them)
+            ByteBuffer v = view(viewIndex);
+            int stride = num(Json.asObject(list(json, "bufferViews").get(viewIndex)), "byteStride", 0);
+            if (stride == 0) stride = bytes(ct) * n;
+            int base = num(a, "byteOffset", 0);
+            for (int i = 0; i < count; i++) {
+                for (int c = 0; c < n; c++) out[i * n + c] = value(v, base + i * stride + c * bytes(ct), ct, norm);
+            }
+        }
+        // only some elements stored (Blender writes shape keys so): those, over the rest
+        Map<String, Object> sparse = obj(a, "sparse");
+        if (sparse != null) {
+            int k = num(sparse, "count", 0);
+            Map<String, Object> si = obj(sparse, "indices"), sv = obj(sparse, "values");
+            ByteBuffer iv = view(num(si, "bufferView", -1)), vv = view(num(sv, "bufferView", -1));
+            int ib = num(si, "byteOffset", 0), it = num(si, "componentType", 5125), vb = num(sv, "byteOffset", 0);
+            for (int j = 0; j < k; j++) {
+                int p = ib + j * bytes(it);
+                int at = switch (it) {
+                    case 5121 -> iv.get(p) & 0xFF;
+                    case 5123 -> iv.getShort(p) & 0xFFFF;
+                    default -> iv.getInt(p);
                 };
-                out[i * n + c] = f;
+                for (int c = 0; c < n && at < count; c++) {
+                    out[at * n + c] = value(vv, vb + (j * n + c) * bytes(ct), ct, norm);
+                }
             }
         }
         return out;
+    }
+
+    private static float value(ByteBuffer v, int p, int ct, boolean norm) {
+        return switch (ct) {
+            case 5126 -> v.getFloat(p);
+            case 5121 -> norm ? (v.get(p) & 0xFF) / 255f : (v.get(p) & 0xFF);
+            case 5120 -> norm ? Math.max(v.get(p) / 127f, -1f) : v.get(p);
+            case 5123 -> norm ? (v.getShort(p) & 0xFFFF) / 65535f : (v.getShort(p) & 0xFFFF);
+            case 5122 -> norm ? Math.max(v.getShort(p) / 32767f, -1f) : v.getShort(p);
+            case 5125 -> (float) (v.getInt(p) & 0xFFFFFFFFL);
+            default -> 0;
+        };
     }
 
     private int[] ints(int accessor) {

@@ -17,8 +17,8 @@ import java.util.Map;
  */
 public final class Appearance {
 
-    public static final int MAX_LENGTH = 640;
-    public static final int MAX_ENTRIES = 40;
+    public static final int MAX_LENGTH = 800;
+    public static final int MAX_ENTRIES = 64;
     private static final int MAX_KEY = 24, MAX_VALUE = 32;
 
     /** The body every model is built on. */
@@ -30,11 +30,15 @@ public final class Appearance {
         this.values = Collections.unmodifiableMap(values);
     }
 
-    /** The look of a new player: the feminine body in a tee, jeans and sneakers. */
+    /**
+     * The look of a new player: the feminine body, its own hair and underwear, in a tee, jeans and sneakers
+     * (as the wardrobe's {@code Cosmetics.defaults}; this one is for where the wardrobe is not at hand).
+     */
     public static Appearance defaults() {
-        return parse("body=feminine;skin=c58c6e;eyes=6b4a2e;hair=bob;hair.color=3b2a1e;shirt=tee;"
-                + "shirt.color=2f6fd6;pants=jeans;pants.color=33466b;shoes=sneakers;shoes.color=f2f2f2;"
-                + "socks=crew;socks.color=ffffff;underwear=briefs;underwear.color=e8e8e8");
+        return parse("body=feminine;skin=c58c6e;hair=longpart;hair.color=3b2a1e;eyes.color=hazel;"
+                + "brows.color=3b2a1e;facialhair.color=3b2a1e;shirt=tee;shirt.color=2f6fd6;pants=jeans;"
+                + "pants.color=33466b;shoes=sneakers;shoes.color=f2f2f2;socks=crew;socks.color=f2f2f2;"
+                + "underwear=fittedbriefs;underwear.color=3a3a3a;undertop=bralette;undertop.color=3a3a3a");
     }
 
     /** {@code line} read leniently: what is not a {@code key=value} of the allowed characters is left out. */
