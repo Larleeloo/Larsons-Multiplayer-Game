@@ -149,11 +149,8 @@ public final class ModelSheet {
             }
             Appearance asked = rest.isEmpty() ? Cosmetics.defaults(tile.body)
                     : Appearance.parse("body=" + tile.body + ";" + rest);
-            // the face the body starts with, unless the look picks its features
-            for (Cosmetics.Slot f : Cosmetics.FACE) {
-                if (asked.get(f.key) == null) asked = asked.with(f.key, Cosmetics.defaults(tile.body).get(f.key));
-            }
             Appearance look = Cosmetics.clean(asked);
+            List<String> morphs = Cosmetics.morphs(look);
             Set<String> show = new HashSet<>(Cosmetics.parts(look, body.parts, body.covers));
             show.removeIf(p -> hide.stream().anyMatch(h -> p.equals(h) || Cosmetics.item(p).equals(h)
                     || h.equals("body") && Cosmetics.item(p).equals(Cosmetics.HEAD)));
@@ -193,7 +190,8 @@ public final class ModelSheet {
                     18, 20, 26, 0));
             r.light(new Renderer.Light().set((float) (aim[0] - Math.sin(yaw) * 3), (float) (aim[1] + 1.5),
                     (float) (aim[2] - Math.cos(yaw) * 3), 22, 22, 26, 0));
-            r.draw(model, M4.identity(), skin, p -> show.contains(p.name), tints::get, 1);
+            r.draw(model, M4.identity(), skin, p -> show.contains(p.name), tints::get, 1,
+                    name -> morphs.stream().anyMatch(name::startsWith) ? 1 : 0);
             r.end(tw, th);
             grab(sheet, g, buf, tile, i, cols, tw, th);
             GLFW.glfwSwapBuffers(win);

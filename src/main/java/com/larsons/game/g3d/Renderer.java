@@ -39,6 +39,8 @@ import static org.lwjgl.opengl.GL33C.*;
 public final class Renderer implements AutoCloseable {
 
     public static final int MAX_BONES = 160, MAX_LIGHTS = 32;
+    /** The most morph targets one part blends in at once. */
+    public static final int MAX_MORPHS = 8;
     /** Blender's watts to the shader's units: a point light's power spread over a sphere. */
     public static final float WATTS = (float) (1 / (4 * Math.PI));
 
@@ -84,7 +86,7 @@ public final class Renderer implements AutoCloseable {
     }
 
     private record Draw(Model model, Model.Part part, Model.Material mat, float[] matrix, int bones, float[] tint,
-                        float fade, float dist, float[] clip) {}
+                        float fade, float dist, float[] clip, int[] morphs, float[] morphWeights) {}
 
     /** What one room of the frame draws: the room itself (0) and, through a doorway, another (1). */
     private static final class View {
@@ -165,6 +167,7 @@ public final class Renderer implements AutoCloseable {
         scene.use();
         scene.set("uBaseTex", 0);
         scene.set("uEmissiveTex", 1);
+        scene.set("uMorphTex", 2);
         composite.use();
         composite.set("uScene", 0);
         composite.set("uBloom", 1);
@@ -269,6 +272,17 @@ public final class Renderer implements AutoCloseable {
      */
     public void draw(Model model, float[] matrix, float[] skin, java.util.function.Predicate<Model.Part> show,
                      java.util.function.Function<String, float[]> tints, float fade) {
+        draw(model, matrix, skin, show, tints, fade, null);
+    }
+
+    /**
+     * As {@link #draw(Model, float[], float[], java.util.function.Predicate, java.util.function.Function,
+     * float)}, its parts' morph targets blended in: {@code morphs} gives how far each is on, by its name (0:
+     * not at all; at most {@link #MAX_MORPHS} of a part's at once; null: none).
+     */
+    public void draw(Model model, float[] matrix, float[] skin, java.util.function.Predicate<Model.Part> show,
+                     java.util.function.Function<String, float[]> tints, float fade,
+                     java.util.function.ToDoubleFunction<String> morphs) {
         int ubo = -1;
         if (skin != null && model.skeleton != null && bonesUsed < boneUbos.length) {
             ubo = bonesUsed++;
@@ -306,8 +320,27 @@ public final class Renderer implements AutoCloseable {
                     ? model.materials.get(p.material) : null;
             float[] tint = mat != null && mat.tint != null && tints != null ? tints.apply(mat.tint) : null;
             float dx = (float) (m[12] - camera.x), dy = (float) (m[13] - camera.y), dz = (float) (m[14] - camera.z);
+            int[] on = null;
+            float[] weights = null;
+            if (morphs != null && !p.morphs.isEmpty()) {
+                int k = 0;
+                for (int t = 0; t < p.morphs.size() && k < MAX_MORPHS; t++) {
+                    double w = morphs.applyAsDouble(p.morphs.get(t));
+                    if (w == 0) continue;
+                    if (on == null) {
+                        on = new int[MAX_MORPHS];
+                        weights = new float[MAX_MORPHS];
+                    }
+                    on[k] = t;
+                    weights[k++] = (float) w;
+                }
+                if (on != null) {
+                    on = java.util.Arrays.copyOf(on, k);
+                    weights = java.util.Arrays.copyOf(weights, k);
+                }
+            }
             v.draws.add(new Draw(model, p, mat, m, p.skinned ? ubo : -1, tint == null ? WHITE3 : tint, fade,
-                    dx * dx + dy * dy + dz * dz, penClip));
+                    dx * dx + dy * dy + dz * dz, penClip, on, weights));
         }
     }
 
@@ -574,6 +607,17 @@ public final class Renderer implements AutoCloseable {
         scene.set("uHasEmissive", mat != null && mat.emissiveTexture != 0 ? 1 : 0);
         glActiveTexture(GL_TEXTURE0);
         Model.Part p = d.part;
+        if (d.morphs != null && p.morphTexture != 0) {
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_BUFFER, p.morphTexture);
+            glActiveTexture(GL_TEXTURE0);
+            scene.set("uMorphCount", d.morphs.length);
+            scene.set("uMorphVerts", p.vertexCount);
+            scene.set1iv("uMorphIndex", d.morphs);
+            scene.set1fv("uMorphWeight", d.morphWeights);
+        } else {
+            scene.set("uMorphCount", 0);
+        }
         glBindVertexArray(p.vao);
         glDrawElements(GL_TRIANGLES, p.count, p.shortIndices ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, 0);
         drawCalls++;
@@ -773,21 +817,34 @@ public final class Renderer implements AutoCloseable {
             uniform int uSkinned;
             uniform vec4 uClip[2];
             layout(std140) uniform Bones { mat4 uBones[160]; };
+            // morph targets: two texels a vertex a target (how far it moves, how its normal turns)
+            uniform samplerBuffer uMorphTex;
+            uniform int uMorphCount;
+            uniform int uMorphVerts;
+            uniform int uMorphIndex[8];
+            uniform float uMorphWeight[8];
             out float gl_ClipDistance[2];
             out vec3 vPos;
             out vec3 vNormal;
             out vec2 vUv;
             out vec4 vColor;
             void main() {
+                vec3 pos = aPos;
+                vec3 normal = aNormal;
+                for (int i = 0; i < uMorphCount; i++) {
+                    int at = (uMorphIndex[i] * uMorphVerts + gl_VertexID) * 2;
+                    pos += uMorphWeight[i] * texelFetch(uMorphTex, at).xyz;
+                    normal += uMorphWeight[i] * texelFetch(uMorphTex, at + 1).xyz;
+                }
                 mat4 m = uModel;
                 if (uSkinned == 1) {
                     mat4 s = uBones[aJoints.x] * aWeights.x + uBones[aJoints.y] * aWeights.y
                            + uBones[aJoints.z] * aWeights.z + uBones[aJoints.w] * aWeights.w;
                     m = uModel * s;
                 }
-                vec4 wp = m * vec4(aPos, 1.0);
+                vec4 wp = m * vec4(pos, 1.0);
                 vPos = wp.xyz;
-                vNormal = mat3(m) * aNormal;
+                vNormal = mat3(m) * normal;
                 vUv = aUv;
                 vColor = aColor;
                 // what a doorway's room keeps (the part behind the doorway), and a draw's own cut

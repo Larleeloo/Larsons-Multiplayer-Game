@@ -43,8 +43,10 @@ public final class ModelView {
         List<String> hide = new ArrayList<>(), show = new ArrayList<>();
         String lookLine = null;
         Map<String, float[]> tints = new HashMap<>();
-        tint(tints, "skin:c58c6e,hair:3b2a1e,shirt:2f6fd6,pants:33466b,shoes:f2f2f2,socks:ffffff,"
-                + "underwear:e8e8e8,hat:c0392b,glasses:222222,jewelry:e0b040");
+        java.util.List<String> morphs = new java.util.ArrayList<>();
+        tint(tints, "skin:c58c6e,hair:3b2a1e,brows:3b2a1e,facialhair:3b2a1e,shirt:2f6fd6,pants:33466b,shoes:f2f2f2,"
+                + "socks:ffffff,underwear:3a3a3a,undertop:3a3a3a,hat:c0392b,glasses:222222,earrings:e0b040,"
+                + "necklace:e0b040,wrist:e0b040");
         for (int i = 1; i < args.length; i++) {
             String a = args[i];
             String v = a.substring(a.indexOf('=') + 1);
@@ -92,6 +94,7 @@ public final class ModelView {
             show.clear();
             show.addAll(com.larsons.game.mp.Cosmetics.parts(look, b.parts, b.covers));
             tints.putAll(com.larsons.game.mp.Avatar.tints(look));
+            morphs.addAll(com.larsons.game.mp.Cosmetics.morphs(look));
             System.out.println("look " + look + " -> " + show);
         }
         Clip clip = clipName == null ? null : model.clip(clipName);
@@ -174,7 +177,8 @@ public final class ModelView {
                 model.skeleton.skin(pose, world, skin);
             }
             r.draw(model, M4.identity(), skin,
-                    p -> (show.isEmpty() || show.contains(p.name)) && !hide.contains(p.name), tints::get, 1);
+                    p -> (show.isEmpty() || show.contains(p.name)) && !hide.contains(p.name), tints::get, 1,
+                    name -> morphs.stream().anyMatch(name::startsWith) ? 1 : 0);
             r.end(fw[0], fh[0]);
             frames++;
             if (shot != null && frames >= 3) {

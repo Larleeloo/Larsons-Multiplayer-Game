@@ -7,6 +7,7 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -18,9 +19,10 @@ import java.util.Map;
 import static org.lwjgl.opengl.GL33C.*;
 
 /**
- * A glTF model on the GPU: every mesh primitive in a vertex array, every
- * texture uploaded with its mipmaps, the materials, and - for a character -
- * its skeleton and animation clips.
+ * A glTF model on the GPU: every mesh primitive in a vertex array (and its
+ * morph targets, if any, in a buffer texture), every texture uploaded with
+ * its mipmaps, the materials, and - for a character - its skeleton and
+ * animation clips.
  *
  * <p>Loading is in two halves. {@link #read} parses the file and decodes the
  * textures (the slow part) and can run on any thread; {@link #upload} puts
@@ -37,11 +39,21 @@ public final class Model implements AutoCloseable {
         /** Its bounds in the model's space (before skinning), and the centre and radius of a sphere round them. */
         public final float[] min, max;
         public final float cx, cy, cz, radius;
+        /**
+         * Its morph targets' names, in order (empty: none): shapes the renderer can blend in, each as far
+         * as it is asked ({@link Renderer#draw(Model, float[], float[], java.util.function.Predicate,
+         * java.util.function.Function, float, java.util.function.ToDoubleFunction)}).
+         */
+        public final List<String> morphs;
+        public final int vertexCount;
         final int vao, vbo, ebo, count;
         final boolean shortIndices;
+        /** The morph targets on the GPU: a buffer texture of two texels a vertex a target (0: none). */
+        final int morphBuffer, morphTexture;
 
         Part(int node, String name, int material, boolean skinned, float[] min, float[] max, int vao, int vbo,
-             int ebo, int count, boolean shortIndices) {
+             int ebo, int count, boolean shortIndices, int vertexCount, List<String> morphs, int morphBuffer,
+             int morphTexture) {
             this.node = node;
             this.name = name;
             this.material = material;
@@ -53,6 +65,10 @@ public final class Model implements AutoCloseable {
             this.ebo = ebo;
             this.count = count;
             this.shortIndices = shortIndices;
+            this.vertexCount = vertexCount;
+            this.morphs = morphs;
+            this.morphBuffer = morphBuffer;
+            this.morphTexture = morphTexture;
             cx = (min[0] + max[0]) / 2;
             cy = (min[1] + max[1]) / 2;
             cz = (min[2] + max[2]) / 2;
@@ -209,7 +225,7 @@ public final class Model implements AutoCloseable {
             Gltf.Mesh mesh = g.meshes.get(node.mesh);
             for (Gltf.Primitive p : mesh.primitives) {
                 Part part = uploadPart(n, node.name.isEmpty() ? mesh.name : node.name, p,
-                        node.skin >= 0 && p.joints != null && skeleton != null);
+                        node.skin >= 0 && p.joints != null && skeleton != null, mesh.targetNames);
                 parts.add(part);
                 vaos.add(part.vao);
             }
@@ -236,7 +252,7 @@ public final class Model implements AutoCloseable {
         for (int c : node.children) world(g, c, m, out);
     }
 
-    private Part uploadPart(int node, String name, Gltf.Primitive p, boolean skinned) {
+    private Part uploadPart(int node, String name, Gltf.Primitive p, boolean skinned, List<String> targetNames) {
         int n = p.vertexCount;
         int stride = skinned ? 60 : 40;      // pos 12, normal 12, uv 8, colour 4, other 4 | joints 4, weights 16
         ByteBuffer vb = MemoryUtil.memAlloc(n * stride);
@@ -303,9 +319,53 @@ public final class Model implements AutoCloseable {
                 MemoryUtil.memFree(ib);
             }
             glBindVertexArray(0);
-            return new Part(node, name, p.material, skinned, min, max, vao, vbo, ebo, p.indices.length, shortIdx);
+            int[] morph = uploadMorphs(name, p);
+            List<String> morphs = new ArrayList<>();
+            for (int t = 0; morph[1] != 0 && t < p.targetPositions.length; t++) {
+                morphs.add(t < targetNames.size() ? targetNames.get(t) : "target_" + t);
+            }
+            return new Part(node, name, p.material, skinned, min, max, vao, vbo, ebo, p.indices.length, shortIdx, n,
+                    List.copyOf(morphs), morph[0], morph[1]);
         } finally {
             MemoryUtil.memFree(vb);
+        }
+    }
+
+    /**
+     * {@code p}'s morph targets in a buffer texture (RGBA32F; target t's vertex v at texels (t * vertices + v) * 2:
+     * how far it moves, then how its normal turns): the buffer and the texture, or zeros (none, or more than
+     * the GPU holds in one buffer texture).
+     */
+    private static int[] uploadMorphs(String name, Gltf.Primitive p) {
+        int targets = p.targetPositions.length, n = p.vertexCount;
+        if (targets == 0 || n == 0) return new int[2];
+        long texels = (long) targets * n * 2;
+        if (texels > glGetInteger(GL_MAX_TEXTURE_BUFFER_SIZE)) {
+            System.err.println("[model] " + name + ": " + targets + " morph targets are more than this GPU holds");
+            return new int[2];
+        }
+        FloatBuffer fb = MemoryUtil.memAllocFloat((int) texels * 4);
+        try {
+            for (int t = 0; t < targets; t++) {
+                float[] dp = p.targetPositions[t], dn = p.targetNormals[t];
+                for (int i = 0; i < n; i++) {
+                    fb.put(dp[i * 3]).put(dp[i * 3 + 1]).put(dp[i * 3 + 2]).put(0);
+                    if (dn != null) fb.put(dn[i * 3]).put(dn[i * 3 + 1]).put(dn[i * 3 + 2]).put(0);
+                    else fb.put(0).put(0).put(0).put(0);
+                }
+            }
+            fb.flip();
+            int buffer = glGenBuffers();
+            glBindBuffer(GL_TEXTURE_BUFFER, buffer);
+            glBufferData(GL_TEXTURE_BUFFER, fb, GL_STATIC_DRAW);
+            glBindBuffer(GL_TEXTURE_BUFFER, 0);
+            int texture = glGenTextures();
+            glBindTexture(GL_TEXTURE_BUFFER, texture);
+            glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, buffer);
+            glBindTexture(GL_TEXTURE_BUFFER, 0);
+            return new int[]{buffer, texture};
+        } finally {
+            MemoryUtil.memFree(fb);
         }
     }
 
@@ -378,6 +438,10 @@ public final class Model implements AutoCloseable {
         for (Part p : parts) {
             glDeleteBuffers(p.vbo);
             glDeleteBuffers(p.ebo);
+            if (p.morphTexture != 0) {
+                glDeleteTextures(p.morphTexture);
+                glDeleteBuffers(p.morphBuffer);
+            }
         }
         for (int v : meshVaos) glDeleteVertexArrays(v);
         for (int t : textures) if (t != 0) glDeleteTextures(t);
