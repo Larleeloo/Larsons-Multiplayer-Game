@@ -1,5 +1,7 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.casino.Roulette;
+import com.larsons.game.casino.Wheel;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.World;
@@ -18,7 +20,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Players the program runs join a real lobby in the arcade room, get about, and play at the cabinets. */
+/** Players the program runs join a real lobby in the arcade room, get about, and play at the cabinets and the tables. */
 @Timeout(60)
 class BotTest {
 
@@ -117,6 +119,93 @@ class BotTest {
         } finally {
             for (Bot b : bots) b.close();
         }
+    }
+
+    /** The plain room with a roulette table in it (beyond the spawns) and its five stools along the near side. */
+    private static World withWheel() {
+        World f = World.fallback();
+        List<World.Box> boxes = new ArrayList<>(f.boxes());
+        boxes.add(World.Box.of(0, 6.2, 3.3, 1.3, 0, 0.9));
+        List<World.Usable> use = new ArrayList<>(f.usables());
+        use.add(new World.Usable("casino", "roulette_1", "Roulette table 1", 0, 0, 6.2, 2.6, Math.PI));
+        List<World.Seat> seats = new ArrayList<>();
+        for (int i = 0; i < Roulette.SEATS; i++) seats.add(new World.Seat("roulette_1", i, 1.2 - 0.6 * i, 0, 5.1, 0));
+        return new World(boxes, f.spawns(), use, f.rooms(), List.of(), seats);
+    }
+
+    @Test
+    @Timeout(100)
+    void botsTakeTheStoolsBesideARealPlayerAtRouletteAndBet() throws Exception {
+        World room = withWheel();
+        int port = freePort();
+        int red = Wheel.FIRST_OUTSIDE + 8;
+        List<Bot> bots = new ArrayList<>();
+        try (Server server = Server.start(new Server.Config(port, "Bot Test", "Hi", 16, 60), room);
+             Session me = Session.join("127.0.0.1", port, Appearance.defaults(),
+                     new Session.Credentials("Larson", "418293"))) {
+            for (int i = 0; i < 2; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
+            boolean sat = false, bet = false, done = false;
+            Protocol.WheelState spun = null;
+            // (at the latest the clock runs out: 45 s from the first chip, then the spin)
+            long end = System.nanoTime() + 80_000_000_000L, last = System.nanoTime();
+            while (System.nanoTime() < end && spun == null) {
+                long now = System.nanoTime();
+                double dt = (now - last) / 1e9;
+                last = now;
+                for (Bot b : bots) b.update(dt);
+                me.update(dt, new PlayerInput());
+                if (!sat && me.joined() && me.wallet() != null && me.wallet().tokens() > 0) {
+                    me.sitAtTable("roulette_1");
+                    sat = true;
+                }
+                Session.Wheel w = me.wheel("roulette_1");
+                Protocol.WheelState st = w == null ? null : w.state();
+                if (st != null && st.seatOf(me.myId()) != null) {
+                    if (!bet) {
+                        me.wheelBet("roulette_1", red, 2);
+                        bet = true;
+                    }
+                    // done once a bot has chips down too: then the bots are done, and the ball is spun
+                    boolean botsBet = st.seats().stream().anyMatch(s -> s.player() != me.myId() && !s.bets().isEmpty());
+                    if (!done && botsBet) {
+                        me.wheelDone("roulette_1", true);
+                        done = true;
+                    }
+                }
+                if (st != null && st.phase() == Roulette.Phase.RESULTS.ordinal()) spun = st;
+                Thread.sleep(8);
+            }
+            assertNotNull(spun, "a spin with the bots");
+            int bettors = 0;
+            for (Protocol.WheelSeat s : spun.seats()) {
+                if (s.player() == me.myId()) {
+                    assertEquals(2, s.staked());
+                    continue;
+                }
+                String name = me.person(s.player()) == null ? "" : me.person(s.player()).name;
+                assertTrue(bots.stream().anyMatch(b -> b.name().equals(name)), "a bot sat down: " + name);
+                for (Protocol.WheelBet b : s.bets()) {
+                    assertNotNull(Wheel.spot(b.spot()));
+                    assertTrue(b.amount() >= spun.least() && b.amount() <= spun.most());
+                }
+                if (!s.bets().isEmpty()) bettors++;
+            }
+            assertTrue(bettors >= 1, "a bot bet");
+        } finally {
+            for (Bot b : bots) b.close();
+        }
+    }
+
+    @Test
+    void aBotsBetIsAlwaysOneOnTheLayout() {
+        java.util.SplittableRandom r = new java.util.SplittableRandom(9);
+        int outside = 0;
+        for (int i = 0; i < 2000; i++) {
+            int spot = Bot.pickBet(r);
+            assertNotNull(Wheel.spot(spot), "spot " + spot);
+            if (spot >= Wheel.FIRST_OUTSIDE) outside++;
+        }
+        assertTrue(outside > 1200 && outside < 1700, "mostly the outside bets: " + outside);
     }
 
     static int freePort() {

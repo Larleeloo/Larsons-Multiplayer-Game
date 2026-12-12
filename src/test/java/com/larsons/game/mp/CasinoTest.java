@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The casino, read as the host reads it with the arcade ({@link RoomLayout#readRooms}): a room of its own,
  * away from the arcade, behind the doorway by the prize counter, with its tables, slot machines and wheels
- * to use (their games come later), its own lamps and light.
+ * to use (hold'em and roulette played there; the rest later), its own lamps and light.
  */
 class CasinoTest {
 
@@ -195,13 +195,47 @@ class CasinoTest {
     }
 
     @Test
-    void aPlayerWalksFromWhereTheyArriveToEachPokerTable() {
+    void eachRouletteTableHasFiveStoolsAlongItsLayout() {
+        int tables = 0;
         for (World.Usable u : world.usables()) {
-            if (!u.id().startsWith("poker_")) continue;
+            if (!u.id().startsWith("roulette_")) continue;
+            tables++;
+            List<World.Seat> stools = world.seats(u.id());
+            assertEquals(com.larsons.game.casino.Roulette.SEATS, stools.size(), u.id());
+            for (int i = 0; i < stools.size(); i++) {
+                World.Seat c = stools.get(i);
+                assertEquals(i, c.index(), u.id() + "'s stools are numbered along it");
+                assertEquals(casino, world.roomAt(c.x(), c.z()));
+                assertEquals(0, c.y(), 0.01, "on the floor");
+                double d = Math.hypot(u.x() - c.x(), u.z() - c.z());
+                assertTrue(d > 0.9 && d < 2.2, u.id() + " stool " + i + " is " + d + " m from its middle");
+                // all on one side, facing the layout square on (the wheel at the table's end)
+                double toward = Math.sin(c.yaw()) * (u.x() - c.x()) + Math.cos(c.yaw()) * (u.z() - c.z());
+                assertTrue(toward > 0.9, u.id() + " stool " + i + " faces away");
+                assertEquals(0, Math.IEEEremainder(c.yaw() - stools.get(0).yaw(), 2 * Math.PI), 1e-3,
+                        u.id() + " stool " + i + " faces as the others do");
+                // reached from behind it
+                double bx = c.x() - Math.sin(c.yaw()) * 0.75, bz = c.z() - Math.cos(c.yaw()) * 0.75;
+                assertEquals(u, world.usableAt(bx, bz, c.yaw()), u.id() + " from behind stool " + i);
+            }
+            for (int i = 0; i + 1 < stools.size(); i++) {
+                double gap = Math.hypot(stools.get(i).x() - stools.get(i + 1).x(), stools.get(i).z() - stools.get(i + 1).z());
+                assertTrue(gap > 0.5, u.id() + " stools " + i + " and " + (i + 1) + " are " + gap + " m apart");
+            }
+        }
+        assertEquals(2, tables);
+    }
+
+    @Test
+    void aPlayerWalksFromWhereTheyArriveToEachPokerAndRouletteTable() {
+        for (World.Usable u : world.usables()) {
+            boolean roulette = u.id().startsWith("roulette_");
+            if (!u.id().startsWith("poker_") && !roulette) continue;
             PlayerState s = new PlayerState();
             Move.place(s, world.spawn(0));
-            // the way --open=poker and the bots go: through the doorway, to behind the free chair nearest
-            double[] to = Bot.chairApproach(world, null, u, s.x, s.z);
+            // the way --open=poker (roulette) and the bots go: through the doorway, to behind the free chair
+            // (stool) nearest
+            double[] to = roulette ? Bot.stoolApproach(world, null, u, s.x, s.z) : Bot.chairApproach(world, null, u, s.x, s.z);
             Paths.Follow way = new Paths.Follow();
             PlayerInput in = new PlayerInput();
             boolean there = false;

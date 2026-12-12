@@ -9,6 +9,70 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.10.0
+
+**Roulette: the casino's two roulette tables are played, the way the poker
+tables are.**
+
+- **Sitting down.** Walk up to a roulette table and press **E** (or **X**):
+  you sit on the free stool nearest you (five stools a table), everyone sees
+  you there, and the view turns to the wheel. Table 1 takes bets of 1 to 100
+  tokens on any one spot, table 2 of 5 to 500 (walking up says which, and how
+  many are playing). **Get up** (top right) stands you up again.
+- **The layout, large.** The table's own felt fills the bottom left of the
+  screen. Point at it and the bet under the pointer lights up - a number, the
+  line between two (a split), where four meet (a corner), the edge of a row
+  (a street) or of two (a six line), the zeros' trios and the top line, the
+  dozens, the columns, red or black, odd or even, 1 to 18 or 19 to 36 - with
+  the numbers it covers lit and what it pays. A click puts a chip down there,
+  a right click takes it back.
+- **The chips.** Choose what a click puts down: a chip from the rack (1, 5,
+  25, 100 ... within the table's limits), the amount typed in, stepped with
+  **-** and **+** (or the mouse wheel), or slid. **Undo** takes the last chip
+  back, **Clear** all of them, **Same again** puts last spin's bets down
+  again, **Double** doubles what you have down. Each stool has its own colour
+  of chips, on the screen and on the table's felt, so everyone's bets can be
+  told apart.
+- **The clock, and more time.** No clock runs until the first chip goes
+  down; then 45 seconds. **Need more time** adds 30 seconds, twice a spin.
+  Press **Done betting** when you are (or **Sit this spin out**); once
+  everyone who has bet is done, the rest have 10 seconds ("Last bets!" -
+  unless one of them asked for more time), and once everyone sitting there is
+  done the ball is spun at once.
+- **The spin.** No more bets: the wheel comes up large where the betting was,
+  turning one way while the ball runs round the other, drops over the
+  diamonds, rattles over the numbers and settles in its pocket - the same on
+  every screen, and on the table itself, where the wheel turns and the ball
+  runs too. The number comes up large in the middle of the wheel with its
+  colour, odd or even, high or low; the dolly goes on it on the layout; the
+  losing chips are swept away and the winners paid.
+- **The others.** Over each player's head, their badge in their chips'
+  colour: their name, tokens, what they have down, and whether they are done;
+  each bet pops up over them as they make it ("+5 on red"), and at the end
+  what they won. Players out of sight wait at the screen's edge with an
+  arrow (while the wheel is up, those to the right line up under the
+  table's name). Along the top, the last numbers, the newest the largest.
+- **Tokens, straight.** Every chip comes out of your tokens as it goes down
+  and back in if you take it up again before the spin (getting up gives them
+  all back). A win pays the table's odds with the bet back - 35 to 1 on one
+  number, 17 to 1 a split, 11 to 1 a street or trio, 8 to 1 a corner, 6 to 1
+  the top line (0, 00, 1, 2, 3), 5 to 1 a six line, 2 to 1 a dozen or a
+  column, 1 to 1 the rest; 0 and 00 lose every outside bet. A toast says what
+  each spin won or cost. Once the ball is rolling your bets ride even if you
+  get up or leave the lobby, and a win is paid to your account all the same.
+  A player left without the table's smallest bet gets up after the spin.
+- **Bots** (`--bots=N`) come over to a roulette table a real player sits at,
+  take the stools beside them and bet a few chips each spin - mostly red or
+  black, a dozen or a column, now and then a number - done once the player is.
+- **Made by hand in 3D-Modeling**: the wheel's turning part (its numbers,
+  frets, cone and turret), the ball, the dolly and the stools' chips
+  (`poker_props.glb`, `casino_props.py`); the roulette tables' bowls,
+  diamonds and stools (`casino_room.glb`); the wheel, its bowl, the layout and
+  the chips the screen draws (`assets/casino/roulette_*.png`, `casino_art.py`).
+- `--open=roulette` (`roulette:N`, `+play`): walking to roulette table 1 (or
+  N) and sitting down; with `play`, a few bets each spin, then Done.
+- A lobby's host and players need 0.10.0 together: share a new zip.
+
 ## 0.9.1
 
 **Real playing cards: every card reads the same either way up.**
