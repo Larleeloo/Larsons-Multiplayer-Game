@@ -40,7 +40,7 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/casino.png" width="49%" alt="Inside the casino: the red carpet to the domed middle under the great chandelier, tables to either side, the cashier's cage between the two big wheels at the back">
 </p>
 <p align="center">
-  <img src="docs/arcade/poker.png" width="49%" alt="Your turn at a Texas hold'em table after the flop: the flop large in the middle under the pot, your two cards large in your hand at the bottom with what you have so far, the other players' badges over their heads and at the sides of the screen, and the betting tray: the clock, Need more time, the quick amounts, the slider, and Fold, Check and Bet 2">
+  <img src="docs/arcade/poker.png" width="49%" alt="Your turn at a Texas hold'em table after the flop: the flop large in the middle under the pot, your two cards (the ace of spades and the double-headed jack of hearts) large in your hand at the bottom with what you have so far, the other players' badges over their heads and at the sides of the screen, and the betting tray: the clock, Need more time, the quick amounts, the slider, and Fold, Check and Bet 2">
   <img src="docs/arcade/poker-table.png" width="49%" alt="A poker table from across the room at the end of a hand: seven players sitting in its armchairs, their hands on the rail, the cards on the felt, their names over their heads">
 </p>
 

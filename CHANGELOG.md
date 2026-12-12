@@ -27,7 +27,8 @@ middle one for new things to do, the first for a big change.
   screen, the cards dealt on the poker tables' felt, and the loose cards on
   the casino's other tables (`assets/casino/poker_cards.png` and
   `poker_cards_large.png`, `poker_props.glb` and `casino_room.glb`, from
-  3D-Modeling's `casino_art.py`).
+  3D-Modeling's `casino_art.py`). The README's poker picture
+  (`docs/arcade/poker.png`) is retaken with them.
 - A lobby's host and players need 0.9.1 together: share a new zip.
 
 ## 0.9.0
