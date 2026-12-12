@@ -303,6 +303,39 @@ class HoldemTest {
     }
 
     @Test
+    void moreTimeAddsToTheClockTwiceAHand() {
+        Bank b = new Bank().with(1, 100).with(2, 100);
+        Holdem t = dealt(b, 2, null);
+        assertEquals(Holdem.TURN_TIME, t.turnLength());
+        assertNotNull(t.moreTime(2, b), "only on your own turn");
+        run(t, b, Holdem.TURN_TIME - 5);
+        assertEquals(1, actorPlayer(t), "still thinking");
+        assertNull(t.moreTime(1, b));
+        assertEquals(5 + Holdem.MORE_TIME, t.left(), 0.3);
+        assertEquals(Holdem.TURN_TIME, t.turnLength(), "a clock that is not yet full again: its circle stays");
+        assertTrue(t.news().contains("more time"), t.news());
+        assertNull(t.moreTime(1, b));
+        assertEquals(5 + 2 * Holdem.MORE_TIME, t.left(), 0.3);
+        assertEquals(t.left(), t.turnLength(), 1e-9, "past a whole turn: the clock's circle is the time left");
+        assertNotNull(t.moreTime(1, b), "twice a hand at most");
+        assertEquals(Holdem.MORE_TIMES, t.seat(0).moreTime);
+        // the time asked for is used up before the clock takes the turn
+        run(t, b, 5 + 2 * Holdem.MORE_TIME - 1);
+        assertEquals(1, actorPlayer(t));
+        assertNull(t.act(1, Holdem.CALL, 0, b));
+        assertEquals(Holdem.TURN_TIME, t.turnLength(), "the next turn: a plain clock again");
+        assertEquals(Holdem.TURN_TIME, t.left(), 1e-9);
+        // the next hand: asks again
+        assertNull(t.act(2, Holdem.FOLD, 0, b));
+        assertNull(t.ready(1, true, b));
+        assertNull(t.ready(2, true, b));
+        run(t, b, Holdem.RESULTS + Holdem.COUNTDOWN + 0.5);
+        assertEquals(Holdem.Phase.PLAYING, t.phase());
+        assertEquals(0, t.seat(0).moreTime);
+        assertNull(t.moreTime(actorPlayer(t), b));
+    }
+
+    @Test
     void gettingUpMidHandFoldsAndForfeits() {
         Bank b = new Bank().with(1, 100).with(2, 100).with(3, 100);
         Holdem t = dealt(b, 3, null);

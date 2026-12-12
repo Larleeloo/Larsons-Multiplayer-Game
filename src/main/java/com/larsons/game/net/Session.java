@@ -470,6 +470,11 @@ public final class Session implements AutoCloseable {
         client.table(id, ready ? Protocol.TABLE_READY : Protocol.TABLE_NOT_READY, 0);
     }
 
+    /** More time on the player's turn at casino table {@code id} (a few times a hand). */
+    public void tableMoreTime(String id) {
+        client.table(id, Protocol.TABLE_MORE_TIME, 0);
+    }
+
     /** A move in the hand at table {@code id}: {@code casino/Holdem}'s FOLD, CHECK, CALL, RAISE (to {@code amount}), ALL_IN. */
     public void tableAct(String id, int action, long amount) {
         client.table(id, action, amount);

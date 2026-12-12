@@ -40,7 +40,7 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/casino.png" width="49%" alt="Inside the casino: the red carpet to the domed middle under the great chandelier, tables to either side, the cashier's cage between the two big wheels at the back">
 </p>
 <p align="center">
-  <img src="docs/arcade/poker.png" width="49%" alt="Sitting at a Texas hold'em table after the showdown: the five cards in the middle and the hands that were shown, face up, and the dealer's button; on the panel your two cards, the board, Neon winning 175 tokens with a full house, and Ready for the next hand">
+  <img src="docs/arcade/poker.png" width="49%" alt="Your turn at a Texas hold'em table after the flop: the flop large in the middle under the pot, your two cards large in your hand at the bottom with what you have so far, the other players' badges over their heads and at the sides of the screen, and the betting tray: the clock, Need more time, the quick amounts, the slider, and Fold, Check and Bet 2">
   <img src="docs/arcade/poker-table.png" width="49%" alt="A poker table from across the room at the end of a hand: seven players sitting in its armchairs, their hands on the rail, the cards on the felt, their names over their heads">
 </p>
 
@@ -383,12 +383,24 @@ table 2's 2 and 4, table 3's 5 and 10 (walking up to one says which).
   small and the big blind, and everyone gets two cards. Then a round of
   betting, the flop (three cards in the middle), another round, the turn, a
   round, the river, a last round and the showdown: the best five cards of
-  each player's two and the five in the middle win the pot. On your turn:
-  **Fold**, **Check** (nothing to call) or **Call**, **Bet** or **Raise** to
-  any amount from the least raise to all you have (the slider, **-** and
-  **+**, or Least, ½ pot, Pot), or **All in**. A raise must be at least the
-  last raise; someone all in for less than that does not open the betting
-  again. You have 30 seconds; then you check if you can, else fold.
+  each player's two and the five in the middle win the pot.
+- **Your turn.** A tray at the bottom right shows your clock and what it
+  costs to call. **Fold**, **Check** (nothing to call) or **Call**, and
+  **Bet** or **Raise** to any amount from the least raise to all you have:
+  pick **Min**, **½ pot**, **¾ pot**, **Pot** or **All in**, type the
+  amount, step it a big blind at a time with **-** and **+** (or the mouse
+  wheel), or slide it - the slider moves finely through small bets and
+  quickly towards all in - and the chips it makes are shown beside it. Each
+  button says what it does (**Call 4**, **Raise to 12**, **All in 79**). A
+  raise must be at least the last raise; someone all in for less than that
+  does not open the betting again.
+- **Time.** You have 45 seconds a turn; **Need more time** adds 30 seconds,
+  twice a hand (the table sees you asked). The clock ticks over the last five
+  seconds; when it runs out you check if you can, else fold.
+- **Act in advance.** While someone else is playing, choose your move ahead
+  of time - **Check / Fold**, **Check**, **Call 4**, **Call any** or
+  **Fold** - and it is made as your turn comes round, if it still stands (a
+  check is dropped when someone bets, a call when the bet goes up).
 - **Tokens, straight.** Each blind, call and raise comes out of your tokens
   as you make it, and a pot you win goes straight back in; a toast says what
   the hand cost or won you. When someone is all in, the pot is split into a
@@ -396,17 +408,27 @@ table 2's 2 and 4, table 3's 5 and 10 (walking up to one says which).
   splits a pot (an odd token to the first winner after the button); a bet
   nobody called comes back. A hand everyone else folds to is won without
   showing.
-- **What you see.** On the felt: the cards (your own face up for you alone,
-  everyone else's face down until the showdown), the flop, turn and river on
+- **What you see.** On the felt: each player's two cards face down in front
+  of them (your own too, as at a real table) until the showdown, the flop, turn and river on
   the places printed for them, the bets in chips in front of each player, the
-  pot, the dealer's button. On the screen: your two cards and the board, the
-  pot, what you have so far, who sits where with their tokens and what they
-  last did, whose turn it is and how long is left, and what just happened.
-- **Between hands** everyone says they are ready again (**Ready for the next
-  hand**). A player left with less than the big blind gets up. **Get up** in
-  the middle of a hand folds it (what you put in stays in the pot), and so
-  does leaving the lobby; **Esc** gets up between hands and opens the menu in
-  the middle of one.
+  pot, the dealer's button. On the screen: your two cards large in your hand
+  at the bottom (point at them for a closer look), with what you have so far
+  over them; the board large in the middle, each card turning over as it
+  comes, and the pot in chips with what is going on under it. Over each
+  player's head floats their badge: their name, tokens, cards while they are
+  in the hand, the dealer's button, their last move (each move pops up as it
+  is made), their bet in chips, and a bar running down on their turn; players
+  out of view wait at the side of the screen with an arrow pointing their
+  way. At the showdown the winning five cards are lifted and lit, and the
+  winners' badges glow with what they won and the cards they showed.
+- **Between hands.** **Deal me in each hand** is on from the start: you are
+  dealt into each hand as it starts. Turn it off to sit out; it turns itself
+  off when your time runs out on a turn, so you are not dealt hand after hand
+  while away. The next hand waits for everyone sitting at the table, and the
+  table says who it is waiting for. A player left with less than the big
+  blind gets up. **Get up** in the middle of a hand folds it (what you put in
+  stays in the pot), and so does leaving the lobby; **Esc** gets up between
+  hands and opens the menu in the middle of one.
 
 The bots (`--bots=N`) come over and sit down at a table a real player sits
 at, and play their hands with their own tokens - tightly, by how good their
@@ -780,7 +802,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=prizes:<kind>:<n>`, `--open=wheel:N`, `--open=wardrobe:N`, `--open=wardrobe:N:close` | The prize counter at the n-th thing of a kind (`pet`, `clothes`, `room`, `emote` ...), and with `:buy` after it (`--open=prizes:pet:0:buy`) asking the host for it at once (adopting a pet); the emote wheel pointing at its N-th emote; the wardrobe at the N-th thing in its list (0 is the skin, 2 the eyes), with `close` already close up (the head and shoulders, or the face for the face's own). |
 | `--open=walk\|run\|petting\|treat\|petcam` | In the lobby: going round in a wide circle at a walk or a run (your pet following); turned to your own pet, petting it now and then (`treat`: with a treat in hand, so it is fed); the camera close on your own pet. |
 | `--open=casino`, `--open=casino+walk` | In the lobby: walking to the casino's doorway, through it and a few steps in (with `walk`, at a walk), the way the bots go. |
-| `--open=poker`, `--open=poker:N`, `+ready`, `+play` | In the lobby: walking into the casino to poker table 1 (or N) and sitting down there; with `ready`, ready for every hand; with `play`, playing each turn too (checking, calling, folding to big bets). With `--bots=6` the bots come and sit down too, and hands are played. |
+| `--open=poker`, `--open=poker:N`, `+ready`, `+play` | In the lobby: walking into the casino to poker table 1 (or N) and sitting down there; with `ready`, dealt into every hand; with `play`, playing each turn too (checking, calling, folding to big bets). With `--bots=6` the bots come and sit down too, and hands are played. |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. The casino is 100 m away along -z: its entrance's middle is at (0, 0, -86) and its own (x, z) is at (x, z - 100) (`--camera=0,1.75,-95,0,-3` looks from inside it out through its entrance). |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
 
@@ -798,7 +820,7 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 | `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
 | `casino_room.glb` | `casino_room.py` (`casino_art.py` paints its textures) | The casino: its hall, tables, slot machines, wheels, cage, bar and stage, about 90,000 triangles, with its own markers and lamps (a `SEAT_` marker on each poker chair). |
-| `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck, also kept as `assets/casino/poker_cards.png` for the poker panel) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. |
+| `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck; the poker screen draws the same deck painted four times the size, `assets/casino/poker_cards_large.png`) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. |
 | `pets/pet_<kind>_<n>.glb` (`pet_puppy_0.glb` ... `pet_alien_19.glb`, 55 in all) | `lobby_pets.py` (with `pets_*.py`) | The pets, one file a breed, colour or pattern (`n` counts from 0 in the prize counter's order): about 10,000 triangles each, skinned, with their walk, run, sprint, idle, sit, lie and jump (and, for the puppies and kittens, happy and eat), and their speeds and size in the armature's extras. |
 
 Each is also saved there as a `.blend`, to open and change in Blender. After
@@ -982,8 +1004,9 @@ The tests run a host and players on real sockets on the test machine.
   game was doing (`logs/`).
 - **The code.** The arcade is `mp/` (the loop and its screens: `Arcade`,
   `LaunchScreen`, `HostScreen`, `JoinScreen`, `ConnectingScreen` (signing
-  in), `ServerScreen`, `LobbyScreen`, `CabinetPanel`, `HoldemPanel`,
-  `WardrobeScreen`, `ArcadeSettings`; the characters and their clothes:
+  in), `ServerScreen`, `LobbyScreen`, `CabinetPanel`, `HoldemPanel` (with
+  `TableArt`, its cards, chips and badges, and `Betting`, its quick amounts,
+  slider and moves made in advance), `WardrobeScreen`, `ArcadeSettings`; the characters and their clothes:
   `Avatar`, `Cosmetics`, `Crowd`; the room: `Stage`, `RoomLayout`, `Assets`,
   `TableProps` (the cards and chips on the poker tables); `Bot`, `Paths` (the
   bots' way round things), `DedicatedServer`), the networking is `net/`, the

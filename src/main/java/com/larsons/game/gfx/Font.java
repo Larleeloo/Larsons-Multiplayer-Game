@@ -18,7 +18,7 @@ import java.util.Map;
 public final class Font implements AutoCloseable {
 
     /** Beyond ASCII: the handful of symbols the UI uses, when the font has them. */
-    private static final String EXTRA = "·—–←→↑↓°×•▶◀✓…♪";
+    private static final String EXTRA = "·—–←→↑↓°×•▶◀✓…♪½¾♠♥♦♣";
 
     private record Glyph(float u0, float v0, float u1, float v1, float w, float h, float advance) {}
 

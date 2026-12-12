@@ -155,7 +155,7 @@ final class LobbyScreen extends Screen {
 
     @Override
     public int toastRoom() {
-        return holdemPanel != null ? 3 : underPanel() ? 2 : 4;
+        return holdemPanel != null || underPanel() ? 2 : 4;
     }
 
     /** Where the panel up (a cabinet's, the jukebox's) ends, or the screen's foot with none. */
@@ -852,9 +852,12 @@ final class LobbyScreen extends Screen {
                 float[] at = stg.camera.project(seen[0], seen[1] + over, seen[2], w, h);
                 if (at == null || at[2] > 1) continue;
                 float a = (float) Math.max(0.25, Math.min(1, 1.6 - dist / 14));
-                float nw = Plates.width(ui.small, p.name);
-                Plates.draw(ui, ui.small, p.name, Plates.of(p.look), at[0] - nw / 2, at[1] - 22, nw, 22, a,
-                        Theme.ITEM_SELECTED);
+                // (at the poker table, the table's badge over each player there says their name)
+                if (holdemPanel == null || !holdemPanel.drawsName(p.id)) {
+                    float nw = Plates.width(ui.small, p.name);
+                    Plates.draw(ui, ui.small, p.name, Plates.of(p.look), at[0] - nw / 2, at[1] - 22, nw, 22, a,
+                            Theme.ITEM_SELECTED);
+                }
                 Session.Line said = null;
                 for (int i = lines.size() - 1; i >= 0; i--) {
                     Session.Line l = lines.get(i);
@@ -982,7 +985,9 @@ final class LobbyScreen extends Screen {
 
     /** The chat: the last few lines, fading; all of them, and a line to type, while it is open. */
     private void chatBox(Session s, List<Session.Line> lines, long now) {
-        float w = Math.min(560, ui.width() * 0.42f), x = 16, foot = ui.height() - 52;
+        // (narrower at a poker table: the player's own cards are at the foot, a little left of the middle)
+        float w = holdemPanel != null ? Math.min(420, ui.width() * 0.32f) : Math.min(560, ui.width() * 0.42f), x = 16,
+                foot = ui.height() - 52;
         LobbySettings ls = arcade.lobby();
         int most = chatOpen ? 14 : 7;
         List<Session.Line> show = new ArrayList<>();
