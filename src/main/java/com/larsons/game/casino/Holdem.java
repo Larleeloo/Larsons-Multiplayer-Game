@@ -19,8 +19,10 @@ import java.util.random.RandomGenerator;
  *   <li><b>The hand.</b> The button moves on, the two after it post the
  *       blinds (heads up, the button is the small blind), two cards each, and
  *       the betting goes round: before the flop, after it, after the turn and
- *       after the river. Each player has {@link #TURN_TIME} seconds to act; then
- *       they check if they can, else fold. A raise must be at least the last
+ *       after the river. Each player has {@link #TURN_TIME} seconds to act -
+ *       {@link #MORE_TIME} more each time they ask for it ({@link #moreTime}),
+ *       up to {@link #MORE_TIMES} times a hand; then they check if they can,
+ *       else fold. A raise must be at least the last
  *       raise (or all in): an all-in short of that does not open the betting
  *       again for those who had acted. When the betting is done with only one
  *       player left who could still bet, the rest of the cards are dealt out.</li>
@@ -49,8 +51,11 @@ public final class Holdem {
     /** Seats round one table. */
     public static final int SEATS = 9;
     /** Seconds: the countdown, a player's turn, the cards between streets (and when they are dealt out), the results. */
-    public static final double COUNTDOWN = 3, TURN_TIME = 30, STREET_PAUSE = 0.8, RUN_OUT_PAUSE = 1.5,
+    public static final double COUNTDOWN = 3, TURN_TIME = 45, STREET_PAUSE = 0.8, RUN_OUT_PAUSE = 1.5,
             RESULTS = 5, SHOWDOWN_RESULTS = 8;
+    /** "Need more time": the seconds it adds to a player's turn, and how many times a hand they may ask. */
+    public static final double MORE_TIME = 30;
+    public static final int MORE_TIMES = 2;
 
     /** What the host's accounts do for a table. */
     public interface Bank {
@@ -87,12 +92,15 @@ public final class Holdem {
         public long won, refunded;
         public boolean shown, winner;
         public int hand = -1;
+        /** How many times they have asked for more time this hand ({@link #MORE_TIMES} at most). */
+        public int moreTime;
         boolean acted;
         int actedAt;
 
         void clearHand() {
             inHand = folded = allIn = left = false;
             bet = put = won = refunded = 0;
+            moreTime = 0;
             cards[0] = cards[1] = Cards.NONE;
             last = NONE;
             lastAmount = 0;
@@ -113,6 +121,8 @@ public final class Holdem {
     private Phase phase = Phase.WAITING;
     private int street = PREFLOP;
     private double left, pause;
+    /** The turn's whole length so far (its clock's full circle): {@link #TURN_TIME}, longer with more time asked. */
+    private double turnLength = TURN_TIME;
     private int hand, button = -1, actor = -1;
     private long currentBet, lastRaise;
     private int raiseCount;
@@ -265,6 +275,26 @@ public final class Holdem {
         return null;
     }
 
+    /**
+     * {@code player} needs more time on their turn: {@link #MORE_TIME} more seconds on its clock, up to
+     * {@link #MORE_TIMES} times a hand. Null, or why they cannot have it.
+     */
+    public String moreTime(int player, Bank bank) {
+        int i = seatOf(player);
+        if (i < 0) return "Sit down first.";
+        if (phase != Phase.PLAYING || pause > 0 || i != actor) return "It isn't your turn.";
+        Seat s = seats[i];
+        if (s.moreTime >= MORE_TIMES) {
+            return "You've had all the extra time there is this hand (" + MORE_TIMES + " times).";
+        }
+        s.moreTime++;
+        left += MORE_TIME;
+        turnLength = Math.max(turnLength, left);
+        news = bank.name(player) + " asks for more time";
+        changed = true;
+        return null;
+    }
+
     private void call(Seat s, long stack, long toCall, String name, Bank bank) {
         if (toCall == 0) {
             s.last = CHECK;
@@ -379,8 +409,14 @@ public final class Holdem {
                 + " post the blinds";
         changed = true;
         actor = nextToAct(bb);
-        left = TURN_TIME;
+        turnBegins();
         if (actor < 0) roundDone(bank);
+    }
+
+    /** A turn's clock starts: {@link #TURN_TIME} on it. */
+    private void turnBegins() {
+        left = TURN_TIME;
+        turnLength = TURN_TIME;
     }
 
     private void blind(Seat s, long amount, int kind, Bank bank) {
@@ -444,7 +480,7 @@ public final class Holdem {
             roundDone(bank);
         } else {
             actor = n;
-            left = TURN_TIME;
+            turnBegins();
         }
     }
 
@@ -500,7 +536,7 @@ public final class Holdem {
         };
         changed = true;
         actor = nextToAct(button);
-        left = TURN_TIME;
+        turnBegins();
         if (actor < 0) roundDone(bank);
     }
 
@@ -699,6 +735,11 @@ public final class Holdem {
     /** Seconds left of the countdown, the turn or the results. */
     public double left() {
         return Math.max(0, left);
+    }
+
+    /** The turn's whole length (its clock's full circle): {@link #TURN_TIME}, or longer with more time asked. */
+    public double turnLength() {
+        return turnLength;
     }
 
     /** Whether the cards between betting rounds are on their way (nobody's turn). */

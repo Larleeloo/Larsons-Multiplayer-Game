@@ -1320,7 +1320,7 @@ public final class Server implements AutoCloseable {
     /** How far from a table's middle a player may be to sit down at it (metres). */
     static final double TABLE_REACH = 4.5;
 
-    /** {@code p} asks table {@code id}: to sit, get up, be ready, or a move in the hand. */
+    /** {@code p} asks table {@code id}: to sit, get up, be ready, more time, or a move in the hand. */
     private void tableAsk(Player p, String id, int action, long amount) {
         Holdem t = tables.get(id);
         if (t == null) return;
@@ -1332,6 +1332,11 @@ public final class Server implements AutoCloseable {
             case Protocol.TABLE_READY, Protocol.TABLE_NOT_READY -> {
                 if (!id.equals(p.table)) return;
                 String why = t.ready(p.id, action == Protocol.TABLE_READY, tableBank);
+                if (why != null) notice(p, why);
+            }
+            case Protocol.TABLE_MORE_TIME -> {
+                if (!id.equals(p.table)) return;
+                String why = t.moreTime(p.id, tableBank);
                 if (why != null) notice(p, why);
             }
             case Holdem.FOLD, Holdem.CHECK, Holdem.CALL, Holdem.RAISE, Holdem.ALL_IN -> {
@@ -1448,7 +1453,7 @@ public final class Server implements AutoCloseable {
             }
             Player sp = players.get(s.player);
             seats.add(new Protocol.TableSeat(i, s.player, flags, s.bet, s.put, sp == null ? 0 : sp.account.tokens(),
-                    c0, c1, s.last, s.lastAmount, s.won, s.shown ? s.hand : -1));
+                    c0, c1, s.last, s.lastAmount, s.won, s.shown ? s.hand : -1, Holdem.MORE_TIMES - s.moreTime));
         }
         List<Protocol.TablePot> pots = new ArrayList<>();
         for (Holdem.Pot pot : t.pots()) {
@@ -1457,8 +1462,8 @@ public final class Server implements AutoCloseable {
             pots.add(new Protocol.TablePot(pot.amount(), mask));
         }
         return new Protocol.TableState(t.id(), t.label(), t.small(), t.big(), t.phase().ordinal(), t.street(), t.left(),
-                t.dealing(), t.hand(), t.button(), t.actor(), t.currentBet(), t.minRaiseTo(), t.pot(), t.board(), seats,
-                Protocol.cleanChat(t.news()), pots);
+                t.turnLength(), t.dealing(), t.hand(), t.button(), t.actor(), t.currentBet(), t.minRaiseTo(), t.pot(),
+                t.board(), seats, Protocol.cleanChat(t.news()), pots);
     }
 
     private void chat(Player p, String text) {

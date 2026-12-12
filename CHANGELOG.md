@@ -9,6 +9,56 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.9.0
+
+**The poker tables, made over: your cards big, the players round the table,
+a new way to bet, and more time when you need it.**
+
+- **Your cards, big.** Your two cards come into your hand at the bottom of
+  the screen, large and fanned, turning over as they are dealt (point at
+  them to lift them for a closer look); what you have so far ("Pair of
+  threes") sits over them. The flop, the turn and the river land large in
+  the middle of the screen, each turning over as it comes. At the showdown
+  the five cards that win are lifted and lit in gold, the rest dimmed. The
+  deck is painted again at four times the size for it
+  (`assets/casino/poker_cards_large.png`). On the felt your two cards now lie
+  face down like everyone else's, as at a real table, until the showdown.
+- **The players round the table.** The list of seats is gone: each player's
+  badge floats over their head where they sit - their name (or prize
+  nameplate), their tokens, two small card backs while they are in the
+  hand, the dealer's button, and what they last did. A move pops up over
+  them as they make it ("Raise to 12", "Fold"), their bet sits under them
+  in chips, and a bar runs down while it is their turn. Players out of view
+  wait at the side of the screen with an arrow pointing their way. The
+  winner's badge glows gold with what they won and the cards they showed;
+  so does everyone's who showed.
+- **The pot in the middle**, in chips, with what is going on under it
+  ("Flop · Neon's turn", "Joy raises to 12"); at the end of the hand who won
+  what, and with which hand.
+- **Betting, made over.** On your turn a tray at the bottom right: your
+  clock, what it costs to call, then quick amounts - **Min**, **½ pot**,
+  **¾ pot**, **Pot** and **All in** - the chips your bet makes, the amount
+  (type one in), **-** and **+** a big blind at a time (or the mouse wheel),
+  and a slider that moves finely through small bets and quickly towards all
+  in. Then **Fold**, **Check** or **Call 4**, and **Bet 10**, **Raise to
+  12** or **All in 79**: each button says what it does.
+- **Act in advance.** While someone else is playing, choose your move ahead
+  of time: **Check / Fold**, **Check**, **Call 4**, **Call any** or
+  **Fold**. It is made as your turn comes round, if it still stands (a
+  check is dropped when someone bets, a call when the bet goes up).
+- **More time.** A turn is 45 seconds now (it was 30), and **Need more
+  time** adds 30 seconds, twice a hand; everyone at the table sees you asked.
+  The clock ticks over the last five seconds.
+- **Deal me in each hand**, on from the start: you are dealt into each hand
+  as it starts, with no Ready to press every time; turn it off to sit out.
+  When your time runs out on a turn it turns itself off, so someone who has
+  walked away isn't dealt hand after hand to time out on; as before, the
+  next hand waits for everyone sitting at the table, and the table says who
+  it is waiting for ("Waiting for Neon to be dealt in") until they press
+  **Deal me in** or get up.
+- **Fixed:** the ½ in "½ pot" showed as a question mark.
+- A lobby's host and players need 0.9.0 together: share a new zip.
+
 ## 0.8.0
 
 **Larson's v2 characters, with faces to choose: eye shapes, chins and facial

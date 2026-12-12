@@ -19,8 +19,9 @@ import java.util.function.Predicate;
  * in the middle of the felt, each player's two in front of their chair, the
  * bets and the pot in chips, and the dealer's button.
  *
- * <p>A player's own two cards lie face up for them alone; everyone else sees
- * their backs until the showdown shows them. A folded hand is gone (into the
+ * <p>Every player's two cards lie face down in front of them - their own too:
+ * they see those big in their hand on the screen ({@link HoldemPanel}) - until
+ * the showdown turns them up. A folded hand is gone (into the
  * muck). The pot sits between the cards and the dealer's tray; when the hand is
  * over, what each winner won sits in front of them instead. A card slides in
  * from the dealer's spot the first time it is seen.
@@ -89,7 +90,10 @@ final class TableProps {
             bets += seat.bet();
             if (live && seat.has(Protocol.SEAT_IN_HAND) && !seat.has(Protocol.SEAT_FOLDED)) {
                 double cx = chair.x() + sx * CARDS_IN, cz = chair.z() + sz * CARDS_IN;
-                int[] two = {seat.card0(), seat.card1()};
+                // (the player's own face down too, as at a real table, until shown)
+                boolean down = seat.player() == me && !seat.has(Protocol.SEAT_SHOWN);
+                int[] two = {down && Cards.real(seat.card0()) ? Cards.HIDDEN : seat.card0(),
+                        down && Cards.real(seat.card1()) ? Cards.HIDDEN : seat.card1()};
                 for (int k = 0; k < 2; k++) {
                     if (two[k] == Cards.NONE) continue;
                     double side = k == 0 ? 0.034 : -0.034;

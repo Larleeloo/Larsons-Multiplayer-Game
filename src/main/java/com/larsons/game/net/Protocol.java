@@ -70,7 +70,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 6;
+    public static final int VERSION = 7;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -367,8 +367,12 @@ public final class Protocol {
 
     // ------------------------------------------------------------------ the casino's tables
 
-    /** What a player asks of a table ({@link #table}): sit down (in the chair nearest them), get up, be ready or not. */
-    public static final int TABLE_SIT = 10, TABLE_LEAVE = 11, TABLE_READY = 12, TABLE_NOT_READY = 13;
+    /**
+     * What a player asks of a table ({@link #table}): sit down (in the chair nearest them), get up, be ready or
+     * not, more time on their turn.
+     */
+    public static final int TABLE_SIT = 10, TABLE_LEAVE = 11, TABLE_READY = 12, TABLE_NOT_READY = 13,
+            TABLE_MORE_TIME = 14;
     // (and a move in the hand: casino/Holdem's FOLD 1, CHECK 2, CALL 3, RAISE 4 to the amount, ALL_IN 5)
 
     /** A player's ask of table {@code id}: one of {@link #TABLE_SIT}..., or a move in the hand with its amount. */
@@ -384,11 +388,12 @@ public final class Protocol {
      * One taken seat at a table: which ({@code index}, 0-8), who ({@code player}), how they stand
      * ({@code flags}: {@link #SEAT_READY}...), their bet this round and all they put in this hand, the
      * tokens they have (what they can still bet), their two cards ({@code casino/Cards}: hidden but
-     * to them, until shown), what they last did and how much, and at the end what they won and their
-     * hand ({@code casino/HandRank}, -1: none shown).
+     * to them, until shown), what they last did and how much, at the end what they won and their
+     * hand ({@code casino/HandRank}, -1: none shown), and how many more times this hand they may ask
+     * for more time on their turn.
      */
     public record TableSeat(int index, int player, int flags, long bet, long put, long tokens, int card0, int card1,
-                            int last, long lastAmount, long won, int hand) {
+                            int last, long lastAmount, long won, int hand, int more) {
         public boolean has(int flag) {
             return (flags & flag) != 0;
         }
@@ -399,24 +404,26 @@ public final class Protocol {
 
     /**
      * How a table stands, as one player is told it: its blinds, its phase ({@code Holdem.Phase}) and
-     * the betting round, seconds left (of the countdown, the turn, the results), whether the next cards
-     * are on their way, the hand's number, the button's seat and whose turn it is (-1: nobody's), the
-     * bet to match and the least raise, the pot, the cards on the table, the seats taken, what just
-     * happened, and at the end the pots and who won them.
+     * the betting round, seconds left (of the countdown, the turn, the results) and the turn's whole
+     * length (its clock's full circle), whether the next cards are on their way, the hand's number, the
+     * button's seat and whose turn it is (-1: nobody's), the bet to match and the least raise, the pot,
+     * the cards on the table, the seats taken, what just happened, and at the end the pots and who won
+     * them.
      */
     public record TableState(String id, String label, long small, long big, int phase, int street, double left,
-                             boolean dealing, int hand, int button, int actor, long currentBet, long minRaiseTo,
-                             long pot, int[] board, List<TableSeat> seats, String news, List<TablePot> pots) {
+                             double turn, boolean dealing, int hand, int button, int actor, long currentBet,
+                             long minRaiseTo, long pot, int[] board, List<TableSeat> seats, String news,
+                             List<TablePot> pots) {
         public byte[] encode() {
             Wire.Writer w = new Wire.Writer(256 + seats.size() * 64).str(id, 64).str(label, 120).i64(small).i64(big)
-                    .u8(phase).u8(street).i16((int) Math.round(Math.max(0, Math.min(655, left)) * 100))
+                    .u8(phase).u8(street).i16(seconds(left)).i16(seconds(turn))
                     .bool(dealing).i32(hand).u8(button + 1).u8(actor + 1).i64(currentBet).i64(minRaiseTo).i64(pot)
                     .u8(board.length);
             for (int c : board) w.u8(c);
             w.u8(seats.size());
             for (TableSeat s : seats) {
                 w.u8(s.index).u8(s.player).u8(s.flags).i64(s.bet).i64(s.put).i64(s.tokens).u8(s.card0).u8(s.card1)
-                        .u8(s.last).i64(s.lastAmount).i64(s.won).i32(s.hand);
+                        .u8(s.last).i64(s.lastAmount).i64(s.won).i32(s.hand).u8(Math.max(0, Math.min(255, s.more)));
             }
             w.str(news, MAX_TEXT).u8(pots.size());
             for (TablePot p : pots) w.i64(p.amount).i16(p.winners);
@@ -427,7 +434,7 @@ public final class Protocol {
             String id = r.str(64), label = r.str(120);
             long small = r.i64(), big = r.i64();
             int phase = r.u8(), street = r.u8();
-            double left = r.u16() / 100.0;
+            double left = r.u16() / 100.0, turn = r.u16() / 100.0;
             boolean dealing = r.bool();
             int hand = r.i32(), button = r.u8() - 1, actor = r.u8() - 1;
             long currentBet = r.i64(), minRaise = r.i64(), pot = r.i64();
@@ -440,15 +447,20 @@ public final class Protocol {
             List<TableSeat> seats = new ArrayList<>(n);
             for (int i = 0; i < n; i++) {
                 seats.add(new TableSeat(r.u8(), r.u8(), r.u8(), r.i64(), r.i64(), r.i64(), r.u8(), r.u8(), r.u8(),
-                        r.i64(), r.i64(), r.i32()));
+                        r.i64(), r.i64(), r.i32(), r.u8()));
             }
             String news = r.str(MAX_TEXT);
             int np = r.u8();
             if (np > 9) throw new Wire.Malformed("more than nine pots");
             List<TablePot> pots = new ArrayList<>(np);
             for (int i = 0; i < np; i++) pots.add(new TablePot(r.i64(), r.u16()));
-            return new TableState(id, label, small, big, phase, street, left, dealing, hand, button, actor, currentBet,
-                    minRaise, pot, board, seats, news, pots);
+            return new TableState(id, label, small, big, phase, street, left, turn, dealing, hand, button, actor,
+                    currentBet, minRaise, pot, board, seats, news, pots);
+        }
+
+        /** Seconds as the wire carries them: hundredths, up to 655 s. */
+        private static int seconds(double s) {
+            return (int) Math.round(Math.max(0, Math.min(655, s)) * 100);
         }
 
         /** The seat {@code player} sits in, or null. */

@@ -118,8 +118,18 @@ class TablesTest {
         assertNotEquals(mine.card0(), bobsOwn.card0());
         assertEquals(3, sa.pot(), "the blinds");
 
-        // whoever is to act folds: the other wins the blinds
+        // whoever is to act asks for more time: the clock goes past a whole turn, an ask fewer left this hand
         Session first = sa.actor() == mine.index() ? ann : bob;
+        assertEquals(Holdem.TURN_TIME, sa.turn(), 1e-9);
+        assertEquals(Holdem.MORE_TIMES, sa.seat(sa.actor()).more());
+        first.tableMoreTime("poker_1");
+        run(3, () -> ann.table("poker_1").state().left() > Holdem.TURN_TIME, ann, bob);
+        Protocol.TableState longer = ann.table("poker_1").state();
+        assertTrue(longer.turn() > Holdem.TURN_TIME && longer.turn() >= longer.left() - 0.01, longer.turn() + "");
+        assertEquals(Holdem.MORE_TIMES - 1, longer.seat(longer.actor()).more());
+        assertTrue(longer.news().contains("asks for more time"), longer.news());
+
+        // then folds: the other wins the blinds
         first.tableAct("poker_1", Holdem.FOLD, 0);
         run(5, () -> ann.table("poker_1").state().phase() == Holdem.Phase.RESULTS.ordinal(), ann, bob);
         run(3, () -> ann.wallet().tokens() + bob.wallet().tokens() == before, ann, bob);
