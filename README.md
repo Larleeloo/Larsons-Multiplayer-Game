@@ -40,7 +40,7 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/casino.png" width="49%" alt="Inside the casino: the red carpet to the domed middle under the great chandelier, tables to either side, the cashier's cage between the two big wheels at the back">
 </p>
 <p align="center">
-  <img src="docs/arcade/poker.png" width="49%" alt="Your turn at a Texas hold'em table after the flop: the flop large in the middle under the pot, your two cards large in your hand at the bottom with what you have so far, the other players' badges over their heads and at the sides of the screen, and the betting tray: the clock, Need more time, the quick amounts, the slider, and Fold, Check and Bet 2">
+  <img src="docs/arcade/poker.png" width="49%" alt="Your turn at a Texas hold'em table after the flop: the flop large in the middle under the pot, your two cards (the ace of spades and the double-headed jack of hearts) large in your hand at the bottom with what you have so far, the other players' badges over their heads and at the sides of the screen, and the betting tray: the clock, Need more time, the quick amounts, the slider, and Fold, Check and Bet 2">
   <img src="docs/arcade/poker-table.png" width="49%" alt="A poker table from across the room at the end of a hand: seven players sitting in its armchairs, their hands on the rail, the cards on the felt, their names over their heads">
 </p>
 
@@ -820,7 +820,7 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 | `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
 | `casino_room.glb` | `casino_room.py` (`casino_art.py` paints its textures) | The casino: its hall, tables, slot machines, wheels, cage, bar and stage, about 90,000 triangles, with its own markers and lamps (a `SEAT_` marker on each poker chair). |
-| `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck; the poker screen draws the same deck painted four times the size, `assets/casino/poker_cards_large.png`) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. |
+| `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck; the poker screen draws the same deck painted four times the size, `assets/casino/poker_cards_large.png`) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. The cards are laid out as real ones are, so they read either way up: the rank and suit in two corners (the far one upside down), the lower half's pips upside down, the jacks, queens and kings double-headed. |
 | `pets/pet_<kind>_<n>.glb` (`pet_puppy_0.glb` ... `pet_alien_19.glb`, 55 in all) | `lobby_pets.py` (with `pets_*.py`) | The pets, one file a breed, colour or pattern (`n` counts from 0 in the prize counter's order): about 10,000 triangles each, skinned, with their walk, run, sprint, idle, sit, lie and jump (and, for the puppies and kittens, happy and eat), and their speeds and size in the armature's extras. |
 
 Each is also saved there as a `.blend`, to open and change in Blender. After

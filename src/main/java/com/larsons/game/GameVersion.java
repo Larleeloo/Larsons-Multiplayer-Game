@@ -18,7 +18,7 @@ public final class GameVersion {
     private GameVersion() {}
 
     /** This version, as {@code major.minor.patch}. */
-    public static final String NUMBER = "0.9.0";
+    public static final String NUMBER = "0.9.1";
 
     /** "v0.4.0", as the screens show it. */
     public static String label() {

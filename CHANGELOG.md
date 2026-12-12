@@ -9,6 +9,28 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.9.1
+
+**Real playing cards: every card reads the same either way up.**
+
+- **The cards are laid out as real ones are.** Each card has its rank and
+  suit in the top left corner and again, upside down, in the bottom right,
+  so it reads the same whichever way round it lies - the cards in front of
+  the players across the table too. The pips sit where a real deck's do,
+  those in the lower half upside down, and each ace has one big pip.
+- **The jacks, queens and kings are double-headed**: the top half of the
+  court drawn again, upside down, below a line across the middle. Kings are
+  crowned and bearded and hold a sword, queens hold a rose, jacks wear a
+  feathered cap and hold a halberd, and each suit's courts have colours of
+  their own.
+- The same faces everywhere a card is seen: your hand and the board on the
+  screen, the cards dealt on the poker tables' felt, and the loose cards on
+  the casino's other tables (`assets/casino/poker_cards.png` and
+  `poker_cards_large.png`, `poker_props.glb` and `casino_room.glb`, from
+  3D-Modeling's `casino_art.py`). The README's poker picture
+  (`docs/arcade/poker.png`) is retaken with them.
+- A lobby's host and players need 0.9.1 together: share a new zip.
+
 ## 0.9.0
 
 **The poker tables, made over: your cards big, the players round the table,
