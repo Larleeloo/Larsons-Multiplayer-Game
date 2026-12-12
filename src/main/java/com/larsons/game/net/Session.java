@@ -58,6 +58,22 @@ public final class Session implements AutoCloseable {
         }
     }
 
+    /** A roulette table as last heard, and when ({@link System#nanoTime}): its seconds left count down from then. */
+    public record Wheel(Protocol.WheelState state, long heard) {
+        /** Seconds left of its clock, its spin or its results now. */
+        public double left() {
+            return Math.max(0, state.left() - (System.nanoTime() - heard) / 1e9);
+        }
+
+        /** The stool {@code id} sits on, or null. */
+        public Protocol.WheelSeat seatOf(int id) {
+            return state.seatOf(id);
+        }
+    }
+
+    /** One of the player's asks of a roulette table the host has not said it heard yet: its number, what, where, how much. */
+    record WheelAsk(int ask, int action, int spot, long amount) {}
+
     /** Someone in the lobby. */
     public static final class Person {
         public final int id;
@@ -115,6 +131,11 @@ public final class Session implements AutoCloseable {
     private final List<Protocol.Wallet> walletNews = new ArrayList<>();
     private final Map<String, Cabinet> cabinets = new LinkedHashMap<>();
     private final Map<String, Table> tables = new LinkedHashMap<>();
+    private final Map<String, Wheel> wheels = new LinkedHashMap<>();
+    /** The player's asks of roulette table {@link #wheelAsked} the host has not heard yet, oldest first; the last ask's number. */
+    private final List<WheelAsk> wheelAsks = new ArrayList<>();
+    private String wheelAsked;
+    private int askNumber;
     private Protocol.Unlocks unlocks;
     private Owned owned = Owned.NOTHING;
     private int unlocksSeen;
@@ -212,6 +233,14 @@ public final class Session implements AutoCloseable {
                 }
             }
             case Client.TableChanged t -> tables.put(t.state().id(), new Table(t.state(), t.received()));
+            case Client.WheelChanged w -> {
+                wheels.put(w.state().id(), new Wheel(w.state(), w.received()));
+                if (w.state().id().equals(wheelAsked)) {
+                    Protocol.WheelSeat mine = w.state().seatOf(myId);
+                    if (mine == null) wheelAsks.clear();
+                    else wheelAsks.removeIf(a -> heard(mine.heard(), a.ask()));
+                }
+            }
             case Client.MatchChanged m -> {
                 if (m.state().seats().isEmpty()) cabinets.remove(m.state().cabinet());
                 else cabinets.put(m.state().cabinet(), new Cabinet(m.state(), m.received()));
@@ -478,6 +507,115 @@ public final class Session implements AutoCloseable {
     /** A move in the hand at table {@code id}: {@code casino/Holdem}'s FOLD, CHECK, CALL, RAISE (to {@code amount}), ALL_IN. */
     public void tableAct(String id, int action, long amount) {
         client.table(id, action, amount);
+    }
+
+    /** Every roulette table, as last heard, by its id. */
+    public Map<String, Wheel> wheels() {
+        return Collections.unmodifiableMap(wheels);
+    }
+
+    /** Roulette table {@code id}, or null (none heard of). */
+    public Wheel wheel(String id) {
+        return wheels.get(id);
+    }
+
+    /** The roulette table the player sits at, or null. */
+    public Wheel myWheel() {
+        for (Wheel w : wheels.values()) if (w.seatOf(myId) != null) return w;
+        return null;
+    }
+
+    /** Put {@code amount} tokens on {@code spot} ({@code casino/Wheel}) at roulette table {@code id}. */
+    public void wheelBet(String id, int spot, long amount) {
+        wheelAsk(id, Protocol.WHEEL_BET, spot, amount);
+    }
+
+    /** Take {@code amount} tokens back off {@code spot} at roulette table {@code id} (0: all of them). */
+    public void wheelTake(String id, int spot, long amount) {
+        wheelAsk(id, Protocol.WHEEL_TAKE, spot, amount);
+    }
+
+    /** Take every chip of the player's back at roulette table {@code id}. */
+    public void wheelClear(String id) {
+        wheelAsk(id, Protocol.WHEEL_CLEAR, 0, 0);
+    }
+
+    /** The same bets as last spin, again, at roulette table {@code id}. */
+    public void wheelSameAgain(String id) {
+        wheelAsk(id, Protocol.WHEEL_SAME_AGAIN, 0, 0);
+    }
+
+    /** Double every bet the player has down at roulette table {@code id}. */
+    public void wheelDouble(String id) {
+        wheelAsk(id, Protocol.WHEEL_DOUBLE, 0, 0);
+    }
+
+    /** Done betting this spin at roulette table {@code id} (or not after all). */
+    public void wheelDone(String id, boolean done) {
+        client.wheel(id, done ? Protocol.WHEEL_DONE : Protocol.WHEEL_NOT_DONE, 0, 0, 0);
+    }
+
+    /** More time on the clock at roulette table {@code id} (a few times a spin). */
+    public void wheelMoreTime(String id) {
+        client.wheel(id, Protocol.WHEEL_MORE_TIME, 0, 0, 0);
+    }
+
+    private void wheelAsk(String id, int action, int spot, long amount) {
+        askNumber = (askNumber % 0xFFFF) + 1;
+        if (!id.equals(wheelAsked)) {
+            wheelAsks.clear();
+            wheelAsked = id;
+        }
+        wheelAsks.add(new WheelAsk(askNumber, action, spot, amount));
+        while (wheelAsks.size() > 64) wheelAsks.remove(0);
+        client.wheel(id, action, spot, amount, askNumber);
+    }
+
+    /** Whether the host, having heard up to ask {@code heard}, has heard ask {@code ask} (the numbers go round at 65535). */
+    static boolean heard(int heard, int ask) {
+        int d = (ask - heard) & 0xFFFF;
+        return d == 0 || d > 0x8000;
+    }
+
+    /**
+     * The player's own chips at roulette table {@code id}, by spot, as they will be once the host has heard what
+     * they asked: what it last said, with their asks since put on top - so a chip shows the moment it goes down
+     * (and goes again if the host says no).
+     */
+    public Map<Integer, Long> myBets(String id) {
+        Map<Integer, Long> bets = new LinkedHashMap<>();
+        Wheel w = wheels.get(id);
+        Protocol.WheelSeat s = w == null ? null : w.seatOf(myId);
+        if (s == null) return bets;
+        for (Protocol.WheelBet b : s.bets()) bets.put(b.spot(), b.amount());
+        if (!id.equals(wheelAsked)) return bets;
+        long least = w.state().least(), most = w.state().most();
+        for (WheelAsk a : wheelAsks) {
+            switch (a.action()) {
+                case Protocol.WHEEL_BET -> {
+                    if (a.amount() < least) break;
+                    long on = bets.getOrDefault(a.spot(), 0L);
+                    if (on == 0 && bets.size() >= Protocol.WHEEL_MOST_BETS) break;
+                    bets.put(a.spot(), Math.max(on, Math.min(most, on + a.amount())));
+                }
+                case Protocol.WHEEL_TAKE -> {
+                    long on = bets.getOrDefault(a.spot(), 0L);
+                    long back = a.amount() <= 0 || a.amount() >= on ? on : a.amount();
+                    if (on - back > 0 && on - back < least) back = on;
+                    if (back >= on) bets.remove(a.spot());
+                    else bets.put(a.spot(), on - back);
+                }
+                case Protocol.WHEEL_CLEAR -> bets.clear();
+                case Protocol.WHEEL_DOUBLE -> bets.replaceAll((k, v) -> Math.max(v, Math.min(most, v * 2)));
+                default -> { /* the same again: shown once the host has put them down */ }
+            }
+        }
+        return bets;
+    }
+
+    /** Whether the player has asked anything of roulette table {@code id} the host has not answered yet. */
+    public boolean wheelAsking(String id) {
+        return id.equals(wheelAsked) && !wheelAsks.isEmpty();
     }
 
     /** Sit down at cabinet {@code id}'s game. */

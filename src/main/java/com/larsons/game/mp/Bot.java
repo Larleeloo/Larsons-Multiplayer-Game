@@ -3,6 +3,8 @@ package com.larsons.game.mp;
 import com.larsons.game.casino.Cards;
 import com.larsons.game.casino.HandRank;
 import com.larsons.game.casino.Holdem;
+import com.larsons.game.casino.Roulette;
+import com.larsons.game.casino.Wheel;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.Emote;
 import com.larsons.game.lobby.PlayerInput;
@@ -16,6 +18,7 @@ import com.larsons.game.tokens.Unlockables;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntPredicate;
 import java.util.function.UnaryOperator;
 
 /**
@@ -29,7 +32,9 @@ import java.util.function.UnaryOperator;
  * each wagering a few tokens, so the wagers can be tried without friends; and
  * when one sits down at a poker table, bots come and sit down there too, and
  * play their hands (tightly, by a rough idea of how good their cards are, with
- * the odd bluff), for real tokens of their own.
+ * the odd bluff), for real tokens of their own; and at a roulette table, they
+ * take the stools beside the player and bet a few chips each spin (red or
+ * black, a dozen, now and then a number), done once the player is.
  */
 final class Bot implements AutoCloseable {
 
@@ -68,6 +73,14 @@ final class Bot implements AutoCloseable {
     private boolean atTable;
     private double turnWait = -1, readyWait = -1, nextTable;
     private String turnKey = "";
+    /**
+     * A roulette table it is heading for (or sits at); when it next puts a chip down (or says it is done); the
+     * spin it is betting on, how many bets it has put down and wants this spin; the spin it last spoke up at.
+     */
+    private World.Usable wheelTable;
+    private boolean atWheel;
+    private double betWait, nextWheel;
+    private int betSpin = Integer.MIN_VALUE, betsPut, betsWanted, saidSpin = Integer.MIN_VALUE;
     /** Whether the host's override is on for it ({@code --open=override}: everything it asks to wear shown). */
     boolean overridden;
 
@@ -145,7 +158,7 @@ final class Bot implements AutoCloseable {
         }
         if (hello > 0 && (hello -= dt) <= 0) session.say(HELLOS[random.nextInt(HELLOS.length)]);
         want.buttons = 0;
-        if (cabinets(dt, me) || tables(dt, me)) {
+        if (cabinets(dt, me) || tables(dt, me) || wheels(dt, me)) {
             want.yaw = (float) yaw;
             want.pitch = 0;
             return;
@@ -249,7 +262,7 @@ final class Bot implements AutoCloseable {
      */
     private boolean cabinets(double dt, PlayerState me) {
         if (cabinet == null) {
-            if (pokerTable != null || (nextLook -= dt) > 0) return false;
+            if (pokerTable != null || wheelTable != null || (nextLook -= dt) > 0) return false;
             nextLook = 1 + random.nextDouble() * 2;
             for (Session.Cabinet c : session.cabinets().values()) {
                 int phase = c.state().phase();
@@ -322,7 +335,7 @@ final class Bot implements AutoCloseable {
      */
     private boolean tables(double dt, PlayerState me) {
         if (pokerTable == null) {
-            if (cabinet != null || (nextTable -= dt) > 0) return false;
+            if (cabinet != null || wheelTable != null || (nextTable -= dt) > 0) return false;
             nextTable = 1 + random.nextDouble() * 2;
             for (Session.Table t : session.tables().values()) {
                 if (!someoneReal(t.state()) || taken(t.state()) >= Holdem.SEATS - 2) continue;
@@ -409,6 +422,143 @@ final class Bot implements AutoCloseable {
         return true;
     }
 
+    /** What a bot bets at roulette, in the table's smallest bets: mostly one, now and then two or five. */
+    private static final int[] CHIPS = {1, 1, 1, 2, 2, 5};
+    private static final String[] HOPES = {"come on...", "come on, red!", "black, black, black", "lucky number, come on",
+            "this is the one", "please please please"};
+    private static final String[] WINS = {"yes!", "told you", "pay me!", "lucky!", "I'll take it"};
+
+    /**
+     * The roulette tables: off to one a real player sits at (with a stool left free for anyone else), then
+     * betting a few chips each spin, a moment apart - and done once the real players there are, or the clock
+     * runs low - until they have gone. True while it is busy with one (walking there or sitting).
+     */
+    private boolean wheels(double dt, PlayerState me) {
+        if (wheelTable == null) {
+            if (cabinet != null || pokerTable != null || (nextWheel -= dt) > 0) return false;
+            nextWheel = 1 + random.nextDouble() * 2;
+            for (Session.Wheel w : session.wheels().values()) {
+                Protocol.WheelState st = w.state();
+                if (!someoneReal(st) || st.seats().size() >= Roulette.SEATS - 1) continue;
+                if (random.nextDouble() > 0.6) continue;
+                long tokens = session.wallet() == null ? 0 : session.wallet().tokens();
+                if (tokens < st.least() * 20) continue;              // (too few to play a while: it stays out)
+                wheelTable = usable(st.id());
+                if (wheelTable == null) continue;
+                double[] to = stoolApproach(world(), st, wheelTable, me.x, me.z);
+                tx = to[0];
+                tz = to[1];
+                heading = 0;
+                stuck = 0;
+                lastDist = Double.MAX_VALUE;
+                atWheel = false;
+                walking = false;
+                return true;
+            }
+            return false;
+        }
+        Session.Wheel w = session.wheel(wheelTable.id());
+        if (!atWheel) {
+            heading += dt;
+            if (w == null || !someoneReal(w.state()) || heading > 40) {
+                wheelTable = null;
+                return false;
+            }
+            // (up to a free stool, then the host sits it on the free stool nearest it)
+            if (walkTo(dt, me, 0.5)) {
+                want.moveZ = 0;
+                session.sitAtTable(wheelTable.id());
+                atWheel = true;
+                heading = 0;
+                betSpin = Integer.MIN_VALUE;
+            }
+            return true;
+        }
+        want.moveX = 0;
+        want.moveZ = 0;
+        Protocol.WheelState st = w == null ? null : w.state();
+        Protocol.WheelSeat seat = st == null ? null : st.seatOf(session.myId());
+        heading += dt;
+        if (seat == null) {
+            if (heading > 3) {
+                wheelTable = null;          // never sat down (full, too few tokens?), or stood up
+                atWheel = false;
+                nextWheel = 4 + random.nextDouble() * 4;
+            }
+            return wheelTable != null;
+        }
+        heading = 0;
+        yaw = me.seatYaw;
+        Roulette.Phase phase = Roulette.Phase.values()[Math.min(3, st.phase())];
+        if (!someoneReal(st) && phase != Roulette.Phase.SPINNING) {
+            // (the real players have gone: up too, any chips down coming back)
+            session.leaveTable(wheelTable.id());
+            wheelTable = null;
+            atWheel = false;
+            wait = 1 + random.nextDouble() * 3;
+            nextWheel = 3;
+            return false;
+        }
+        if (phase == Roulette.Phase.SPINNING && saidSpin != st.spin() && !seat.bets().isEmpty()) {
+            saidSpin = st.spin();
+            if (random.nextDouble() < 0.15) session.say(HOPES[random.nextInt(HOPES.length)]);
+        }
+        if (phase == Roulette.Phase.RESULTS && saidSpin != -st.spin() && seat.won() > seat.staked()) {
+            saidSpin = -st.spin();
+            if (random.nextDouble() < 0.4) session.say(WINS[random.nextInt(WINS.length)]);
+        }
+        if (phase != Roulette.Phase.OPEN && phase != Roulette.Phase.BETTING || seat.has(Protocol.WSEAT_DONE)) return true;
+        if (betSpin != st.spin()) {
+            // (now and then it sits a spin out - never the first: it came to play)
+            boolean first = betSpin == Integer.MIN_VALUE;
+            betSpin = st.spin();
+            betsPut = 0;
+            betsWanted = !first && random.nextDouble() < 0.1 ? 0 : 1 + random.nextInt(3);
+            // (a while for the real players to look the layout over first: no clock runs till a chip is down)
+            betWait = 5 + random.nextDouble() * 7;
+        }
+        // (once the clock runs, quicker)
+        if ((betWait -= dt * (phase == Roulette.Phase.BETTING ? 2.5 : 1)) > 0) return true;
+        if (betsPut < betsWanted) {
+            long chip = st.least() * CHIPS[random.nextInt(CHIPS.length)];
+            chip = Math.min(st.most(), Math.min(chip, Math.max(st.least(), seat.tokens() / 15)));
+            if (chip <= seat.tokens()) session.wheelBet(wheelTable.id(), pickBet(random), chip);
+            betsPut++;
+            betWait = 1 + random.nextDouble() * 2.5;
+        } else if (phase == Roulette.Phase.BETTING && (realsDone(st) || w.left() < 12)) {
+            session.wheelDone(wheelTable.id(), true);
+            betWait = 1;
+        } else {
+            betWait = 0.5;
+        }
+        return true;
+    }
+
+    /**
+     * A bet a bot likes ({@code casino/Wheel}'s spot): mostly the even-money ones, then a dozen or a column, now
+     * and then one number, or a split, street or corner.
+     */
+    static int pickBet(java.util.random.RandomGenerator random) {
+        double r = random.nextDouble();
+        if (r < 0.5) return Wheel.FIRST_OUTSIDE + 6 + random.nextInt(6);   // red, black, odd, even, 1-18, 19-36
+        if (r < 0.72) return Wheel.FIRST_OUTSIDE + random.nextInt(6);       // a column or a dozen
+        if (r < 0.9) return random.nextInt(Wheel.POCKETS);                   // one number (the zeros too)
+        return Wheel.POCKETS + random.nextInt(Wheel.FIRST_OUTSIDE - Wheel.POCKETS);
+    }
+
+    /** Whether every real player at roulette table {@code st} is done betting (and there is one). */
+    private boolean realsDone(Protocol.WheelState st) {
+        boolean any = false;
+        for (Protocol.WheelSeat s : st.seats()) {
+            if (s.has(Protocol.WSEAT_LEFT) || s.player() == session.myId()) continue;
+            Session.Person p = session.person(s.player());
+            if (p == null || BOTS.contains(p.name)) continue;
+            if (!s.has(Protocol.WSEAT_DONE)) return false;
+            any = true;
+        }
+        return any;
+    }
+
     /**
      * What a bot does on its turn: {action, amount} ({@code casino/Holdem}'s), by how good its two cards
      * are with the board so far ({@link #strength}) against what calling costs, now and then raising a
@@ -481,13 +631,25 @@ final class Bot implements AutoCloseable {
      * (the table and its chairs are one solid block), or its middle when it has no chairs.
      */
     static double[] chairApproach(World w, Protocol.TableState st, World.Usable table, double x, double z) {
+        return approach(w, table, x, z, i -> {
+            Protocol.TableSeat taken = st == null ? null : st.seat(i);
+            return taken != null && !taken.has(Protocol.SEAT_LEFT);
+        });
+    }
+
+    /**
+     * Where to walk to, to sit down at roulette table {@code table}: just behind its free stool nearest (x, z)
+     * (a stool whose player got up while their bets ride the spin is not free till it ends).
+     */
+    static double[] stoolApproach(World w, Protocol.WheelState st, World.Usable table, double x, double z) {
+        return approach(w, table, x, z, i -> st != null && st.seat(i) != null);
+    }
+
+    private static double[] approach(World w, World.Usable table, double x, double z, IntPredicate taken) {
         double[] best = {table.x(), table.z()};
         double bestD = Double.MAX_VALUE;
         for (World.Seat c : w.seats(table.id())) {
-            if (st != null) {
-                Protocol.TableSeat taken = st.seat(c.index());
-                if (taken != null && !taken.has(Protocol.SEAT_LEFT)) continue;
-            }
+            if (taken.test(c.index())) continue;
             double ax = c.x() - Math.sin(c.yaw()) * 0.75, az = c.z() - Math.cos(c.yaw()) * 0.75;
             double d = Math.hypot(ax - x, az - z);
             if (d < bestD) {
@@ -508,6 +670,16 @@ final class Bot implements AutoCloseable {
     private boolean someoneReal(Protocol.TableState st) {
         for (Protocol.TableSeat s : st.seats()) {
             if (s.has(Protocol.SEAT_LEFT) || s.player() == session.myId()) continue;
+            Session.Person p = session.person(s.player());
+            if (p != null && !BOTS.contains(p.name)) return true;
+        }
+        return false;
+    }
+
+    /** Whether anyone at roulette table {@code st} is a real player, not one of the program's bots. */
+    private boolean someoneReal(Protocol.WheelState st) {
+        for (Protocol.WheelSeat s : st.seats()) {
+            if (s.has(Protocol.WSEAT_LEFT) || s.player() == session.myId()) continue;
             Session.Person p = session.person(s.player());
             if (p != null && !BOTS.contains(p.name)) return true;
         }

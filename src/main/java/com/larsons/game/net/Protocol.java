@@ -70,7 +70,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 7;
+    public static final int VERSION = 8;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -92,12 +92,12 @@ public final class Protocol {
     // --- TCP, player to host
     public static final int C_HELLO = 1, C_CHAT = 2, C_APPEARANCE = 3, C_PING = 4, C_BYE = 5, C_INPUTS = 6,
             C_UDP_OK = 7, C_UDP_LOST = 8, C_SIGN_IN = 9, C_MATCH_JOIN = 10, C_MATCH_LEAVE = 11, C_MATCH_WAGER = 12,
-            C_MATCH_READY = 13, C_UNLOCK = 14, C_PET = 15, C_JUKEBOX = 16, C_TABLE = 17;
+            C_MATCH_READY = 13, C_UNLOCK = 14, C_PET = 15, C_JUKEBOX = 16, C_TABLE = 17, C_WHEEL = 18;
     // --- TCP, host to player
     public static final int S_WELCOME = 20, S_REJECT = 21, S_JOINED = 22, S_LEFT = 23, S_APPEARANCE = 24,
             S_CHAT = 25, S_PONG = 26, S_SNAPSHOT = 27, S_PINGS = 28, S_WORLD = 29, S_SIGN_IN = 30,
             S_SIGN_IN_FAILED = 31, S_WALLET = 32, S_MATCH = 33, S_UNLOCKS = 34, S_PET = 35, S_JUKEBOX = 36,
-            S_JUKEBOX_SONGS = 37, S_TABLE = 38;
+            S_JUKEBOX_SONGS = 37, S_TABLE = 38, S_WHEEL = 39;
     // --- UDP (both ways)
     public static final int U_HELLO = 40, U_HELLO_ACK = 41, U_INPUTS = 42, U_SNAPSHOT = 43;
 
@@ -459,7 +459,7 @@ public final class Protocol {
         }
 
         /** Seconds as the wire carries them: hundredths, up to 655 s. */
-        private static int seconds(double s) {
+        static int seconds(double s) {
             return (int) Math.round(Math.max(0, Math.min(655, s)) * 100);
         }
 
@@ -472,6 +472,130 @@ public final class Protocol {
         /** Seat {@code index}, or null when nobody sits there. */
         public TableSeat seat(int index) {
             for (TableSeat s : seats) if (s.index == index) return s;
+            return null;
+        }
+    }
+
+    // ------------------------------------------------------------------ the casino's roulette tables
+
+    /**
+     * What a player asks of a roulette table ({@link #wheel}), besides sitting down and getting up (which go as
+     * at any table: {@link #table} with {@link #TABLE_SIT} or {@link #TABLE_LEAVE}): chips on a spot, taken off it
+     * again, all theirs taken back, the same bets as last spin, every bet doubled, done betting (or not after
+     * all), more time on the clock.
+     */
+    public static final int WHEEL_BET = 1, WHEEL_TAKE = 2, WHEEL_CLEAR = 3, WHEEL_SAME_AGAIN = 4, WHEEL_DOUBLE = 5,
+            WHEEL_DONE = 6, WHEEL_NOT_DONE = 7, WHEEL_MORE_TIME = 8;
+
+    /**
+     * A player's ask of roulette table {@code id}: {@code action} ({@link #WHEEL_BET}...) on {@code spot}
+     * ({@code casino/Wheel}'s spots) with {@code amount}, numbered {@code ask} by their game (the host says
+     * which it has heard, so a player's own chips show the moment they put them down, and go again if the host
+     * says no).
+     */
+    public static byte[] wheel(String id, int action, int spot, long amount, int ask) {
+        return frame(C_WHEEL, new Wire.Writer(96).str(id, 64).u8(action).u8(spot).i64(amount).i16(ask));
+    }
+
+    /** A stool's flags in a {@link WheelSeat}. */
+    public static final int WSEAT_DONE = 1, WSEAT_LEFT = 2, WSEAT_WINNER = 4;
+
+    /** The most spots one player may have chips on at once (as {@code casino/Roulette} keeps it). */
+    public static final int WHEEL_MOST_BETS = 40;
+
+    /** Chips on the layout: on which spot ({@code casino/Wheel}), how many tokens. */
+    public record WheelBet(int spot, long amount) {}
+
+    /**
+     * One taken stool at a roulette table: which ({@code index}, 0-4), who ({@code player}), how they stand
+     * ({@code flags}: {@link #WSEAT_DONE}...), the tokens they have, what the spin gave back, how many more times
+     * this spin they may ask for more time, the last of their game's asks the host has heard, what the same bets
+     * as last spin would take (0: none), and their chips on the layout, in the order put down.
+     */
+    public record WheelSeat(int index, int player, int flags, long tokens, long won, int more, int heard,
+                            long again, List<WheelBet> bets) {
+        public boolean has(int flag) {
+            return (flags & flag) != 0;
+        }
+
+        /** All they have down. */
+        public long staked() {
+            long n = 0;
+            for (WheelBet b : bets) n += b.amount();
+            return n;
+        }
+
+        /** Their chips on {@code spot} (0: none). */
+        public long on(int spot) {
+            for (WheelBet b : bets) if (b.spot() == spot) return b.amount();
+            return 0;
+        }
+    }
+
+    /**
+     * How a roulette table stands (the same for everyone: nothing at it is hidden): the least bet and the most on
+     * one spot, its phase ({@code casino/Roulette.Phase}), the seconds left (of the clock, the spin, the
+     * results) and the clock's whole length, the spin's number, the pocket its ball lands in (-1: no spin yet)
+     * and the seed its look is worked out from ({@code casino/Spin}), the last numbers (the newest first), the
+     * stools taken, what just happened.
+     */
+    public record WheelState(String id, String label, long least, long most, int phase, double left, double length,
+                             int spin, int result, int seed, int[] history, List<WheelSeat> seats, String news) {
+        public byte[] encode() {
+            int n = 0;
+            for (WheelSeat s : seats) n += s.bets.size();
+            Wire.Writer w = new Wire.Writer(256 + seats.size() * 48 + n * 6).str(id, 64).str(label, 120).i64(least)
+                    .i64(most).u8(phase).i16(TableState.seconds(left)).i16(TableState.seconds(length)).i32(spin)
+                    .u8(result + 1).i32(seed).u8(history.length);
+            for (int h : history) w.u8(h);
+            w.u8(seats.size());
+            for (WheelSeat s : seats) {
+                w.u8(s.index).u8(s.player).u8(s.flags).i64(s.tokens).i64(s.won).u8(Math.max(0, Math.min(255, s.more)))
+                        .i16(s.heard).i64(s.again).u8(s.bets.size());
+                for (WheelBet b : s.bets) w.u8(b.spot).i32((int) Math.min(Integer.MAX_VALUE, b.amount));
+            }
+            w.str(news, MAX_TEXT);
+            return frame(S_WHEEL, w);
+        }
+
+        public static WheelState decode(Wire.Reader r) {
+            String id = r.str(64), label = r.str(120);
+            long least = r.i64(), most = r.i64();
+            int phase = r.u8();
+            double left = r.u16() / 100.0, length = r.u16() / 100.0;
+            int spin = r.i32(), result = r.u8() - 1, seed = r.i32();
+            int nh = r.u8();
+            if (nh > 40) throw new Wire.Malformed("too long a list of numbers");
+            int[] history = new int[nh];
+            for (int i = 0; i < nh; i++) history[i] = r.u8();
+            int n = r.u8();
+            if (n > 9) throw new Wire.Malformed("more than nine at a roulette table");
+            List<WheelSeat> seats = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                int index = r.u8(), player = r.u8(), flags = r.u8();
+                long tokens = r.i64(), won = r.i64();
+                int more = r.u8(), heard = r.u16();
+                long again = r.i64();
+                int nb = r.u8();
+                if (nb > WHEEL_MOST_BETS) throw new Wire.Malformed("too many bets on one stool");
+                List<WheelBet> bets = new ArrayList<>(nb);
+                for (int b = 0; b < nb; b++) bets.add(new WheelBet(r.u8(), r.i32() & 0xFFFFFFFFL));
+                seats.add(new WheelSeat(index, player, flags, tokens, won, more, heard, again, List.copyOf(bets)));
+            }
+            String news = r.str(MAX_TEXT);
+            return new WheelState(id, label, least, most, phase, left, length, spin, result, seed, history,
+                    List.copyOf(seats), news);
+        }
+
+        /** The stool {@code player} sits on (not got up from), or null. */
+        public WheelSeat seatOf(int player) {
+            for (WheelSeat s : seats) if (s.player == player && !s.has(WSEAT_LEFT)) return s;
+            return null;
+        }
+
+        /** Stool {@code index}, or null when nobody sits there. */
+        public WheelSeat seat(int index) {
+            for (WheelSeat s : seats) if (s.index == index) return s;
             return null;
         }
     }
