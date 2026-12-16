@@ -70,7 +70,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 8;
+    public static final int VERSION = 9;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -92,7 +92,7 @@ public final class Protocol {
     // --- TCP, player to host
     public static final int C_HELLO = 1, C_CHAT = 2, C_APPEARANCE = 3, C_PING = 4, C_BYE = 5, C_INPUTS = 6,
             C_UDP_OK = 7, C_UDP_LOST = 8, C_SIGN_IN = 9, C_MATCH_JOIN = 10, C_MATCH_LEAVE = 11, C_MATCH_WAGER = 12,
-            C_MATCH_READY = 13, C_UNLOCK = 14, C_PET = 15, C_JUKEBOX = 16, C_TABLE = 17, C_WHEEL = 18;
+            C_MATCH_READY = 13, C_UNLOCK = 14, C_PET = 15, C_JUKEBOX = 16, C_TABLE = 17, C_WHEEL = 18, C_SLOT = 19;
     // --- TCP, host to player
     public static final int S_WELCOME = 20, S_REJECT = 21, S_JOINED = 22, S_LEFT = 23, S_APPEARANCE = 24,
             S_CHAT = 25, S_PONG = 26, S_SNAPSHOT = 27, S_PINGS = 28, S_WORLD = 29, S_SIGN_IN = 30,
@@ -100,6 +100,8 @@ public final class Protocol {
             S_JUKEBOX_SONGS = 37, S_TABLE = 38, S_WHEEL = 39;
     // --- UDP (both ways)
     public static final int U_HELLO = 40, U_HELLO_ACK = 41, U_INPUTS = 42, U_SNAPSHOT = 43;
+    // --- TCP, host to player, past the UDP ones (20 to 39 are all taken)
+    public static final int S_SLOT = 44;
 
     /** Who sent a chat line: a player's id, or the host itself. */
     public static final int FROM_HOST = 0;
@@ -597,6 +599,85 @@ public final class Protocol {
         public WheelSeat seat(int index) {
             for (WheelSeat s : seats) if (s.index == index) return s;
             return null;
+        }
+    }
+
+    // ------------------------------------------------------------------ the casino's slot machines
+
+    /**
+     * What a player asks of a slot machine ({@link #slot}), besides sitting down and getting up (which go as at any
+     * table: {@link #table} with {@link #TABLE_SIT} or {@link #TABLE_LEAVE}): a pull of the handle.
+     */
+    public static final int SLOT_SPIN = 1;
+
+    /**
+     * A player's ask of slot machine {@code id}: {@code action} ({@link #SLOT_SPIN}) with {@code lines} lines at
+     * {@code lineBet} tokens each, numbered {@code ask} by their game (the host says which it has heard).
+     */
+    public static byte[] slot(String id, int action, long lineBet, int lines, int ask) {
+        return frame(C_SLOT, new Wire.Writer(96).str(id, 64).u8(action).i64(lineBet).u8(lines).i16(ask));
+    }
+
+    /**
+     * How a slot machine stands (the same for everyone): its theme ({@code casino/Reels.THEMES}), the least and the
+     * most on a line, its phase ({@code casino/Slots.Phase}), the seconds left of the spin and its whole length, the
+     * spin's number, where the reels stood before it and where they stop, who plays it (0: nobody) and whether they
+     * got up while it turns, their tokens, the line's bet and the lines played, what the spin paid once it has
+     * landed, the player's spins since they sat down, the last of their game's asks the host has heard, what just
+     * happened.
+     */
+    public record SlotState(String id, String label, int theme, long least, long most, int phase, double left,
+                            double length, int spin, int[] from, int[] stops, int player, boolean gone, long tokens,
+                            long lineBet, int lines, long won, int played, int heard, String news) {
+        public SlotState {
+            if (from.length != 3 || stops.length != 3) throw new IllegalArgumentException("three reels");
+            from = from.clone();
+            stops = stops.clone();
+        }
+
+        @Override
+        public int[] from() {
+            return from.clone();
+        }
+
+        @Override
+        public int[] stops() {
+            return stops.clone();
+        }
+
+        public byte[] encode() {
+            Wire.Writer w = new Wire.Writer(256).str(id, 64).str(label, 120).u8(theme).i64(least).i64(most).u8(phase)
+                    .i16(TableState.seconds(left)).i16(TableState.seconds(length)).i32(spin);
+            for (int f : from) w.u8(f);
+            for (int s : stops) w.u8(s);
+            w.u8(player).bool(gone).i64(tokens).i64(lineBet).u8(lines).i64(won).i32(played).i16(heard)
+                    .str(news, MAX_TEXT);
+            return frame(S_SLOT, w);
+        }
+
+        public static SlotState decode(Wire.Reader r) {
+            String id = r.str(64), label = r.str(120);
+            int theme = r.u8();
+            long least = r.i64(), most = r.i64();
+            int phase = r.u8();
+            double left = r.u16() / 100.0, length = r.u16() / 100.0;
+            int spin = r.i32();
+            int[] from = {r.u8(), r.u8(), r.u8()}, stops = {r.u8(), r.u8(), r.u8()};
+            int player = r.u8();
+            boolean gone = r.bool();
+            long tokens = r.i64(), lineBet = r.i64();
+            int lines = r.u8();
+            if (lines < 1 || lines > 5) throw new Wire.Malformed(lines + " lines on a slot machine");
+            long won = r.i64();
+            int played = r.i32(), heard = r.u16();
+            String news = r.str(MAX_TEXT);
+            return new SlotState(id, label, theme, least, most, phase, left, length, spin, from, stops, player, gone,
+                    tokens, lineBet, lines, won, played, heard, news);
+        }
+
+        /** Whether {@code id} plays it (and has not got up). */
+        public boolean playedBy(int id) {
+            return id > 0 && player == id && !gone;
         }
     }
 
