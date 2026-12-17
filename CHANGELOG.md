@@ -9,6 +9,62 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.12.0
+
+**Air hockey: the arcade's air hockey table is played, two at a time, and
+watched by everyone standing round it.**
+
+- **Taking an end.** Walk up to the air hockey table and press **E** (or
+  **X**): you step up to the free end nearer you - red or blue, each lit in
+  its colour - and the view looks down the table from your end, your goal
+  at the foot of the screen and the other end up it (from a little behind
+  and higher in the view from behind). Everyone sees you there, leaning over
+  the table with one hand on your mallet and the other on the rail. **Step
+  back** (top right) or **Esc** between games walks you back from it.
+- **Your mallet** follows the mouse over the table (or **W A S D**, or the
+  left stick: push it where the mallet is to go in your half, let go and it
+  goes back in front of your goal). It cannot leave your half. The host
+  moves the puck and both mallets for everyone, so what you see is what the
+  other end sees; your own mallet answers at once, without waiting on the
+  host.
+- **A game.** Choose a wager (**-5 -1 +1 +5**, the mouse wheel, or
+  **None**) and press **Ready** (or **Space** / **A**): once both ends are
+  ready a countdown starts, and the first to **seven goals** wins. A goal
+  drops down the chute, lights the board over the table in the scorer's
+  colour and comes back on the side of whoever let it in, at rest in the
+  middle of their half. A puck kept in one half for seven seconds goes over
+  to the other side. Between games, and with nobody at the other end, the
+  puck is knocked about for fun and nothing counts.
+- **Tokens and tickets**, as at the cabinets: wagers are taken as the game
+  starts and never given back; the winner gets as many tokens as they
+  wagered and ten times that in tickets, the loser nothing. No wager, no
+  reward. Stepping back in a game loses it (Step back asks twice).
+  **Rematch** readies you for the next one.
+- **Watching.** The score - each player's name on the side of the screen
+  their end is seen on, what is happening under it - is up for everyone
+  standing near the table while a game is on. With both ends taken, **E**
+  at the table watches it from its side, over the heads of those round it
+  (those close to the camera are seen through); **E**, **Esc** or a step
+  is back to your own eyes.
+- **Bots** (`--bots=N`) take the other end when a real player is alone at
+  the table, wager a few tokens (sometimes none) and play, and step back
+  when the real players have gone; others stand round it to watch a game
+  and cheer the goals.
+- **Sounds**: the puck off a mallet, off a rail, and a goal, in
+  `assets/sounds/air_hockey/` like the other sounds (placeholders made by
+  `tools/sounds/air_hockey.py`, to be swapped for real ones). **Settings >
+  Sound > Air hockey** sets how loud they are.
+- **Made by hand in 3D-Modeling**: the table remade to be played on - its
+  painted surface with the air holes, centre line and creases, neon rails,
+  each end's in its colour round its goal's slot, the chutes, and a score
+  board hung over it whose digits the game lights (`arcade_room.glb`,
+  `arcade_room.py`, `textures/arcade_hockey.png`); the puck, the mallet and
+  the board's digit segment (`poker_props.glb`, `casino_props.py`).
+- `--open=hockey` (`+play`): walking to the air hockey table and taking an
+  end; with `play`, a wager of ten and a computer-played mallet.
+  `--open=watch` watches the table from its side.
+- A lobby's host and players need 0.12.0 together: share a new zip.
+
 ## 0.11.0
 
 **Slot machines: the casino's 32 slot machines are played, in the poker and

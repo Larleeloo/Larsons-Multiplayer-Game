@@ -395,7 +395,7 @@ final class HockeyPanel {
         String title = c == null ? label : c.state().label();
         String what = "First to " + Rink.TO_WIN + "  ·  2 players";
         boolean asking = playing && opened - askedAt <= ASK_AGAIN;
-        String back = asking ? "Again to forfeit" : playing ? "Step back" : "Step back";
+        String back = asking ? "Again to forfeit" : "Step back";
         float bw = Math.max(96 * k, small.width(back) + 26 * k), bh = 30 * k;
         float tw = Math.max(name.width(title), small.width(what));
         float pw = tw + bw + 44 * k, ph = 54 * k;
@@ -551,7 +551,7 @@ final class HockeyPanel {
         // --- Ready
         float bw = 230 * k, bh = 50 * k, bx = x + w - bw - 18 * k, by = y + (h - bh) / 2;
         boolean ready = me.ready();
-        String r = ready ? "Not ready" : phase == Match.Phase.RESULTS ? "Rematch" : them == null ? "Ready" : "Ready";
+        String r = ready ? "Not ready" : phase == Match.Phase.RESULTS ? "Rematch" : "Ready";
         boolean pressed = TableArt.button(ui, r, big, bx, by, bw, bh, ready ? Theme.BRASS_LIGHT : TableArt.GOLD,
                 phase != Match.Phase.PLAYING, !ready && them != null);
         if (!ready && them == null) {

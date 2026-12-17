@@ -385,7 +385,7 @@ public final class Renderer implements AutoCloseable {
         glDepthMask(false);
         drawBlobs(room);
         scene.use();
-        for (Draw d : clear) drawOne(d);
+        drawClear(clear);
         glDepthMask(true);
         glDisable(GL_BLEND);
         glDisable(GL_CULL_FACE);
@@ -512,7 +512,7 @@ public final class Renderer implements AutoCloseable {
         glDepthMask(false);
         drawBlobs(v);
         scene.use();
-        for (Draw d : clear) drawOne(d);
+        drawClear(clear);
         glDepthMask(true);
         glDisable(GL_BLEND);
         // the opening's depth back over it
@@ -572,7 +572,38 @@ public final class Renderer implements AutoCloseable {
         return (l.r + l.g + l.b) / (dx * dx + dy * dy + dz * dz + 4);
     }
 
+    /**
+     * The see-through draws, far to near. A body drawn see-through (a skinned model's parts, faded together) is
+     * drawn as one: its depth first, then its colour only where it is nearest, so that only its outside shows -
+     * not its face through the back of its head, nor one arm through the other.
+     */
+    private void drawClear(List<Draw> clear) {
+        for (int i = 0; i < clear.size(); ) {
+            Draw d = clear.get(i);
+            int j = i + 1;
+            if (d.bones >= 0 && d.fade < 0.999f) {
+                // (a skinned model's parts are all as far as its middle: together in the list)
+                while (j < clear.size() && clear.get(j).bones == d.bones && clear.get(j).fade < 0.999f) j++;
+                glColorMask(false, false, false, false);
+                glDepthMask(true);
+                for (int k = i; k < j; k++) {
+                    Draw e = clear.get(k);
+                    if (e.mat == null || !e.mat.blend) drawOne(e, true);
+                }
+                glColorMask(true, true, true, true);
+                glDepthMask(false);
+            }
+            for (int k = i; k < j; k++) drawOne(clear.get(k), false);
+            i = j;
+        }
+    }
+
     private void drawOne(Draw d) {
+        drawOne(d, false);
+    }
+
+    /** One draw; {@code depthOnly}: for its depth alone (cut-outs still cut out, however faded). */
+    private void drawOne(Draw d, boolean depthOnly) {
         Model.Material mat = d.mat;
         clipFor(scene, d.clip);
         scene.setMatrix("uModel", d.matrix);
@@ -598,7 +629,7 @@ public final class Renderer implements AutoCloseable {
             scene.set("uAlphaMode", 0);
             glEnable(GL_CULL_FACE);
         }
-        if (d.fade < 0.999f) scene.set("uAlphaMode", 2);
+        if (d.fade < 0.999f && !depthOnly) scene.set("uAlphaMode", 2);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, mat == null ? 0 : mat.baseTexture);
         scene.set("uHasBase", mat != null && mat.baseTexture != 0 ? 1 : 0);
