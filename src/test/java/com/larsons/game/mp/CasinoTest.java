@@ -18,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The casino, read as the host reads it with the arcade ({@link RoomLayout#readRooms}): a room of its own,
  * away from the arcade, behind the doorway by the prize counter, with its tables, slot machines and wheels
- * to use (hold'em, roulette and the slot machines played there; the rest later), its own lamps and light.
+ * to use (hold'em, roulette, blackjack and the slot machines played there; the rest later), its own lamps and
+ * light.
  */
 class CasinoTest {
 
@@ -227,6 +228,43 @@ class CasinoTest {
     }
 
     @Test
+    void eachBlackjackTableHasSevenStoolsRoundItsCurve() {
+        int tables = 0;
+        for (World.Usable u : world.usables()) {
+            if (!u.id().startsWith("blackjack_")) continue;
+            tables++;
+            List<World.Seat> stools = world.seats(u.id());
+            assertEquals(com.larsons.game.casino.Blackjack.SEATS, stools.size(), u.id());
+            // (where the game lays the cards and chips: round the curve's centre, as BlackjackProps has it)
+            BlackjackProps.Axes a = BlackjackProps.Axes.of(u);
+            double cx = a.cx(), cz = a.cz();
+            for (int i = 0; i < stools.size(); i++) {
+                World.Seat c = stools.get(i);
+                assertEquals(i, c.index(), u.id() + "'s stools are numbered round it");
+                assertEquals(casino, world.roomAt(c.x(), c.z()));
+                assertEquals(0, c.y(), 0.01, "on the floor");
+                double d = Math.hypot(c.x() - cx, c.z() - cz);
+                assertEquals(1.53, d, 0.05, u.id() + " stool " + i + " is " + d + " m from the curve's centre");
+                // facing the curve's centre, square on
+                double toward = (Math.sin(c.yaw()) * (cx - c.x()) + Math.cos(c.yaw()) * (cz - c.z())) / d;
+                assertTrue(toward > 0.99, u.id() + " stool " + i + " faces " + toward);
+                // reached from behind it
+                double bx = c.x() - Math.sin(c.yaw()) * 0.75, bz = c.z() - Math.cos(c.yaw()) * 0.75;
+                assertEquals(u, world.usableAt(bx, bz, c.yaw()), u.id() + " from behind stool " + i);
+            }
+            // first base (stool 0) on the dealer's left - the players' right - and the last on the dealer's right
+            double first = (stools.get(0).x() - cx) * a.rx() + (stools.get(0).z() - cz) * a.rz();
+            double last = (stools.get(6).x() - cx) * a.rx() + (stools.get(6).z() - cz) * a.rz();
+            assertTrue(first > 1 && last < -1, u.id() + ": first base at " + first + ", the last stool at " + last);
+            for (int i = 0; i + 1 < stools.size(); i++) {
+                double gap = Math.hypot(stools.get(i).x() - stools.get(i + 1).x(), stools.get(i).z() - stools.get(i + 1).z());
+                assertTrue(gap > 0.45, u.id() + " stools " + i + " and " + (i + 1) + " are " + gap + " m apart");
+            }
+        }
+        assertEquals(4, tables);
+    }
+
+    @Test
     void eachSlotMachineHasItsStoolSquareInFrontOfItsReels() {
         int machines = 0;
         for (World.Usable u : world.usables()) {
@@ -266,12 +304,14 @@ class CasinoTest {
     void aPlayerWalksFromWhereTheyArriveToEachTableAndSlotMachine() {
         for (World.Usable u : world.usables()) {
             boolean roulette = u.id().startsWith("roulette_"), slots = u.id().startsWith("slots_");
-            if (!u.id().startsWith("poker_") && !roulette && !slots) continue;
+            boolean blackjack = u.id().startsWith("blackjack_");
+            if (!u.id().startsWith("poker_") && !roulette && !slots && !blackjack) continue;
             PlayerState s = new PlayerState();
             Move.place(s, world.spawn(0));
             // the way --open=poker (roulette, slots) and the bots go: through the doorway, to behind the free chair
             // (stool) nearest - a slot machine's one stool
             double[] to = slots ? Bot.slotApproach(world, u) : roulette ? Bot.stoolApproach(world, null, u, s.x, s.z)
+                    : blackjack ? Bot.blackjackApproach(world, null, u, s.x, s.z)
                     : Bot.chairApproach(world, null, u, s.x, s.z);
             Paths.Follow way = new Paths.Follow();
             PlayerInput in = new PlayerInput();

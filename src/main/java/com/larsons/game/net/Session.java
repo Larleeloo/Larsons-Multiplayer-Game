@@ -78,6 +78,19 @@ public final class Session implements AutoCloseable {
         }
     }
 
+    /** A blackjack table as last heard, and when ({@link System#nanoTime}): its seconds left count down from then. */
+    public record Blackjack(Protocol.BlackjackState state, long heard) {
+        /** Seconds left of its clock now. */
+        public double left() {
+            return Math.max(0, state.left() - (System.nanoTime() - heard) / 1e9);
+        }
+
+        /** The stool {@code id} sits on, or null. */
+        public Protocol.BlackjackSeat seatOf(int id) {
+            return state.seatOf(id);
+        }
+    }
+
     /** One of the player's asks of a roulette table the host has not said it heard yet: its number, what, where, how much. */
     record WheelAsk(int ask, int action, int spot, long amount) {}
 
@@ -163,6 +176,11 @@ public final class Session implements AutoCloseable {
     private final List<WheelAsk> wheelAsks = new ArrayList<>();
     private String wheelAsked;
     private int askNumber;
+    private final Map<String, Blackjack> blackjacks = new LinkedHashMap<>();
+    /** The player's last bet at blackjack table {@link #betAsked} the host has not heard yet: its ask's number (0: none), how much. */
+    private int betAsk;
+    private long betAmount;
+    private String betAsked;
     private final Map<String, Slot> slots = new LinkedHashMap<>();
     /** The player's spin of slot machine {@link #slotAsked} the host has not heard yet (its ask's number; 0: none). */
     private int slotAsk;
@@ -270,6 +288,13 @@ public final class Session implements AutoCloseable {
                     Protocol.WheelSeat mine = w.state().seatOf(myId);
                     if (mine == null) wheelAsks.clear();
                     else wheelAsks.removeIf(a -> heard(mine.heard(), a.ask()));
+                }
+            }
+            case Client.BlackjackChanged b -> {
+                blackjacks.put(b.state().id(), new Blackjack(b.state(), b.received()));
+                if (betAsk != 0 && b.state().id().equals(betAsked)) {
+                    Protocol.BlackjackSeat mine = b.state().seatOf(myId);
+                    if (mine == null || heard(mine.heard(), betAsk)) betAsk = 0;
                 }
             }
             case Client.SlotChanged c -> {
@@ -672,6 +697,69 @@ public final class Session implements AutoCloseable {
     /** Whether the player has asked anything of roulette table {@code id} the host has not answered yet. */
     public boolean wheelAsking(String id) {
         return id.equals(wheelAsked) && !wheelAsks.isEmpty();
+    }
+
+    /** Every blackjack table, as last heard, by its id. */
+    public Map<String, Blackjack> blackjacks() {
+        return Collections.unmodifiableMap(blackjacks);
+    }
+
+    /** Blackjack table {@code id}, or null (none heard of). */
+    public Blackjack blackjack(String id) {
+        return blackjacks.get(id);
+    }
+
+    /** The blackjack table the player sits at, or null. */
+    public Blackjack myBlackjack() {
+        for (Blackjack b : blackjacks.values()) if (b.seatOf(myId) != null) return b;
+        return null;
+    }
+
+    /** Make the bet in the player's circle at blackjack table {@code id} {@code amount} tokens (0: take it up). */
+    public void blackjackBet(String id, long amount) {
+        askNumber = (askNumber % 0xFFFF) + 1;
+        betAsk = askNumber;
+        betAmount = Math.max(0, amount);
+        betAsked = id;
+        client.blackjack(id, Protocol.BJ_BET, betAmount, 0, 0, askNumber);
+    }
+
+    /**
+     * The bet in the player's circle at blackjack table {@code id} as it will be once the host has heard them: what
+     * it last said, or what they asked since - so their chips show the moment they go down.
+     */
+    public long myBlackjackBet(String id) {
+        Blackjack b = blackjacks.get(id);
+        Protocol.BlackjackSeat s = b == null ? null : b.seatOf(myId);
+        if (s == null) return 0;
+        if (betAsk != 0 && id.equals(betAsked)) {
+            long least = b.state().least(), most = b.state().most();
+            return betAmount <= 0 ? 0 : betAmount < least ? s.bet() : Math.min(most, betAmount);
+        }
+        return s.bet();
+    }
+
+    /** Ready for the deal at blackjack table {@code id} (or not after all). */
+    public void blackjackDone(String id, boolean done) {
+        client.blackjack(id, done ? Protocol.BJ_DONE : Protocol.BJ_NOT_DONE, 0, 0, 0, 0);
+    }
+
+    /** More time on the clock at blackjack table {@code id} (a few times a round). */
+    public void blackjackMoreTime(String id) {
+        client.blackjack(id, Protocol.BJ_MORE_TIME, 0, 0, 0, 0);
+    }
+
+    /** Take the insurance offered at blackjack table {@code id}, or not. */
+    public void blackjackInsure(String id, boolean yes) {
+        client.blackjack(id, Protocol.BJ_INSURE, yes ? 1 : 0, 0, 0, 0);
+    }
+
+    /**
+     * A move on the player's turn at blackjack table {@code id}: {@code Protocol.BJ_HIT}, {@code BJ_STAND},
+     * {@code BJ_DOUBLE} or {@code BJ_SPLIT}, on their hand {@code hand} as it is with {@code cards} cards.
+     */
+    public void blackjackMove(String id, int action, int hand, int cards) {
+        client.blackjack(id, action, 0, hand, cards, 0);
     }
 
     /** Every slot machine, as last heard, by its id. */

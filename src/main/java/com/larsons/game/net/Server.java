@@ -8,6 +8,7 @@ import com.larsons.game.account.Vault;
 import com.larsons.game.casino.Cards;
 import com.larsons.game.casino.Holdem;
 import com.larsons.game.casino.Reels;
+import com.larsons.game.casino.Blackjack;
 import com.larsons.game.casino.Roulette;
 import com.larsons.game.casino.Slots;
 import com.larsons.game.lobby.Appearance;
@@ -87,6 +88,11 @@ import java.util.concurrent.locks.LockSupport;
  * stool of five, each chip taken from the account as it goes down and every
  * winning bet paid as the ball lands. A player who leaves the lobby while the
  * ball is rolling has their bets ride, and is paid all the same ({@link #riders}).
+ * Each blackjack table ({@code blackjack_1} to {@code blackjack_4}) is a
+ * {@link Blackjack} the host deals from its shoe: seven stools, each bet
+ * taken as it goes down and each hand paid against the dealer's at the end
+ * of the round; a player who leaves once the cards are out has their hands
+ * stand and ride, paid all the same.
  * Each slot machine ({@code slots_01} to {@code slots_32}) is a {@link Slots}
  * for one player on its stool: a pull of the handle takes the bet, the host
  * draws where the reels stop, and the lines that pay are paid as they land
@@ -439,8 +445,11 @@ public final class Server implements AutoCloseable {
     private final Map<String, Holdem> tables = new LinkedHashMap<>();
     private final Map<String, Roulette> wheels = new LinkedHashMap<>();
     private final Map<String, Slots> slots = new LinkedHashMap<>();
+    private final Map<String, Blackjack> blackjacks = new LinkedHashMap<>();
     /** Roulette tables with news not sent yet; the tick each was last sent on, and in which phase. */
     private final Map<String, int[]> wheelSent = new HashMap<>();
+    /** The same for the blackjack tables. */
+    private final Map<String, int[]> blackjackSent = new HashMap<>();
     /**
      * Players gone from the lobby while their bets rode a roulette spin, by the id they had: their account (paid
      * what the spin gives them all the same) and name. Their ids are not given to anyone else until it is over.
@@ -498,6 +507,10 @@ public final class Server implements AutoCloseable {
             long[] limits = limits(u.id());
             if (limits != null && !world.seats(u.id()).isEmpty()) {
                 wheels.put(u.id(), new Roulette(u.id(), u.label(), limits[0], limits[1], random));
+            }
+            long[] bets = blackjackLimits(u.id());
+            if (bets != null && !world.seats(u.id()).isEmpty()) {
+                blackjacks.put(u.id(), new Blackjack(u.id(), u.label(), bets[0], bets[1], random));
             }
             long[] lines = slotLimits(u.id());
             if (lines != null && !world.seats(u.id()).isEmpty()) {
@@ -687,6 +700,7 @@ public final class Server implements AutoCloseable {
         hockey();
         tables();
         wheels();
+        blackjacks();
         slots();
         if (!riders.isEmpty()) riders.keySet().removeIf(id -> !riding(id));
         jukebox.update(1.0 / Move.TICK_RATE);
@@ -1020,6 +1034,7 @@ public final class Server implements AutoCloseable {
         for (Hockey h : hockey.values()) link.send(matchState(h.match()).encode());
         for (Holdem t : tables.values()) link.send(tableState(t, p).encode());
         for (Roulette w : wheels.values()) link.send(wheelState(w).encode());
+        for (Blackjack b : blackjacks.values()) link.send(blackjackState(b).encode());
         for (Slots m : slots.values()) link.send(slotState(m).encode());
         for (byte[] page : jukeboxPages()) link.send(page);
         link.send(jukeboxState().encode());
@@ -1123,6 +1138,13 @@ public final class Server implements AutoCloseable {
                 long lineBet = r.i64();
                 int lines = r.u8();
                 slotAsk(p, id, action, lineBet, lines, r.u16());
+            }
+            case Protocol.C_BLACKJACK -> {
+                String id = r.str(64);
+                int action = r.u8();
+                long amount = r.i64();
+                int hand = r.u8(), cards = r.u8();
+                blackjackAsk(p, id, action, amount, hand, cards, r.u16());
             }
             case Protocol.C_SIGN_IN -> { /* signed in already */ }
             default -> { /* a newer player's message: not for this host */ }
@@ -1560,6 +1582,12 @@ public final class Server implements AutoCloseable {
             else if (action == Protocol.TABLE_LEAVE && id.equals(p.table)) leaveTable(p);
             return;
         }
+        Blackjack b = blackjacks.get(id);
+        if (b != null) {
+            if (action == Protocol.TABLE_SIT) sitAtBlackjack(p, b);
+            else if (action == Protocol.TABLE_LEAVE && id.equals(p.table)) leaveTable(p);
+            return;
+        }
         Holdem t = tables.get(id);
         if (t == null) return;
         switch (action) {
@@ -1646,12 +1674,14 @@ public final class Server implements AutoCloseable {
         if (p.table == null) return;
         Holdem t = tables.get(p.table);
         Roulette w = wheels.get(p.table);
+        Blackjack b = blackjacks.get(p.table);
         Slots m = slots.get(p.table);
         World.Seat chair = p.chair;
         p.table = null;
         p.chair = null;
         if (t != null) t.leave(p.id, tableBank);
         if (w != null) w.leave(p.id, wheelBank);
+        if (b != null) b.leave(p.id, wheelBank);
         if (m != null) m.leave(p.id, wheelBank);
         if (chair != null && p.state.seated) {
             Move.standUp(world, p.state, chair);
@@ -1749,17 +1779,26 @@ public final class Server implements AutoCloseable {
 
     /** {@code p} sits down at roulette table {@code w}: on the free stool nearest them, held there. */
     private void sitAtWheel(Player p, Roulette w) {
-        if (w.id().equals(p.table)) return;
-        World.Usable u = world.usable(w.id());
+        sitOnStool(p, w.id(), w.label(), Roulette.SEATS, i -> w.seat(i).player == 0, i -> w.sit(p.id, i, wheelBank));
+    }
+
+    /**
+     * {@code p} sits down at casino table {@code id} of {@code seats} stools ({@code free} says which are free, and
+     * {@code sit} sits them on one: null, or why not): on the free stool nearest them, held there.
+     */
+    private void sitOnStool(Player p, String id, String label, int seats, java.util.function.IntPredicate free,
+                            java.util.function.IntFunction<String> sit) {
+        if (id.equals(p.table)) return;
+        World.Usable u = world.usable(id);
         if (u == null || Math.hypot(u.x() - p.state.x, u.z() - p.state.z) > TABLE_REACH) {
-            notice(p, "Walk up to " + w.label() + " to sit down.");
+            notice(p, "Walk up to " + label + " to sit down.");
             return;
         }
         if (!upFromTheRest(p)) return;
         World.Seat best = null;
         double bestD = Double.MAX_VALUE;
-        for (World.Seat c : world.seats(w.id())) {
-            if (c.index() < 0 || c.index() >= Roulette.SEATS || w.seat(c.index()).player != 0) continue;
+        for (World.Seat c : world.seats(id)) {
+            if (c.index() < 0 || c.index() >= seats || !free.test(c.index())) continue;
             double d = Math.hypot(c.x() - p.state.x, c.z() - p.state.z);
             if (d < bestD) {
                 bestD = d;
@@ -1767,19 +1806,19 @@ public final class Server implements AutoCloseable {
             }
         }
         if (best == null) {
-            notice(p, w.label() + " is full: all " + Roulette.SEATS + " stools are taken.");
+            notice(p, label + " is full: all " + seats + " stools are taken.");
             return;
         }
-        String why = w.sit(p.id, best.index(), wheelBank);
+        String why = sit.apply(best.index());
         if (why != null) {
             notice(p, why);
             return;
         }
-        p.table = w.id();
+        p.table = id;
         p.chair = best;
         Move.sit(p.state, best);
         p.state.quantize();
-        log(p.name + " sat down at " + w.label() + ".");
+        log(p.name + " sat down at " + label + ".");
         updateRoster();
     }
 
@@ -1814,10 +1853,16 @@ public final class Server implements AutoCloseable {
         }
     }
 
-    /** Whether {@code id} still has bets riding a spin at a roulette table (or a slot machine's reels turning). */
+    /**
+     * Whether {@code id} still has bets riding a spin at a roulette table (or hands out at a blackjack table, or a
+     * slot machine's reels turning).
+     */
     private boolean riding(int id) {
         for (Roulette w : wheels.values()) {
             for (int i = 0; i < Roulette.SEATS; i++) if (w.seat(i).player == id) return true;
+        }
+        for (Blackjack b : blackjacks.values()) {
+            for (int i = 0; i < Blackjack.SEATS; i++) if (b.seat(i).player == id) return true;
         }
         for (Slots m : slots.values()) if (m.player() == id) return true;
         return false;
@@ -1842,6 +1887,104 @@ public final class Server implements AutoCloseable {
         for (int i = 0; i < h.length; i++) h[i] = history.get(i);
         return new Protocol.WheelState(w.id(), w.label(), w.least(), w.most(), w.phase().ordinal(), w.left(),
                 w.length(), w.spins(), w.result(), w.seed(), h, seats, Protocol.cleanChat(w.news()));
+    }
+
+    // ------------------------------------------------------------------ the casino's blackjack tables
+
+    /** The least and the most bet at blackjack table {@code id}, or null when it is no blackjack table. */
+    static long[] blackjackLimits(String id) {
+        return switch (id) {
+            case "blackjack_1" -> new long[]{1, 100};
+            case "blackjack_2" -> new long[]{2, 200};
+            case "blackjack_3" -> new long[]{5, 500};
+            case "blackjack_4" -> new long[]{10, 1000};
+            default -> id.startsWith("blackjack_") ? new long[]{1, 100} : null;
+        };
+    }
+
+    /** {@code p} asks blackjack table {@code id}: their bet, ready, more time, insurance, or a move on their turn. */
+    private void blackjackAsk(Player p, String id, int action, long amount, int hand, int cards, int ask) {
+        Blackjack b = blackjacks.get(id);
+        if (b == null || !id.equals(p.table)) return;
+        String why = switch (action) {
+            case Protocol.BJ_BET -> b.bet(p.id, amount, ask, wheelBank);
+            case Protocol.BJ_DONE, Protocol.BJ_NOT_DONE -> b.done(p.id, action == Protocol.BJ_DONE, wheelBank);
+            case Protocol.BJ_MORE_TIME -> b.moreTime(p.id, wheelBank);
+            case Protocol.BJ_INSURE -> b.insure(p.id, amount > 0, wheelBank);
+            case Protocol.BJ_HIT -> b.move(p.id, Blackjack.HIT, hand, cards, wheelBank);
+            case Protocol.BJ_STAND -> b.move(p.id, Blackjack.STAND, hand, cards, wheelBank);
+            case Protocol.BJ_DOUBLE -> b.move(p.id, Blackjack.DOUBLE, hand, cards, wheelBank);
+            case Protocol.BJ_SPLIT -> b.move(p.id, Blackjack.SPLIT, hand, cards, wheelBank);
+            default -> null;        // a newer player's ask: not for this host
+        };
+        if (why != null) notice(p, why);
+    }
+
+    /** {@code p} sits down at blackjack table {@code b}: on the free stool nearest them, held there. */
+    private void sitAtBlackjack(Player p, Blackjack b) {
+        sitOnStool(p, b.id(), b.label(), Blackjack.SEATS, i -> b.seat(i).player == 0, i -> b.sit(p.id, i, wheelBank));
+    }
+
+    /**
+     * Every blackjack table moved on a tick; everyone told of each that changed - at once when its phase did, else
+     * at most every {@link #WHEEL_EVERY} ticks (as for the roulette tables).
+     */
+    private void blackjacks() {
+        for (Blackjack b : blackjacks.values()) {
+            b.update(1.0 / Move.TICK_RATE, wheelBank);
+            for (int id : b.takeStood()) {
+                Player p = players.get(id);
+                if (p == null || !b.id().equals(p.table)) continue;
+                notice(p, "You're out of tokens for the smallest bet at " + b.label() + ", so you got up.");
+                World.Seat chair = p.chair;
+                p.table = null;
+                p.chair = null;
+                if (chair != null) {
+                    Move.standUp(world, p.state, chair);
+                    p.state.quantize();
+                }
+                updateRoster();
+            }
+            int[] sent = blackjackSent.computeIfAbsent(b.id(), k -> new int[]{0, -WHEEL_EVERY, -1});
+            if (b.takeChanged()) sent[0] = 1;
+            // (a card dealt or a move made goes at once: the next one follows close behind)
+            boolean play = b.phase() != Blackjack.Phase.OPEN && b.phase() != Blackjack.Phase.BETTING;
+            if (sent[0] != 0 && (play || sent[2] != b.phase().ordinal() || tick - sent[1] >= WHEEL_EVERY)) {
+                sent[0] = 0;
+                sent[1] = tick;
+                sent[2] = b.phase().ordinal();
+                broadcast(blackjackState(b).encode(), null);
+            }
+        }
+    }
+
+    /** How blackjack table {@code b} stands (the same for everyone: the dealer's second card hidden till it turns). */
+    private Protocol.BlackjackState blackjackState(Blackjack b) {
+        List<Protocol.BlackjackSeat> seats = new ArrayList<>();
+        for (int i = 0; i < Blackjack.SEATS; i++) {
+            Blackjack.Seat s = b.seat(i);
+            if (s.player == 0) continue;
+            List<Protocol.BlackjackHand> hands = new ArrayList<>(s.hands.size());
+            for (Blackjack.Hand h : s.hands) {
+                int[] cards = new int[Math.min(Protocol.BJ_MOST_CARDS, h.cards.size())];
+                for (int c = 0; c < cards.length; c++) cards[c] = h.cards.get(c);
+                int flags = (h.doubled ? Protocol.BJH_DOUBLED : 0) | (h.split ? Protocol.BJH_SPLIT : 0)
+                        | (h.splitAces ? Protocol.BJH_SPLIT_ACES : 0) | (h.done ? Protocol.BJH_DONE : 0);
+                hands.add(new Protocol.BlackjackHand(h.bet, flags, h.result, h.won, cards));
+            }
+            int flags = (s.done ? Protocol.BJS_DONE : 0) | (s.left ? Protocol.BJS_LEFT : 0)
+                    | (s.answered ? Protocol.BJS_ANSWERED : 0) | (s.insuranceLost ? Protocol.BJS_INSURANCE_LOST : 0)
+                    | (b.phase() == Blackjack.Phase.RESULTS && s.won > s.staked() ? Protocol.BJS_WINNER : 0);
+            Account a = accountOf(s.player);
+            seats.add(new Protocol.BlackjackSeat(i, s.player, flags, a == null ? 0 : a.tokens(), s.bet, s.last,
+                    s.insurance, s.won, Blackjack.MORE_TIMES - s.more, s.heard & 0xFFFF, hands));
+        }
+        int[] dealer = b.dealerShown();
+        if (dealer.length > Protocol.BJ_MOST_CARDS) dealer = java.util.Arrays.copyOf(dealer, Protocol.BJ_MOST_CARDS);
+        int dealerFlags = (b.holeShown() ? Protocol.BJD_SHOWN : 0) | (b.dealerBlackjackShown() ? Protocol.BJD_BLACKJACK : 0);
+        return new Protocol.BlackjackState(b.id(), b.label(), b.least(), b.most(), b.phase().ordinal(), b.left(),
+                b.length(), b.round(), b.cardsLeft(), b.shoeSize(), b.shuffling(), dealer, dealerFlags, b.actor(),
+                b.actorHand(), seats, Protocol.cleanChat(b.news()));
     }
 
     // ------------------------------------------------------------------ the casino's slot machines
@@ -2078,6 +2221,12 @@ public final class Server implements AutoCloseable {
                 if (w.seat(i).player == p.id) riders.put(p.id, new Rider(p.account, p.name));
             }
         }
+        // (and hands out at a blackjack table stand and ride: paid as the round ends)
+        for (Blackjack b : blackjacks.values()) {
+            for (int i = 0; i < Blackjack.SEATS; i++) {
+                if (b.seat(i).player == p.id) riders.put(p.id, new Rider(p.account, p.name));
+            }
+        }
         for (Slots m : slots.values()) if (m.player() == p.id) riders.put(p.id, new Rider(p.account, p.name));
         p.account.seen(clock.instant().toString());
         vaultChanged();
@@ -2128,10 +2277,11 @@ public final class Server implements AutoCloseable {
             if (at == null && p.cabinet != null && hockey.containsKey(p.cabinet)) at = world.usable(p.cabinet);
             Holdem t = p.table == null ? null : tables.get(p.table);
             Roulette w = p.table == null ? null : wheels.get(p.table);
+            Blackjack b = p.table == null ? null : blackjacks.get(p.table);
             Slots m = p.table == null ? null : slots.get(p.table);
             list.add(new PlayerInfo(p.id, p.name, p.pingMs, p.udpOk, (now - p.joined) / 1e9, p.link.bytesIn(),
                     p.link.bytesOut(), p.account.tokens(), at != null ? at.label() : t != null ? t.label()
-                    : w != null ? w.label() : m != null ? m.label() : null));
+                    : w != null ? w.label() : b != null ? b.label() : m != null ? m.label() : null));
         }
         roster = List.copyOf(list);
     }
@@ -2454,6 +2604,9 @@ public final class Server implements AutoCloseable {
         // (and bets on a spin the ball never finished)
         for (Roulette w : wheels.values()) w.refundAll(wheelBank);
         wheels.clear();
+        // (and a blackjack round never finished)
+        for (Blackjack b : blackjacks.values()) b.refundAll(wheelBank);
+        blackjacks.clear();
         // (and a slot machine's spin that never landed)
         for (Slots m : slots.values()) m.refundAll(wheelBank);
         slots.clear();

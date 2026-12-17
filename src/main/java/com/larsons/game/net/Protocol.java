@@ -77,7 +77,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 10;
+    public static final int VERSION = 11;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -107,8 +107,8 @@ public final class Protocol {
             S_JUKEBOX_SONGS = 37, S_TABLE = 38, S_WHEEL = 39;
     // --- UDP (both ways)
     public static final int U_HELLO = 40, U_HELLO_ACK = 41, U_INPUTS = 42, U_SNAPSHOT = 43;
-    // --- TCP, host to player, past the UDP ones (20 to 39 are all taken)
-    public static final int S_SLOT = 44;
+    // --- TCP, past the UDP ones (20 to 39 are all taken): host to player, player to host, host to player
+    public static final int S_SLOT = 44, C_BLACKJACK = 45, S_BLACKJACK = 46;
 
     /** Who sent a chat line: a player's id, or the host itself. */
     public static final int FROM_HOST = 0;
@@ -685,6 +685,189 @@ public final class Protocol {
         /** Whether {@code id} plays it (and has not got up). */
         public boolean playedBy(int id) {
             return id > 0 && player == id && !gone;
+        }
+    }
+
+    // ------------------------------------------------------------------ the casino's blackjack tables
+
+    /**
+     * What a player asks of a blackjack table ({@link #blackjack}), besides sitting down and getting up (which go as
+     * at any table: {@link #table} with {@link #TABLE_SIT} or {@link #TABLE_LEAVE}): the bet in their circle (the
+     * amount: 0 takes it up), ready for the deal (or not after all), more time on the clock, insurance (amount 1:
+     * yes, 0: no), and the moves on their turn - hit, stand, double, split.
+     */
+    public static final int BJ_BET = 1, BJ_DONE = 2, BJ_NOT_DONE = 3, BJ_MORE_TIME = 4, BJ_INSURE = 5, BJ_HIT = 6,
+            BJ_STAND = 7, BJ_DOUBLE = 8, BJ_SPLIT = 9;
+
+    /**
+     * A player's ask of blackjack table {@code id}: {@code action} ({@link #BJ_BET}...) with {@code amount}, for
+     * their hand {@code hand} as it was with {@code cards} cards (so a press for a hand already moved on from, or
+     * a second press of Hit, is let go), numbered {@code ask} by their game (the host says which it has heard, so
+     * their own bet shows the moment it goes down).
+     */
+    public static byte[] blackjack(String id, int action, long amount, int hand, int cards, int ask) {
+        return frame(C_BLACKJACK, new Wire.Writer(96).str(id, 64).u8(action).i64(amount).u8(hand).u8(cards).i16(ask));
+    }
+
+    /** A stool's flags in a {@link BlackjackSeat}. */
+    public static final int BJS_DONE = 1, BJS_LEFT = 2, BJS_ANSWERED = 4, BJS_INSURANCE_LOST = 8, BJS_WINNER = 16;
+    /** A hand's flags in a {@link BlackjackHand}. */
+    public static final int BJH_DOUBLED = 1, BJH_SPLIT = 2, BJH_SPLIT_ACES = 4, BJH_DONE = 8;
+    /** The dealer's flags in a {@link BlackjackState}: the card face down turned over; a blackjack (once it is). */
+    public static final int BJD_SHOWN = 1, BJD_BLACKJACK = 2;
+    /** The most cards a hand (or the dealer's) can be sent with, and the most hands a player can split into. */
+    public static final int BJ_MOST_CARDS = 16, BJ_MOST_HANDS = 4;
+
+    /**
+     * One of a player's hands: what is bet on it, how it stands ({@code flags}: {@link #BJH_DOUBLED}...), how it
+     * came out ({@code casino/Blackjack.PENDING}...) and what it gave back, and its cards.
+     */
+    public record BlackjackHand(long bet, int flags, int result, long won, int[] cards) {
+        public BlackjackHand {
+            cards = cards.clone();
+        }
+
+        @Override
+        public int[] cards() {
+            return cards.clone();
+        }
+
+        public boolean has(int flag) {
+            return (flags & flag) != 0;
+        }
+
+        /** How many cards it holds. */
+        public int size() {
+            return cards.length;
+        }
+
+        /** Its {@code i}-th card. */
+        public int card(int i) {
+            return cards[i];
+        }
+    }
+
+    /**
+     * One taken stool at a blackjack table: which ({@code index}, 0-6, 0 first base), who ({@code player}), how they
+     * stand ({@code flags}: {@link #BJS_DONE}...), the tokens they have, the bet in their circle before the deal
+     * and the first bet of the last round they played (Same bet's), their insurance, what the round gave back,
+     * how many more times this round they may ask for more time, the last of their game's asks the host has
+     * heard, and their hands (none: not dealt in).
+     */
+    public record BlackjackSeat(int index, int player, int flags, long tokens, long bet, long last, long insurance,
+                                long won, int more, int heard, List<BlackjackHand> hands) {
+        public boolean has(int flag) {
+            return (flags & flag) != 0;
+        }
+
+        /** Whether they were dealt into the round. */
+        public boolean in() {
+            return !hands.isEmpty();
+        }
+
+        /** All they have down: the bet in the circle, every hand's bet, and the insurance while it stands. */
+        public long staked() {
+            long n = bet + (has(BJS_INSURANCE_LOST) ? 0 : insurance);
+            for (BlackjackHand h : hands) n += h.bet();
+            return n;
+        }
+    }
+
+    /**
+     * How a blackjack table stands (the same for everyone: only the dealer's second card is hidden until it is
+     * turned over): the least and the most bet, its phase ({@code casino/Blackjack.Phase}), the seconds left of
+     * the clock running and its whole length, the round's number, the cards left in the shoe and how many it
+     * holds, whether the dealer is shuffling, the dealer's cards and flags ({@link #BJD_SHOWN}...), whose turn it
+     * is (the stool, -1: nobody's, and which of their hands), the stools taken, what just happened.
+     */
+    public record BlackjackState(String id, String label, long least, long most, int phase, double left,
+                                 double length, int round, int shoeLeft, int shoeSize, boolean shuffling,
+                                 int[] dealer, int dealerFlags, int actor, int actorHand, List<BlackjackSeat> seats,
+                                 String news) {
+        public BlackjackState {
+            dealer = dealer.clone();
+        }
+
+        @Override
+        public int[] dealer() {
+            return dealer.clone();
+        }
+
+        public byte[] encode() {
+            int n = dealer.length;
+            for (BlackjackSeat s : seats) for (BlackjackHand h : s.hands) n += 24 + h.cards.length;
+            Wire.Writer w = new Wire.Writer(256 + seats.size() * 64 + n).str(id, 64).str(label, 120).i64(least)
+                    .i64(most).u8(phase).i16(TableState.seconds(left)).i16(TableState.seconds(length)).i32(round)
+                    .i16(shoeLeft).i16(shoeSize).bool(shuffling).u8(dealer.length);
+            for (int c : dealer) w.u8(c);
+            w.u8(dealerFlags).u8(actor + 1).u8(actorHand).u8(seats.size());
+            for (BlackjackSeat s : seats) {
+                w.u8(s.index).u8(s.player).u8(s.flags).i64(s.tokens).i64(s.bet).i64(s.last).i64(s.insurance)
+                        .i64(s.won).u8(Math.max(0, Math.min(255, s.more))).i16(s.heard).u8(s.hands.size());
+                for (BlackjackHand h : s.hands) {
+                    w.i64(h.bet).u8(h.flags).u8(h.result).i64(h.won).u8(h.cards.length);
+                    for (int c : h.cards) w.u8(c);
+                }
+            }
+            w.str(news, MAX_TEXT);
+            return frame(S_BLACKJACK, w);
+        }
+
+        public static BlackjackState decode(Wire.Reader r) {
+            String id = r.str(64), label = r.str(120);
+            long least = r.i64(), most = r.i64();
+            int phase = r.u8();
+            double left = r.u16() / 100.0, length = r.u16() / 100.0;
+            int round = r.i32(), shoeLeft = r.u16(), shoeSize = r.u16();
+            boolean shuffling = r.bool();
+            int[] dealer = cards(r);
+            int dealerFlags = r.u8(), actor = r.u8() - 1, actorHand = r.u8();
+            int n = r.u8();
+            if (n > 9) throw new Wire.Malformed("more than nine at a blackjack table");
+            List<BlackjackSeat> seats = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                int index = r.u8(), player = r.u8(), flags = r.u8();
+                long tokens = r.i64(), bet = r.i64(), last = r.i64(), insurance = r.i64(), won = r.i64();
+                int more = r.u8(), heard = r.u16();
+                int nh = r.u8();
+                if (nh > BJ_MOST_HANDS) throw new Wire.Malformed("too many hands on one stool");
+                List<BlackjackHand> hands = new ArrayList<>(nh);
+                for (int h = 0; h < nh; h++) {
+                    long hb = r.i64();
+                    int hf = r.u8(), result = r.u8();
+                    long hw = r.i64();
+                    hands.add(new BlackjackHand(hb, hf, result, hw, cards(r)));
+                }
+                seats.add(new BlackjackSeat(index, player, flags, tokens, bet, last, insurance, won, more, heard,
+                        List.copyOf(hands)));
+            }
+            String news = r.str(MAX_TEXT);
+            return new BlackjackState(id, label, least, most, phase, left, length, round, shoeLeft, shoeSize,
+                    shuffling, dealer, dealerFlags, actor, actorHand, List.copyOf(seats), news);
+        }
+
+        private static int[] cards(Wire.Reader r) {
+            int n = r.u8();
+            if (n > BJ_MOST_CARDS) throw new Wire.Malformed("too many cards in a hand");
+            int[] out = new int[n];
+            for (int i = 0; i < n; i++) out[i] = r.u8();
+            return out;
+        }
+
+        public boolean dealerHas(int flag) {
+            return (dealerFlags & flag) != 0;
+        }
+
+        /** The stool {@code player} sits on (not got up from), or null. */
+        public BlackjackSeat seatOf(int player) {
+            for (BlackjackSeat s : seats) if (s.player == player && !s.has(BJS_LEFT)) return s;
+            return null;
+        }
+
+        /** Stool {@code index}, or null when nobody sits there. */
+        public BlackjackSeat seat(int index) {
+            for (BlackjackSeat s : seats) if (s.index == index) return s;
+            return null;
         }
     }
 

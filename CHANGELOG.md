@@ -9,6 +9,73 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.13.0
+
+**Blackjack: the casino's four blackjack tables are played, in the style of
+the poker and roulette tables.**
+
+- **Sitting down.** Walk up to a blackjack table and press **E** (or **X**):
+  you sit on the free stool nearest you (seven stools round the felt's
+  curve), everyone sees you there, and the view turns to the table. Table 1
+  takes bets of 1 to 100 tokens, table 2 of 2 to 200, table 3 of 5 to 500
+  and table 4 of 10 to 1,000 (walking up says which, and how many are
+  playing). **Get up** (top right) stands you up again.
+- **The shoe.** Six decks of the casino's real cards, shuffled when fewer
+  than 78 are left in it. They are dealt a card at a time from the dealer's
+  left ("first base") and land on the felt in front of each player, for
+  everyone round the table to see: the dealer's first card face up, the
+  second face down until it is turned over (no player's game is told it
+  before then).
+- **Betting.** The tray at the bottom right: chips from its rack go into
+  your circle, or type the amount, step it with **-** and **+** (or the
+  mouse wheel) or slide it; **Clear**, **Same bet** (last round's) and
+  **Double**. **Deal me in** when you are ready, or **Sit this round out**.
+  **Same bet each round** puts last round's bet down for you every round and
+  deals you in, so all that is left is playing the hands.
+- **The clock.** No clock runs until someone bets; then 30 seconds. **More
+  time** adds 30 seconds, twice a round (on your turn and for insurance
+  too). Once everyone who has bet is ready, the rest have 8 seconds ("Last
+  bets!"), and once everyone sitting there is ready the cards come at once.
+- **Insurance.** With an ace showing, the dealer offers insurance for 15
+  seconds: half your bet, paying 2 to 1 if the card face down makes a
+  blackjack (with a blackjack of your own, insurance makes it a win whatever
+  that card is). With an ace or a ten showing, the dealer looks at the card
+  face down, and a blackjack ends the round there: your own blackjack is a
+  push, every other hand loses.
+- **Your turn.** The dealer's cards are large at the top of the screen and
+  yours at the bottom, with what you have against what the dealer shows
+  ("Soft 18 against a nine"). **Hit**, **Stand**, **Double** (the bet doubled
+  for one card more, on a hand's first two cards, split hands too) and
+  **Split** (two cards of the same value made two hands, up to four; split
+  aces take one card each). 45 seconds a move, and out of time the hand
+  stands. 21 stands by itself.
+- **The dealer** turns the card face down over and draws to 16, standing on
+  every 17 (soft ones too). A blackjack pays 3 to 2 (rounded up to a whole
+  token), a win 1 to 1, and a push gives the bet back. Each hand says how it
+  came out and what it won, and the tray what the round won or cost you.
+- **Tokens, straight.** Your bet comes out of your tokens as it goes down,
+  and goes back if you take it up or get up before the deal. Once the cards
+  are out your hands ride even if you get up or leave the lobby: they stand
+  where they are, and what they win is paid to your account. A player left
+  without the table's smallest bet gets up after the round. **Esc** gets up
+  between rounds and opens the menu while your hands are out.
+- **The others.** Each player's badge lies on the felt in front of their
+  stool: their name, tokens and what they are doing (betting, ready, what
+  their hand has, a clock on their turn), and each move they make pops up
+  beside it.
+- **Bots** (`--bots=N`) come over to a blackjack table a real player sits
+  at, take the stools beside them, bet a little each round and play their
+  hands by the book (basic strategy); they never take insurance, and get up
+  once the real players have gone.
+- **Made by hand in 3D-Modeling**: each table's seven stools round its
+  curve, with a `SEAT_` marker on each (`casino_room.glb`,
+  `casino_room.py`); the cards and chips that lay on the felt for show are
+  gone, now that the game deals its own.
+- `--open=blackjack` (`blackjack:N`, `+play`): walking to blackjack table 1
+  (or N) and sitting down; with `play`, a bet each round and the hands
+  played by the book.
+- A lobby's host and players need 0.13.0 together: share a new zip.
+
 ## 0.12.0
 
 **Air hockey: the arcade's air hockey table is played, two at a time, and

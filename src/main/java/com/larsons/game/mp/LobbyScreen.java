@@ -82,6 +82,9 @@ final class LobbyScreen extends Screen {
     /** The slot machine the player plays (null: none), and the reels turning in every machine. */
     private SlotPanel slotPanel;
     private final SlotProps slotProps = new SlotProps();
+    /** The blackjack table the player sits at (null: none), and the cards and chips on every blackjack table. */
+    private BlackjackPanel blackjackPanel;
+    private final BlackjackProps blackjackProps = new BlackjackProps();
     /**
      * The air hockey tables as this player sees them (each puck, mallet and board), the end the player plays at
      * (null: none), and the table watched from its side (null: none).
@@ -173,12 +176,12 @@ final class LobbyScreen extends Screen {
     }
 
     /**
-     * Whether a panel is up over the lobby: a cabinet's, a poker or roulette table's, a slot machine's, the air
-     * hockey table's, the jukebox's.
+     * Whether a panel is up over the lobby: a cabinet's, a poker, roulette or blackjack table's, a slot machine's,
+     * the air hockey table's, the jukebox's.
      */
     private boolean panelOpen() {
         return cabinetPanel != null || jukeboxPanel != null || holdemPanel != null || roulettePanel != null
-                || slotPanel != null || hockeyPanel != null;
+                || slotPanel != null || hockeyPanel != null || blackjackPanel != null;
     }
 
     @Override
@@ -192,6 +195,8 @@ final class LobbyScreen extends Screen {
         if (holdemPanel != null) return ui.height() - holdemPanel.top() + 12;
         // (at a roulette table: over its layout)
         if (roulettePanel != null) return ui.height() - roulettePanel.top() + 12;
+        // (at a blackjack table: over the player's own hands and the betting)
+        if (blackjackPanel != null) return ui.height() - blackjackPanel.top() + 12;
         // (at a slot machine: over its deck)
         if (slotPanel != null) return ui.height() - slotPanel.top() + 12;
         // (at the air hockey table: over its wager, or its hints)
@@ -202,7 +207,7 @@ final class LobbyScreen extends Screen {
     @Override
     public int toastRoom() {
         return holdemPanel != null || roulettePanel != null || slotPanel != null || hockeyPanel != null
-                || underPanel() ? 2 : 4;
+                || blackjackPanel != null || underPanel() ? 2 : 4;
     }
 
     /** Where the panel up (a cabinet's, the jukebox's) ends, or the screen's foot with none. */
@@ -286,7 +291,8 @@ final class LobbyScreen extends Screen {
             if (mine != null) orbitYaw = mine.facing() + Math.PI - yaw;
         }
         if (!menus) look(dt, in, ls);
-        else if ((holdemPanel != null || roulettePanel != null || slotPanel != null) && !paused && !chatOpen) {
+        else if ((holdemPanel != null || roulettePanel != null || slotPanel != null || blackjackPanel != null)
+                && !paused && !chatOpen) {
             seatedLook(dt, in, ls, now);
         }
         want.yaw = (float) yaw;
@@ -443,6 +449,10 @@ final class LobbyScreen extends Screen {
             Session.Wheel w = s.wheel(table.id());
             return Bot.stoolApproach(s.world(), w == null ? null : w.state(), table, now.x, now.z);
         }
+        if (table.id().startsWith("blackjack_")) {
+            Session.Blackjack b = s.blackjack(table.id());
+            return Bot.blackjackApproach(s.world(), b == null ? null : b.state(), table, now.x, now.z);
+        }
         Session.Table at = s.table(table.id());
         return Bot.chairApproach(s.world(), at == null ? null : at.state(), table, now.x, now.z);
     }
@@ -451,7 +461,7 @@ final class LobbyScreen extends Screen {
     static final double PET_REACH = 1.7;
 
     /**
-     * In a chair at a poker table (or on a roulette table's stool, or a slot machine's), or not: sitting down
+     * In a chair at a poker table (or on a roulette or blackjack table's stool, or a slot machine's), or not: sitting down
      * turns the view to the table (and a player the host has sat - coming back from the wardrobe, say - gets
      * the table's panel again); standing up from it, the panel goes.
      */
@@ -462,11 +472,16 @@ final class LobbyScreen extends Screen {
             pitch = slotPanel != null || s.mySlot() != null ? SLOT_PITCH : SEATED_PITCH;
         }
         wasSeated = seat;
-        if (seat && holdemPanel == null && roulettePanel == null && slotPanel == null && cabinetPanel == null) {
+        if (seat && holdemPanel == null && roulettePanel == null && slotPanel == null && cabinetPanel == null
+                && blackjackPanel == null) {
             Session.Table t = s.myTable();
             Session.Wheel at = t == null ? s.myWheel() : null;
             Session.Slot machine = t == null && at == null ? s.mySlot() : null;
-            if (machine != null) {
+            Session.Blackjack bj = t == null && at == null && machine == null ? s.myBlackjack() : null;
+            if (bj != null) {
+                blackjackPanel = new BlackjackPanel(arcade, bj.state().id(), bj.state().label());
+                if (tableAuto > 1) blackjackPanel.autoPlay();
+            } else if (machine != null) {
                 slotPanel = new SlotPanel(arcade, machine.state().id(), machine.state().label(), slotProps);
                 if (tableAuto > 1) slotPanel.autoPlay();
             } else if (t != null) {
@@ -494,7 +509,7 @@ final class LobbyScreen extends Screen {
         wasAtTable = at;
         if (!at) steppedBack = false;
         if (at && !steppedBack && hockeyPanel == null && cabinetPanel == null && holdemPanel == null
-                && roulettePanel == null && slotPanel == null) {
+                && roulettePanel == null && slotPanel == null && blackjackPanel == null) {
             for (Table t : hockeyView.tables()) {
                 if (HockeyView.endOf(t, now) < 0) continue;
                 hockeyPanel = new HockeyPanel(arcade, t.id(), t.label(), hockeyView);
@@ -614,6 +629,16 @@ final class LobbyScreen extends Screen {
             if (tableAuto > 1) roulettePanel.autoPlay();
             return;
         }
+        if ("casino".equals(u.kind()) && u.id().startsWith("blackjack_")) {
+            // a blackjack table: the host sits the player on the free stool nearest them (or says why not)
+            Session s = arcade.session();
+            if (s == null) return;
+            Sounds.play(SoundKeys.ui("select"));
+            s.sitAtTable(u.id());
+            blackjackPanel = new BlackjackPanel(arcade, u.id(), u.label());
+            if (tableAuto > 1) blackjackPanel.autoPlay();
+            return;
+        }
         if ("casino".equals(u.kind()) && u.id().startsWith("slots_")) {
             // a slot machine: the host sits the player on its stool (or says why not: someone is playing it...)
             Session s = arcade.session();
@@ -677,7 +702,7 @@ final class LobbyScreen extends Screen {
     }
 
     /**
-     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|casino|petting|treat|petcam|cabinet|poker|roulette|slots|hockey|watch|ready|play|override|prizes|jukebox}
+     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|casino|petting|treat|petcam|cabinet|poker|roulette|blackjack|slots|hockey|watch|ready|play|override|prizes|jukebox}
      * (several joined by {@code +}): that menu up from the start; orbit: the player seen from in front; crouch:
      * crouching; walk, run: going round in a wide circle (a pet following); casino: walking through the doorway
      * into the casino and a few metres on (with walk: walking, not running); petting: petting their own pet now and then
@@ -686,7 +711,9 @@ final class LobbyScreen extends Screen {
      * and ready there; poker ({@code poker:N}): walking to the casino's first poker table (the N-th) and sitting
      * down, and with ready, ready for every hand (play: playing each turn too: checking, calling, folding to
      * big bets); roulette ({@code roulette:N}): the same at the first roulette table (the N-th), and with
-     * play, a few bets each spin, then done; slots ({@code slots:N}): the same at the first slot machine (the
+     * play, a few bets each spin, then done; blackjack ({@code blackjack:N}): the same at the first blackjack
+     * table (the N-th), and with play, a bet each round and Deal, each turn played by the book; slots
+     * ({@code slots:N}): the same at the first slot machine (the
      * N-th), and with play, spinning by itself till stopped; hockey: walking to the air hockey table and taking
      * its free end nearer the player (with play: playing by itself, a bot's way, wagering ten and ready for each
      * game); watch: watching the air hockey table from its side; {@code wheel:N}: the emote wheel pointing at its N-th emote; override: the host's override on
@@ -746,6 +773,7 @@ final class LobbyScreen extends Screen {
             case "play" -> tableAuto = 2;
             case "poker" -> holdTable = "poker_1";
             case "roulette" -> holdTable = "roulette_1";
+            case "blackjack" -> holdTable = "blackjack_1";
             case "slots" -> holdTable = "slots_01";
             case "hockey" -> holdTable = "air_hockey";
             case "watch" -> watching = "air_hockey";
@@ -775,6 +803,8 @@ final class LobbyScreen extends Screen {
                     holdTable = "poker_" + what.substring(6);
                 } else if (what.startsWith("roulette:")) {
                     holdTable = "roulette_" + what.substring(9);
+                } else if (what.startsWith("blackjack:")) {
+                    holdTable = "blackjack_" + what.substring(10);
                 } else if (what.startsWith("slots:")) {
                     try {
                         holdTable = String.format(Locale.ROOT, "slots_%02d", Integer.parseInt(what.substring(6)));
@@ -1003,6 +1033,7 @@ final class LobbyScreen extends Screen {
             tableProps.draw(r, assets.pokerProps(), world, s);
             wheelProps.draw(r, assets.pokerProps(), world, s);
             slotProps.draw(r, assets.pokerProps(), world, s, stage);
+            blackjackProps.draw(r, assets.pokerProps(), world, s);
         });
         stage.begin(dt, fw, fh);
         // (watching the air hockey from its side, over the heads of those standing round it: those near the
@@ -1047,14 +1078,16 @@ final class LobbyScreen extends Screen {
         if (holdemPanel != null && !paused && !holdemPanel.draw(s, dt)) holdemPanel = null;
         if (roulettePanel != null && !paused && !roulettePanel.draw(s, dt)) roulettePanel = null;
         if (slotPanel != null && !paused && !slotPanel.draw(s, dt)) slotPanel = null;
+        if (blackjackPanel != null && !paused && !blackjackPanel.draw(s, dt)) blackjackPanel = null;
         if (hockeyPanel != null && !paused && !hockeyPanel.draw(s, dt)) {
             hockeyPanel = null;
             steppedBack = true;
         }
         if (holdemPanel != null && holdemPanel.takeMenu() || roulettePanel != null && roulettePanel.takeMenu()
-                || slotPanel != null && slotPanel.takeMenu() || hockeyPanel != null && hockeyPanel.takeMenu()) {
-            // (Esc in the middle of a hand, with bets riding a spin, or reels turning: the menu, the game going on
-            // under it)
+                || slotPanel != null && slotPanel.takeMenu() || hockeyPanel != null && hockeyPanel.takeMenu()
+                || blackjackPanel != null && blackjackPanel.takeMenu()) {
+            // (Esc in the middle of a hand, with bets riding a spin, reels turning, or blackjack hands out: the
+            // menu, the game going on under it)
             paused = true;
             confirmLeave = false;
             Sounds.play(SoundKeys.ui("pause"));
@@ -1169,6 +1202,7 @@ final class LobbyScreen extends Screen {
                 if ((holdemPanel == null || !holdemPanel.drawsName(p.id))
                         && (roulettePanel == null || !roulettePanel.drawsName(p.id))
                         && (slotPanel == null || !slotPanel.drawsName(p.id))
+                        && (blackjackPanel == null || !blackjackPanel.drawsName(p.id))
                         && (hockeyPanel == null || !hockeyPanel.drawsName(s, p.id))) {
                     float nw = Plates.width(ui.small, p.name);
                     Plates.draw(ui, ui.small, p.name, Plates.of(p.look), at[0] - nw / 2, at[1] - 22, nw, 22, a,
@@ -1210,10 +1244,11 @@ final class LobbyScreen extends Screen {
                 boolean poker = "casino".equals(usable.kind()) && usable.id().startsWith("poker_");
                 boolean roulette = "casino".equals(usable.kind()) && usable.id().startsWith("roulette_");
                 boolean slots = "casino".equals(usable.kind()) && usable.id().startsWith("slots_");
+                boolean blackjack = "casino".equals(usable.kind()) && usable.id().startsWith("blackjack_");
                 boolean hockey = Table.KIND.equals(usable.kind());
                 HockeyView.Shown rink = hockey ? hockeyView.shown(usable.id()) : null;
                 int ends = rink == null ? 0 : (rink.here(0) ? 1 : 0) + (rink.here(1) ? 1 : 0);
-                verb = poker || roulette ? "Sit down at" : slots ? "Play" : hockey ? (ends == 2 ? "Watch" : "Play")
+                verb = poker || roulette || blackjack ? "Sit down at" : slots ? "Play" : hockey ? (ends == 2 ? "Watch" : "Play")
                         : switch (usable.kind()) {
                     case "cabinet" -> "Play";
                     case "wardrobe" -> "Change your look";
@@ -1232,6 +1267,13 @@ final class LobbyScreen extends Screen {
                     for (Protocol.TableSeat seat : table.state().seats()) if (!seat.has(Protocol.SEAT_LEFT)) here++;
                     what += "  ·  blinds " + table.state().small() + "/" + table.state().big()
                             + (here > 0 ? "  ·  " + here + " playing" : "");
+                }
+                Session.Blackjack bj = blackjack ? s.blackjack(usable.id()) : null;
+                if (bj != null) {
+                    int here = 0;
+                    for (Protocol.BlackjackSeat seat : bj.state().seats()) if (!seat.has(Protocol.BJS_LEFT)) here++;
+                    what += "  ·  bets " + bj.state().least() + " to " + String.format(Locale.ROOT, "%,d",
+                            bj.state().most()) + (here > 0 ? "  ·  " + here + " playing" : "");
                 }
                 Session.Wheel wheel = roulette ? s.wheel(usable.id()) : null;
                 if (wheel != null) {
@@ -1344,6 +1386,7 @@ final class LobbyScreen extends Screen {
         // (narrower at a poker table: the player's own cards are at the foot, a little left of the middle; at a
         // roulette table, standing on its layout; at a slot machine, on its deck, left of its reels)
         float w = slotPanel != null ? Math.min(330, ui.width() * 0.26f)
+                : blackjackPanel != null ? BlackjackPanel.chatWidth(ui)
                 : holdemPanel != null || roulettePanel != null ? Math.min(420, ui.width() * 0.32f)
                 : Math.min(560, ui.width() * 0.42f), x = 16,
                 foot = roulettePanel != null ? roulettePanel.layoutTop() - 10
