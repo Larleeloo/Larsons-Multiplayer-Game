@@ -157,6 +157,13 @@ public final class Reels {
             return m;
         }
 
+        /** The symbol of its biggest pay (the one its topper and its badge show). */
+        public int headline() {
+            Pay best = pays.get(0);
+            for (Pay p : pays) if (p.times() > best.times()) best = p;
+            return best.symbols()[0];
+        }
+
         /** The theme's own symbols, as its strip has them, the rarest first (once each). */
         public int[] symbols() {
             int[] count = new int[SYMBOLS];
