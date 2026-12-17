@@ -509,6 +509,24 @@ class BlackjackTest {
     }
 
     /** The book's move for {@code codes} against the dealer's {@code up}, doubling and splitting allowed. */
+    @Test
+    void theNewsNamesFourWinnersOrThreeAndHowManyMore() {
+        // five players on 19 each against the dealer's 18 (a nine showing: no look at the card face down)
+        Bank five = new Bank();
+        for (int p = 1; p <= 5; p++) five.with(p, 100);
+        Blackjack t = dealt(five, "Ts Ts Ts Ts Ts 9c 9h 9h 9h 9h 9h 9d", 5, 5, 5, 5, 5);
+        for (int p = 1; p <= 5; p++) assertNull(move(t, five, p, Blackjack.STAND));
+        until(t, five, Blackjack.Phase.RESULTS);
+        assertEquals("The dealer has 18  ·  P1, P2, P3 and 2 more win", t.news());
+        // and four of them
+        Bank four = new Bank();
+        for (int p = 1; p <= 4; p++) four.with(p, 100);
+        Blackjack u = dealt(four, "Ts Ts Ts Ts 9c 9h 9h 9h 9h 9d", 5, 5, 5, 5);
+        for (int p = 1; p <= 4; p++) assertNull(move(u, four, p, Blackjack.STAND));
+        until(u, four, Blackjack.Phase.RESULTS);
+        assertEquals("The dealer has 18  ·  P1, P2, P3 and P4 win", u.news());
+    }
+
     private static int book(String codes, String up) {
         List<Integer> cards = new ArrayList<>();
         for (int c : Cards.parseAll(codes)) cards.add(c);

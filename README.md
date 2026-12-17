@@ -13,9 +13,9 @@ you round, nameplates, clothes, emotes, voice lines and whole rooms of your
 own. The arcade's **air hockey** table is played two at a time, for a wager
 if they like, while everyone standing round it watches. Through a doorway by the prize counter is a grand **casino**, where the
 poker tables deal **Texas hold'em** for up to nine players a table, the
-**roulette** wheels spin for five and the 32 **slot machines** pay on five
-lines, all bet in tokens - its blackjack and craps tables and big wheels
-still waiting for their games. The cabinets' own
+**roulette** wheels spin for five, the 32 **slot machines** pay on five
+lines and the **blackjack** tables deal to seven, all bet in tokens - its
+craps tables and big wheels still waiting for their games. The cabinets' own
 mini-games come later; for now each runs the same stand-in, Lucky Draw, so
 the wagers can be played for real.
 
@@ -57,13 +57,17 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/air-hockey.png" width="49%" alt="Playing air hockey from the red end: the player's hand on the red mallet, the puck beside it, the player at the blue end leaning over their mallet up the table, the score 4 to 4 along the top of the screen and the table's plaque with Step back at the top right">
   <img src="docs/arcade/air-hockey-watch.png" width="49%" alt="Watching a game of air hockey from the table's side: both players leaning over their ends, a hand on each mallet and the other on the rail, the puck between them, a bot watching from the far side, the score 3 to 2 at the top of the screen with each player's name on their side, the bots' cheers in the chat">
 </p>
+<p align="center">
+  <img src="docs/arcade/blackjack.png" width="49%" alt="BLACKJACK_TURN_ALT">
+  <img src="docs/arcade/blackjack-table.png" width="49%" alt="BLACKJACK_TABLE_ALT">
+</p>
 
 ## Contents
 
 - [The game at a glance](#the-game-at-a-glance)
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
-  lobby, air hockey, the casino, Texas hold'em, roulette, slot machines, tokens and wagers, the prize counter,
+  lobby, air hockey, the casino, Texas hold'em, roulette, slot machines, blackjack, tokens and wagers, the prize counter,
   pets, the jukebox, the wardrobe, the settings
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
@@ -151,8 +155,13 @@ networking, characters and room. The models come from the
   themes (777, Jackpot, Diamonds, Lucky Stars, Gold Rush), a line's bet and
   one to five lines, the three reels turning and landing on the machine
   itself, every winning line drawn through its symbols and paid straight
-  into your tokens - with big wins, jackpots and Auto. The rest of the
-  casino's games come later.
+  into your tokens - with big wins, jackpots and Auto.
+- **Blackjack.** Sit down on one of the four blackjack tables' stools, seven
+  to a table, and play against the dealer from a six-deck shoe: bet, then
+  hit, stand, double or split, with insurance when the dealer shows an ace;
+  the dealer stands on every 17 and a blackjack pays 3 to 2, straight into
+  your tokens. Everyone's cards land on the felt in front of them. The rest
+  of the casino's games come later.
 - **Moving about.** First person, or over the shoulder (**V** / **Y**).
   Walking, running, sprinting, walking slowly, crouching and jumping, with the
   head bobbing as you walk (it can be turned off) and the view widening a
@@ -446,11 +455,11 @@ stand the slot machines, four banks of eight; on the left the two craps tables
 and, along the wall, the lounge bar; on the right the two roulette tables and
 a grand piano on its stage; in the back corners the poker room's three Texas
 hold'em tables and the four blackjack tables; on the back wall the cashier's
-cage between the two big wheels. Walk up to a poker or roulette table or a
-slot machine and press **E** (or **X**) to sit down and play ([Texas
-hold'em](#texas-holdem), [Roulette](#roulette), [Slot
-machines](#slot-machines)); the other games come later, so for now each says
-so.
+cage between the two big wheels. Walk up to a poker, roulette or blackjack
+table or a slot machine and press **E** (or **X**) to sit down and play
+([Texas hold'em](#texas-holdem), [Roulette](#roulette), [Slot
+machines](#slot-machines), [Blackjack](#blackjack)); the other games come
+later, so for now each says so.
 
 ### Texas hold'em
 
@@ -641,6 +650,81 @@ The bots (`--bots=N`) take a free machine beside one a real player sits at
 and play along - mostly the least a line on all five lines, a spin every few
 seconds - saying so when they win big, and get up once the real players have
 gone.
+
+### Blackjack
+
+<p align="center">
+  <img src="docs/arcade/blackjack-split.png" width="70%" alt="BLACKJACK_SPLIT_ALT">
+</p>
+
+The casino's four blackjack tables deal from a six-deck shoe to seven stools
+round each table's curve. Table 1 takes bets of 1 to 100 tokens, table 2 of
+2 to 200, table 3 of 5 to 500 and table 4 of 10 to 1,000 (walking up to one
+says which, and how many are playing).
+
+- **Sitting down.** Walk up to a table and press **E** (or **X**): you sit on
+  the free stool nearest you - everyone sees you there - and the view turns
+  to the table. You need at least the table's smallest bet. The arrow keys
+  or the right stick look round; **Enter** chats; **Get up** (top right)
+  stands you up again.
+- **Betting.** The tray at the bottom right holds your bet: chips from its
+  rack go into your circle, or type the amount, step it with **-** and **+**
+  (or the mouse wheel), or slide it. **Clear** takes it up again, **Same
+  bet** puts last round's down and **Double** twice that. Press **Deal me
+  in** when you are ready (or **Sit this round out**). With **Same bet each
+  round** on, last round's bet goes down by itself each round and you are
+  dealt in, so all that is left is playing the hands.
+- **Time.** No clock runs until someone bets; then everyone has 30 seconds.
+  **More time** adds 30 seconds, twice a round (on your turn, and for
+  insurance, too). Once everyone who has bet is ready, the rest have 8
+  seconds ("Last bets!" - unless one of them has asked for more time), and
+  once everyone sitting there is ready the cards come at once. When the
+  clock runs out, the bets down are the bets.
+- **The deal.** A card to each bet in turn from the dealer's left ("first
+  base", the stool on your right as you face the dealer), one to the dealer
+  face up, a second to each and the dealer's second face down - from the
+  shoe onto the felt in front of each player, where everyone round the table
+  sees them. The dealer's card face down is the host's alone until it is
+  turned over. The shoe is shuffled when fewer than 78 cards are left in it.
+- **Insurance.** With an ace showing, the dealer offers insurance for 15
+  seconds: half your bet, paying 2 to 1 if the card face down makes a
+  blackjack (with a blackjack of your own, it makes a win whatever that card
+  is). With an ace or a ten showing, the dealer looks at the card face down,
+  and a blackjack ends the round there: a player's own blackjack is a push,
+  every other hand loses.
+- **Your turn.** The dealer's cards are large at the top of the screen and
+  your hand at the bottom, with what it has against what the dealer shows
+  ("Soft 18 against a nine"). **Hit** takes a card, **Stand** keeps what you
+  have, **Double** doubles the bet for one card more (on a hand's first two
+  cards, split hands too) and **Split** makes two cards of the same value
+  two hands, each with the first bet (up to four hands; split aces take one
+  card each, and 21 on a split hand is no blackjack). Each split hand is
+  played in turn, the one being played lifted and lit. 45 seconds a move,
+  and out of time the hand stands; 21 stands by itself, and over 21 is bust.
+- **The dealer** turns the card face down over and draws to 16, standing on
+  every 17 (soft ones too). Each hand then shows how it came out and what it
+  won: a blackjack pays 3 to 2 (rounded up to a whole token), a win 1 to 1,
+  a push gives the bet back. The tray says what the round won or cost you.
+- **Tokens, straight.** Your bet comes out of your tokens as it goes down,
+  and goes back if you take it up or get up before the deal. Once the cards
+  are out your hands ride even if you get up or leave the lobby: they stand
+  where they are, and what they win is paid to your account all the same. A
+  player left without the table's smallest bet gets up after the round;
+  **Esc** gets up between rounds and opens the menu while your hands are
+  out.
+- **The others.** Each player's badge lies on the felt in front of their
+  stool: their name, tokens and what they are doing - betting, ready,
+  sitting the round out, what their hand has, a clock while it is their
+  turn - and each move they make pops up beside it. Players out of view wait
+  along the bottom of the screen, on their side.
+
+The bots (`--bots=N`) come over to a blackjack table a real player sits at,
+take the stools beside them and bet a little each round, ready once the real
+players are; they play their hands by the book (the basic strategy for these
+rules: six decks, the dealer standing on soft 17, doubling after a split
+allowed), never take insurance, and get up once the real players have gone.
+Played by the book, the table keeps about half a percent of what is bet over
+a long run.
 
 ### Tokens and wagers
 
@@ -1016,6 +1100,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=hockey`, `+play` | In the lobby: walking to the air hockey table and taking its free end nearer you; with `play`, a wager of ten, ready for each game and the mallet played by itself, a bot's way. With `--bots=3` a bot takes the other end and games are played; others come to watch. |
 | `--open=watch` | In the lobby: watching the air hockey table from its side. |
 | `--open=slots`, `--open=slots:N`, `+play` | In the lobby: walking into the casino to slot machine 1 (or N, 1 to 32) and sitting down on its stool; with `play`, Auto spinning until stopped. With `--bots=3` the bots take the machines beside it and play too. `--open=gift:600+slots+play` gives yourself tokens first. |
+| `--open=blackjack`, `--open=blackjack:N`, `+play` | In the lobby: walking into the casino to blackjack table 1 (or N, 1 to 4) and sitting down on a stool; with `play`, a bet each round (Same bet each round) and the hands played by the book. With `--bots=4` the bots come and sit down too, and rounds are dealt. `--open=gift:600+blackjack+play` gives yourself tokens first. |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. The casino is 100 m away along -z: its entrance's middle is at (0, 0, -86) and its own (x, z) is at (x, z - 100) (`--camera=0,1.75,-95,0,-3` looks from inside it out through its entrance). |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
 
@@ -1032,7 +1117,7 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 | `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. Among them the air hockey table: its playing surface painted (`textures/arcade_hockey.png`: the air holes, centre line and creases), its rails, each end's in its colour round its goal's slot, the chutes, the score board hung over it with dark windows for the digits, and a `SEAT_` marker at each end where its player stands. |
 | `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
-| `casino_room.glb` | `casino_room.py` (`casino_art.py` paints its textures) | The casino: its hall, tables, slot machines, wheels, cage, bar and stage, about 90,000 triangles, with its own markers and lamps (a `SEAT_` marker on each poker chair, roulette stool and slot machine's stool). The roulette tables' bowls are here; their wheels turn in `poker_props.glb`. Each slot machine's bezel has three openings onto its reels, the lines' numbered tabs either side and its glass; the reels behind them turn in `poker_props.glb`. |
+| `casino_room.glb` | `casino_room.py` (`casino_art.py` paints its textures) | The casino: its hall, tables, slot machines, wheels, cage, bar and stage, about 90,000 triangles, with its own markers and lamps (a `SEAT_` marker on each poker chair, roulette stool, blackjack stool and slot machine's stool). The roulette tables' bowls are here; their wheels turn in `poker_props.glb`. Each slot machine's bezel has three openings onto its reels, the lines' numbered tabs either side and its glass; the reels behind them turn in `poker_props.glb`. |
 | `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck; the poker screen draws the same deck painted four times the size, `assets/casino/poker_cards_large.png`) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. The cards are laid out as real ones are, so they read either way up: the rank and suit in two corners (the far one upside down), the lower half's pips upside down, the jacks, queens and kings double-headed. And what moves on the roulette tables: the wheel's turning part (its numbered pockets, frets, cone and turret), the ball, the dolly and eight colours of stool chips. The roulette screen draws the same wheel, its bowl, the layout and the chips from `assets/casino/roulette_*.png`. And the slot machines' reels: a tile of drum for each of the 18 symbols (`slot_symbol_<n>`, painted in `slot_symbols.png`, which the slot screen draws too as `assets/casino/slot_symbols.png`) and `slot_blur` for a reel turning too fast to see, laid round each reel's axis where the host's spin has it. And the air hockey table's puck, its mallet (tinted in each end's colour) and the score board's digit segment, which the game lights to make each score. |
 | `pets/pet_<kind>_<n>.glb` (`pet_puppy_0.glb` ... `pet_alien_19.glb`, 55 in all) | `lobby_pets.py` (with `pets_*.py`) | The pets, one file a breed, colour or pattern (`n` counts from 0 in the prize counter's order): about 10,000 triangles each, skinned, with their walk, run, sprint, idle, sit, lie and jump (and, for the puppies and kittens, happy and eat), and their speeds and size in the armature's extras. |
 
@@ -1186,7 +1271,12 @@ versions are kept in `larsons unfinished game/`.
   spin looks): it takes a spin's tokens, draws where each reel stops, tells
   everyone where they turn from and to and how far into the spin it is,
   and pays the lines once they have landed - every game turns the reels the
-  same way to the same stops on the host's clock (`ReelMotion`).
+  same way to the same stops on the host's clock (`ReelMotion`). And the
+  blackjack tables (`casino/Blackjack`: the shoe, the bets, insurance, the
+  moves, the dealer's hand and the pay, and the basic strategy the bots play
+  by): it takes each bet from the account as it goes down, deals every card,
+  plays the dealer's hand and pays each hand; the dealer's card face down is
+  sent as a blank until it is turned over.
 - **The host plays the air hockey.** The table's puck and mallets are the
   host's (`hockey/Rink`: the rink, its rules and its physics, with nothing
   random and no clock read; `hockey/AirHockey`: a game of it, played as a
@@ -1243,13 +1333,16 @@ The tests run a host and players on real sockets on the test machine.
   `TableArt`, its cards, chips and badges, and `Betting`, its quick amounts,
   slider and moves made in advance), `RoulettePanel` (with `RouletteArt`, its
   wheel, layout and chips), `SlotPanel` (with `SlotArt`, its symbols, lines
-  and meters), `HockeyPanel` (the air hockey's score, wager, Ready and the
-  view down the table), `WardrobeScreen`, `ArcadeSettings`; the characters and their clothes:
+  and meters), `BlackjackPanel` (the dealer's cards and yours, the other
+  players' badges on the felt, the betting tray and the moves), `HockeyPanel`
+  (the air hockey's score, wager, Ready and the view down the table),
+  `WardrobeScreen`, `ArcadeSettings`; the characters and their clothes:
   `Avatar`, `Cosmetics`, `Crowd`, `Reach` (a hand reaching for something,
   leaning over to it); the room: `Stage`, `RoomLayout`, `Assets`,
   `TableProps` (the cards and chips on the poker tables), `WheelProps` and
   `WheelMotion` (the roulette wheels turning, their balls and chips), `SlotProps` and `ReelMotion` (the slot
-  machines' reels turning), `HockeyView` and `HockeyProps` (the air hockey
+  machines' reels turning), `BlackjackProps` (the cards and chips on the
+  blackjack tables, dealt from the shoe), `HockeyView` and `HockeyProps` (the air hockey
   table as each player sees it: played on at once at an end, the host's
   a moment late round it; its puck, mallets and lit score board); `Bot`, `Paths` (the
   bots' way round things), `DedicatedServer`), the networking is `net/`, the
@@ -1267,11 +1360,13 @@ The tests run a host and players on real sockets on the test machine.
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 408 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 443 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), the casino's tables and machines over real sockets (hold'em,
-  roulette, the slot machines) and their rules, the air hockey table's rink
+  roulette, the slot machines, blackjack) and their rules (blackjack's
+  basic strategy, and what a table keeps played by it, among them), the air
+  hockey table's rink
   (the puck off the rails, posts and mallets, goals, the puck sent over from
   a half it stays in, a game to seven, the same on both sides of the wire)
   and a game of it over real sockets with the whole lobby watching, accounts over real sockets (making one, signing in, the daily
@@ -1297,7 +1392,8 @@ The tests run a host and players on real sockets on the test machine.
   from its model (spawns in the open, every cabinet playable, the lamps the
   renderer can light), the casino joined to it (one doorway, by the prize
   counter, its opening clear, a walk from where players arrive into the casino
-  and back, its tables, machines and wheels to use, its own lamps and light),
+  and back, its tables, machines and wheels to use, each blackjack table's
+  seven stools round its curve, its own lamps and light),
   walking through a doorway (from in front only, the same on every computer,
   over the wire), the characters' models against the wardrobe (every part,
   face shape and animation there, every shoe following its own foot), the
@@ -1312,8 +1408,8 @@ The tests run a host and players on real sockets on the test machine.
 
 - **The mini-games**: walk up to a cabinet, press E, and play - alone or
   against the others in the lobby.
-- **The rest of the casino's games**: blackjack, craps and the big wheels, at
-  their tables in the casino.
+- **The rest of the casino's games**: craps and the big wheels, at their
+  tables in the casino.
 - **Each cabinet its own art**, painted on the template.
 - **The wardrobe made again for the v2 bodies** (the clothes, hats and
   hairstyles carried over from the earlier characters fit them loosely).

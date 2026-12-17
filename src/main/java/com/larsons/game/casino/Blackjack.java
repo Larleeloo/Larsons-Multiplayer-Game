@@ -905,10 +905,11 @@ public final class Blackjack {
         }
         String dealerSays = dealerBlackjack ? "Dealer blackjack" : dealerBust ? "The dealer busts with " + d
                 : "The dealer has " + d;
+        // (four winners named, or three and how many more: "Joy, Pixel, Larson and 2 more win")
         news = dealerSays + (winners.isEmpty() ? "  ·  no winners this time"
                 : winners.size() == 1 ? "  ·  " + bestWho + " wins " + tokens(best)
-                : "  ·  " + names(winners.size() > 3 ? winners.subList(0, 3) : winners)
-                + (winners.size() > 3 ? " and more" : "") + " win");
+                : winners.size() <= 4 ? "  ·  " + names(winners) + " win"
+                : "  ·  " + String.join(", ", winners.subList(0, 3)) + " and " + (winners.size() - 3) + " more win");
         to(Phase.RESULTS, RESULTS);
     }
 

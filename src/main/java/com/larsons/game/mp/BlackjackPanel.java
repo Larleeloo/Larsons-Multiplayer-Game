@@ -940,8 +940,11 @@ final class BlackjackPanel {
         float fade = (float) Math.max(0, Math.min(1, (2.6 - age) / 0.6));
         Font f = TableArt.font(ui, Math.round(14 * k), true);
         float pw = f.width(said) + 22 * k, ph = f.lineHeight() + 10 * k;
-        // (beside the badge, toward the middle: the badges on the felt stand close one over another)
-        boolean toRight = b.x + b.w / 2 < ui.width() / 2f;
+        // (beside the badge, away from the middle - the badges on the felt gather toward it, one beside another -
+        // or toward it where the screen's edge is too near)
+        boolean toRight = b.x + b.w / 2 >= ui.width() / 2f;
+        float outX = toRight ? b.x + b.w + 16 * k : b.x - pw - 16 * k;
+        if (outX < 8 * k || outX + pw > ui.width() - 8 * k) toRight = !toRight;
         float px = toRight ? b.x + b.w + 8 * k + 8 * k * rise : b.x - pw - 8 * k - 8 * k * rise;
         float py = b.y + (b.h - ph) / 2;
         px = Math.max(8 * k, Math.min(ui.width() - pw - 8 * k, px));
