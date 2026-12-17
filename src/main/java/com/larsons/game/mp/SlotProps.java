@@ -24,9 +24,9 @@ final class SlotProps {
     /** The machine stands this far behind where it is used from (casino_room.py's use_at: 0.95 m in front of it). */
     static final double USED_FROM = 0.95;
     /**
-     * Where its reels turn, in its own axes (x to its right, z out of its front, from the floor under its middle;
-     * casino_art.py's SLOT_REEL_X, SLOT_AXIS, SLOT_DRUM_R, SLOT_STEP): each reel's middle across, the axis they
-     * turn on, how far out a symbol's face is from it, and how far round one symbol is from the next.
+     * Where its reels turn, in its own axes (x to the right as seen from its stool, z out of its front, from the floor
+     * under its middle; casino_art.py's SLOT_REEL_X, SLOT_AXIS, SLOT_DRUM_R, SLOT_STEP): each reel's middle across,
+     * the axis they turn on, how far out a symbol's face is from it, and how far round one symbol is from the next.
      */
     static final double[] REEL_X = {-0.161, 0.0, 0.161};
     static final double AXIS_Y = 1.35, AXIS_Z = -0.045, DRUM = 0.2, STEP = Math.toRadians(30);
@@ -65,7 +65,7 @@ final class SlotProps {
 
     /** Where a machine stands (under its middle) and which way its front faces, found from where it is used. */
     record Place(double x, double z, double yaw) {
-        /** Its right, and its front's way, across the floor. */
+        /** Its right as it is seen from its stool (the player's right), and its front's way, across the floor. */
         double rx() {
             return Math.cos(yaw);
         }
@@ -134,29 +134,39 @@ final class SlotProps {
 
     private void machine(Renderer r, Model props, Place p, ReelMotion motion, boolean near) {
         Reels.Theme theme = motion.theme();
-        double rx = p.rx(), rz = p.rz(), fx = p.fx(), fz = p.fz();
         for (int reel = 0; reel < Reels.REELS; reel++) {
             Reels.Reel at = motion.reel(reel);
             boolean blur = at.blur() >= 0.5;
             double pos = at.position(), most = near ? SEEN : ROWS_SEEN;
-            double ax = p.x() + rx * REEL_X[reel] + fx * AXIS_Z, az = p.z() + rz * REEL_X[reel] + fz * AXIS_Z;
             // strip stop i shows (pos - i) steps round from facing straight out (up, for more)
             int lo = (int) Math.ceil(pos - most / STEP), hi = (int) Math.floor(pos + most / STEP);
             for (int i = lo; i <= hi; i++) {
-                double a = (pos - i) * STEP;
+                double a = turned(pos, i);
                 if (Math.abs(a) > most) continue;
-                tile(ax, az, rx, rz, fx, fz, a);
+                tile(m, p, reel, a);
                 r.draw(props, m, null, part(blur ? "slot_blur" : "slot_symbol_" + theme.symbol(i)), null, 1);
             }
         }
     }
 
     /**
-     * A tile (casino_props.py's: a strip of the drum facing out along its +z, round its x axis) turned {@code a}
-     * radians up round a reel's axis at (ax, AXIS_Y, az), its x the machine's right ({@code rx, rz}) and its
-     * front {@code fx, fz}.
+     * How far round from facing straight out (radians, up for more) stop {@code stop} of a reel's strip is, the
+     * reel standing at {@code position} ({@code casino/Reels.Reel}'s: the stop in the window's middle row). The
+     * symbols go down the window as the position falls; the stop above the middle is in the top row, as
+     * {@code Reels.shown} reads it.
      */
-    private void tile(double ax, double az, double rx, double rz, double fx, double fz, double a) {
+    static double turned(double position, int stop) {
+        return (position - stop) * STEP;
+    }
+
+    /**
+     * A tile's matrix, into {@code m}: casino_props.py's tile (a strip of the drum facing out along its +z, round
+     * its x axis) turned {@code a} radians up round reel {@code reel}'s axis in the machine at {@code p}, its x the
+     * machine's right as it is seen from its stool, its front the machine's.
+     */
+    static void tile(float[] m, Place p, int reel, double a) {
+        double rx = p.rx(), rz = p.rz(), fx = p.fx(), fz = p.fz();
+        double ax = p.x() + rx * REEL_X[reel] + fx * AXIS_Z, az = p.z() + rz * REEL_X[reel] + fz * AXIS_Z;
         float c = (float) Math.cos(a), sn = (float) Math.sin(a);
         // its x: the machine's right; its y: up, tipped back by a; its z: out, tipped up by a
         m[0] = (float) rx;

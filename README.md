@@ -11,9 +11,10 @@ come every day, and are wagered at the cabinets, whose rounds pay out by
 place; tickets unlock cosmetics at the **prize counter** - pets that follow
 you round, nameplates, clothes, emotes, voice lines and whole rooms of your
 own. Through a doorway by the prize counter is a grand **casino**, where the
-poker tables deal **Texas hold'em** for up to nine players a table and the
-**roulette** wheels spin for five, bet in tokens - its blackjack and craps
-tables, slot machines and big wheels still waiting for their games. The cabinets' own
+poker tables deal **Texas hold'em** for up to nine players a table, the
+**roulette** wheels spin for five and the 32 **slot machines** pay on five
+lines, all bet in tokens - its blackjack and craps tables and big wheels
+still waiting for their games. The cabinets' own
 mini-games come later; for now each runs the same stand-in, Lucky Draw, so
 the wagers can be played for real.
 
@@ -47,13 +48,17 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/roulette.png" width="49%" alt="Betting at a roulette table: the felt's layout large at the bottom left with everyone's chips on it in their stools' colours, the corner under the pointer lit with what it pays, the other players' badges and their bets popping up at the side of the screen, and the betting tray: the clock, Need more time, the chips to bet with, Undo, Clear, Same again, Double and Done betting">
   <img src="docs/arcade/roulette-spin.png" width="49%" alt="The spin at a roulette table: the wheel large at the bottom right, the ball settled in its pocket and the number large in the middle of the wheel with its colour, odd or even and high or low, the dolly on the number on the layout, the other players' badges in a row under the table's name saying what each won or lost, the last numbers along the top">
 </p>
+<p align="center">
+  <img src="docs/arcade/slots.png" width="49%" alt="Sitting at a 777 slot machine after a win: three bars on the middle line and a cherry at the left of lines 3 and 5, each winning line drawn through its symbols from its numbered tab to the other in its own colour with what it won at its end, WIN 36 under the window, and the machine's deck along the foot: the TOKENS, BET and WIN meters, the line bet, the five lines, Max bet, Stop auto, Pays and the big Stop button">
+  <img src="docs/arcade/slots-bank.png" width="49%" alt="A bank of four slot machines in the casino - 777, Jackpot, Diamonds and Lucky Stars - with three players on their stools, the reels turning behind the glass">
+</p>
 
 ## Contents
 
 - [The game at a glance](#the-game-at-a-glance)
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
-  lobby, the casino, Texas hold'em, roulette, tokens and wagers, the prize counter,
+  lobby, the casino, Texas hold'em, roulette, slot machines, tokens and wagers, the prize counter,
   pets, the jukebox, the wardrobe, the settings
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
@@ -131,8 +136,13 @@ networking, characters and room. The models come from the
   table, and bet on the double-zero wheel: the table's own layout large on
   the screen to put chips on (each stool's chips in a colour of their own),
   the wheel and the ball spinning on the screen and on the table alike, the
-  table's odds paid straight into your tokens. The rest of the casino's games
-  come later.
+  table's odds paid straight into your tokens.
+- **Slot machines.** Sit down at any of the 32, one player a machine: five
+  themes (777, Jackpot, Diamonds, Lucky Stars, Gold Rush), a line's bet and
+  one to five lines, the three reels turning and landing on the machine
+  itself, every winning line drawn through its symbols and paid straight
+  into your tokens - with big wins, jackpots and Auto. The rest of the
+  casino's games come later.
 - **Moving about.** First person, or over the shoulder (**V** / **Y**).
   Walking, running, sprinting, walking slowly, crouching and jumping, with the
   head bobbing as you walk (it can be turned off) and the view widening a
@@ -372,9 +382,11 @@ stand the slot machines, four banks of eight; on the left the two craps tables
 and, along the wall, the lounge bar; on the right the two roulette tables and
 a grand piano on its stage; in the back corners the poker room's three Texas
 hold'em tables and the four blackjack tables; on the back wall the cashier's
-cage between the two big wheels. Walk up to a poker or roulette table and
-press **E** (or **X**) to sit down and play ([Texas hold'em](#texas-holdem),
-[Roulette](#roulette)); the other games come later, so for now each says so.
+cage between the two big wheels. Walk up to a poker or roulette table or a
+slot machine and press **E** (or **X**) to sit down and play ([Texas
+hold'em](#texas-holdem), [Roulette](#roulette), [Slot
+machines](#slot-machines)); the other games come later, so for now each says
+so.
 
 ### Texas hold'em
 
@@ -512,6 +524,59 @@ The bots (`--bots=N`) come over to a roulette table a real player sits at,
 take the stools beside them and bet a few chips of their own each spin -
 mostly red or black, a dozen or a column, now and then a number - and are
 done once the real players are.
+
+### Slot machines
+
+<p align="center">
+  <img src="docs/arcade/slots-jackpot.png" width="70%" alt="A jackpot at a 777 slot machine: three sevens on the middle line, three cherries on the top line and a cherry on line 4, JACKPOT! over the reels with the win counting up, coins bursting over the screen, the host's shout in the chat, the players at the machines beside at the screen's edge">
+</p>
+
+The casino's 32 slot machines stand in four banks of eight, either side of
+the red carpet. The 16 on the left take 1 to 10 tokens a line, the 16 on the
+right 5 to 50 (walking up to one says which, and who is playing it). Each
+has one of five themes, on its glass and its reels, each paying back about
+95% over a long run: **777** (three sevens pay 1,000 times a line's bet),
+**Jackpot** (three coins, 2,000), **Diamonds** (750), **Lucky Stars** (250,
+with small wins often) and **Gold Rush** (three gold bars, 1,200).
+
+- **Sitting down.** Walk up to a machine and press **E** (or **X**): you sit
+  on its stool - one player a machine, everyone sees you there - and the
+  view settles on its reels. You need at least its smallest bet. The arrow
+  keys or the right stick look round; **Enter** chats; **Get up** (top
+  right) or **Esc** stands you up again.
+- **Betting.** Along the foot is the machine's deck: its meters (TOKENS, BET
+  and WIN), what a line is worth (**-** and **+**, or the mouse wheel, from
+  the machine's least to its most) and how many lines to play - 1 the middle
+  row, 2 the top, 3 the bottom, 4 and 5 the two diagonals, each in its own
+  colour, as the numbered tabs either side of the reels have them. Picking
+  them draws them over the reels a moment. **Max bet** plays the most on all
+  five lines. A spin costs the line's bet times the lines.
+- **The spin.** **SPIN** (or **Space** / **A**) pulls the handle: the three
+  reels turn and land one after another, on the machine itself, so everyone
+  round sees them too. Every line played that pays lights up through its
+  symbols, from tab to tab, with what it won at its end, and the win counts
+  up under the window. Two of a big win's symbol on a line played and the
+  last reel turns on a while longer, lit up. Fifty times a line's bet or more
+  is a **BIG WIN!** over the reels, five hundred a **JACKPOT!**, coins and
+  all; a hundred or more is shouted to the whole lobby.
+- **What pays.** Wins count from the left reel along the lines played, each
+  line paying its best. **Pays** opens the machine's card: every line of
+  symbols it pays, what each pays at your bet, and the five lines.
+- **Auto** plays ten spins by themselves (**STOP** stops them, and so does a
+  big win, there to be seen). Along the top are the sitting's spins, the
+  newest first, and how it has gone.
+- **Tokens, straight.** A spin's tokens come out as the handle is pulled, and
+  its wins go straight back in as the reels land. Get up or leave the lobby
+  while they turn and they land all the same, paid to your account; nobody
+  else sits down until they have. A player left without the machine's
+  smallest bet gets up.
+- **The others.** Whoever plays the machines beside yours waits at the
+  screen's edge, with an arrow their way, their wins popping up beside them.
+
+The bots (`--bots=N`) take a free machine beside one a real player sits at
+and play along - mostly the least a line on all five lines, a spin every few
+seconds - saying so when they win big, and get up once the real players have
+gone.
 
 ### Tokens and wagers
 
@@ -883,6 +948,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=casino`, `--open=casino+walk` | In the lobby: walking to the casino's doorway, through it and a few steps in (with `walk`, at a walk), the way the bots go. |
 | `--open=poker`, `--open=poker:N`, `+ready`, `+play` | In the lobby: walking into the casino to poker table 1 (or N) and sitting down there; with `ready`, dealt into every hand; with `play`, playing each turn too (checking, calling, folding to big bets). With `--bots=6` the bots come and sit down too, and hands are played. |
 | `--open=roulette`, `--open=roulette:N`, `+play` | In the lobby: walking into the casino to roulette table 1 (or N) and sitting down on a stool; with `play`, putting a few of the usual bets down each spin, then Done. With `--bots=4` the bots come and bet too, and the wheel spins. |
+| `--open=slots`, `--open=slots:N`, `+play` | In the lobby: walking into the casino to slot machine 1 (or N, 1 to 32) and sitting down on its stool; with `play`, Auto spinning until stopped. With `--bots=3` the bots take the machines beside it and play too. `--open=gift:600+slots+play` gives yourself tokens first. |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. The casino is 100 m away along -z: its entrance's middle is at (0, 0, -86) and its own (x, z) is at (x, z - 100) (`--camera=0,1.75,-95,0,-3` looks from inside it out through its entrance). |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
 
@@ -899,8 +965,8 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 | `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. |
 | `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
-| `casino_room.glb` | `casino_room.py` (`casino_art.py` paints its textures) | The casino: its hall, tables, slot machines, wheels, cage, bar and stage, about 90,000 triangles, with its own markers and lamps (a `SEAT_` marker on each poker chair and roulette stool). The roulette tables' bowls are here; their wheels turn in `poker_props.glb`. |
-| `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck; the poker screen draws the same deck painted four times the size, `assets/casino/poker_cards_large.png`) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. The cards are laid out as real ones are, so they read either way up: the rank and suit in two corners (the far one upside down), the lower half's pips upside down, the jacks, queens and kings double-headed. And what moves on the roulette tables: the wheel's turning part (its numbered pockets, frets, cone and turret), the ball, the dolly and eight colours of stool chips. The roulette screen draws the same wheel, its bowl, the layout and the chips from `assets/casino/roulette_*.png`. |
+| `casino_room.glb` | `casino_room.py` (`casino_art.py` paints its textures) | The casino: its hall, tables, slot machines, wheels, cage, bar and stage, about 90,000 triangles, with its own markers and lamps (a `SEAT_` marker on each poker chair, roulette stool and slot machine's stool). The roulette tables' bowls are here; their wheels turn in `poker_props.glb`. Each slot machine's bezel has three openings onto its reels, the lines' numbered tabs either side and its glass; the reels behind them turn in `poker_props.glb`. |
+| `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck; the poker screen draws the same deck painted four times the size, `assets/casino/poker_cards_large.png`) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. The cards are laid out as real ones are, so they read either way up: the rank and suit in two corners (the far one upside down), the lower half's pips upside down, the jacks, queens and kings double-headed. And what moves on the roulette tables: the wheel's turning part (its numbered pockets, frets, cone and turret), the ball, the dolly and eight colours of stool chips. The roulette screen draws the same wheel, its bowl, the layout and the chips from `assets/casino/roulette_*.png`. And the slot machines' reels: a tile of drum for each of the 18 symbols (`slot_symbol_<n>`, painted in `slot_symbols.png`, which the slot screen draws too as `assets/casino/slot_symbols.png`) and `slot_blur` for a reel turning too fast to see, laid round each reel's axis where the host's spin has it. |
 | `pets/pet_<kind>_<n>.glb` (`pet_puppy_0.glb` ... `pet_alien_19.glb`, 55 in all) | `lobby_pets.py` (with `pets_*.py`) | The pets, one file a breed, colour or pattern (`n` counts from 0 in the prize counter's order): about 10,000 triangles each, skinned, with their walk, run, sprint, idle, sit, lie and jump (and, for the puppies and kittens, happy and eat), and their speeds and size in the armature's extras. |
 
 Each is also saved there as a `.blend`, to open and change in Blender. After
@@ -1047,7 +1113,13 @@ versions are kept in `larsons unfinished game/`.
   every bet on its layout): it takes each chip from the account as it goes
   down, draws the pocket and pays the winners; it tells everyone the pocket
   and a seed, and each game works the ball's way into that pocket out for
-  itself (`casino/Spin`), so every screen shows the same spin.
+  itself (`casino/Spin`), so every screen shows the same spin. The slot
+  machines are the host's as well (`casino/Slots`: a machine and its
+  player; `casino/Reels`: the themes, strips, lines and pays, and how a
+  spin looks): it takes a spin's tokens, draws where each reel stops, tells
+  everyone where they turn from and to and how far into the spin it is,
+  and pays the lines once they have landed - every game turns the reels the
+  same way to the same stops on the host's clock (`ReelMotion`).
 - **Kind refusals.** A full lobby or a different version of the game (both
   numbers said) is said in words, a wrong PIN says how many tries are left, a
   player who floods the host is let go, and strays on the port are ignored
@@ -1092,10 +1164,12 @@ The tests run a host and players on real sockets on the test machine.
   in), `ServerScreen`, `LobbyScreen`, `CabinetPanel`, `HoldemPanel` (with
   `TableArt`, its cards, chips and badges, and `Betting`, its quick amounts,
   slider and moves made in advance), `RoulettePanel` (with `RouletteArt`, its
-  wheel, layout and chips), `WardrobeScreen`, `ArcadeSettings`; the characters and their clothes:
+  wheel, layout and chips), `SlotPanel` (with `SlotArt`, its symbols, lines
+  and meters), `WardrobeScreen`, `ArcadeSettings`; the characters and their clothes:
   `Avatar`, `Cosmetics`, `Crowd`; the room: `Stage`, `RoomLayout`, `Assets`,
   `TableProps` (the cards and chips on the poker tables), `WheelProps` and
-  `WheelMotion` (the roulette wheels turning, their balls and chips); `Bot`, `Paths` (the
+  `WheelMotion` (the roulette wheels turning, their balls and chips), `SlotProps` and `ReelMotion` (the slot
+  machines' reels turning); `Bot`, `Paths` (the
   bots' way round things), `DedicatedServer`), the networking is `net/`, the
   rules both sides share `lobby/`, the accounts and saves `account/`, tokens
   and the cabinets' rounds `tokens/`, the casino's games `casino/`, the
@@ -1151,8 +1225,8 @@ The tests run a host and players on real sockets on the test machine.
 
 - **The mini-games**: walk up to a cabinet, press E, and play - alone or
   against the others in the lobby.
-- **The rest of the casino's games**: blackjack, craps, the slot machines and
-  the big wheels, at their tables in the casino.
+- **The rest of the casino's games**: blackjack, craps and the big wheels, at
+  their tables in the casino.
 - **Each cabinet its own art**, painted on the template.
 - **The wardrobe made again for the v2 bodies** (the clothes, hats and
   hairstyles carried over from the earlier characters fit them loosely).
