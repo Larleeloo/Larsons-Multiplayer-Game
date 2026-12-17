@@ -1,5 +1,6 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.casino.Reels;
 import com.larsons.game.casino.Roulette;
 import com.larsons.game.casino.Wheel;
 import com.larsons.game.lobby.Appearance;
@@ -20,7 +21,10 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Players the program runs join a real lobby in the arcade room, get about, and play at the cabinets and the tables. */
+/**
+ * Players the program runs join a real lobby in the arcade room, get about, and play at the cabinets, the tables and
+ * the slot machines.
+ */
 @Timeout(60)
 class BotTest {
 
@@ -191,6 +195,71 @@ class BotTest {
                 if (!s.bets().isEmpty()) bettors++;
             }
             assertTrue(bettors >= 1, "a bot bet");
+        } finally {
+            for (Bot b : bots) b.close();
+        }
+    }
+
+    /**
+     * The plain room with a row of three slot machines in it (beyond the spawns), as the casino has them: each used
+     * from 0.95 m in front of it, its stool 0.77 m out, the next machine 0.64 m along.
+     */
+    private static World withSlots() {
+        World f = World.fallback();
+        List<World.Box> boxes = new ArrayList<>(f.boxes());
+        List<World.Usable> use = new ArrayList<>(f.usables());
+        List<World.Seat> seats = new ArrayList<>();
+        String[] themes = {"777", "Jackpot", "Diamonds"};
+        for (int i = 0; i < themes.length; i++) {
+            double x = -0.64 + 0.64 * i;
+            String id = "slots_0" + (i + 1);
+            boxes.add(World.Box.of(x, 7.0, 0.56, 0.5, 0, 2.0));
+            use.add(new World.Usable("casino", id, "Slot machine " + (i + 1) + " (" + themes[i] + ")", x, 0, 6.05,
+                    0.75, 0));
+            seats.add(new World.Seat(id, 0, x, 0, 6.23, 0));
+        }
+        return new World(boxes, f.spawns(), use, f.rooms(), List.of(), seats);
+    }
+
+    @Test
+    @Timeout(100)
+    void botsPlayTheSlotMachinesBesideARealPlayer() throws Exception {
+        World room = withSlots();
+        int port = freePort();
+        List<Bot> bots = new ArrayList<>();
+        try (Server server = Server.start(new Server.Config(port, "Bot Test", "Hi", 16, 60), room);
+             Session me = Session.join("127.0.0.1", port, Appearance.defaults(),
+                     new Session.Credentials("Larson", "418293"))) {
+            for (int i = 0; i < 2; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
+            boolean sat = false;
+            Protocol.SlotState played = null;
+            long end = System.nanoTime() + 80_000_000_000L, last = System.nanoTime();
+            while (System.nanoTime() < end && played == null) {
+                long now = System.nanoTime();
+                double dt = (now - last) / 1e9;
+                last = now;
+                for (Bot b : bots) b.update(dt);
+                me.update(dt, new PlayerInput());
+                if (!sat && me.joined() && me.wallet() != null && me.wallet().tokens() > 0
+                        && me.slot("slots_02") != null) {
+                    me.sitAtTable("slots_02");
+                    sat = true;
+                }
+                // a bot on the stool beside the player's machine, its reels pulled at least once
+                for (String id : List.of("slots_01", "slots_03")) {
+                    Session.Slot m = me.slot(id);
+                    if (m != null && m.state().player() != 0 && m.state().played() >= 1) played = m.state();
+                }
+                Thread.sleep(8);
+            }
+            assertEquals(me.myId(), me.slot("slots_02").state().player(), "the player sat at the middle machine");
+            assertNotNull(played, "a bot played beside the player");
+            Session.Person who = me.person(played.player());
+            String name = who == null ? "" : who.name;
+            assertTrue(bots.stream().anyMatch(b -> b.name().equals(name)), "a bot sat down: " + name);
+            assertTrue(played.lineBet() >= played.least() && played.lineBet() <= played.most(),
+                    "a line bet within its limits: " + played.lineBet());
+            assertTrue(played.lines() >= 1 && played.lines() <= Reels.LINES, played.lines() + " lines");
         } finally {
             for (Bot b : bots) b.close();
         }

@@ -3,7 +3,9 @@ package com.larsons.game.mp;
 import com.larsons.game.casino.Cards;
 import com.larsons.game.casino.HandRank;
 import com.larsons.game.casino.Holdem;
+import com.larsons.game.casino.Reels;
 import com.larsons.game.casino.Roulette;
+import com.larsons.game.casino.Slots;
 import com.larsons.game.casino.Wheel;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.Emote;
@@ -32,9 +34,11 @@ import java.util.function.UnaryOperator;
  * each wagering a few tokens, so the wagers can be tried without friends; and
  * when one sits down at a poker table, bots come and sit down there too, and
  * play their hands (tightly, by a rough idea of how good their cards are, with
- * the odd bluff), for real tokens of their own; and at a roulette table, they
+ * the odd bluff), for real tokens of their own; at a roulette table, they
  * take the stools beside the player and bet a few chips each spin (red or
- * black, a dozen, now and then a number), done once the player is.
+ * black, a dozen, now and then a number), done once the player is; and at the
+ * slot machines, they sit down at the free machines beside the player's and
+ * pull their handles every few seconds, small bets, till the player goes.
  */
 final class Bot implements AutoCloseable {
 
@@ -81,6 +85,11 @@ final class Bot implements AutoCloseable {
     private boolean atWheel;
     private double betWait, nextWheel;
     private int betSpin = Integer.MIN_VALUE, betsPut, betsWanted, saidSpin = Integer.MIN_VALUE;
+    /** A slot machine it is heading for (or plays); when it next pulls the handle; the spin it last spoke up at. */
+    private World.Usable slotMachine;
+    private boolean atSlot;
+    private double pullWait, nextSlot;
+    private int slotSaid = Integer.MIN_VALUE;
     /** Whether the host's override is on for it ({@code --open=override}: everything it asks to wear shown). */
     boolean overridden;
 
@@ -158,7 +167,7 @@ final class Bot implements AutoCloseable {
         }
         if (hello > 0 && (hello -= dt) <= 0) session.say(HELLOS[random.nextInt(HELLOS.length)]);
         want.buttons = 0;
-        if (cabinets(dt, me) || tables(dt, me) || wheels(dt, me)) {
+        if (cabinets(dt, me) || tables(dt, me) || wheels(dt, me) || slots(dt, me)) {
             want.yaw = (float) yaw;
             want.pitch = 0;
             return;
@@ -262,7 +271,7 @@ final class Bot implements AutoCloseable {
      */
     private boolean cabinets(double dt, PlayerState me) {
         if (cabinet == null) {
-            if (pokerTable != null || wheelTable != null || (nextLook -= dt) > 0) return false;
+            if (pokerTable != null || wheelTable != null || slotMachine != null || (nextLook -= dt) > 0) return false;
             nextLook = 1 + random.nextDouble() * 2;
             for (Session.Cabinet c : session.cabinets().values()) {
                 int phase = c.state().phase();
@@ -335,7 +344,7 @@ final class Bot implements AutoCloseable {
      */
     private boolean tables(double dt, PlayerState me) {
         if (pokerTable == null) {
-            if (cabinet != null || wheelTable != null || (nextTable -= dt) > 0) return false;
+            if (cabinet != null || wheelTable != null || slotMachine != null || (nextTable -= dt) > 0) return false;
             nextTable = 1 + random.nextDouble() * 2;
             for (Session.Table t : session.tables().values()) {
                 if (!someoneReal(t.state()) || taken(t.state()) >= Holdem.SEATS - 2) continue;
@@ -435,7 +444,7 @@ final class Bot implements AutoCloseable {
      */
     private boolean wheels(double dt, PlayerState me) {
         if (wheelTable == null) {
-            if (cabinet != null || pokerTable != null || (nextWheel -= dt) > 0) return false;
+            if (cabinet != null || pokerTable != null || slotMachine != null || (nextWheel -= dt) > 0) return false;
             nextWheel = 1 + random.nextDouble() * 2;
             for (Session.Wheel w : session.wheels().values()) {
                 Protocol.WheelState st = w.state();
@@ -532,6 +541,135 @@ final class Bot implements AutoCloseable {
             betWait = 0.5;
         }
         return true;
+    }
+
+    /**
+     * The slot machines: off to a free one beside a machine a real player plays (the nearest in the same row),
+     * then pulling its handle every few seconds - the machine's least a line, now and then twice it, mostly all
+     * five lines - until the real players beside it have gone or its tokens run low. True while it is busy with
+     * one (walking there or sitting).
+     */
+    private boolean slots(double dt, PlayerState me) {
+        if (slotMachine == null) {
+            if (cabinet != null || pokerTable != null || wheelTable != null || (nextSlot -= dt) > 0) return false;
+            nextSlot = 1 + random.nextDouble() * 2;
+            for (Session.Slot m : session.slots().values()) {
+                Protocol.SlotState st = m.state();
+                if (st.player() == 0 || st.gone() || !real(st.player()) || random.nextDouble() > 0.5) continue;
+                World.Usable played = usable(st.id());
+                World.Usable free = played == null ? null : freeBeside(played);
+                if (free == null) continue;
+                Session.Slot there = session.slot(free.id());
+                long tokens = session.wallet() == null ? 0 : session.wallet().tokens();
+                if (there == null || tokens < there.state().least() * 30) continue;   // (too few to play a while)
+                slotMachine = free;
+                double[] to = slotApproach(world(), free);
+                tx = to[0];
+                tz = to[1];
+                heading = 0;
+                stuck = 0;
+                lastDist = Double.MAX_VALUE;
+                atSlot = false;
+                walking = false;
+                return true;
+            }
+            return false;
+        }
+        Session.Slot m = session.slot(slotMachine.id());
+        if (!atSlot) {
+            heading += dt;
+            Protocol.SlotState st = m == null ? null : m.state();
+            if (st == null || st.player() != 0 || !realBeside(slotMachine) || heading > 40) {
+                slotMachine = null;            // (someone sat down there first, or the player has gone)
+                return false;
+            }
+            if (walkTo(dt, me, 0.5)) {
+                want.moveZ = 0;
+                session.sitAtTable(slotMachine.id());
+                atSlot = true;
+                heading = 0;
+                pullWait = 2 + random.nextDouble() * 2;
+            }
+            return true;
+        }
+        want.moveX = 0;
+        want.moveZ = 0;
+        Protocol.SlotState st = m == null ? null : m.state();
+        heading += dt;
+        if (st == null || !st.playedBy(session.myId())) {
+            if (heading > 3) {
+                slotMachine = null;            // (never sat down - taken? - or stood up: out of tokens)
+                atSlot = false;
+                nextSlot = 4 + random.nextDouble() * 4;
+            }
+            return slotMachine != null;
+        }
+        heading = 0;
+        yaw = me.seatYaw;
+        boolean idle = st.phase() == Slots.Phase.IDLE.ordinal();
+        if (idle && st.played() > 0 && slotSaid != st.spin() && st.won() >= st.lineBet() * 10) {
+            slotSaid = st.spin();
+            if (random.nextDouble() < 0.5) session.say(WINS[random.nextInt(WINS.length)]);
+        }
+        if (!idle) return true;
+        if (!realBeside(slotMachine) || st.tokens() < st.least() * 5) {
+            // (the real players have gone, or its tokens are low: up too)
+            session.leaveTable(slotMachine.id());
+            slotMachine = null;
+            atSlot = false;
+            wait = 1 + random.nextDouble() * 3;
+            nextSlot = 3;
+            return false;
+        }
+        if ((pullWait -= dt) > 0) return true;
+        long lineBet = st.least() * (random.nextDouble() < 0.8 ? 1 : 2);
+        int lines = random.nextDouble() < 0.65 ? Reels.LINES : 1 + random.nextInt(Reels.LINES);
+        lines = (int) Math.max(1, Math.min(lines, st.tokens() / Math.max(1, lineBet)));
+        session.slotSpin(slotMachine.id(), Math.min(lineBet, st.most()), lines);
+        // (the reels turn about two seconds; a moment to see them, then again)
+        pullWait = Reels.length(false) + 1.2 + random.nextDouble() * 3.5;
+        return true;
+    }
+
+    /** Whether someone real (not one of the program's bots) plays a machine in {@code machine}'s row, beside it. */
+    private boolean realBeside(World.Usable machine) {
+        for (Session.Slot m : session.slots().values()) {
+            Protocol.SlotState st = m.state();
+            if (st.player() == 0 || st.gone() || !real(st.player())) continue;
+            World.Usable u = usable(st.id());
+            if (u != null && beside(u, machine)) return true;
+        }
+        return false;
+    }
+
+    /** The free machine nearest {@code played} in its row (beside it, facing as it does), or null. */
+    private World.Usable freeBeside(World.Usable played) {
+        World.Usable best = null;
+        double bestD = Double.MAX_VALUE;
+        for (Session.Slot m : session.slots().values()) {
+            Protocol.SlotState st = m.state();
+            if (st.player() != 0 || st.id().equals(played.id())) continue;
+            World.Usable u = usable(st.id());
+            if (u == null || !beside(u, played)) continue;
+            double d = Math.hypot(u.x() - played.x(), u.z() - played.z());
+            if (d < bestD) {
+                bestD = d;
+                best = u;
+            }
+        }
+        return best;
+    }
+
+    /** Whether slot machines {@code a} and {@code b} stand in one row, a step or two apart, facing the same way. */
+    static boolean beside(World.Usable a, World.Usable b) {
+        return Math.hypot(a.x() - b.x(), a.z() - b.z()) < 1.4 && Math.cos(a.facing() - b.facing()) > 0.9;
+    }
+
+    /** Whether player {@code id} is a real player, not one of the program's bots (nor this one). */
+    private boolean real(int id) {
+        if (id == session.myId()) return false;
+        Session.Person p = session.person(id);
+        return p != null && !BOTS.contains(p.name);
     }
 
     /**
@@ -643,6 +781,17 @@ final class Bot implements AutoCloseable {
      */
     static double[] stoolApproach(World w, Protocol.WheelState st, World.Usable table, double x, double z) {
         return approach(w, table, x, z, i -> st != null && st.seat(i) != null);
+    }
+
+    /**
+     * Where to walk to, to sit down at slot machine {@code machine}: just behind its stool (in front of the machine,
+     * a stool's length further out).
+     */
+    static double[] slotApproach(World w, World.Usable machine) {
+        for (World.Seat c : w.seats(machine.id())) {
+            return new double[]{c.x() - Math.sin(c.yaw()) * 0.75, c.z() - Math.cos(c.yaw()) * 0.75};
+        }
+        return new double[]{machine.x(), machine.z()};
     }
 
     private static double[] approach(World w, World.Usable table, double x, double z, IntPredicate taken) {

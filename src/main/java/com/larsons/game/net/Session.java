@@ -74,6 +74,24 @@ public final class Session implements AutoCloseable {
     /** One of the player's asks of a roulette table the host has not said it heard yet: its number, what, where, how much. */
     record WheelAsk(int ask, int action, int spot, long amount) {}
 
+    /** A slot machine as last heard, and when ({@link System#nanoTime}): its seconds left count down from then. */
+    public record Slot(Protocol.SlotState state, long heard) {
+        /** Seconds left of its spin now. */
+        public double left() {
+            return Math.max(0, state.left() - (System.nanoTime() - heard) / 1e9);
+        }
+
+        /** Seconds into its spin now ({@code casino/Reels.reel}'s time; its whole length once it has landed). */
+        public double into() {
+            return state.length() - left();
+        }
+
+        /** Whether {@code id} plays it. */
+        public boolean playedBy(int id) {
+            return state.playedBy(id);
+        }
+    }
+
     /** Someone in the lobby. */
     public static final class Person {
         public final int id;
@@ -136,6 +154,10 @@ public final class Session implements AutoCloseable {
     private final List<WheelAsk> wheelAsks = new ArrayList<>();
     private String wheelAsked;
     private int askNumber;
+    private final Map<String, Slot> slots = new LinkedHashMap<>();
+    /** The player's spin of slot machine {@link #slotAsked} the host has not heard yet (its ask's number; 0: none). */
+    private int slotAsk;
+    private String slotAsked;
     private Protocol.Unlocks unlocks;
     private Owned owned = Owned.NOTHING;
     private int unlocksSeen;
@@ -239,6 +261,13 @@ public final class Session implements AutoCloseable {
                     Protocol.WheelSeat mine = w.state().seatOf(myId);
                     if (mine == null) wheelAsks.clear();
                     else wheelAsks.removeIf(a -> heard(mine.heard(), a.ask()));
+                }
+            }
+            case Client.SlotChanged c -> {
+                slots.put(c.state().id(), new Slot(c.state(), c.received()));
+                if (slotAsk != 0 && c.state().id().equals(slotAsked)
+                        && (!c.state().playedBy(myId) || heard(c.state().heard(), slotAsk))) {
+                    slotAsk = 0;
                 }
             }
             case Client.MatchChanged m -> {
@@ -616,6 +645,35 @@ public final class Session implements AutoCloseable {
     /** Whether the player has asked anything of roulette table {@code id} the host has not answered yet. */
     public boolean wheelAsking(String id) {
         return id.equals(wheelAsked) && !wheelAsks.isEmpty();
+    }
+
+    /** Every slot machine, as last heard, by its id. */
+    public Map<String, Slot> slots() {
+        return Collections.unmodifiableMap(slots);
+    }
+
+    /** Slot machine {@code id}, or null (none heard of). */
+    public Slot slot(String id) {
+        return slots.get(id);
+    }
+
+    /** The slot machine the player plays, or null. */
+    public Slot mySlot() {
+        for (Slot m : slots.values()) if (m.playedBy(myId)) return m;
+        return null;
+    }
+
+    /** Pull the handle of slot machine {@code id}: {@code lines} lines (1 to 5) at {@code lineBet} tokens each. */
+    public void slotSpin(String id, long lineBet, int lines) {
+        askNumber = (askNumber % 0xFFFF) + 1;
+        slotAsk = askNumber;
+        slotAsked = id;
+        client.slot(id, Protocol.SLOT_SPIN, lineBet, lines, askNumber);
+    }
+
+    /** Whether the player has pulled slot machine {@code id}'s handle and the host has not answered yet. */
+    public boolean slotAsking(String id) {
+        return slotAsk != 0 && id.equals(slotAsked);
     }
 
     /** Sit down at cabinet {@code id}'s game. */

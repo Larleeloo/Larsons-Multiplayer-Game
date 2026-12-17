@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The casino, read as the host reads it with the arcade ({@link RoomLayout#readRooms}): a room of its own,
  * away from the arcade, behind the doorway by the prize counter, with its tables, slot machines and wheels
- * to use (hold'em and roulette played there; the rest later), its own lamps and light.
+ * to use (hold'em, roulette and the slot machines played there; the rest later), its own lamps and light.
  */
 class CasinoTest {
 
@@ -227,15 +227,52 @@ class CasinoTest {
     }
 
     @Test
-    void aPlayerWalksFromWhereTheyArriveToEachPokerAndRouletteTable() {
+    void eachSlotMachineHasItsStoolSquareInFrontOfItsReels() {
+        int machines = 0;
         for (World.Usable u : world.usables()) {
-            boolean roulette = u.id().startsWith("roulette_");
-            if (!u.id().startsWith("poker_") && !roulette) continue;
+            if (!u.id().startsWith("slots_")) continue;
+            machines++;
+            List<World.Seat> stools = world.seats(u.id());
+            assertEquals(1, stools.size(), u.id() + ": one stool");
+            World.Seat c = stools.get(0);
+            assertEquals(0, c.index());
+            assertEquals(casino, world.roomAt(c.x(), c.z()));
+            assertEquals(0, c.y(), 0.01, "on the floor");
+            // the machine stands where the game draws its reels: solid, taller than its reels, round them
+            SlotProps.Place p = SlotProps.place(u);
+            for (int r = 0; r < SlotProps.REEL_X.length; r++) {
+                double[] axis = p.at(SlotProps.REEL_X[r], SlotProps.AXIS_Y, SlotProps.AXIS_Z);
+                boolean inside = false;
+                for (World.Box b : world.near(axis[0], axis[2], 0.5)) {
+                    inside |= b.minX() < axis[0] && axis[0] < b.maxX() && b.minZ() < axis[2] && axis[2] < b.maxZ()
+                            && b.minY() < 0.3 && b.maxY() > SlotProps.OPEN_Y1;
+                }
+                assertTrue(inside, u.id() + "'s reel " + r + " turns outside the machine");
+            }
+            // its stool square in front of it, facing its reels
+            double out = (c.x() - p.x()) * p.fx() + (c.z() - p.z()) * p.fz();
+            double across = (c.x() - p.x()) * p.rx() + (c.z() - p.z()) * p.rz();
+            assertEquals(0.77, out, 0.03, u.id() + "'s stool, out from it");
+            assertEquals(0, across, 0.03, u.id() + "'s stool, across");
+            assertEquals(-1, Math.cos(c.yaw() - p.yaw()), 1e-3, u.id() + "'s stool faces it");
+            // reached from behind its stool (the way --open=slots and the bots go)
+            double[] to = Bot.slotApproach(world, u);
+            assertEquals(u, world.usableAt(to[0], to[1], c.yaw()), u.id() + " from behind its stool");
+        }
+        assertEquals(32, machines);
+    }
+
+    @Test
+    void aPlayerWalksFromWhereTheyArriveToEachTableAndSlotMachine() {
+        for (World.Usable u : world.usables()) {
+            boolean roulette = u.id().startsWith("roulette_"), slots = u.id().startsWith("slots_");
+            if (!u.id().startsWith("poker_") && !roulette && !slots) continue;
             PlayerState s = new PlayerState();
             Move.place(s, world.spawn(0));
-            // the way --open=poker (roulette) and the bots go: through the doorway, to behind the free chair
-            // (stool) nearest
-            double[] to = roulette ? Bot.stoolApproach(world, null, u, s.x, s.z) : Bot.chairApproach(world, null, u, s.x, s.z);
+            // the way --open=poker (roulette, slots) and the bots go: through the doorway, to behind the free chair
+            // (stool) nearest - a slot machine's one stool
+            double[] to = slots ? Bot.slotApproach(world, u) : roulette ? Bot.stoolApproach(world, null, u, s.x, s.z)
+                    : Bot.chairApproach(world, null, u, s.x, s.z);
             Paths.Follow way = new Paths.Follow();
             PlayerInput in = new PlayerInput();
             boolean there = false;

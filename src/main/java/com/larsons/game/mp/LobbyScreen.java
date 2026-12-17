@@ -28,8 +28,9 @@ import java.util.Locale;
  * opens its game and the wager: {@link CabinetPanel}; at one of the casino's
  * poker tables, its hand of Texas hold'em: {@link HoldemPanel}, the player
  * seen sitting in their chair; on a roulette table's stool, its wheel and its
- * layout to bet on: {@link RoulettePanel}; the jukebox, its songs: {@link
- * JukeboxPanel}),
+ * layout to bet on: {@link RoulettePanel}; on a slot machine's stool, close
+ * on its reels, its deck to bet and spin at: {@link SlotPanel}; the jukebox,
+ * its songs: {@link JukeboxPanel}),
  * the mirror to change one's look at, the player's tokens, and the pause menu.
  *
  * <p>The keyboard and mouse: WASD to move, the mouse to look, Space to jump,
@@ -73,6 +74,9 @@ final class LobbyScreen extends Screen {
     /** The roulette table the player sits at (null: none), and the wheels, balls and chips on every roulette table. */
     private RoulettePanel roulettePanel;
     private final WheelProps wheelProps = new WheelProps();
+    /** The slot machine the player plays (null: none), and the reels turning in every machine. */
+    private SlotPanel slotPanel;
+    private final SlotProps slotProps = new SlotProps();
     /** Whether the player sat in a chair last frame (sitting down turns the view to the table). */
     private boolean wasSeated;
     /** A menu the command line opened ({@code --open=...}), kept open for its picture. */
@@ -86,7 +90,8 @@ final class LobbyScreen extends Screen {
     /**
      * {@code --open=poker[:N]}: the player walking to poker table N (1: the first) and sitting down there;
      * and with ready, ready for each hand (play: playing their turns too). {@code --open=roulette[:N]}: the
-     * same at roulette table N (play: a few bets each spin, then done).
+     * same at roulette table N (play: a few bets each spin, then done); {@code --open=slots[:N]} at slot machine
+     * N (play: spinning till stopped).
      */
     private String holdTable;
     private int tableAuto;
@@ -108,6 +113,11 @@ final class LobbyScreen extends Screen {
     private static final double FIRST_PERSON_BACK = 0.17;
     /** In a chair: how high the eyes are, and how far ahead of where the player sits (the sitting clip's head). */
     private static final double SEATED_EYE = 1.17, SEATED_AHEAD = 0.17;
+    /**
+     * On a slot machine's stool: the eyes this high and this far back from where the player sits, looking
+     * level - the reels large in the middle of the screen, the machine's deck along its foot.
+     */
+    private static final double SLOT_EYE = 1.32, SLOT_BACK = 0.06, SLOT_PITCH = 0.0;
     /** The colour of the shade under the HUD's words in a bright room. */
     private static final float[] SHADE = {0.02f, 0.01f, 0.05f, 1f};
 
@@ -142,9 +152,10 @@ final class LobbyScreen extends Screen {
         return !paused && !chatOpen && !panelOpen();
     }
 
-    /** Whether a panel is up over the lobby: a cabinet's, a poker or roulette table's, or the jukebox's. */
+    /** Whether a panel is up over the lobby: a cabinet's, a poker or roulette table's, a slot machine's, the jukebox's. */
     private boolean panelOpen() {
-        return cabinetPanel != null || jukeboxPanel != null || holdemPanel != null || roulettePanel != null;
+        return cabinetPanel != null || jukeboxPanel != null || holdemPanel != null || roulettePanel != null
+                || slotPanel != null;
     }
 
     @Override
@@ -158,12 +169,14 @@ final class LobbyScreen extends Screen {
         if (holdemPanel != null) return ui.height() - holdemPanel.top() + 12;
         // (at a roulette table: over its layout)
         if (roulettePanel != null) return ui.height() - roulettePanel.top() + 12;
+        // (at a slot machine: over its deck)
+        if (slotPanel != null) return ui.height() - slotPanel.top() + 12;
         return underPanel() ? ui.height() - panelBottom() - 54 : 150;
     }
 
     @Override
     public int toastRoom() {
-        return holdemPanel != null || roulettePanel != null || underPanel() ? 2 : 4;
+        return holdemPanel != null || roulettePanel != null || slotPanel != null || underPanel() ? 2 : 4;
     }
 
     /** Where the panel up (a cabinet's, the jukebox's) ends, or the screen's foot with none. */
@@ -232,7 +245,9 @@ final class LobbyScreen extends Screen {
             if (mine != null) orbitYaw = mine.facing() + Math.PI - yaw;
         }
         if (!menus) look(dt, in, ls);
-        else if ((holdemPanel != null || roulettePanel != null) && !paused && !chatOpen) seatedLook(dt, in, ls, now);
+        else if ((holdemPanel != null || roulettePanel != null || slotPanel != null) && !paused && !chatOpen) {
+            seatedLook(dt, in, ls, now);
+        }
         want.yaw = (float) yaw;
         want.pitch = (float) pitch;
         if (menus) {
@@ -250,7 +265,8 @@ final class LobbyScreen extends Screen {
             want.yaw = (float) yaw;
         }
         if (holdTable != null && now != null && s.world() != null) {
-            // (--open=poker, roulette: the way bots go, to behind a free chair or stool, then sitting down there)
+            // (--open=poker, roulette, slots: the way bots go, to behind a free chair or stool, then sitting down
+            // there)
             World.Usable table = s.world().usable(holdTable);
             double[] to = table == null ? null : approach(s, table, now);
             double d = to == null ? 0 : Math.hypot(to[0] - now.x, to[1] - now.z);
@@ -373,8 +389,12 @@ final class LobbyScreen extends Screen {
         return Bot.waypoint(w, me.x, me.z, tx, tz);
     }
 
-    /** Where to walk to, to sit down at casino table {@code table}: behind a free chair (poker) or stool (roulette). */
+    /**
+     * Where to walk to, to sit down at casino table {@code table}: behind a free chair (poker) or stool (roulette),
+     * or a slot machine's stool.
+     */
     private static double[] approach(Session s, World.Usable table, PlayerState now) {
+        if (table.id().startsWith("slots_")) return Bot.slotApproach(s.world(), table);
         if (table.id().startsWith("roulette_")) {
             Session.Wheel w = s.wheel(table.id());
             return Bot.stoolApproach(s.world(), w == null ? null : w.state(), table, now.x, now.z);
@@ -387,21 +407,25 @@ final class LobbyScreen extends Screen {
     static final double PET_REACH = 1.7;
 
     /**
-     * In a chair at a poker table (or on a roulette table's stool), or not: sitting down turns the view to the
-     * table (and a player the host has sat - coming back from the wardrobe, say - gets the table's panel
-     * again); standing up from it, the panel goes.
+     * In a chair at a poker table (or on a roulette table's stool, or a slot machine's), or not: sitting down
+     * turns the view to the table (and a player the host has sat - coming back from the wardrobe, say - gets
+     * the table's panel again); standing up from it, the panel goes.
      */
     private void seated(Session s, PlayerState now) {
         boolean seat = now != null && now.seated;
         if (seat && !wasSeated) {
             yaw = now.seatYaw;
-            pitch = SEATED_PITCH;
+            pitch = slotPanel != null || s.mySlot() != null ? SLOT_PITCH : SEATED_PITCH;
         }
         wasSeated = seat;
-        if (seat && holdemPanel == null && roulettePanel == null && cabinetPanel == null) {
+        if (seat && holdemPanel == null && roulettePanel == null && slotPanel == null && cabinetPanel == null) {
             Session.Table t = s.myTable();
             Session.Wheel at = t == null ? s.myWheel() : null;
-            if (t != null) {
+            Session.Slot machine = t == null && at == null ? s.mySlot() : null;
+            if (machine != null) {
+                slotPanel = new SlotPanel(arcade, machine.state().id(), machine.state().label(), slotProps);
+                if (tableAuto > 1) slotPanel.autoPlay();
+            } else if (t != null) {
                 holdemPanel = new HoldemPanel(arcade, t.state().id(), t.state().label());
                 if (tableAuto > 0) holdemPanel.autoReady(tableAuto > 1);
             } else if (at != null) {
@@ -501,6 +525,16 @@ final class LobbyScreen extends Screen {
             if (tableAuto > 1) roulettePanel.autoPlay();
             return;
         }
+        if ("casino".equals(u.kind()) && u.id().startsWith("slots_")) {
+            // a slot machine: the host sits the player on its stool (or says why not: someone is playing it...)
+            Session s = arcade.session();
+            if (s == null) return;
+            Sounds.play(SoundKeys.ui("select"));
+            s.sitAtTable(u.id());
+            slotPanel = new SlotPanel(arcade, u.id(), u.label(), slotProps);
+            if (tableAuto > 1) slotPanel.autoPlay();
+            return;
+        }
         switch (u.kind()) {
             case "wardrobe" -> {
                 Sounds.play(SoundKeys.ui("open"));
@@ -555,7 +589,7 @@ final class LobbyScreen extends Screen {
     }
 
     /**
-     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|casino|petting|treat|petcam|cabinet|poker|roulette|ready|play|override|prizes|jukebox}
+     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|casino|petting|treat|petcam|cabinet|poker|roulette|slots|ready|play|override|prizes|jukebox}
      * (several joined by {@code +}): that menu up from the start; orbit: the player seen from in front; crouch:
      * crouching; walk, run: going round in a wide circle (a pet following); casino: walking through the doorway
      * into the casino and a few metres on (with walk: walking, not running); petting: petting their own pet now and then
@@ -564,7 +598,8 @@ final class LobbyScreen extends Screen {
      * and ready there; poker ({@code poker:N}): walking to the casino's first poker table (the N-th) and sitting
      * down, and with ready, ready for every hand (play: playing each turn too: checking, calling, folding to
      * big bets); roulette ({@code roulette:N}): the same at the first roulette table (the N-th), and with
-     * play, a few bets each spin, then done; {@code wheel:N}: the emote wheel pointing at its N-th emote; override: the host's override on
+     * play, a few bets each spin, then done; slots ({@code slots:N}): the same at the first slot machine (the
+     * N-th), and with play, spinning by itself till stopped; {@code wheel:N}: the emote wheel pointing at its N-th emote; override: the host's override on
      * (1025); {@code prizes:<kind>:<n>}: the prize counter open at the n-th thing of a kind (from 0), and
      * {@code prizes:<kind>:<n>:buy} asking the host for it at once (adopting a pet, unlocking the rest);
      * jukebox: at the jukebox, and {@code jukebox:N} putting N songs on (a token each) as it opens
@@ -621,6 +656,7 @@ final class LobbyScreen extends Screen {
             case "play" -> tableAuto = 2;
             case "poker" -> holdTable = "poker_1";
             case "roulette" -> holdTable = "roulette_1";
+            case "slots" -> holdTable = "slots_01";
             case "jukebox" -> openJukebox();
             default -> {
                 if (what.startsWith("gift:") && arcade.server() != null && arcade.session() != null) {
@@ -647,6 +683,12 @@ final class LobbyScreen extends Screen {
                     holdTable = "poker_" + what.substring(6);
                 } else if (what.startsWith("roulette:")) {
                     holdTable = "roulette_" + what.substring(9);
+                } else if (what.startsWith("slots:")) {
+                    try {
+                        holdTable = String.format(Locale.ROOT, "slots_%02d", Integer.parseInt(what.substring(6)));
+                    } catch (NumberFormatException e) {
+                        holdTable = "slots_01";
+                    }
                 } else if (what.startsWith("wheel:")) {
                     // the wheel up, pointing at this one (counted from the top, clockwise)
                     holdWheel = true;
@@ -726,7 +768,13 @@ final class LobbyScreen extends Screen {
         // (each camera's place is reached from the player's head: through the casino's doorway, when the way
         // there goes through it, it is in the other room - Stage.carry - and its rays go on through it)
         double headX = me.x, headY = me.y + (me.seated ? SEATED_EYE - 0.05 : me.crouching ? 1.15 : 1.55), headZ = me.z;
-        if (third) {
+        // (on a slot machine's stool, the view is close on its reels, in either view)
+        boolean atSlot = slotPanel != null && me.seated;
+        if (atSlot) {
+            cx = me.x - Math.sin(me.seatYaw) * SLOT_BACK;
+            cy = me.y + SLOT_EYE;
+            cz = me.z - Math.cos(me.seatYaw) * SLOT_BACK;
+        } else if (third) {
             // behind, over the right shoulder, pulled in short of the walls
             double px = me.x, py = headY, pz = me.z;
             double rx = -Math.cos(yaw) * 0.38, rz = Math.sin(yaw) * 0.38;
@@ -816,16 +864,18 @@ final class LobbyScreen extends Screen {
         }
         arcade.crowd().listener(stage.camera.x, stage.camera.y, stage.camera.z, stage.camera.yaw);
 
-        boolean firstPerson = !third && emoteView < 0.3 && orbitView < 0.3 && fixed == null;
+        boolean firstPerson = (!third || atSlot) && emoteView < 0.3 && orbitView < 0.3 && fixed == null;
         // the room this player has unlocked and uses, as the host has their look (only they see it)
         stage.theme(mine == null ? null : mine.look().get(Unlockables.ROOM));
         // the cards and chips on the casino's tables, as the host has dealt them
         Assets assets = arcade.assets();
-        // (and the roulette wheels turning, their balls, the chips on their layouts)
+        // (and the roulette wheels turning, their balls, the chips on their layouts; the slot machines' reels)
         wheelProps.update(s, dt);
+        slotProps.update(s, dt);
         stage.onTables(r -> {
             tableProps.draw(r, assets.pokerProps(), world, s);
             wheelProps.draw(r, assets.pokerProps(), world, s);
+            slotProps.draw(r, assets.pokerProps(), world, s, stage);
         });
         stage.begin(dt, fw, fh);
         arcade.crowd().draw(stage, s.myId(), -1, null);
@@ -859,8 +909,11 @@ final class LobbyScreen extends Screen {
         if (jukeboxPanel != null && !paused && !jukeboxPanel.draw(s, dt)) jukeboxPanel = null;
         if (holdemPanel != null && !paused && !holdemPanel.draw(s, dt)) holdemPanel = null;
         if (roulettePanel != null && !paused && !roulettePanel.draw(s, dt)) roulettePanel = null;
-        if (holdemPanel != null && holdemPanel.takeMenu() || roulettePanel != null && roulettePanel.takeMenu()) {
-            // (Esc in the middle of a hand, or with bets riding a spin: the menu, the game going on under it)
+        if (slotPanel != null && !paused && !slotPanel.draw(s, dt)) slotPanel = null;
+        if (holdemPanel != null && holdemPanel.takeMenu() || roulettePanel != null && roulettePanel.takeMenu()
+                || slotPanel != null && slotPanel.takeMenu()) {
+            // (Esc in the middle of a hand, with bets riding a spin, or reels turning: the menu, the game going on
+            // under it)
             paused = true;
             confirmLeave = false;
             Sounds.play(SoundKeys.ui("pause"));
@@ -892,9 +945,11 @@ final class LobbyScreen extends Screen {
                 float[] at = stg.camera.project(seen[0], seen[1] + over, seen[2], w, h);
                 if (at == null || at[2] > 1) continue;
                 float a = (float) Math.max(0.25, Math.min(1, 1.6 - dist / 14));
-                // (at a poker or roulette table, the table's badge over each player there says their name)
+                // (at a poker or roulette table, the table's badge over each player there says their name; at a
+                // slot machine, the badges of those beside it)
                 if ((holdemPanel == null || !holdemPanel.drawsName(p.id))
-                        && (roulettePanel == null || !roulettePanel.drawsName(p.id))) {
+                        && (roulettePanel == null || !roulettePanel.drawsName(p.id))
+                        && (slotPanel == null || !slotPanel.drawsName(p.id))) {
                     float nw = Plates.width(ui.small, p.name);
                     Plates.draw(ui, ui.small, p.name, Plates.of(p.look), at[0] - nw / 2, at[1] - 22, nw, 22, a,
                             Theme.ITEM_SELECTED);
@@ -917,8 +972,8 @@ final class LobbyScreen extends Screen {
                 }
             }
         }
-        // the middle: a dot to aim with, and what can be used
-        if (firstPerson && !paused) {
+        // the middle: a dot to aim with (not over a slot machine's reels), and what can be used
+        if (firstPerson && !paused && slotPanel == null) {
             ui.disc(w / 2, h / 2, 3.5f, Theme.withAlpha(Theme.SOOT, 0.6f));
             ui.disc(w / 2, h / 2, 2, Theme.withAlpha(Theme.TITLE, 0.85f));
         }
@@ -934,7 +989,8 @@ final class LobbyScreen extends Screen {
             } else {
                 boolean poker = "casino".equals(usable.kind()) && usable.id().startsWith("poker_");
                 boolean roulette = "casino".equals(usable.kind()) && usable.id().startsWith("roulette_");
-                verb = poker || roulette ? "Sit down at" : switch (usable.kind()) {
+                boolean slots = "casino".equals(usable.kind()) && usable.id().startsWith("slots_");
+                verb = poker || roulette ? "Sit down at" : slots ? "Play" : switch (usable.kind()) {
                     case "cabinet" -> "Play";
                     case "wardrobe" -> "Change your look";
                     case "jukebox" -> "Choose a song";
@@ -959,6 +1015,13 @@ final class LobbyScreen extends Screen {
                     for (Protocol.WheelSeat seat : wheel.state().seats()) if (!seat.has(Protocol.WSEAT_LEFT)) here++;
                     what += "  ·  bets " + wheel.state().least() + " to " + wheel.state().most()
                             + (here > 0 ? "  ·  " + here + " playing" : "");
+                }
+                Session.Slot machine = slots ? s.slot(usable.id()) : null;
+                if (machine != null) {
+                    Protocol.SlotState m = machine.state();
+                    Session.Person by = m.player() == 0 || m.gone() ? null : s.person(m.player());
+                    what += "  ·  " + m.least() + " to " + m.most() + " a line"
+                            + (by != null ? "  ·  " + by.name + " is playing" : "");
                 }
             }
             float kw = ui.body.width(key) + 18;
@@ -1035,10 +1098,12 @@ final class LobbyScreen extends Screen {
     /** The chat: the last few lines, fading; all of them, and a line to type, while it is open. */
     private void chatBox(Session s, List<Session.Line> lines, long now) {
         // (narrower at a poker table: the player's own cards are at the foot, a little left of the middle; at a
-        // roulette table, standing on its layout)
-        float w = holdemPanel != null || roulettePanel != null ? Math.min(420, ui.width() * 0.32f)
+        // roulette table, standing on its layout; at a slot machine, on its deck, left of its reels)
+        float w = slotPanel != null ? Math.min(330, ui.width() * 0.26f)
+                : holdemPanel != null || roulettePanel != null ? Math.min(420, ui.width() * 0.32f)
                 : Math.min(560, ui.width() * 0.42f), x = 16,
-                foot = roulettePanel != null ? roulettePanel.layoutTop() - 10 : ui.height() - 52;
+                foot = roulettePanel != null ? roulettePanel.layoutTop() - 10
+                : slotPanel != null ? slotPanel.deckTop() - 10 : ui.height() - 52;
         LobbySettings ls = arcade.lobby();
         int most = chatOpen ? 14 : 7;
         List<Session.Line> show = new ArrayList<>();

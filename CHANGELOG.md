@@ -9,6 +9,60 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.11.0
+
+**Slot machines: the casino's 32 slot machines are played, in the poker and
+roulette tables' style.**
+
+- **Sitting down.** Walk up to a slot machine and press **E** (or **X**): you
+  sit on its stool, one player a machine, everyone sees you there, and the
+  view settles on its reels. The machines on the left take 1 to 10 tokens a
+  line, those on the right 5 to 50 (walking up says which, and who is
+  playing). **Get up** (top right) or **Esc** stands you up again.
+- **Five themes**, painted on each machine's glass and its reels, each paying
+  back about 95% over a long run: **777** (three sevens pay 1,000 times a
+  line's bet), **Jackpot** (three coins, 2,000), **Diamonds** (750),
+  **Lucky Stars** (250, but small wins often) and **Gold Rush** (three gold
+  bars, 1,200). Every stop of a reel is as likely as any other.
+- **Lines and bets.** Pick what a line is worth (**-** and **+**, or the
+  mouse wheel) and how many lines to play: 1 the middle row, 2 the top, 3 the
+  bottom, 4 and 5 the two diagonals - each in its own colour, as the tabs
+  either side of the reels have them, and drawn over the reels as you pick
+  them. **Max bet** plays the most on all five. A spin costs the line's bet
+  times the lines, shown on the meters (TOKENS, BET, WIN) and under them.
+- **The spin.** **SPIN** (or **Space** / **A**) pulls the handle: the three
+  reels turn and land one after another - on the machine itself, so
+  everyone round sees them too - and every line played that pays lights up
+  through its symbols from tab to tab, with what it won at its end, while
+  the win counts up under the window. Two of a big win's symbol on a line
+  and the last reel turns on longer, lit up ("Come on, come on..."). Fifty
+  times a line's bet or more is a **BIG WIN!** over the reels, five hundred
+  a **JACKPOT!**, coins and all; a hundred or more is shouted to the whole
+  lobby.
+- **Auto** plays ten spins by themselves (**STOP** stops them, and so does a
+  big win, to be seen). **Pays** opens the machine's pays card: what every
+  line of symbols pays at your bet, the five lines, and what it gives back.
+  Along the top, the sitting's spins, the newest first, and how it has gone.
+- **Tokens, straight.** A spin's tokens come out as the handle is pulled,
+  and its wins go straight back in as the reels land. Get up or leave the
+  lobby while they turn and they land all the same, paid to your account. A
+  player left without the machine's smallest bet gets up.
+- **The others.** Whoever plays the machines beside yours waits at the
+  screen's edge with their name, their wins popping up beside it.
+- **Bots** (`--bots=N`) take a free machine beside a real player's and play
+  along - mostly the least a line on all five lines, a spin every few
+  seconds - saying so when they win big, and get up when the real players
+  have gone.
+- **Made by hand in 3D-Modeling**: the reels' tiles, one for each of the 18
+  symbols and a blur for a reel turning fast (`poker_props.glb`,
+  `casino_props.py`); each machine's bezel with three openings onto its
+  reels and the lines' numbered tabs, the glass and the stool in front of it
+  (`casino_room.glb`); the symbols' pictures (`assets/casino/slot_symbols.png`,
+  `casino_art.py`), which the screen draws too.
+- `--open=slots` (`slots:N`, `+play`): walking to slot machine 1 (or N) and
+  sitting down; with `play`, Auto spins until stopped.
+- A lobby's host and players need 0.11.0 together: share a new zip.
+
 ## 0.10.0
 
 **Roulette: the casino's two roulette tables are played, the way the poker
