@@ -8,6 +8,9 @@ import com.larsons.game.casino.Reels;
 import com.larsons.game.casino.Roulette;
 import com.larsons.game.casino.Slots;
 import com.larsons.game.casino.Wheel;
+import com.larsons.game.crane.Aim;
+import com.larsons.game.crane.Crane;
+import com.larsons.game.crane.Machine;
 import com.larsons.game.hockey.Rink;
 import com.larsons.game.hockey.Table;
 import com.larsons.game.hockey.Tactics;
@@ -16,6 +19,7 @@ import com.larsons.game.lobby.Emote;
 import com.larsons.game.lobby.Move;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
+import com.larsons.game.lobby.Predictor;
 import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Session;
@@ -49,7 +53,10 @@ import java.util.function.UnaryOperator;
  * when a real player steps up to the air hockey table with its other end free,
  * one comes over and plays them there (a few tokens on each game, its way:
  * {@link Tactics}) - and while a game is on there, others come and stand
- * round the table to watch it, cheering the goals.
+ * round the table to watch it, cheering the goals; and while a real player
+ * plays the claw machine, a bot or two comes to watch, cheering a win and
+ * groaning at a slip - and now and then, with nobody real near it, a bot has
+ * a go or three at it itself (its way: {@link Aim}), for real tokens.
  */
 final class Bot implements AutoCloseable {
 
@@ -121,6 +128,18 @@ final class Bot implements AutoCloseable {
     private Tactics tactics;
     private double nextHockey = 2, hockeyReady = -1, watchFor;
     private int hockeyGoals = -1, hockeyRound = Integer.MIN_VALUE;
+    /**
+     * The claw machine it heads for, plays or watches; whether it is there (at the controls, or at the spot it
+     * watches from) and whether it plays; how it aims; how many plays it still means to have and when it asks for
+     * the next; when it next looks for one; how long it watches; the machine's counters last seen (its cheers).
+     */
+    private Machine claw;
+    private boolean clawPlays, clawThere;
+    private Aim clawAim;
+    private int clawPlaysLeft, clawWins = -1, clawSlips = -1;
+    private double nextClaw = 8, clawWait, clawWatch;
+    /** The claw as its own inputs since the host's word have moved it (as a player's own game has it). */
+    private final Crane clawSeen = new Crane();
     /** Whether the host's override is on for it ({@code --open=override}: everything it asks to wear shown). */
     boolean overridden;
 
@@ -201,6 +220,11 @@ final class Bot implements AutoCloseable {
         if (hockey(dt, me)) {
             want.yaw = (float) yaw;
             want.pitch = (float) (hockeyPlays ? -0.45 : -0.3);
+            return;
+        }
+        if (crane(dt, me)) {
+            want.yaw = (float) yaw;
+            want.pitch = (float) (clawThere ? -0.3 : 0);
             return;
         }
         if (cabinets(dt, me) || tables(dt, me) || wheels(dt, me) || slots(dt, me) || blackjack(dt, me)) {
@@ -308,7 +332,7 @@ final class Bot implements AutoCloseable {
     private boolean cabinets(double dt, PlayerState me) {
         if (cabinet == null) {
             if (pokerTable != null || wheelTable != null || slotMachine != null || hockeyTable != null
-                    || blackjackTable != null
+                    || blackjackTable != null || claw != null
                     || (nextLook -= dt) > 0) return false;
             nextLook = 1 + random.nextDouble() * 2;
             for (Session.Cabinet c : session.cabinets().values()) {
@@ -385,7 +409,7 @@ final class Bot implements AutoCloseable {
     private boolean tables(double dt, PlayerState me) {
         if (pokerTable == null) {
             if (cabinet != null || wheelTable != null || slotMachine != null || hockeyTable != null
-                    || blackjackTable != null
+                    || blackjackTable != null || claw != null
                     || (nextTable -= dt) > 0) return false;
             nextTable = 1 + random.nextDouble() * 2;
             for (Session.Table t : session.tables().values()) {
@@ -487,7 +511,7 @@ final class Bot implements AutoCloseable {
     private boolean wheels(double dt, PlayerState me) {
         if (wheelTable == null) {
             if (cabinet != null || pokerTable != null || slotMachine != null || hockeyTable != null
-                    || blackjackTable != null
+                    || blackjackTable != null || claw != null
                     || (nextWheel -= dt) > 0) return false;
             nextWheel = 1 + random.nextDouble() * 2;
             for (Session.Wheel w : session.wheels().values()) {
@@ -599,7 +623,7 @@ final class Bot implements AutoCloseable {
     private boolean blackjack(double dt, PlayerState me) {
         if (blackjackTable == null) {
             if (cabinet != null || pokerTable != null || wheelTable != null || slotMachine != null
-                    || hockeyTable != null || (nextBlackjack -= dt) > 0) return false;
+                    || hockeyTable != null || claw != null || (nextBlackjack -= dt) > 0) return false;
             nextBlackjack = 1 + random.nextDouble() * 2;
             for (Session.Blackjack b : session.blackjacks().values()) {
                 Protocol.BlackjackState st = b.state();
@@ -760,7 +784,7 @@ final class Bot implements AutoCloseable {
     private boolean slots(double dt, PlayerState me) {
         if (slotMachine == null) {
             if (cabinet != null || pokerTable != null || wheelTable != null || hockeyTable != null
-                    || blackjackTable != null
+                    || blackjackTable != null || claw != null
                     || (nextSlot -= dt) > 0) return false;
             nextSlot = 1 + random.nextDouble() * 2;
             for (Session.Slot m : session.slots().values()) {
@@ -991,7 +1015,7 @@ final class Bot implements AutoCloseable {
     private boolean hockey(double dt, PlayerState me) {
         if (hockeyTable == null) {
             if (cabinet != null || pokerTable != null || wheelTable != null || slotMachine != null
-                    || blackjackTable != null || (nextHockey -= dt) > 0) return false;
+                    || blackjackTable != null || claw != null || (nextHockey -= dt) > 0) return false;
             nextHockey = 1.5 + random.nextDouble() * 2.5;
             for (Table t : Table.of(world())) {
                 Session.RinkFrame f = session.rinkFrames(t.number()).peekLast();
@@ -1098,6 +1122,199 @@ final class Bot implements AutoCloseable {
             }
         }
         return true;
+    }
+
+    private static final String[] CLAW_WINS = {"got one!", "YES", "the claw likes me", "one for the shelf",
+            "first try (not really)"};
+    private static final String[] CLAW_CHEERS = {"nice!", "you got it!", "no way", "teach me", "lucky claw"};
+    private static final String[] CLAW_SLIPS = {"so close", "rigged!", "it slipped!!", "noooo", "the claw is weak"};
+    /** The claw machines a bot is heading to, to play (one bot to a machine). */
+    private static final Set<String> CLAWS = ConcurrentHashMap.newKeySet();
+    /** How many bots watch each claw machine. */
+    private static final java.util.Map<String, Integer> CLAW_WATCHERS = new ConcurrentHashMap<>();
+
+    /**
+     * The claw machines: off to watch one a real player is playing (a cheer for a win, a groan for a slip), or -
+     * now and then, with nobody real near it - to have a go or three at one itself. True while it is busy with one
+     * (walking there, playing or watching).
+     */
+    private boolean crane(double dt, PlayerState me) {
+        if (claw == null) {
+            if (cabinet != null || pokerTable != null || wheelTable != null || slotMachine != null
+                    || hockeyTable != null || blackjackTable != null || (nextClaw -= dt) > 0) return false;
+            nextClaw = 4 + random.nextDouble() * 6;
+            long tokens = session.wallet() == null ? 0 : session.wallet().tokens();
+            for (Machine m : Machine.of(world())) {
+                Session.CraneFrame f = session.craneFrames(m.number()).peekLast();
+                if (f == null) continue;
+                Crane c = f.crane();
+                int who = c.player();
+                if (who != 0 && real(who) && random.nextDouble() < 0.4
+                        && CLAW_WATCHERS.getOrDefault(m.id(), 0) < 2) {
+                    double[] spot = clawSpot(m);
+                    if (spot == null) continue;
+                    goToClaw(m, false);
+                    CLAW_WATCHERS.merge(m.id(), 1, Integer::sum);
+                    tx = spot[0];
+                    tz = spot[1];
+                    clawWatch = 25 + random.nextDouble() * 30;
+                    return true;
+                }
+                if (who == 0 && !realNear(m, 4) && tokens >= 3L * Crane.PRICE && random.nextDouble() < 0.1
+                        && CLAWS.add(m.id())) {
+                    goToClaw(m, true);
+                    double[] to = craneApproach(world(), m.id());
+                    tx = to[0];
+                    tz = to[1];
+                    clawPlaysLeft = 1 + random.nextInt(3);
+                    return true;
+                }
+            }
+            return false;
+        }
+        Machine m = claw;
+        Session.CraneFrame f = session.craneFrames(m.number()).peekLast();
+        Crane host = f == null ? null : f.crane();
+        heading += dt;
+        int who = host == null ? 0 : host.player();
+        if (!clawThere) {
+            // on its way: to the controls (still free), or to a spot beside the player
+            boolean still = host != null && (clawPlays ? who == 0 || who == session.myId() : who != 0 && real(who));
+            if (!still || heading > 40) return doneWithClaw(2);
+            if (walkTo(dt, me, clawPlays ? 0.4 : 0.5) || heading > 16) {
+                want.moveZ = 0;
+                clawThere = true;
+                heading = 0;
+                if (clawPlays) session.sitDown(m.id());
+            }
+            return true;
+        }
+        want.moveX = 0;
+        want.moveZ = 0;
+        boolean won = host != null && clawWins >= 0 && host.wins() != clawWins;
+        boolean slipped = host != null && clawSlips >= 0 && host.slips() != clawSlips;
+        if (host != null) {
+            clawWins = host.wins();
+            clawSlips = host.slips();
+        }
+        if (!clawPlays) {
+            // watching: its eyes on the claw, a cheer for a win, a groan for a slip; off once the player is done
+            if (host != null) {
+                double cx = m.worldX(host.clawU(), host.clawW()), cz = m.worldZ(host.clawU(), host.clawW());
+                yaw += Math.IEEEremainder(Math.atan2(cx - me.x, cz - me.z) - yaw, 2 * Math.PI) * Math.min(1, dt * 4);
+                if (won && random.nextDouble() < 0.7) want.emote = (random.nextDouble() < 0.8 ? Emote.CHEER : Emote.SURPRISE).id;
+                if (won && random.nextDouble() < 0.3) session.say(CLAW_CHEERS[random.nextInt(CLAW_CHEERS.length)]);
+                if (slipped && random.nextDouble() < 0.45) want.emote = (random.nextBoolean() ? Emote.SAD : Emote.SURPRISE).id;
+                if (slipped && random.nextDouble() < 0.15) session.say(CLAW_SLIPS[random.nextInt(CLAW_SLIPS.length)]);
+            }
+            clawWatch -= dt;
+            boolean playing = who != 0 && real(who);
+            if (clawWatch <= 0 || !playing && heading > 5) return doneWithClaw(3);
+            if (playing) heading = 0;
+            return true;
+        }
+        // playing: at the controls, a play at a time, the claw steered over a plush that lies clear
+        if (!m.standing(me) || who != session.myId()) {
+            if (heading > 3) return doneWithClaw(4);       // (never stood there - taken? - or sent off)
+            return true;
+        }
+        heading = 0;
+        yaw = me.seatYaw;
+        if (clawAim == null) clawAim = new Aim(random.nextLong(), 0.015 + random.nextDouble() * 0.025);
+        clawSeen.copyFrom(host);
+        Predictor pr = session.predictor();
+        if (pr != null) {
+            int next = pr.nextSeq();
+            for (int seq = Math.max(f.ack() + 1, next - 90); seq - next < 0; seq++) {
+                PlayerInput in = pr.input(seq);
+                if (in != null) clawSeen.replay(in.moveX, in.moveZ, in.has(Crane.DROP_BUTTON));
+            }
+        }
+        if (won && host.lastWinner() == session.myId()) {
+            want.emote = Emote.CHEER.id;
+            if (random.nextDouble() < 0.5) session.say(CLAW_WINS[random.nextInt(CLAW_WINS.length)]);
+        } else if (slipped && random.nextDouble() < 0.3) {
+            want.emote = Emote.SAD.id;
+        }
+        if (clawSeen.phase() == Crane.Phase.AIM) {
+            double[] a = clawAim.steer(clawSeen);
+            want.moveX = (float) a[0];
+            want.moveZ = (float) a[1];
+            if (a[2] > 0) want.buttons |= Crane.DROP_BUTTON;
+            return true;
+        }
+        if (clawSeen.phase() != Crane.Phase.IDLE || host.busy()) return true;
+        // between plays: another, or off (done, short of tokens, or a real player has come up wanting a go)
+        long tokens = session.wallet() == null ? 0 : session.wallet().tokens();
+        if (clawPlaysLeft <= 0 || tokens < Crane.PRICE || realNear(m, 3)) {
+            session.getUp();
+            return doneWithClaw(3);
+        }
+        if ((clawWait -= dt) > 0) return true;
+        session.cranePlay(m.id());
+        clawPlaysLeft--;
+        clawWait = 2.5 + random.nextDouble() * 2.5;
+        return true;
+    }
+
+    private void goToClaw(Machine m, boolean plays) {
+        claw = m;
+        clawPlays = plays;
+        clawThere = false;
+        clawAim = null;
+        clawWins = -1;
+        clawSlips = -1;
+        clawWait = 0.8 + random.nextDouble();
+        heading = 0;
+        stuck = 0;
+        lastDist = Double.MAX_VALUE;
+        walking = false;
+    }
+
+    /** Off from the claw machine (to wander, after {@code wait} seconds or so); false: not busy there now. */
+    private boolean doneWithClaw(double wait) {
+        if (claw != null) {
+            if (clawPlays) CLAWS.remove(claw.id());
+            else CLAW_WATCHERS.computeIfPresent(claw.id(), (k, n) -> n <= 1 ? null : n - 1);
+        }
+        claw = null;
+        clawThere = false;
+        clawAim = null;
+        nextClaw = 10 + random.nextDouble() * 15;
+        this.wait = wait + random.nextDouble() * 2;
+        return false;
+    }
+
+    /** Whether a real player (not one of the program's bots) stands within {@code r} metres of {@code m}'s controls. */
+    private boolean realNear(Machine m, double r) {
+        for (java.util.Map.Entry<Integer, PlayerState> e : session.others().entrySet()) {
+            if (!real(e.getKey())) continue;
+            PlayerState st = e.getValue();
+            if (Math.hypot(st.x - m.stand().x(), st.z - m.stand().z()) < r) return true;
+        }
+        return false;
+    }
+
+    /**
+     * A spot to watch claw machine {@code m} from: beside its player, a step to one side of the controls and a
+     * little back, clear of anything there; null when there is none.
+     */
+    private double[] clawSpot(Machine m) {
+        World w = world();
+        for (int tries = 0; tries < 12; tries++) {
+            double side = random.nextBoolean() ? 1 : -1;
+            double u = side * (0.95 + random.nextDouble() * 0.4), wv = -0.75 - random.nextDouble() * 0.7;
+            double x = m.worldX(u, wv), z = m.worldZ(u, wv);
+            if (clear(w, x, z)) return new double[]{x, z};
+        }
+        return null;
+    }
+
+    /** Where to walk to, to play claw machine {@code id}: just behind where its player stands. */
+    static double[] craneApproach(World w, String id) {
+        Machine m = Machine.find(Machine.of(w), id);
+        if (m == null) return new double[]{0, 0};
+        return new double[]{m.stand().x() - m.fx() * 0.25, m.stand().z() - m.fz() * 0.25};
     }
 
     private void goToHockey(Table t, boolean plays) {

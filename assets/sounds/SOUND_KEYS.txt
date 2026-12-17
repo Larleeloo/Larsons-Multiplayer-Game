@@ -54,11 +54,21 @@ Each body's own: the emotes, being hurt, knocked out or out of breath.
 
 GAMES IN THE ROOM
 -----------------
-The things played on in the room itself: the air hockey table's puck off the mallets and rails, and its goals.
+The things played on in the room itself: the air hockey table's puck off the mallets and rails, and its goals; the claw machine's motors, its claw and its prizes.
 
   air_hockey/hit.mp3                             Air hockey: the puck hit by a mallet             air_hockey/hit
   air_hockey/rail.mp3                            Air hockey: the puck off a rail                  air_hockey/rail
   air_hockey/goal.mp3                            Air hockey: a goal (down the chute, the board's chime) air_hockey/goal
+  claw_machine/start.mp3                         Claw machine: a play paid for (the coin, the tune) claw_machine/start
+  claw_machine/move.mp3                          Claw machine: the carriage moved by the joystick (a short whirr) claw_machine/move
+  claw_machine/drop.mp3                          Claw machine: the claw dropped, opening and going down claw_machine/drop
+  claw_machine/grab.mp3                          Claw machine: the claw closing                   claw_machine/grab
+  claw_machine/lift.mp3                          Claw machine: the claw going up                  claw_machine/lift
+  claw_machine/release.mp3                       Claw machine: the claw letting go over the chute claw_machine/release
+  claw_machine/win.mp3                           Claw machine: a plush won (down the chute)       claw_machine/win
+  claw_machine/golden.mp3                        Claw machine: a big prize won (the alien, the golden bear) claw_machine/golden
+  claw_machine/slip.mp3                          Claw machine: a plush slipping from the claw     claw_machine/slip
+  claw_machine/tick.mp3                          Claw machine: the last seconds to aim            claw_machine/tick
 
 
 MUSIC

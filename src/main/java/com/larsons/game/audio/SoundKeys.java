@@ -8,11 +8,13 @@ import java.util.Set;
 /**
  * Every sound the arcade makes, and the file a {@link SoundPack} expects for
  * it: the interface's clicks, the players' footsteps, jumps, landings and
- * emotes, the air hockey table's puck and goals, and the songs.
+ * emotes, the air hockey table's puck and goals, the claw machine, and the
+ * songs.
  *
  * <pre>
  *   ui/click                        -&gt; ui/click.mp3
  *   air_hockey/goal                 -&gt; air_hockey/goal.mp3
+ *   claw_machine/grab               -&gt; claw_machine/grab.mp3
  *   player/feminine/footstep_stone  -&gt; player/feminine/footstep_stone.mp3, else player/footstep_stone.mp3
  *   player/masculine/emote_laugh    -&gt; player/masculine/emote_laugh.mp3, else player/emote_laugh.mp3
  *   music/copper_hearts             -&gt; music/copper_hearts.mp3  (a song)
@@ -38,6 +40,7 @@ public final class SoundKeys {
     public static final String MUSIC = "music";
     /** The air hockey table ({@code hockey/AirHockey}): its puck and its goals. */
     public static final String AIR_HOCKEY = "air_hockey";
+    public static final String CLAW_MACHINE = "claw_machine";
     /**
      * The jukebox's songs: any MP3 put in this folder (or in folders inside
      * it, or straight into the pack's own folder) is a song on the lobby's
@@ -73,6 +76,15 @@ public final class SoundKeys {
     public static final List<String> AIR_HOCKEY_SOUNDS = List.of("hit", "rail", "goal");
 
     /**
+     * The claw machine, heard from where it is ({@code mp/CraneView}): a play paid for, the carriage moved by
+     * the joystick, the claw dropped (opening, going down), closing, going up, letting go over the chute, a
+     * plush won (and a big one: the alien, the golden bear), a plush slipping from the claw, and the last
+     * seconds to aim ticking away.
+     */
+    public static final List<String> CLAW_MACHINE_SOUNDS = List.of("start", "move", "drop", "grab", "lift",
+            "release", "win", "golden", "slip", "tick");
+
+    /**
      * The interface: a button clicked, the keyboard's or the controller's
      * focus moved, backing out, pausing and resuming, something put on in
      * the wardrobe, a screenshot, a choice made, a colour picked, the
@@ -106,6 +118,7 @@ public final class SoundKeys {
         out.add(UI);
         out.add(MUSIC);
         out.add(AIR_HOCKEY);
+        out.add(CLAW_MACHINE);
         return out;
     }
 
@@ -170,6 +183,7 @@ public final class SoundKeys {
             case "ui" -> UI;
             case "music" -> MUSIC;
             case "air_hockey" -> AIR_HOCKEY;
+            case "claw_machine" -> CLAW_MACHINE;
             default -> null;
         };
     }
@@ -212,6 +226,7 @@ public final class SoundKeys {
         for (Songs.Song song : Songs.ALL) out.add(row(SoundCategory.MUSIC, song.key(), song.label(), song.id()));
         for (String s : UI_SOUNDS) out.add(row(SoundCategory.INTERFACE, ui(s), uiName(s), s));
         for (String s : AIR_HOCKEY_SOUNDS) out.add(row(SoundCategory.WORLD, airHockey(s), airHockeyName(s), s));
+        for (String s : CLAW_MACHINE_SOUNDS) out.add(row(SoundCategory.WORLD, clawMachine(s), clawMachineName(s), s));
         // each body's own movement (each body's voice is listed above)
         for (String body : BODIES) {
             for (String s : MOVEMENT_SOUNDS) {
@@ -281,6 +296,22 @@ public final class SoundKeys {
         };
     }
 
+    private static String clawMachineName(String s) {
+        return switch (s) {
+            case "start" -> "Claw machine: a play paid for (the coin, the tune)";
+            case "move" -> "Claw machine: the carriage moved by the joystick (a short whirr)";
+            case "drop" -> "Claw machine: the claw dropped, opening and going down";
+            case "grab" -> "Claw machine: the claw closing";
+            case "lift" -> "Claw machine: the claw going up";
+            case "release" -> "Claw machine: the claw letting go over the chute";
+            case "win" -> "Claw machine: a plush won (down the chute)";
+            case "golden" -> "Claw machine: a big prize won (the alien, the golden bear)";
+            case "slip" -> "Claw machine: a plush slipping from the claw";
+            case "tick" -> "Claw machine: the last seconds to aim";
+            default -> s;
+        };
+    }
+
     // --- key builders (so callers never hand-splice strings) --------------------
 
     /** A body's sound, e.g. {@code player/feminine/land}; {@code body} is the look's body, or null for the default. */
@@ -303,6 +334,11 @@ public final class SoundKeys {
     /** One of the air hockey table's sounds ({@link #AIR_HOCKEY_SOUNDS}), e.g. {@code air_hockey/goal}. */
     public static String airHockey(String name) {
         return AIR_HOCKEY + "/" + name;
+    }
+
+    /** One of the claw machine's sounds ({@link #CLAW_MACHINE_SOUNDS}), e.g. {@code claw_machine/grab}. */
+    public static String clawMachine(String name) {
+        return CLAW_MACHINE + "/" + name;
     }
 
     /** A song ({@link Songs}), e.g. {@code music/copper_hearts}. */

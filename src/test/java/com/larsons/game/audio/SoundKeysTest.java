@@ -82,8 +82,8 @@ class SoundKeysTest {
 
     @Test
     void theCatalogueIsTheArcadesFolders() {
-        assertEquals(List.of("player", "player/feminine", "player/masculine", "ui", "music", "air_hockey"),
-                SoundKeys.folders());
+        assertEquals(List.of("player", "player/feminine", "player/masculine", "ui", "music", "air_hockey",
+                "claw_machine"), SoundKeys.folders());
         for (SoundKeys.Entry e : SoundKeys.all()) {
             assertTrue(SoundKeys.folders().contains(e.folder()), e.key() + " in " + e.folder());
         }
@@ -91,6 +91,14 @@ class SoundKeysTest {
         for (String sound : SoundKeys.AIR_HOCKEY_SOUNDS) {
             String key = SoundKeys.airHockey(sound);
             assertEquals("air_hockey/" + sound, SoundKeys.file(key));
+            assertEquals(List.of(key), SoundKeys.chain(key));
+            assertEquals(SoundCategory.WORLD, SoundKeys.categoryOf(key));
+            assertTrue(Files.isRegularFile(PACK.resolve(key + ".mp3")), key + " has its placeholder");
+        }
+        // and the claw machine's, the same way
+        for (String sound : SoundKeys.CLAW_MACHINE_SOUNDS) {
+            String key = SoundKeys.clawMachine(sound);
+            assertEquals("claw_machine/" + sound, SoundKeys.file(key));
             assertEquals(List.of(key), SoundKeys.chain(key));
             assertEquals(SoundCategory.WORLD, SoundKeys.categoryOf(key));
             assertTrue(Files.isRegularFile(PACK.resolve(key + ".mp3")), key + " has its placeholder");

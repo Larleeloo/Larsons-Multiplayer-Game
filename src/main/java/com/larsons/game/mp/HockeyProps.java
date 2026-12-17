@@ -34,10 +34,10 @@ final class HockeyProps {
     static final double BOARD_Y = 2.55, BOARD_FACE = 0.33, DIGIT_X = 0.15, DIGIT_H = 0.2, DIGIT_W = 0.11;
     static final double SEGMENT = 0.1;
     /** Which of a digit's seven segments are lit for 0 to 9: a (top), b, c (right, top to foot), d, e, f, g (middle). */
-    private static final int[] DIGITS = {0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110, 0b1101101,
+    static final int[] DIGITS = {0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110, 0b1101101,
             0b1111101, 0b0000111, 0b1111111, 0b1101111};
     /** Each segment's middle (across, up: in digit widths and heights from the digit's middle) and whether it stands up. */
-    private static final double[][] SEGMENTS = {{0, 0.5, 0}, {0.5, 0.25, 1}, {0.5, -0.25, 1}, {0, -0.5, 0},
+    static final double[][] SEGMENTS = {{0, 0.5, 0}, {0.5, 0.25, 1}, {0.5, -0.25, 1}, {0, -0.5, 0},
             {-0.5, -0.25, 1}, {-0.5, 0.25, 1}, {0, 0, 0}};
     /** The puck's height above the surface it glides on (on its air), and how far down into a goal it drops. */
     private static final double LIFT = 0.0015, DROP = 0.045;

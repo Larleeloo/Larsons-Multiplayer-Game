@@ -1,5 +1,6 @@
 package com.larsons.game.net;
 
+import com.larsons.game.crane.Crane;
 import com.larsons.game.hockey.Rink;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.Interpolator;
@@ -51,6 +52,12 @@ public final class Session implements AutoCloseable {
      * played by then (its mallet aimed as that one said), and the table.
      */
     public record RinkFrame(int tick, int ack, Rink rink) {}
+
+    /**
+     * A claw machine as a snapshot had it: the host's tick, the last of this player's inputs the host had played by
+     * then (its claw steered as that one said), and the machine.
+     */
+    public record CraneFrame(int tick, int ack, Crane crane) {}
 
     /** A casino table as last heard, and when ({@link System#nanoTime}): its seconds left count down from then. */
     public record Table(Protocol.TableState state, long heard) {
@@ -152,6 +159,8 @@ public final class Session implements AutoCloseable {
     private final Interpolator others = new Interpolator();
     /** The air hockey tables, by number: the last snapshots' worth of each (about a second and a half). */
     private final Map<Integer, ArrayDeque<RinkFrame>> rinks = new HashMap<>();
+    /** The claw machines, by number: the last snapshots' worth of each. */
+    private final Map<Integer, ArrayDeque<CraneFrame>> cranes = new HashMap<>();
     private final Map<Integer, Person> people = new LinkedHashMap<>();
     private final ArrayDeque<Line> chat = new ArrayDeque<>();
     private final ArrayDeque<PlayerInput> sent = new ArrayDeque<>();
@@ -368,7 +377,24 @@ public final class Session implements AutoCloseable {
             q.addLast(new RinkFrame(s.tick(), s.ack(), h.rink()));
             while (q.size() > 90) q.pollFirst();
         }
+        for (Protocol.ClawMachine c : s.cranes()) {
+            ArrayDeque<CraneFrame> q = cranes.computeIfAbsent(c.machine(), k -> new ArrayDeque<>());
+            // (a snapshot that left the plush out: they lie as the last one had them)
+            CraneFrame last = q.peekLast();
+            if (last != null && last.tick() >= s.tick()) continue;
+            c.crane().keepPlush(last == null ? null : last.crane());
+            q.addLast(new CraneFrame(s.tick(), s.ack(), c.crane()));
+            while (q.size() > 90) q.pollFirst();
+        }
     }
+
+    /** Claw machine {@code machine}'s last snapshots' worth, oldest first (empty: none heard). Not to be changed. */
+    public ArrayDeque<CraneFrame> craneFrames(int machine) {
+        ArrayDeque<CraneFrame> q = cranes.get(machine);
+        return q == null ? EMPTY_CRANES : q;
+    }
+
+    private static final ArrayDeque<CraneFrame> EMPTY_CRANES = new ArrayDeque<>();
 
     /** Air hockey table {@code table}'s last snapshots' worth, oldest first (empty: none heard). Not to be changed. */
     public ArrayDeque<RinkFrame> rinkFrames(int table) {
@@ -789,6 +815,11 @@ public final class Session implements AutoCloseable {
     /** Whether the player has pulled slot machine {@code id}'s handle and the host has not answered yet. */
     public boolean slotAsking(String id) {
         return slotAsk != 0 && id.equals(slotAsked);
+    }
+
+    /** A play of claw machine {@code id} (the player at its controls): the host takes its tokens and starts the clock. */
+    public void cranePlay(String id) {
+        client.crane(id, Protocol.CRANE_PLAY);
     }
 
     /** Sit down at cabinet {@code id}'s game. */
