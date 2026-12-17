@@ -1,5 +1,6 @@
 package com.larsons.game.net;
 
+import com.larsons.game.hockey.Rink;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.Interpolator;
 import com.larsons.game.lobby.Move;
@@ -44,6 +45,12 @@ public final class Session implements AutoCloseable {
             return null;
         }
     }
+
+    /**
+     * An air hockey table as a snapshot had it: the host's tick, the last of this player's inputs the host had
+     * played by then (its mallet aimed as that one said), and the table.
+     */
+    public record RinkFrame(int tick, int ack, Rink rink) {}
 
     /** A casino table as last heard, and when ({@link System#nanoTime}): its seconds left count down from then. */
     public record Table(Protocol.TableState state, long heard) {
@@ -130,6 +137,8 @@ public final class Session implements AutoCloseable {
     private int myId = -1;
     private Predictor me;
     private final Interpolator others = new Interpolator();
+    /** The air hockey tables, by number: the last snapshots' worth of each (about a second and a half). */
+    private final Map<Integer, ArrayDeque<RinkFrame>> rinks = new HashMap<>();
     private final Map<Integer, Person> people = new LinkedHashMap<>();
     private final ArrayDeque<Line> chat = new ArrayDeque<>();
     private final ArrayDeque<PlayerInput> sent = new ArrayDeque<>();
@@ -329,6 +338,24 @@ public final class Session implements AutoCloseable {
             }
         }
         others.add(s.tick(), rest, received);
+        for (Protocol.Hockey h : s.hockey()) {
+            ArrayDeque<RinkFrame> q = rinks.computeIfAbsent(h.table(), k -> new ArrayDeque<>());
+            q.addLast(new RinkFrame(s.tick(), s.ack(), h.rink()));
+            while (q.size() > 90) q.pollFirst();
+        }
+    }
+
+    /** Air hockey table {@code table}'s last snapshots' worth, oldest first (empty: none heard). Not to be changed. */
+    public ArrayDeque<RinkFrame> rinkFrames(int table) {
+        ArrayDeque<RinkFrame> q = rinks.get(table);
+        return q == null ? EMPTY_RINKS : q;
+    }
+
+    private static final ArrayDeque<RinkFrame> EMPTY_RINKS = new ArrayDeque<>();
+
+    /** How far from the last tick played to the next this frame is (0..1): where between them to draw. */
+    public double tickFraction() {
+        return Math.max(0, Math.min(1, ticks));
     }
 
     private void line(int from, String text) {

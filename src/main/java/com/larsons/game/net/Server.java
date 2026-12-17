@@ -17,6 +17,9 @@ import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
 import com.larsons.game.tokens.LuckyDraw;
+import com.larsons.game.hockey.AirHockey;
+import com.larsons.game.hockey.Rink;
+import com.larsons.game.hockey.Table;
 import com.larsons.game.tokens.Match;
 import com.larsons.game.tokens.Owned;
 import com.larsons.game.tokens.Reward;
@@ -446,6 +449,10 @@ public final class Server implements AutoCloseable {
     private final Map<Integer, Player> players = new LinkedHashMap<>();
     private final Map<String, World.Usable> cabinets = new LinkedHashMap<>();
     private final Map<String, Match> matches = new LinkedHashMap<>();
+    /** The air hockey tables, by id: each its place, its rink, its game and the match that plays rounds of it. */
+    private final Map<String, Hockey> hockey = new LinkedHashMap<>();
+
+    private record Hockey(Table table, Rink rink, AirHockey game, Match match) {}
     private final Jukebox jukebox = new Jukebox();
     /** The jukebox's folder is being read; when it was read last (System.nanoTime); what it left out, told once. */
     private boolean jukeboxReading;
@@ -478,6 +485,11 @@ public final class Server implements AutoCloseable {
         this.tcp = tcp;
         this.udp = udp;
         for (World.Usable u : world.usables()) if ("cabinet".equals(u.kind())) cabinets.put(u.id(), u);
+        for (Table t : Table.of(world)) {
+            Rink rink = new Rink();
+            AirHockey game = new AirHockey(rink);
+            hockey.put(t.id(), new Hockey(t, rink, game, new Match(t.id(), t.label(), game, random)));
+        }
         for (World.Usable u : world.usables()) {
             long[] blinds = blinds(u.id());
             if (blinds != null && world.seats(u.id()).size() >= 2) {
@@ -672,6 +684,7 @@ public final class Server implements AutoCloseable {
         }
         for (Player p : players.values()) simulate(p);
         matches();
+        hockey();
         tables();
         wheels();
         slots();
@@ -1004,6 +1017,7 @@ public final class Server implements AutoCloseable {
             wallet(p, n, 0, 0, Protocol.WALLET_DAILY, "Today's tokens: +" + n);
         }
         for (Match m : matches.values()) link.send(matchState(m).encode());
+        for (Hockey h : hockey.values()) link.send(matchState(h.match()).encode());
         for (Holdem t : tables.values()) link.send(tableState(t, p).encode());
         for (Roulette w : wheels.values()) link.send(wheelState(w).encode());
         for (Slots m : slots.values()) link.send(slotState(m).encode());
@@ -1084,12 +1098,12 @@ public final class Server implements AutoCloseable {
             case Protocol.C_MATCH_LEAVE -> getUp(p);
             case Protocol.C_MATCH_WAGER -> {
                 long amount = r.i64();
-                Match m = p.cabinet == null ? null : matches.get(p.cabinet);
+                Match m = matchAt(p.cabinet);
                 if (m != null) m.wager(p.id, amount, bank);
             }
             case Protocol.C_MATCH_READY -> {
                 boolean ready = r.bool();
-                Match m = p.cabinet == null ? null : matches.get(p.cabinet);
+                Match m = matchAt(p.cabinet);
                 if (m != null) m.ready(p.id, ready);
             }
             case Protocol.C_TABLE -> {
@@ -1349,10 +1363,11 @@ public final class Server implements AutoCloseable {
 
     // ------------------------------------------------------------------ the cabinets
 
-    /** {@code p} sits down at cabinet {@code id} (getting up from any other first). */
+    /** {@code p} sits down at cabinet {@code id} (getting up from any other first), or takes an end of air hockey table {@code id}. */
     private void sitDown(Player p, String id) {
-        World.Usable u = cabinets.get(id);
-        if (u == null || id.equals(p.cabinet)) return;
+        Hockey h = hockey.get(id);
+        World.Usable u = h != null ? null : cabinets.get(id);
+        if ((u == null && h == null) || id.equals(p.cabinet)) return;
         if (p.table != null) {
             Holdem t = tables.get(p.table);
             Holdem.Seat at = t == null ? null : t.seat(Math.max(0, t.seatOf(p.id)));
@@ -1372,6 +1387,10 @@ public final class Server implements AutoCloseable {
             }
             getUp(p);
         }
+        if (h != null) {
+            takeEnd(p, h);
+            return;
+        }
         Match m = matches.computeIfAbsent(id, k -> new Match(k, u.label(), new LuckyDraw(), random));
         String why = m.join(p.id);
         if (why != null) {
@@ -1382,12 +1401,102 @@ public final class Server implements AutoCloseable {
         p.cabinet = id;
     }
 
-    /** {@code p} gets up from their cabinet (forfeiting a round being played). */
+    /** {@code p} gets up from their cabinet, or steps back from the air hockey table (forfeiting a round being played). */
     private void getUp(Player p) {
         if (p.cabinet == null) return;
+        Hockey h = hockey.get(p.cabinet);
+        if (h != null) {
+            leaveEnd(p, h);
+            return;
+        }
         Match m = matches.get(p.cabinet);
         p.cabinet = null;
         if (m != null) m.leave(p.id);
+    }
+
+    /** The match played at cabinet or air hockey table {@code id}, or null. */
+    private Match matchAt(String id) {
+        if (id == null) return null;
+        Match m = matches.get(id);
+        if (m != null) return m;
+        Hockey h = hockey.get(id);
+        return h == null ? null : h.match();
+    }
+
+    // ------------------------------------------------------------------ the air hockey tables
+
+    /** How near the middle of an air hockey table a player must be to take an end (metres). */
+    static final double HOCKEY_REACH = 3.2;
+
+    /**
+     * {@code p} takes an end of air hockey table {@code h} - the free one nearer them - and is stood there,
+     * facing down the table, in its match (they play the next game; with nobody at the other end, they knock
+     * the puck about alone).
+     */
+    private void takeEnd(Player p, Hockey h) {
+        Table t = h.table();
+        if (Math.hypot(p.state.x - t.x(), p.state.z - t.z()) > HOCKEY_REACH) {
+            p.link.send(Protocol.chat(Protocol.FROM_HOST, "Walk up to " + t.label() + " to play."));
+            return;
+        }
+        int near = t.nearer(p.state.x, p.state.z), end = h.game().at(near) == 0 ? near
+                : h.game().at(1 - near) == 0 ? 1 - near : -1;
+        if (end < 0) {
+            p.link.send(Protocol.chat(Protocol.FROM_HOST, "Both ends of " + t.label() + " are taken: watch, or wait"
+                    + " for an end to come free."));
+            return;
+        }
+        String why = h.match().join(p.id);
+        if (why != null) {
+            p.link.send(Protocol.chat(Protocol.FROM_HOST, why));
+            return;
+        }
+        if (p.table != null) leaveTable(p);
+        h.game().at(end, p.id);
+        h.rink().here(end, true);
+        p.cabinet = t.id();
+        Move.standAt(p.state, t.ends()[end]);
+        p.state.quantize();
+    }
+
+    /** {@code p} steps back from air hockey table {@code h}: a game they were playing is lost. */
+    private void leaveEnd(Player p, Hockey h) {
+        int end = h.game().endOf(p.id);
+        p.cabinet = null;
+        h.match().leave(p.id);
+        if (end >= 0) {
+            h.game().at(end, 0);
+            h.rink().here(end, false);
+        }
+        if (p.state.atTable) {
+            Move.leaveTable(p.state);
+            p.state.quantize();
+        }
+    }
+
+    /** Every air hockey table moved on a tick: the mallets where their players aim them, the puck, the match. */
+    private void hockey() {
+        for (Hockey h : hockey.values()) {
+            for (int e = 0; e < 2; e++) {
+                Player p = players.get(h.game().at(e));
+                if (p == null) continue;
+                PlayerInput in = p.last;
+                if (in != null && in.has(PlayerInput.AIM)) h.rink().aim(e, in.aimU / 1000.0, in.aimV / 1000.0);
+            }
+            h.rink().step();
+            h.rink().quantize();
+            h.match().update(1.0 / Move.TICK_RATE, bank);
+            // (the game over and its results up: the puck back in play, for fun)
+            if (h.match().phase() != Match.Phase.PLAYING && h.rink().scoring()) h.rink().endGame();
+            if (h.match().takeChanged()) broadcast(matchState(h.match()).encode(), null);
+        }
+    }
+
+    private List<Protocol.Hockey> hockeyEntries() {
+        if (hockey.isEmpty()) return List.of();
+        List<Protocol.Hockey> list = new ArrayList<>(hockey.size());
+        for (Hockey h : hockey.values()) list.add(new Protocol.Hockey(h.table().number(), h.rink()));
+        return list;
     }
 
     /** Every cabinet's game moved on a tick; everyone told of each that changed. */
@@ -1925,7 +2034,7 @@ public final class Server implements AutoCloseable {
 
     private void snapshots() {
         if (players.isEmpty()) return;
-        byte[] entries = Protocol.snapshotEntries(entries());
+        byte[] entries = Protocol.snapshotEntries(entries(), hockeyEntries());
         for (Player p : players.values()) sendSnapshotTo(p, entries);
     }
 
@@ -2016,6 +2125,7 @@ public final class Server implements AutoCloseable {
         long now = System.nanoTime();
         for (Player p : players.values()) {
             World.Usable at = p.cabinet == null ? null : cabinets.get(p.cabinet);
+            if (at == null && p.cabinet != null && hockey.containsKey(p.cabinet)) at = world.usable(p.cabinet);
             Holdem t = p.table == null ? null : tables.get(p.table);
             Roulette w = p.table == null ? null : wheels.get(p.table);
             Slots m = p.table == null ? null : slots.get(p.table);
@@ -2330,6 +2440,14 @@ public final class Server implements AutoCloseable {
             }
         }
         matches.clear();
+        for (Hockey h : hockey.values()) {
+            Match m = h.match();
+            if (m.phase() != Match.Phase.PLAYING) continue;
+            for (Match.Seat seat : m.seats()) {
+                Player p = players.get(seat.player);
+                if (p != null && seat.staked > 0 && !seat.forfeited) p.account.addTokens(seat.staked);
+            }
+        }
         // (and a hand cut short: everything put in it back)
         for (Holdem t : tables.values()) t.refundAll(tableBank);
         tables.clear();

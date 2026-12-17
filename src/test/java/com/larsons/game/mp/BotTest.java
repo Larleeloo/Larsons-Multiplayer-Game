@@ -3,6 +3,9 @@ package com.larsons.game.mp;
 import com.larsons.game.casino.Reels;
 import com.larsons.game.casino.Roulette;
 import com.larsons.game.casino.Wheel;
+import com.larsons.game.hockey.Rink;
+import com.larsons.game.hockey.Table;
+import com.larsons.game.hockey.Tactics;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.World;
@@ -22,8 +25,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Players the program runs join a real lobby in the arcade room, get about, and play at the cabinets, the tables and
- * the slot machines.
+ * Players the program runs join a real lobby in the arcade room, get about, and play at the cabinets, the tables,
+ * the slot machines and the air hockey table.
  */
 @Timeout(60)
 class BotTest {
@@ -260,6 +263,96 @@ class BotTest {
             assertTrue(played.lineBet() >= played.least() && played.lineBet() <= played.most(),
                     "a line bet within its limits: " + played.lineBet());
             assertTrue(played.lines() >= 1 && played.lines() <= Reels.LINES, played.lines() + " lines");
+        } finally {
+            for (Bot b : bots) b.close();
+        }
+    }
+
+    /** The plain room with an air hockey table in it (lengthwise along x, beyond the spawns), its ends marked. */
+    private static World withHockey() {
+        World f = World.fallback();
+        List<World.Box> boxes = new ArrayList<>(f.boxes());
+        boxes.add(World.Box.of(0, 7.0, 2 * (Rink.L + 0.06), 2 * (Rink.W + 0.06), 0, 0.86));
+        List<World.Usable> use = new ArrayList<>(f.usables());
+        use.add(new World.Usable(Table.KIND, "air_hockey", "Air hockey", 0, 0.8, 7.0, 1.85, Math.toRadians(90)));
+        List<World.Seat> ends = List.of(new World.Seat("air_hockey", 0, -1.42, 0, 7.0, Math.toRadians(90)),
+                new World.Seat("air_hockey", 1, 1.42, 0, 7.0, Math.toRadians(270)));
+        List<World.Spawn> spawns = new ArrayList<>();
+        for (int i = 0; i < 4; i++) spawns.add(new World.Spawn(-1.8 + 1.2 * i, 0, 4.6, 0));
+        return new World(boxes, spawns, use, f.rooms(), List.of(), ends);
+    }
+
+    @Test
+    @Timeout(90)
+    void aBotTakesTheOtherEndOfTheAirHockeyTableAndPlays() throws Exception {
+        World room = withHockey();
+        int port = freePort();
+        List<Bot> bots = new ArrayList<>();
+        try (Server server = Server.start(new Server.Config(port, "Bot Test", "Hi", 16, 60), room);
+             Session me = Session.join("127.0.0.1", port, Appearance.defaults(),
+                     new Session.Credentials("Larson", "418293"))) {
+            Table t = Table.of(room).get(0);
+            for (int i = 0; i < 2; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
+            boolean sat = false, ready = false, left = false;
+            int myEnd = -1;
+            double[] moved = {Double.MAX_VALUE, -Double.MAX_VALUE};
+            Protocol.MatchState played = null;
+            Rink gone = null;
+            Tactics mine = new Tactics(3, 0.6);
+            long end = System.nanoTime() + 75_000_000_000L, last = System.nanoTime(), playing = 0;
+            while (System.nanoTime() < end && gone == null) {
+                long now = System.nanoTime();
+                double dt = (now - last) / 1e9;
+                last = now;
+                for (Bot b : bots) b.update(dt);
+                Rink r = me.rinkFrames(0).isEmpty() ? null : me.rinkFrames(0).peekLast().rink();
+                PlayerInput in = new PlayerInput();
+                if (myEnd >= 0 && r != null && !left) {
+                    // the player plays too (the bots' own way, as a real player would move the mouse)
+                    double[] aim = mine.aim(r, myEnd, dt);
+                    in.buttons |= PlayerInput.AIM;
+                    in.aimU = Rink.toMm(aim[0]);
+                    in.aimV = Rink.toMm(aim[1]);
+                }
+                me.update(dt, in);
+                if (!sat && me.joined() && me.wallet() != null && me.wallet().tokens() > 0
+                        && !me.rinkFrames(0).isEmpty()) {
+                    me.sitDown("air_hockey");
+                    sat = true;
+                }
+                if (myEnd < 0 && me.meNow() != null && me.meNow().atTable) myEnd = t.nearer(me.meNow().x, me.meNow().z);
+                Session.Cabinet c = me.cabinet("air_hockey");
+                if (!ready && myEnd >= 0 && r != null && r.here(1 - myEnd) && c != null && c.state().seats().size() == 2) {
+                    me.ready(true);      // a bot came over to the other end: a game, for fun
+                    ready = true;
+                }
+                if (c != null && c.state().phase() == Match.Phase.PLAYING.ordinal() && r != null) {
+                    if (played == null) {
+                        played = c.state();
+                        playing = now;
+                    }
+                    // the bot's mallet going its way about its half
+                    moved[0] = Math.min(moved[0], r.malletU(1 - myEnd));
+                    moved[1] = Math.max(moved[1], r.malletU(1 - myEnd));
+                    if (!left && now - playing > 9_000_000_000L) {
+                        me.getUp();      // and the real player steps back: the bot is done there too
+                        left = true;
+                    }
+                }
+                if (left && r != null && !r.here(1 - myEnd) && !r.here(myEnd)) gone = r;
+                Thread.sleep(8);
+            }
+            assertTrue(myEnd >= 0, "the player took an end");
+            assertNotNull(played, "a game with a bot at the other end");
+            for (Protocol.Seat s : played.seats()) {
+                if (s.id() == me.myId()) continue;
+                String name = me.person(s.id()) == null ? "" : me.person(s.id()).name;
+                assertTrue(bots.stream().anyMatch(b -> b.name().equals(name)), "a bot took the end: " + name);
+                assertTrue(s.wager() > 0, "and wagered on it");
+            }
+            assertTrue(moved[1] - moved[0] > 0.1, "the bot played: its mallet went " + (moved[1] - moved[0]) + " m");
+            assertTrue(moved[0] * Rink.side(1 - myEnd) > 0 && moved[1] * Rink.side(1 - myEnd) > 0, "in its own half");
+            assertNotNull(gone, "the bot stepped back once the real player had");
         } finally {
             for (Bot b : bots) b.close();
         }

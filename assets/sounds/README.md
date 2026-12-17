@@ -8,9 +8,10 @@ The files here now, but for the music, are **placeholders** from
 Larson's Game, made in code by its `tools/sounds/make_placeholders.py`
 (kept in `larsons unfinished game/`) - replace any of them with a
 real recording of the same name. The prize counter's voice lines
-(`player/<body>/voice_*.mp3`, spoken by the Kokoro text-to-speech voices)
-and the clown shoes' honk (`player/footstep_clown.mp3`, made in code) are
-placeholders too.
+(`player/<body>/voice_*.mp3`, spoken by the Kokoro text-to-speech voices),
+the clown shoes' honk (`player/footstep_clown.mp3`, made in code) and the
+air hockey table's puck and goals (`air_hockey/`, made in code by
+`tools/sounds/air_hockey.py`) are placeholders too.
 
 ## Naming
 

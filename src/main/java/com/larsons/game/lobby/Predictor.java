@@ -184,6 +184,12 @@ public final class Predictor {
         return now;
     }
 
+    /** Input {@code seq} as it was played here, or null when it is not kept (too old, or never made). */
+    public PlayerInput input(int seq) {
+        int i = Math.floorMod(seq, HISTORY);
+        return seqs[i] == seq ? inputs[i] : null;
+    }
+
     /** The number the next input gets. */
     public int nextSeq() {
         return next;

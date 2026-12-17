@@ -26,6 +26,16 @@ public interface MatchGame {
         return Rewards.STANDARD;
     }
 
+    /** The fewest players a round begins with (one: a lone player plays for fun). */
+    default int fewest() {
+        return 1;
+    }
+
+    /** The most players at once ({@link Match#MAX_SEATS} at a cabinet; two at the air hockey table). */
+    default int most() {
+        return Match.MAX_SEATS;
+    }
+
     /** Begin a round with {@code players} (their ids, in the order they sat down). */
     void begin(List<Integer> players, RandomGenerator random);
 
