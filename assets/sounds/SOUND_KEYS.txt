@@ -52,6 +52,15 @@ Each body's own: the emotes, being hurt, knocked out or out of breath.
   player/masculine/voice_sixseven.mp3            Masculine: "Six Seven"                           player/masculine/voice_sixseven
 
 
+GAMES IN THE ROOM
+-----------------
+The things played on in the room itself: the air hockey table's puck off the mallets and rails, and its goals.
+
+  air_hockey/hit.mp3                             Air hockey: the puck hit by a mallet             air_hockey/hit
+  air_hockey/rail.mp3                            Air hockey: the puck off a rail                  air_hockey/rail
+  air_hockey/goal.mp3                            Air hockey: a goal (down the chute, the board's chime) air_hockey/goal
+
+
 MUSIC
 -----
 The songs: the arcade's own twenty, funky and retro, shuffled in the lobby, and the jukebox's.

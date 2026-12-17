@@ -9,7 +9,7 @@ import com.larsons.game.net.Wire;
  */
 public final class PlayerState {
 
-    public static final int ON_GROUND = 1, CROUCHING = 2, SPRINTING = 4, WALKING = 8, SEATED = 16;
+    public static final int ON_GROUND = 1, CROUCHING = 2, SPRINTING = 4, WALKING = 8, SEATED = 16, AT_TABLE = 32;
 
     public double x, y, z;
     public double vx, vy, vz;
@@ -21,6 +21,11 @@ public final class PlayerState {
      * the stick says, the head still free to look round.
      */
     public boolean seated;
+    /**
+     * Standing at an end of the air hockey table - put there and let go again by the host alone - facing
+     * {@code seatYaw} down the table: held there, as in a chair, the hand on the mallet.
+     */
+    public boolean atTable;
     public float seatYaw;
     /** The buttons of the last input played (a jump is a press, not a hold). */
     public int lastButtons;
@@ -49,6 +54,7 @@ public final class PlayerState {
         sprinting = o.sprinting;
         walking = o.walking;
         seated = o.seated;
+        atTable = o.atTable;
         seatYaw = o.seatYaw;
         lastButtons = o.lastButtons;
         emote = o.emote;
@@ -59,7 +65,7 @@ public final class PlayerState {
 
     public int flags() {
         return (onGround ? ON_GROUND : 0) | (crouching ? CROUCHING : 0) | (sprinting ? SPRINTING : 0)
-                | (walking ? WALKING : 0) | (seated ? SEATED : 0);
+                | (walking ? WALKING : 0) | (seated ? SEATED : 0) | (atTable ? AT_TABLE : 0);
     }
 
     public void setFlags(int f) {
@@ -68,6 +74,7 @@ public final class PlayerState {
         sprinting = (f & SPRINTING) != 0;
         walking = (f & WALKING) != 0;
         seated = (f & SEATED) != 0;
+        atTable = (f & AT_TABLE) != 0;
     }
 
     /** Ground speed, metres a second. */
@@ -135,6 +142,6 @@ public final class PlayerState {
     @Override
     public String toString() {
         return String.format("(%.3f, %.3f, %.3f) v(%.2f, %.2f, %.2f)%s%s", x, y, z, vx, vy, vz,
-                onGround ? " ground" : " air", crouching ? " crouch" : seated ? " seated" : "");
+                onGround ? " ground" : " air", crouching ? " crouch" : seated ? " seated" : atTable ? " at a table" : "");
     }
 }

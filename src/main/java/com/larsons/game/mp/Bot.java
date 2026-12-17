@@ -7,8 +7,12 @@ import com.larsons.game.casino.Reels;
 import com.larsons.game.casino.Roulette;
 import com.larsons.game.casino.Slots;
 import com.larsons.game.casino.Wheel;
+import com.larsons.game.hockey.Rink;
+import com.larsons.game.hockey.Table;
+import com.larsons.game.hockey.Tactics;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.Emote;
+import com.larsons.game.lobby.Move;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
@@ -38,7 +42,11 @@ import java.util.function.UnaryOperator;
  * take the stools beside the player and bet a few chips each spin (red or
  * black, a dozen, now and then a number), done once the player is; and at the
  * slot machines, they sit down at the free machines beside the player's and
- * pull their handles every few seconds, small bets, till the player goes.
+ * pull their handles every few seconds, small bets, till the player goes; and
+ * when a real player steps up to the air hockey table with its other end free,
+ * one comes over and plays them there (a few tokens on each game, its way:
+ * {@link Tactics}) - and while a game is on there, others come and stand
+ * round the table to watch it, cheering the goals.
  */
 final class Bot implements AutoCloseable {
 
@@ -90,6 +98,16 @@ final class Bot implements AutoCloseable {
     private boolean atSlot;
     private double pullWait, nextSlot;
     private int slotSaid = Integer.MIN_VALUE;
+    /**
+     * The air hockey table it heads for, plays at or watches; whether it is there (at its end, or at the spot it
+     * watches from); how it plays; when it next looks for a game, says it is ready, and stops watching; the goals
+     * it has seen go in.
+     */
+    private Table hockeyTable;
+    private boolean hockeyPlays, hockeyThere;
+    private Tactics tactics;
+    private double nextHockey = 2, hockeyReady = -1, watchFor;
+    private int hockeyGoals = -1, hockeyRound = Integer.MIN_VALUE;
     /** Whether the host's override is on for it ({@code --open=override}: everything it asks to wear shown). */
     boolean overridden;
 
@@ -167,6 +185,11 @@ final class Bot implements AutoCloseable {
         }
         if (hello > 0 && (hello -= dt) <= 0) session.say(HELLOS[random.nextInt(HELLOS.length)]);
         want.buttons = 0;
+        if (hockey(dt, me)) {
+            want.yaw = (float) yaw;
+            want.pitch = (float) (hockeyPlays ? -0.45 : -0.3);
+            return;
+        }
         if (cabinets(dt, me) || tables(dt, me) || wheels(dt, me) || slots(dt, me)) {
             want.yaw = (float) yaw;
             want.pitch = 0;
@@ -271,9 +294,12 @@ final class Bot implements AutoCloseable {
      */
     private boolean cabinets(double dt, PlayerState me) {
         if (cabinet == null) {
-            if (pokerTable != null || wheelTable != null || slotMachine != null || (nextLook -= dt) > 0) return false;
+            if (pokerTable != null || wheelTable != null || slotMachine != null || hockeyTable != null
+                    || (nextLook -= dt) > 0) return false;
             nextLook = 1 + random.nextDouble() * 2;
             for (Session.Cabinet c : session.cabinets().values()) {
+                World.Usable at = usable(c.state().cabinet());
+                if (at != null && Table.KIND.equals(at.kind())) continue;     // (the air hockey table: its own way)
                 int phase = c.state().phase();
                 if (phase != Match.Phase.GATHERING.ordinal() && phase != Match.Phase.COUNTDOWN.ordinal()) continue;
                 if (!someoneReal(c) || c.state().seats().size() >= Match.MAX_SEATS - 1) continue;
@@ -344,7 +370,8 @@ final class Bot implements AutoCloseable {
      */
     private boolean tables(double dt, PlayerState me) {
         if (pokerTable == null) {
-            if (cabinet != null || wheelTable != null || slotMachine != null || (nextTable -= dt) > 0) return false;
+            if (cabinet != null || wheelTable != null || slotMachine != null || hockeyTable != null
+                    || (nextTable -= dt) > 0) return false;
             nextTable = 1 + random.nextDouble() * 2;
             for (Session.Table t : session.tables().values()) {
                 if (!someoneReal(t.state()) || taken(t.state()) >= Holdem.SEATS - 2) continue;
@@ -444,7 +471,8 @@ final class Bot implements AutoCloseable {
      */
     private boolean wheels(double dt, PlayerState me) {
         if (wheelTable == null) {
-            if (cabinet != null || pokerTable != null || slotMachine != null || (nextWheel -= dt) > 0) return false;
+            if (cabinet != null || pokerTable != null || slotMachine != null || hockeyTable != null
+                    || (nextWheel -= dt) > 0) return false;
             nextWheel = 1 + random.nextDouble() * 2;
             for (Session.Wheel w : session.wheels().values()) {
                 Protocol.WheelState st = w.state();
@@ -551,7 +579,8 @@ final class Bot implements AutoCloseable {
      */
     private boolean slots(double dt, PlayerState me) {
         if (slotMachine == null) {
-            if (cabinet != null || pokerTable != null || wheelTable != null || (nextSlot -= dt) > 0) return false;
+            if (cabinet != null || pokerTable != null || wheelTable != null || hockeyTable != null
+                    || (nextSlot -= dt) > 0) return false;
             nextSlot = 1 + random.nextDouble() * 2;
             for (Session.Slot m : session.slots().values()) {
                 Protocol.SlotState st = m.state();
@@ -762,6 +791,207 @@ final class Bot implements AutoCloseable {
     /** The rank of the pair in a one-pair hand (its first two cards, as HandRank orders them: the pair first). */
     private static int pairRank(HandRank.Best best) {
         return (best.value() >> 16) & 15;
+    }
+
+    // ------------------------------------------------------------------ the air hockey table
+
+    private static final String[] CHEERS = {"what a shot!", "ooh!", "unstoppable!", "nice one!", "so close", "defence!",
+            "GOAL!"};
+    private static final String[] RESULTS = {"gg!", "good game", "rematch?", "you're good at this"};
+    /** The air hockey tables a bot in this program is on its way to play at (two never go for one end). */
+    private static final Set<String> HOCKEY = ConcurrentHashMap.newKeySet();
+
+    /**
+     * The air hockey table: when a real player stands at one end with the other free, off to that end to play
+     * them (a few tokens on each game, ready for each, playing its way) until they go; and while a game is on
+     * there, now and then over to stand round the table and watch it, its eyes on the puck, cheering the goals.
+     * True while it is busy there (on its way, playing or watching).
+     */
+    private boolean hockey(double dt, PlayerState me) {
+        if (hockeyTable == null) {
+            if (cabinet != null || pokerTable != null || wheelTable != null || slotMachine != null
+                    || (nextHockey -= dt) > 0) return false;
+            nextHockey = 1.5 + random.nextDouble() * 2.5;
+            for (Table t : Table.of(world())) {
+                Session.RinkFrame f = session.rinkFrames(t.number()).peekLast();
+                if (f == null) continue;
+                Rink r = f.rink();
+                int real = realAt(t);
+                if (real >= 0 && !r.here(1 - real) && random.nextDouble() < 0.7 && HOCKEY.add(t.id())) {
+                    goToHockey(t, true);
+                    World.Seat end = t.ends()[1 - real];
+                    tx = end.x();
+                    tz = end.z();
+                    return true;
+                }
+                Session.Cabinet c = session.cabinet(t.id());
+                boolean on = c != null && (c.state().phase() == Match.Phase.PLAYING.ordinal()
+                        || c.state().phase() == Match.Phase.COUNTDOWN.ordinal());
+                if (on && r.here(0) && r.here(1) && random.nextDouble() < 0.3) {
+                    double[] spot = watchSpot(t);
+                    if (spot == null) continue;
+                    goToHockey(t, false);
+                    tx = spot[0];
+                    tz = spot[1];
+                    watchFor = 25 + random.nextDouble() * 35;
+                    return true;
+                }
+            }
+            return false;
+        }
+        Table t = hockeyTable;
+        Session.RinkFrame f = session.rinkFrames(t.number()).peekLast();
+        Rink r = f == null ? null : f.rink();
+        Session.Cabinet c = session.cabinet(t.id());
+        Match.Phase phase = c == null ? Match.Phase.GATHERING : Match.Phase.values()[Math.min(3, c.state().phase())];
+        heading += dt;
+        if (!hockeyThere) {
+            // on its way: to the free end, or to a spot round the table
+            int real = realAt(t);
+            boolean still = r != null && (hockeyPlays ? real >= 0 && !r.here(1 - real) : r.here(0) && r.here(1));
+            if (!still || heading > 40) return doneWithHockey(2);
+            if (walkTo(dt, me, hockeyPlays ? 0.35 : 0.5) || heading > (hockeyPlays ? 14 : 18)) {
+                want.moveZ = 0;
+                hockeyThere = true;
+                heading = 0;
+                if (hockeyPlays) session.sitDown(t.id());
+            }
+            return true;
+        }
+        want.moveX = 0;
+        want.moveZ = 0;
+        if (!hockeyPlays) {
+            // watching: its eyes on the puck, a cheer for the goals; off once the game is done (or it is bored)
+            if (r != null) {
+                double px = t.worldX(r.puckU(), r.puckV()), pz = t.worldZ(r.puckU(), r.puckV());
+                double look = Math.atan2(px - me.x, pz - me.z);
+                yaw += Math.IEEEremainder(look - yaw, 2 * Math.PI) * Math.min(1, dt * 5);
+                int goals = r.goals() & 0xFF;
+                if (hockeyGoals >= 0 && goals != hockeyGoals && r.scoring()) {
+                    if (random.nextDouble() < 0.6) want.emote = (random.nextDouble() < 0.8 ? Emote.CHEER : Emote.SURPRISE).id;
+                    if (random.nextDouble() < 0.25) session.say(CHEERS[random.nextInt(CHEERS.length)]);
+                }
+                hockeyGoals = goals;
+            }
+            watchFor -= dt;
+            boolean over = phase == Match.Phase.RESULTS || phase == Match.Phase.GATHERING && heading > 8;
+            if (watchFor <= 0 || r == null || !(r.here(0) && r.here(1)) || over && heading > 4) {
+                if (over && random.nextDouble() < 0.5) want.emote = Emote.CHEER.id;
+                return doneWithHockey(3);
+            }
+            if (!over) heading = 0;
+            return true;
+        }
+        // playing: at its end, the mallet its way, ready for each game; up once the real player has gone
+        int end = HockeyView.endOf(t, me);
+        if (!me.atTable || end < 0 || r == null || !r.here(end)) {
+            if (heading > 3) return doneWithHockey(4);      // (never stood there - taken? - or sent off)
+            return true;
+        }
+        heading = 0;
+        HOCKEY.remove(t.id());
+        yaw = me.seatYaw;
+        if (tactics == null) tactics = new Tactics(random.nextLong(), 0.45 + random.nextDouble() * 0.4);
+        double[] a = tactics.aim(r, end, dt);
+        want.buttons |= PlayerInput.AIM;
+        want.aimU = Rink.toMm(a[0]);
+        want.aimV = Rink.toMm(a[1]);
+        Protocol.Seat seat = c == null ? null : c.seat(session.myId());
+        if (seat == null) return true;
+        if (phase == Match.Phase.RESULTS && hockeyRound != c.state().round()) {
+            hockeyRound = c.state().round();
+            if (random.nextDouble() < 0.5) session.say(RESULTS[random.nextInt(RESULTS.length)]);
+        }
+        boolean real = realAt(t) >= 0;
+        if (!real && phase != Match.Phase.PLAYING) {
+            session.getUp();
+            return doneWithHockey(3);
+        }
+        if (!seat.ready() && (phase == Match.Phase.GATHERING || phase == Match.Phase.RESULTS)) {
+            if (hockeyReady < 0) hockeyReady = 1.2 + random.nextDouble() * 2.5;
+            if ((hockeyReady -= dt) <= 0) {
+                hockeyReady = -1;
+                long tokens = session.wallet() == null ? 0 : session.wallet().tokens();
+                session.wager(Math.min(tokens, WAGERS[random.nextInt(WAGERS.length)]));
+                session.ready(true);
+            }
+        }
+        return true;
+    }
+
+    private void goToHockey(Table t, boolean plays) {
+        hockeyTable = t;
+        hockeyPlays = plays;
+        hockeyThere = false;
+        hockeyGoals = -1;
+        hockeyReady = -1;
+        heading = 0;
+        stuck = 0;
+        lastDist = Double.MAX_VALUE;
+        walking = false;
+    }
+
+    /** Off from the air hockey table (to wander, after {@code wait} seconds or so); false: not busy there now. */
+    private boolean doneWithHockey(double wait) {
+        if (hockeyTable != null) HOCKEY.remove(hockeyTable.id());
+        hockeyTable = null;
+        hockeyThere = false;
+        tactics = null;
+        nextHockey = 6 + random.nextDouble() * 6;
+        this.wait = wait + random.nextDouble() * 2;
+        return false;
+    }
+
+    /** The end of {@code t} a real player (not one of the program's bots) stands at, or -1. */
+    private int realAt(Table t) {
+        for (int e = 0; e < 2; e++) {
+            int id = HockeyView.playerAt(session, t, e);
+            if (id == 0 || id == session.myId()) continue;
+            Session.Person p = session.person(id);
+            if (p != null && !BOTS.contains(p.name)) return e;
+        }
+        return -1;
+    }
+
+    /**
+     * A spot to watch {@code t} from: along one of its long sides, a step back from its edge, clear of anything
+     * there (and of where the players stand); null when there is none.
+     */
+    private double[] watchSpot(Table t) {
+        World w = world();
+        for (int tries = 0; tries < 12; tries++) {
+            double u = (random.nextDouble() * 2 - 1) * (Rink.L - 0.1);
+            double side = random.nextBoolean() ? 1 : -1;
+            double v = side * (Rink.W + 0.06 + 0.7 + random.nextDouble() * 0.5);
+            double x = t.worldX(u, v), z = t.worldZ(u, v);
+            if (clear(w, x, z)) return new double[]{x, z};
+        }
+        return null;
+    }
+
+    /** Whether a player can stand at (x, z): in a room, nothing solid there. */
+    private static boolean clear(World w, double x, double z) {
+        if (w.roomAt(x, z) < 0) return false;
+        for (World.Box b : w.near(x, z, Move.RADIUS + 0.1)) {
+            if (b.maxY() <= 0.3) continue;
+            double cx = Math.max(b.minX(), Math.min(x, b.maxX())), cz = Math.max(b.minZ(), Math.min(z, b.maxZ()));
+            if (Math.hypot(x - cx, z - cz) < Move.RADIUS + 0.1) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Where to walk to, to play at air hockey table {@code id}: the spot at its free end nearer (x, z) (or the
+     * nearer end, when neither is free), as {@code s} has the table.
+     */
+    static double[] hockeyApproach(Session s, String id, double x, double z) {
+        Table t = Table.find(Table.of(s.world()), id);
+        if (t == null) return new double[]{x, z};
+        Session.RinkFrame f = s.rinkFrames(t.number()).peekLast();
+        int near = t.nearer(x, z), end = near;
+        if (f != null && f.rink().here(near) && !f.rink().here(1 - near)) end = 1 - near;
+        World.Seat at = t.ends()[end];
+        return new double[]{at.x(), at.z()};
     }
 
     /**

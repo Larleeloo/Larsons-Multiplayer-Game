@@ -94,7 +94,8 @@ public final class Match {
     /** {@code player} sits down here: null, or why they cannot. During a round they wait for the next one. */
     public String join(int player) {
         if (seat(player) != null) return null;
-        if (seats.size() >= MAX_SEATS) return label + " has " + MAX_SEATS + " players already.";
+        int most = Math.min(MAX_SEATS, game.most());
+        if (active() >= most) return label + " has " + most + " players already.";
         seats.add(new Seat(player));
         changed = true;
         return null;
@@ -151,10 +152,10 @@ public final class Match {
     public void update(double dt, Bank bank) {
         switch (phase) {
             case GATHERING -> {
-                if (!seats.isEmpty() && allReady()) to(Phase.COUNTDOWN, COUNTDOWN);
+                if (seats.size() >= Math.max(1, game.fewest()) && allReady()) to(Phase.COUNTDOWN, COUNTDOWN);
             }
             case COUNTDOWN -> {
-                if (seats.isEmpty() || !allReady()) {
+                if (seats.size() < Math.max(1, game.fewest()) || !allReady()) {
                     to(Phase.GATHERING, 0);
                 } else if ((left -= dt) <= 0) {
                     begin(bank);
@@ -177,6 +178,13 @@ public final class Match {
                 if ((left -= dt) <= 0) gather();
             }
         }
+    }
+
+    /** The players here who have not forfeited the round being played (those who count against the most). */
+    private int active() {
+        int n = 0;
+        for (Seat s : seats) if (!s.forfeited) n++;
+        return n;
     }
 
     private boolean allReady() {

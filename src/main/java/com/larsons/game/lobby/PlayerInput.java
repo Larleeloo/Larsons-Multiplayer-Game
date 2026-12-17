@@ -13,8 +13,8 @@ import com.larsons.game.net.Wire;
  */
 public final class PlayerInput {
 
-    /** Buttons held. */
-    public static final int JUMP = 1, CROUCH = 2, SPRINT = 4, WALK = 8, USE = 16;
+    /** Buttons held; AIM: {@link #aimU} and {@link #aimV} say where the player's air hockey mallet goes. */
+    public static final int JUMP = 1, CROUCH = 2, SPRINT = 4, WALK = 8, USE = 16, AIM = 32;
 
     /** Which tick of the client's this is: increasing by one each tick. */
     public int seq;
@@ -25,6 +25,11 @@ public final class PlayerInput {
     public int buttons;
     /** An emote asked for this tick (0: none; {@link Emote#id}). */
     public int emote;
+    /**
+     * At the air hockey table ({@link #AIM} held): where the player's mallet goes, along the table and across
+     * it from its middle, in whole millimetres ({@code hockey/Rink}'s u and v).
+     */
+    public int aimU, aimV;
 
     public PlayerInput() {}
 
@@ -40,6 +45,8 @@ public final class PlayerInput {
         pitch = o.pitch;
         buttons = o.buttons;
         emote = o.emote;
+        aimU = o.aimU;
+        aimV = o.aimV;
         return this;
     }
 
@@ -55,6 +62,8 @@ public final class PlayerInput {
         pitch = (float) Wire.unpackPitch((short) Wire.packPitch(pitch));
         emote = Math.max(0, Math.min(255, emote));
         buttons &= 0xFF;
+        aimU = Math.max(-32_000, Math.min(32_000, aimU));
+        aimV = Math.max(-32_000, Math.min(32_000, aimV));
         return this;
     }
 
@@ -74,6 +83,8 @@ public final class PlayerInput {
         w.i16(Wire.packPitch(pitch));
         w.u8(buttons);
         w.u8(emote);
+        w.i16(aimU);
+        w.i16(aimV);
     }
 
     public static PlayerInput read(Wire.Reader r) {
@@ -85,15 +96,17 @@ public final class PlayerInput {
         in.pitch = (float) Wire.unpackPitch(r.i16());
         in.buttons = r.u8();
         in.emote = r.u8();
+        in.aimU = r.i16();
+        in.aimV = r.i16();
         return in;
     }
 
     /** Bytes {@link #write} takes. */
-    public static final int BYTES = 4 + 1 + 1 + 2 + 2 + 1 + 1;
+    public static final int BYTES = 4 + 1 + 1 + 2 + 2 + 1 + 1 + 2 + 2;
 
     @Override
     public String toString() {
-        return "input#" + seq + String.format("(%.2f,%.2f yaw %.2f pitch %.2f buttons %d emote %d)",
-                moveX, moveZ, yaw, pitch, buttons, emote);
+        return "input#" + seq + String.format("(%.2f,%.2f yaw %.2f pitch %.2f buttons %d emote %d aim %d,%d)",
+                moveX, moveZ, yaw, pitch, buttons, emote, aimU, aimV);
     }
 }

@@ -39,6 +39,12 @@ public final class Crowd {
     private final Map<Integer, PlayerState> where = new HashMap<>();
     private double listenX, listenY, listenZ, listenYaw;
     private boolean heard = true;
+    /**
+     * What moves on just before everyone does each frame ({@code dt} seconds: the air hockey tables), and where
+     * each player's right hand reaches then (on their mallet; null: nowhere): the lobby's.
+     */
+    private java.util.function.DoubleConsumer before;
+    private java.util.function.BiFunction<Integer, PlayerState, double[]> hands;
 
     public Crowd(Assets assets) {
         this.assets = assets;
@@ -57,6 +63,17 @@ public final class Crowd {
         heard = on;
     }
 
+    /**
+     * {@code before} moved on each frame just before everyone is (by the frame's seconds), and each player's
+     * right hand reaching where {@code hands} says (null: nowhere): the air hockey tables, the mallets in
+     * their players' hands.
+     */
+    public void hands(java.util.function.DoubleConsumer before,
+                      java.util.function.BiFunction<Integer, PlayerState, double[]> hands) {
+        this.before = before;
+        this.hands = hands;
+    }
+
     /** Move everyone on by {@code dt} as {@code s} has them this frame. */
     public void update(double dt, Session s) {
         where.clear();
@@ -64,6 +81,7 @@ public final class Crowd {
             people.clear();
             return;
         }
+        if (before != null) before.accept(dt);
         PlayerState me = s.me();
         if (me != null) where.put(s.myId(), me);
         where.putAll(s.others());
@@ -78,6 +96,7 @@ public final class Crowd {
             if (body == null) continue;
             if (one.avatar == null || one.avatar.body() != body) one.avatar = new Avatar(body, look);
             else one.avatar.setLook(look);
+            one.avatar.reach(hands == null ? null : hands.apply(id, e.getValue()));
             one.avatar.update(dt, e.getValue());
             steps(one, e.getValue(), dt, id == s.myId(), s.world());
             pet(one, look, e.getValue(), dt, s.world());
@@ -244,6 +263,15 @@ public final class Crowd {
      * player {@code partsFor} alone.
      */
     public void draw(Stage stage, int skip, int partsFor, Predicate<String> parts) {
+        draw(stage, skip, partsFor, parts, 0);
+    }
+
+    /**
+     * {@link #draw(Stage, int, int, Predicate)}, anyone within {@code clear} metres of the camera (along the
+     * floor) seen through, the fainter the nearer: a camera looking over those standing round something (the
+     * air hockey table watched from its side) at it.
+     */
+    public void draw(Stage stage, int skip, int partsFor, Predicate<String> parts, double clear) {
         Renderer r = stage.renderer();
         for (Map.Entry<Integer, One> e : people.entrySet()) {
             // (every pet, the one of the player left out too: they draw themselves, not their pet)
@@ -254,8 +282,17 @@ public final class Crowd {
             Avatar a = e.getValue().avatar;
             if (e.getKey() == skip || a == null) continue;
             Predicate<String> also = e.getKey() == partsFor ? parts : null;
-            stage.place(a.x(), a.y(), a.z(), Avatar.REACH, () -> a.draw(r, also, 1));
+            float alpha = clear > 0 ? seenThrough(stage, a.x(), a.y(), a.z(), clear) : 1;
+            stage.place(a.x(), a.y(), a.z(), Avatar.REACH, () -> a.draw(r, also, alpha));
         }
+    }
+
+    /** How solid someone at (x, y, z) is drawn when those within {@code clear} metres of the camera are seen through. */
+    static float seenThrough(Stage stage, double x, double y, double z, double clear) {
+        double[] seen = stage.seen(x, y, z);
+        if (seen == null) return 1;
+        double d = Math.hypot(seen[0] - stage.camera.x, seen[2] - stage.camera.z);
+        return (float) Math.max(0.2, Math.min(1, (d - 0.3) / clear));
     }
 
     /** Where (x, y, z) is heard from: through the casino's doorway when it is in the other room. */

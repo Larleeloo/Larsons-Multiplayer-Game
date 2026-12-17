@@ -79,4 +79,21 @@ public final class Camera {
         double cp = Math.cos(pitch);
         return new double[]{Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp};
     }
+
+    /**
+     * The way from the eye through the point (px, py) of a screen {@code w} x {@code h} (top-left origin), as
+     * {@link #project} puts points on it: unit length.
+     */
+    public double[] ray(double px, double py, double w, double h) {
+        double cp = Math.cos(pitch), sp = Math.sin(pitch), sy = Math.sin(yaw), cy = Math.cos(yaw);
+        double fx = sy * cp, fy = sp, fz = cy * cp;
+        // the screen's right (level) and up (the right crossed with the way looked)
+        double rx = -cy, rz = sy;
+        double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+        double tanY = Math.tan(fovY / 2), tanX = tanY * w / Math.max(1, h);
+        double nx = px / Math.max(1, w) * 2 - 1, ny = 1 - py / Math.max(1, h) * 2;
+        double dx = fx + rx * nx * tanX + ux * ny * tanY, dy = fy + uy * ny * tanY, dz = fz + rz * nx * tanX + uz * ny * tanY;
+        double l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return new double[]{dx / l, dy / l, dz / l};
+    }
 }

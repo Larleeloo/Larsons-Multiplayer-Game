@@ -82,9 +82,18 @@ class SoundKeysTest {
 
     @Test
     void theCatalogueIsTheArcadesFolders() {
-        assertEquals(List.of("player", "player/feminine", "player/masculine", "ui", "music"), SoundKeys.folders());
+        assertEquals(List.of("player", "player/feminine", "player/masculine", "ui", "music", "air_hockey"),
+                SoundKeys.folders());
         for (SoundKeys.Entry e : SoundKeys.all()) {
             assertTrue(SoundKeys.folders().contains(e.folder()), e.key() + " in " + e.folder());
+        }
+        // the air hockey table's own, in the games' category: each a file of its own, none falling back
+        for (String sound : SoundKeys.AIR_HOCKEY_SOUNDS) {
+            String key = SoundKeys.airHockey(sound);
+            assertEquals("air_hockey/" + sound, SoundKeys.file(key));
+            assertEquals(List.of(key), SoundKeys.chain(key));
+            assertEquals(SoundCategory.WORLD, SoundKeys.categoryOf(key));
+            assertTrue(Files.isRegularFile(PACK.resolve(key + ".mp3")), key + " has its placeholder");
         }
         assertEquals("feminine", SoundKeys.bodyOf(null));
         assertEquals("masculine", SoundKeys.bodyOf("masculine"));

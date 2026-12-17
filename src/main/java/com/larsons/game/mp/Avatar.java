@@ -125,6 +125,18 @@ public final class Avatar {
     private final int[] lightColour = new int[2];
     private int colourStep;
     private boolean lightUp;
+    /**
+     * At the air hockey table: where the right hand reaches (the mallet's knob, in the room; null: nowhere), how
+     * far into reaching it is (0..1), and how far the body is drawn from where it stands to follow its mallet
+     * (along the floor: its end of the table is as wide as the table).
+     */
+    private double[] reachAt;
+    private double reachWeight, offX, offZ, lean;
+    private Reach reach, rest;
+    /** How far toward the table a body at its end is drawn (its belly to the rail), metres. */
+    static final double TO_THE_RAIL = 0.22;
+    /** How far back from where it stands a body seen through its own eyes at the table is drawn (its neck out of sight). */
+    static final double SEEN_BACK = 0.08;
 
     public Avatar(Body body, Appearance look) {
         this.body = body;
@@ -150,6 +162,15 @@ public final class Avatar {
 
     public Appearance look() {
         return look;
+    }
+
+    /**
+     * Reach the right hand for (x, y, z) in the room (an air hockey mallet's knob), and when {@code at} has three
+     * more, rest the left on that point (the table's rail); null: let go. Four numbers: the right hand only, the
+     * body standing upright where it is (seen through its own eyes, bowed over the table it would fill the view).
+     */
+    public void reach(double[] at) {
+        reachAt = at;
     }
 
     /** Wear {@code look} (cleaned: what the catalogue does not know is left off). */
@@ -298,7 +319,54 @@ public final class Avatar {
         float w = (float) (1 - fade / FADE);
         Skeleton.blend(from, target, w * w * (3 - 2 * w), pose);
         sk.skin(pose, world, skin);
+        reach(dt, s);
         if (lightUp) lights(dt);
+    }
+
+    /**
+     * The hand on the mallet, at the air hockey table: the body drawn up to the table's end and across it to
+     * follow the mallet (a step or so either way), bowing over the table as far as the mallet is up it, the arm
+     * reaching it ({@link Reach}).
+     */
+    private void reach(double dt, PlayerState s) {
+        boolean on = reachAt != null && s.atTable, upright = reachAt != null && reachAt.length == 4;
+        reachWeight += ((on ? 1 : 0) - reachWeight) * Math.min(1, dt * 6);
+        double wantX = 0, wantZ = 0;
+        double fx = Math.sin(bodyYaw), fz = Math.cos(bodyYaw), rx = -Math.cos(bodyYaw), rz = Math.sin(bodyYaw);
+        if (on) {
+            double dx = reachAt[0] - x, dz = reachAt[2] - z;
+            double across = dx * rx + dz * rz;
+            // across to it, the right hand's way (the hand is to the right of the body's middle)
+            double side = Math.max(-0.42, Math.min(0.42, across - 0.18));
+            double rail = upright ? -SEEN_BACK : TO_THE_RAIL;
+            wantX = rx * side + fx * rail;
+            wantZ = rz * side + fz * rail;
+        }
+        double k = Math.min(1, dt * 7);
+        offX += (wantX - offX) * k;
+        offZ += (wantZ - offZ) * k;
+        if (reachWeight < 0.01 || reachAt == null || sk == null) {
+            lean = 0;
+            return;
+        }
+        if (reach == null) {
+            reach = new Reach(sk, true);
+            rest = new Reach(sk, false);
+        }
+        if (!reach.able()) return;
+        // the target in the model's own space: from where the body is drawn, turned back by the way it faces
+        double dx = reachAt[0] - (x + offX), dy = reachAt[1] - y, dz = reachAt[2] - (z + offZ);
+        double c = Math.cos(bodyYaw), sn = Math.sin(bodyYaw);
+        double mx = dx * c - dz * sn, mz = dx * sn + dz * c;
+        // bowing over the table no faster than a body would
+        double want = on && !upright ? reach.leanFor(world, mx, dy, mz) : 0;
+        lean += Math.max(-dt * 2.5, Math.min(dt * 2.5, (want - lean) * Math.min(1, dt * 10)));
+        reach.apply(sk, pose, world, skin, mx, dy, mz, smooth(reachWeight), lean);
+        if (reachAt.length >= 6 && rest.able()) {
+            // the other hand on the rail, the body already bowed
+            double lx = reachAt[3] - (x + offX), ly = reachAt[4] - y, lz = reachAt[5] - (z + offZ);
+            rest.apply(sk, pose, world, skin, lx * c - lz * sn, ly, lx * sn + lz * c, smooth(reachWeight), 0);
+        }
     }
 
     /** Light-up sneakers: a footfall lights that foot's sole in the next colour, blinking as it dies away. */
@@ -393,8 +461,8 @@ public final class Avatar {
 
     /** Which way the body faces: where it moves (backward: ahead), or, standing, where it looks once that is far round. */
     private void turn(double dt, PlayerState s) {
-        if (s.seated) {
-            // the way the chair faces, at once (they were put there)
+        if (s.seated || s.atTable) {
+            // the way the chair faces (or down the air hockey table), at once (they were put there)
             bodyYaw = wrap(s.seatYaw);
             return;
         }
@@ -443,7 +511,7 @@ public final class Avatar {
         if (sk == null) return null;
         int i = sk.bone(name);
         if (i < 0) return null;
-        M4.placement(x, y, z, bodyYaw, 1, matrix, 0);
+        M4.placement(x + offX, y, z + offZ, bodyYaw, 1, matrix, 0);
         float[] p = M4.transform(matrix, world[i * 16 + 12], world[i * 16 + 13], world[i * 16 + 14]);
         return new double[]{p[0], p[1], p[2]};
     }
@@ -478,9 +546,9 @@ public final class Avatar {
     /** {@link #draw(Renderer, Predicate, float)}, moved {@code (dx, dz)} along the floor (the body under a first-person camera). */
     public void draw(Renderer r, Predicate<String> also, float alpha, double dx, double dz) {
         if (!placed) return;
-        M4.placement(x + dx, y, z + dz, bodyYaw, 1, matrix, 0);
+        M4.placement(x + dx + offX, y, z + dz + offZ, bodyYaw, 1, matrix, 0);
         r.draw(body.model, matrix, sk == null ? null : skin,
                 p -> show.contains(p.name) && (also == null || also.test(p.name)), tints::get, alpha, this::morph);
-        r.shadow(x, y, z, 0.42, 0.55);
+        r.shadow(x + offX, y, z + offZ, 0.42, 0.55);
     }
 }

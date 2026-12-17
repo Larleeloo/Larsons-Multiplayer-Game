@@ -57,8 +57,8 @@ public final class Move {
         s.pitch = (float) Math.max(-1.45, Math.min(1.45, in.pitch));
         boolean pressed = in.has(PlayerInput.JUMP) && (s.lastButtons & PlayerInput.JUMP) == 0;
         s.lastButtons = in.buttons;
-        if (s.seated) {
-            // in a chair: held there (the host stands them up), the head free to look round
+        if (s.seated || s.atTable) {
+            // in a chair, or at the air hockey table: held there (the host lets them go), the head free to look round
             s.vx = s.vy = s.vz = 0;
             s.onGround = true;
             s.crouching = s.sprinting = s.walking = false;
@@ -291,6 +291,7 @@ public final class Move {
         s.onGround = true;
         s.crouching = s.sprinting = s.walking = false;
         s.seated = false;
+        s.atTable = false;
         s.emote = 0;
         s.emoteLeft = 0;
     }
@@ -307,6 +308,30 @@ public final class Move {
         s.crouching = s.sprinting = s.walking = false;
         s.emote = 0;
         s.emoteLeft = 0;
+    }
+
+    /**
+     * Stand {@code s} at an end of the air hockey table, {@code at} (its SEAT_ mark): still, facing down the
+     * table, the look turned that way too.
+     */
+    public static void standAt(PlayerState s, World.Seat at) {
+        s.x = at.x();
+        s.y = at.y();
+        s.z = at.z();
+        s.vx = s.vy = s.vz = 0;
+        s.seated = false;
+        s.atTable = true;
+        s.seatYaw = (float) at.yaw();
+        s.onGround = true;
+        s.crouching = s.sprinting = s.walking = false;
+        s.emote = 0;
+        s.emoteLeft = 0;
+    }
+
+    /** Let {@code s} go from the air hockey table: on their feet where they stood, free to walk off. */
+    public static void leaveTable(PlayerState s) {
+        s.atTable = false;
+        s.vx = s.vy = s.vz = 0;
     }
 
     /**

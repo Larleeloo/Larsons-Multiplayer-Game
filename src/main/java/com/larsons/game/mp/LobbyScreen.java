@@ -3,6 +3,8 @@ package com.larsons.game.mp;
 import com.larsons.game.audio.SoundKeys;
 import com.larsons.game.audio.Sounds;
 import com.larsons.game.gfx.Window;
+import com.larsons.game.hockey.Rink;
+import com.larsons.game.hockey.Table;
 import com.larsons.game.input.Action;
 import com.larsons.game.input.Input;
 import com.larsons.game.lobby.Emote;
@@ -12,6 +14,7 @@ import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Session;
+import com.larsons.game.tokens.Match;
 import com.larsons.game.tokens.Tokens;
 import com.larsons.game.tokens.Unlockables;
 import com.larsons.game.ui.Theme;
@@ -29,8 +32,10 @@ import java.util.Locale;
  * poker tables, its hand of Texas hold'em: {@link HoldemPanel}, the player
  * seen sitting in their chair; on a roulette table's stool, its wheel and its
  * layout to bet on: {@link RoulettePanel}; on a slot machine's stool, close
- * on its reels, its deck to bet and spin at: {@link SlotPanel}; the jukebox,
- * its songs: {@link JukeboxPanel}),
+ * on its reels, its deck to bet and spin at: {@link SlotPanel}; at an end of
+ * the air hockey table, the game, looking down the table: {@link HockeyPanel} -
+ * and standing round it, the game seen as it goes, or watched from its side;
+ * the jukebox, its songs: {@link JukeboxPanel}),
  * the mirror to change one's look at, the player's tokens, and the pause menu.
  *
  * <p>The keyboard and mouse: WASD to move, the mouse to look, Space to jump,
@@ -77,6 +82,16 @@ final class LobbyScreen extends Screen {
     /** The slot machine the player plays (null: none), and the reels turning in every machine. */
     private SlotPanel slotPanel;
     private final SlotProps slotProps = new SlotProps();
+    /**
+     * The air hockey tables as this player sees them (each puck, mallet and board), the end the player plays at
+     * (null: none), and the table watched from its side (null: none).
+     */
+    private final HockeyView hockeyView = new HockeyView();
+    private final HockeyProps hockeyProps = new HockeyProps();
+    private HockeyPanel hockeyPanel;
+    private String watching;
+    /** Whether the player stood at an end of an air hockey table last frame (stepping up turns the view down it). */
+    private boolean wasAtTable;
     /** Whether the player sat in a chair last frame (sitting down turns the view to the table). */
     private boolean wasSeated;
     /** A menu the command line opened ({@code --open=...}), kept open for its picture. */
@@ -130,6 +145,8 @@ final class LobbyScreen extends Screen {
 
     @Override
     public void enter() {
+        // (the air hockey tables move on just before everyone is drawn: the players' hands on their mallets)
+        arcade.crowd().hands(dt -> hockeyView.update(arcade.session(), dt, arcade.stage()), hockeyView::hand);
         // (coming back from the wardrobe or the host's screen: carry on looking where the player was)
         if (lookSet) return;
         Session s = arcade.session();
@@ -149,13 +166,19 @@ final class LobbyScreen extends Screen {
 
     @Override
     public boolean playing() {
-        return !paused && !chatOpen && !panelOpen();
+        if (paused || chatOpen) return false;
+        // (in a game of air hockey, the panel is up but the gamepad's stick is the mallet's)
+        if (hockeyPanel != null) return hockeyPanel.inGame(arcade.session());
+        return !panelOpen();
     }
 
-    /** Whether a panel is up over the lobby: a cabinet's, a poker or roulette table's, a slot machine's, the jukebox's. */
+    /**
+     * Whether a panel is up over the lobby: a cabinet's, a poker or roulette table's, a slot machine's, the air
+     * hockey table's, the jukebox's.
+     */
     private boolean panelOpen() {
         return cabinetPanel != null || jukeboxPanel != null || holdemPanel != null || roulettePanel != null
-                || slotPanel != null;
+                || slotPanel != null || hockeyPanel != null;
     }
 
     @Override
@@ -171,12 +194,15 @@ final class LobbyScreen extends Screen {
         if (roulettePanel != null) return ui.height() - roulettePanel.top() + 12;
         // (at a slot machine: over its deck)
         if (slotPanel != null) return ui.height() - slotPanel.top() + 12;
+        // (at the air hockey table: over its wager, or its hints)
+        if (hockeyPanel != null) return ui.height() - hockeyPanel.top() + 12;
         return underPanel() ? ui.height() - panelBottom() - 54 : 150;
     }
 
     @Override
     public int toastRoom() {
-        return holdemPanel != null || roulettePanel != null || slotPanel != null || underPanel() ? 2 : 4;
+        return holdemPanel != null || roulettePanel != null || slotPanel != null || hockeyPanel != null
+                || underPanel() ? 2 : 4;
     }
 
     /** Where the panel up (a cabinet's, the jukebox's) ends, or the screen's foot with none. */
@@ -209,6 +235,12 @@ final class LobbyScreen extends Screen {
         Input in = ui.input();
         LobbySettings ls = arcade.lobby();
         if (!Field.anyTyping()) {
+            if (watching != null && !paused && !chatOpen && in.pressed(Action.PAUSE)) {
+                // (watching the air hockey from its side: Esc is back to the eyes)
+                in.consume(Action.PAUSE);
+                watching = null;
+                Sounds.play(SoundKeys.ui("back"), 0.6);
+            }
             if ((!panelOpen() || paused) && in.pressed(Action.PAUSE)) {
                 in.consume(Action.PAUSE);
                 if (wheelOpen) {
@@ -238,6 +270,15 @@ final class LobbyScreen extends Screen {
         boolean menus = paused || chatOpen || panelOpen();
         PlayerInput want = arcade.steer();
         seated(s, now);
+        atTable(s, now);
+        if (watching != null && !menus && !Field.anyTyping() && (in.pressed(Action.PLAY)
+                || in.value(Action.MOVE_FORWARD) + in.value(Action.MOVE_BACK) + in.value(Action.MOVE_LEFT)
+                + in.value(Action.MOVE_RIGHT) > 0.3 || in.pressed(Action.JUMP))) {
+            // (watching the air hockey from its side: a step, or E, and back to the eyes)
+            in.consume(Action.PLAY);
+            watching = null;
+            Sounds.play(SoundKeys.ui("back"), 0.6);
+        }
         orbiting = !menus && !wheelOpen && (in.down(Action.LOBBY_ORBIT) || holdOrbit);
         if (holdOrbit) {
             // (--open=orbit: in front of the character, whichever way it stands)
@@ -255,6 +296,8 @@ final class LobbyScreen extends Screen {
             want.moveZ = 0;
             want.buttons = 0;
             wheelOpen = false;
+            // (at the air hockey table, the mallet: where the pointer, the stick or the keys put it)
+            if (hockeyPanel != null && !paused) hockeyPanel.control(s, in, dt, want);
             return;
         }
         double mx = in.value(Action.MOVE_RIGHT) - in.value(Action.MOVE_LEFT);
@@ -394,6 +437,7 @@ final class LobbyScreen extends Screen {
      * or a slot machine's stool.
      */
     private static double[] approach(Session s, World.Usable table, PlayerState now) {
+        if (Table.KIND.equals(table.kind())) return Bot.hockeyApproach(s, table.id(), now.x, now.z);
         if (table.id().startsWith("slots_")) return Bot.slotApproach(s.world(), table);
         if (table.id().startsWith("roulette_")) {
             Session.Wheel w = s.wheel(table.id());
@@ -434,6 +478,34 @@ final class LobbyScreen extends Screen {
             }
         }
     }
+
+    /**
+     * At an end of an air hockey table, or not: stepping up there turns the view down the table (and a player
+     * the host has put there - coming back from the wardrobe, say - gets the table's panel again); stepped back,
+     * the panel stays down until the host has them back on their feet.
+     */
+    private void atTable(Session s, PlayerState now) {
+        boolean at = now != null && now.atTable;
+        if (at && !wasAtTable) {
+            yaw = now.seatYaw;
+            pitch = -0.45;
+            watching = null;
+        }
+        wasAtTable = at;
+        if (!at) steppedBack = false;
+        if (at && !steppedBack && hockeyPanel == null && cabinetPanel == null && holdemPanel == null
+                && roulettePanel == null && slotPanel == null) {
+            for (Table t : hockeyView.tables()) {
+                if (HockeyView.endOf(t, now) < 0) continue;
+                hockeyPanel = new HockeyPanel(arcade, t.id(), t.label(), hockeyView);
+                if (tableAuto > 1) hockeyPanel.autoPlay();
+                break;
+            }
+        }
+    }
+
+    /** Whether the player stepped back from an air hockey table and the host has not yet had them step off it. */
+    private boolean steppedBack;
 
     /** Where a seated player looks first: down at the table. */
     private static final double SEATED_PITCH = -0.34;
@@ -505,6 +577,23 @@ final class LobbyScreen extends Screen {
     }
 
     private void use(World.Usable u) {
+        if (Table.KIND.equals(u.kind())) {
+            // the air hockey table: the host stands the player at the free end nearer them; both taken, watch it
+            Session s = arcade.session();
+            if (s == null) return;
+            HockeyView.Shown sh = hockeyView.shown(u.id());
+            if (sh != null && sh.here(0) && sh.here(1)) {
+                watching = u.id();
+                Sounds.play(SoundKeys.ui("select"), 0.7);
+                return;
+            }
+            Sounds.play(SoundKeys.ui("select"));
+            s.sitDown(u.id());
+            steppedBack = false;
+            hockeyPanel = new HockeyPanel(arcade, u.id(), u.label(), hockeyView);
+            if (tableAuto > 1) hockeyPanel.autoPlay();
+            return;
+        }
         if ("casino".equals(u.kind()) && u.id().startsWith("poker_")) {
             // a poker table: the host sits the player in the free chair nearest them (or says why not)
             Session s = arcade.session();
@@ -570,7 +659,6 @@ final class LobbyScreen extends Screen {
                     case "claw" -> "The claw closes on a plush... and drops it. Of course.";
                     case "tokens" -> "You have " + Tokens.count(tokens, "token") + ". The first sign-in of each day brings "
                             + Tokens.DAILY_LEAST + " to " + Tokens.DAILY_MOST + " more.";
-                    case "air_hockey" -> "Air hockey is coming soon - find someone to play.";
                     default -> "casino".equals(u.kind()) ? u.label() + ": the casino's games are coming soon."
                             : u.label() + ": coming soon!";
                 }, Theme.BRASS_LIGHT);
@@ -589,7 +677,7 @@ final class LobbyScreen extends Screen {
     }
 
     /**
-     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|casino|petting|treat|petcam|cabinet|poker|roulette|slots|ready|play|override|prizes|jukebox}
+     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|casino|petting|treat|petcam|cabinet|poker|roulette|slots|hockey|watch|ready|play|override|prizes|jukebox}
      * (several joined by {@code +}): that menu up from the start; orbit: the player seen from in front; crouch:
      * crouching; walk, run: going round in a wide circle (a pet following); casino: walking through the doorway
      * into the casino and a few metres on (with walk: walking, not running); petting: petting their own pet now and then
@@ -599,7 +687,9 @@ final class LobbyScreen extends Screen {
      * down, and with ready, ready for every hand (play: playing each turn too: checking, calling, folding to
      * big bets); roulette ({@code roulette:N}): the same at the first roulette table (the N-th), and with
      * play, a few bets each spin, then done; slots ({@code slots:N}): the same at the first slot machine (the
-     * N-th), and with play, spinning by itself till stopped; {@code wheel:N}: the emote wheel pointing at its N-th emote; override: the host's override on
+     * N-th), and with play, spinning by itself till stopped; hockey: walking to the air hockey table and taking
+     * its free end nearer the player (with play: playing by itself, a bot's way, wagering ten and ready for each
+     * game); watch: watching the air hockey table from its side; {@code wheel:N}: the emote wheel pointing at its N-th emote; override: the host's override on
      * (1025); {@code prizes:<kind>:<n>}: the prize counter open at the n-th thing of a kind (from 0), and
      * {@code prizes:<kind>:<n>:buy} asking the host for it at once (adopting a pet, unlocking the rest);
      * jukebox: at the jukebox, and {@code jukebox:N} putting N songs on (a token each) as it opens
@@ -657,6 +747,8 @@ final class LobbyScreen extends Screen {
             case "poker" -> holdTable = "poker_1";
             case "roulette" -> holdTable = "roulette_1";
             case "slots" -> holdTable = "slots_01";
+            case "hockey" -> holdTable = "air_hockey";
+            case "watch" -> watching = "air_hockey";
             case "jukebox" -> openJukebox();
             default -> {
                 if (what.startsWith("gift:") && arcade.server() != null && arcade.session() != null) {
@@ -770,7 +862,37 @@ final class LobbyScreen extends Screen {
         double headX = me.x, headY = me.y + (me.seated ? SEATED_EYE - 0.05 : me.crouching ? 1.15 : 1.55), headZ = me.z;
         // (on a slot machine's stool, the view is close on its reels, in either view)
         boolean atSlot = slotPanel != null && me.seated;
-        if (atSlot) {
+        // (at an end of the air hockey table, the view down it; watching it, from its side)
+        Table hockeyAt = null;
+        int hockeyEnd = -1;
+        if (hockeyPanel != null && me.atTable) {
+            for (Table t : hockeyView.tables()) {
+                int e = HockeyView.endOf(t, me);
+                if (e >= 0) {
+                    hockeyAt = t;
+                    hockeyEnd = e;
+                }
+            }
+        }
+        Table watched = watching == null || hockeyAt != null ? null : Table.find(hockeyView.tables(), watching);
+        double tableFov = 0;
+        if (hockeyAt != null) {
+            double[] c = HockeyPanel.camera(hockeyAt, hockeyEnd, third,
+                    2 * Math.atan(Math.tan(Math.toRadians(ls.fov) / 2) / aspect));
+            cx = c[0];
+            cy = c[1];
+            cz = c[2];
+            cyaw = c[3];
+            cpitch = c[4];
+            tableFov = c[5];
+        } else if (watched != null) {
+            double[] c = watchCamera(watched, me);
+            cx = c[0];
+            cy = c[1];
+            cz = c[2];
+            cyaw = c[3];
+            cpitch = c[4];
+        } else if (atSlot) {
             cx = me.x - Math.sin(me.seatYaw) * SLOT_BACK;
             cy = me.y + SLOT_EYE;
             cz = me.z - Math.cos(me.seatYaw) * SLOT_BACK;
@@ -854,6 +976,7 @@ final class LobbyScreen extends Screen {
         stage.camera.yaw = cyaw;
         stage.camera.pitch = cpitch;
         stage.camera.horizontalFov(ls.fov + fovKick, aspect);
+        if (tableFov > 0) stage.camera.fovY = tableFov;
         double[] fixed = arcade.options().camera();
         if (fixed != null) {
             stage.camera.x = fixed[0];
@@ -864,7 +987,11 @@ final class LobbyScreen extends Screen {
         }
         arcade.crowd().listener(stage.camera.x, stage.camera.y, stage.camera.z, stage.camera.yaw);
 
-        boolean firstPerson = (!third || atSlot) && emoteView < 0.3 && orbitView < 0.3 && fixed == null;
+        boolean firstPerson = (!third || atSlot) && emoteView < 0.3 && orbitView < 0.3 && fixed == null
+                && watched == null;
+        // (through the player's own eyes at the air hockey table, their hand is put on the mallet as they see it)
+        if (firstPerson && hockeyAt != null) hockeyView.eyes(s.myId(), cx, cy, cz);
+        else hockeyView.eyes(0, 0, 0, 0);
         // the room this player has unlocked and uses, as the host has their look (only they see it)
         stage.theme(mine == null ? null : mine.look().get(Unlockables.ROOM));
         // the cards and chips on the casino's tables, as the host has dealt them
@@ -878,12 +1005,21 @@ final class LobbyScreen extends Screen {
             slotProps.draw(r, assets.pokerProps(), world, s, stage);
         });
         stage.begin(dt, fw, fh);
-        arcade.crowd().draw(stage, s.myId(), -1, null);
+        // (watching the air hockey from its side, over the heads of those standing round it: those near the
+        // camera seen through)
+        double clear = watched != null ? WATCH_CLEAR : 0;
+        arcade.crowd().draw(stage, s.myId(), -1, null, clear);
+        // the air hockey tables' pucks, mallets and boards, as this player sees them
+        hockeyProps.draw(stage.renderer(), assets.pokerProps(), hockeyView, s, stage, time);
         if (mine != null) {
-            if (firstPerson && me.seated) {
-                // sitting: the body where it sits (in its chair, its hands on the table), without its head
+            if (firstPerson && (me.seated || hockeyAt != null)) {
+                // sitting: the body where it sits (in its chair, its hands on the table), without its head; at the
+                // air hockey table, standing at its end, its hand on the mallet
                 stage.place(mine.x(), mine.y(), mine.z(), Avatar.REACH,
                         () -> mine.draw(stage.renderer(), p -> !Avatar.headPart(p), 1));
+            } else if (hockeyAt != null && fixed == null) {
+                // (from behind at the air hockey table: the body seen through, the table not hidden by it)
+                stage.place(mine.x(), mine.y(), mine.z(), Avatar.REACH, () -> mine.draw(stage.renderer(), null, 0.45f));
             } else if (firstPerson) {
                 // the body under the eyes, a little behind them, without its head: as far behind as its
                 // head is ahead of where it stands (crouching, it leans forward), so the eyes are never in it
@@ -897,7 +1033,8 @@ final class LobbyScreen extends Screen {
                 stage.place(mine.x() + bx, mine.y(), mine.z() + bz, Avatar.REACH,
                         () -> mine.draw(stage.renderer(), p -> !Avatar.headPart(p), 1, bx, bz));
             } else {
-                stage.place(mine.x(), mine.y(), mine.z(), Avatar.REACH, () -> mine.draw(stage.renderer(), null, 1));
+                float alpha = clear > 0 ? Crowd.seenThrough(stage, mine.x(), mine.y(), mine.z(), clear) : 1;
+                stage.place(mine.x(), mine.y(), mine.z(), Avatar.REACH, () -> mine.draw(stage.renderer(), null, alpha));
             }
         }
         stage.end(fw, fh);
@@ -910,8 +1047,12 @@ final class LobbyScreen extends Screen {
         if (holdemPanel != null && !paused && !holdemPanel.draw(s, dt)) holdemPanel = null;
         if (roulettePanel != null && !paused && !roulettePanel.draw(s, dt)) roulettePanel = null;
         if (slotPanel != null && !paused && !slotPanel.draw(s, dt)) slotPanel = null;
+        if (hockeyPanel != null && !paused && !hockeyPanel.draw(s, dt)) {
+            hockeyPanel = null;
+            steppedBack = true;
+        }
         if (holdemPanel != null && holdemPanel.takeMenu() || roulettePanel != null && roulettePanel.takeMenu()
-                || slotPanel != null && slotPanel.takeMenu()) {
+                || slotPanel != null && slotPanel.takeMenu() || hockeyPanel != null && hockeyPanel.takeMenu()) {
             // (Esc in the middle of a hand, with bets riding a spin, or reels turning: the menu, the game going on
             // under it)
             paused = true;
@@ -920,6 +1061,75 @@ final class LobbyScreen extends Screen {
         }
         if (paused) pauseMenu(s);
         ui.end();
+    }
+
+    /**
+     * The camera watching air hockey table {@code t} from its long side nearer {@code me}: back from the table and
+     * over it (short of a wall behind), looking at its middle - both ends and their players in sight.
+     */
+    /** Watching the air hockey: those this near the camera (along the floor) are seen through, metres. */
+    static final double WATCH_CLEAR = 1.4;
+
+    private double[] watchCamera(Table t, PlayerState me) {
+        double side = t.v(me.x, me.z) >= 0 ? 1 : -1;
+        // (the way across the table, in the room: its v)
+        double vx = -t.az() * side, vz = t.ax() * side;
+        double up = 1.35, back = 2.05;
+        double free = Stage.castThrough(arcade.stage().world(), t.x(), t.y() + up, t.z(), vx, 0, vz, back + 0.3);
+        back = Math.max(1.2, Math.min(back, free - 0.25));
+        double x = t.x() + vx * back, z = t.z() + vz * back, y = t.y() + up;
+        return new double[]{x, y, z, Math.atan2(-vx, -vz), -Math.atan2(up - 0.1, back)};
+    }
+
+    /**
+     * The game at the air hockey table nearest the player, for those standing round it (or watching it from
+     * its side): the score along the top, as the players have it, each end on the side it is seen on.
+     */
+    private void spectate(Session s, PlayerState me) {
+        Stage stage = arcade.stage();
+        Table best = watching == null ? null : Table.find(hockeyView.tables(), watching);
+        if (best == null) {
+            double bestD = 7;
+            for (Table t : hockeyView.tables()) {
+                double[] seen = stage.seen(t.x(), t.y(), t.z());
+                if (seen == null) continue;
+                double d = Math.hypot(seen[0] - stage.camera.x, seen[2] - stage.camera.z);
+                if (d < bestD) {
+                    bestD = d;
+                    best = t;
+                }
+            }
+        }
+        HockeyView.Shown sh = best == null ? null : hockeyView.shown(best.id());
+        if (sh == null || sh.host == null || !(sh.here(0) && sh.here(1)) && !sh.host.scoring()) return;
+        Table t = best;
+        // (each end on the side of the screen it is seen on)
+        double rx = -Math.cos(stage.camera.yaw), rz = Math.sin(stage.camera.yaw);
+        World.Seat e0 = t.ends()[0], e1 = t.ends()[1];
+        int left = (e0.x() - e1.x()) * rx + (e0.z() - e1.z()) * rz <= 0 ? 0 : 1;
+        String[] names = new String[2];
+        for (int e = 0; e < 2; e++) {
+            int id = HockeyView.playerAt(s, t, e);
+            Session.Person p = id == 0 ? null : s.person(id);
+            names[e] = p == null ? (sh.here(e) ? "Someone" : "Nobody") : p.name + (id == s.myId() ? " (you)" : "");
+        }
+        Session.Cabinet c = s.cabinet(t.id());
+        int phase = c == null ? Match.Phase.GATHERING.ordinal() : c.state().phase();
+        Rink r = sh.host;
+        String status;
+        if (phase == Match.Phase.RESULTS.ordinal() || r.phase() == Rink.Phase.OVER && r.winner() >= 0) {
+            status = r.winner() < 0 ? "Game over" : names[r.winner()].replace(" (you)", "") + " wins!";
+        } else if (phase == Match.Phase.PLAYING.ordinal()) {
+            status = Math.max(r.score(0), r.score(1)) == Rink.TO_WIN - 1 ? "Game point  ·  first to " + Rink.TO_WIN
+                    : t.label() + "  ·  first to " + Rink.TO_WIN;
+        } else if (phase == Match.Phase.COUNTDOWN.ordinal()) {
+            status = "A game is about to start";
+        } else {
+            status = t.label() + "  ·  warming up";
+        }
+        float k = Math.max(0.8f, Math.min(2f, Math.min(ui.width() / 1280f, ui.height() / 720f)));
+        HockeyPanel.scoreboard(ui, k, ui.width() / 2f, 14 * k, names[left], names[1 - left], left, 1 - left, sh, status,
+                time);
     }
 
     private void hud(Session s, PlayerState me, boolean firstPerson) {
@@ -934,22 +1144,32 @@ final class LobbyScreen extends Screen {
                 if (p.id == s.myId()) continue;
                 PlayerState st = arcade.crowd().state(p.id);
                 if (st == null) continue;
-                // (where they are seen: in this room, or through the casino's doorway)
-                double[] seen = arcade.stage().seen(st.x, st.y, st.z);
+                // (where they are seen: in this room, or through the casino's doorway; at the air hockey table,
+                // over the head bowed over it)
+                double hx = st.x, hy = st.y, hz = st.z, over = st.seated ? 1.5 : st.crouching ? 1.45 : 2.0;
+                Avatar body = st.atTable ? arcade.crowd().avatar(p.id) : null;
+                double[] head = body == null ? null : body.bone("Head");
+                if (head != null) {
+                    hx = head[0];
+                    hy = head[1];
+                    hz = head[2];
+                    over = 0.42;
+                }
+                double[] seen = arcade.stage().seen(hx, hy, hz);
                 if (seen == null) continue;
                 Stage stg = arcade.stage();
                 double[] eye = {stg.camera.x, stg.camera.y, stg.camera.z};
                 double dist = Math.hypot(seen[0] - eye[0], seen[2] - eye[2]);
                 if (dist > 28) continue;
-                double over = st.seated ? 1.5 : st.crouching ? 1.45 : 2.0;     // (over a seated player's head too)
                 float[] at = stg.camera.project(seen[0], seen[1] + over, seen[2], w, h);
                 if (at == null || at[2] > 1) continue;
                 float a = (float) Math.max(0.25, Math.min(1, 1.6 - dist / 14));
                 // (at a poker or roulette table, the table's badge over each player there says their name; at a
-                // slot machine, the badges of those beside it)
+                // slot machine, the badges of those beside it; at the air hockey table, the score along the top)
                 if ((holdemPanel == null || !holdemPanel.drawsName(p.id))
                         && (roulettePanel == null || !roulettePanel.drawsName(p.id))
-                        && (slotPanel == null || !slotPanel.drawsName(p.id))) {
+                        && (slotPanel == null || !slotPanel.drawsName(p.id))
+                        && (hockeyPanel == null || !hockeyPanel.drawsName(s, p.id))) {
                     float nw = Plates.width(ui.small, p.name);
                     Plates.draw(ui, ui.small, p.name, Plates.of(p.look), at[0] - nw / 2, at[1] - 22, nw, 22, a,
                             Theme.ITEM_SELECTED);
@@ -973,7 +1193,7 @@ final class LobbyScreen extends Screen {
             }
         }
         // the middle: a dot to aim with (not over a slot machine's reels), and what can be used
-        if (firstPerson && !paused && slotPanel == null) {
+        if (firstPerson && !paused && slotPanel == null && hockeyPanel == null) {
             ui.disc(w / 2, h / 2, 3.5f, Theme.withAlpha(Theme.SOOT, 0.6f));
             ui.disc(w / 2, h / 2, 2, Theme.withAlpha(Theme.TITLE, 0.85f));
         }
@@ -990,7 +1210,11 @@ final class LobbyScreen extends Screen {
                 boolean poker = "casino".equals(usable.kind()) && usable.id().startsWith("poker_");
                 boolean roulette = "casino".equals(usable.kind()) && usable.id().startsWith("roulette_");
                 boolean slots = "casino".equals(usable.kind()) && usable.id().startsWith("slots_");
-                verb = poker || roulette ? "Sit down at" : slots ? "Play" : switch (usable.kind()) {
+                boolean hockey = Table.KIND.equals(usable.kind());
+                HockeyView.Shown rink = hockey ? hockeyView.shown(usable.id()) : null;
+                int ends = rink == null ? 0 : (rink.here(0) ? 1 : 0) + (rink.here(1) ? 1 : 0);
+                verb = poker || roulette ? "Sit down at" : slots ? "Play" : hockey ? (ends == 2 ? "Watch" : "Play")
+                        : switch (usable.kind()) {
                     case "cabinet" -> "Play";
                     case "wardrobe" -> "Change your look";
                     case "jukebox" -> "Choose a song";
@@ -1015,6 +1239,18 @@ final class LobbyScreen extends Screen {
                     for (Protocol.WheelSeat seat : wheel.state().seats()) if (!seat.has(Protocol.WSEAT_LEFT)) here++;
                     what += "  ·  bets " + wheel.state().least() + " to " + wheel.state().most()
                             + (here > 0 ? "  ·  " + here + " playing" : "");
+                }
+                if (rink != null && rink.table != null) {
+                    String[] atEnd = new String[2];
+                    for (int e = 0; e < 2; e++) {
+                        int id = HockeyView.playerAt(s, rink.table, e);
+                        Session.Person p = id == 0 ? null : s.person(id);
+                        atEnd[e] = p == null ? "someone" : p.name;
+                    }
+                    what += ends == 2 ? "  ·  " + atEnd[0] + " v " + atEnd[1] + (rink.host.scoring() ? "  ·  "
+                            + rink.host.score(0) + "–" + rink.host.score(1) : "")
+                            : ends == 1 ? "  ·  " + (rink.here(0) ? atEnd[0] : atEnd[1]) + " is at one end: take the other"
+                            : "  ·  first to " + Rink.TO_WIN + " goals";
                 }
                 Session.Slot machine = slots ? s.slot(usable.id()) : null;
                 if (machine != null) {
@@ -1068,9 +1304,17 @@ final class LobbyScreen extends Screen {
 
         chatBox(s, lines, now);
         if ((in.down(Action.PLAYERS) || holdPlayers) && !paused && !chatOpen) players(s);
+        // the air hockey near by, for those standing round it
+        if (hockeyPanel == null && !paused) spectate(s, me);
 
-        // the foot: what to press
-        if (!chatOpen && !paused && !panelOpen()) {
+        // the foot: what to press (watching the air hockey: how to stop)
+        if (watching != null && !chatOpen && !paused && !panelOpen()) {
+            String hints = "Watching the air hockey  ·  " + in.label(Action.PLAY) + ", " + in.label(Action.PAUSE)
+                    + " or a step: back";
+            float hw = ui.small.width(hints);
+            shade((w - hw) / 2 - 10, h - 31, hw + 20, ui.small.lineHeight() + 6);
+            ui.text(ui.small, hints, (w - hw) / 2, h - 28, Theme.withAlpha(Theme.HINT, 0.9f));
+        } else if (!chatOpen && !paused && !panelOpen()) {
             String hints = in.usingPad()
                     ? in.label(Action.PLAY) + " use  ·  " + in.label(Action.JUMP) + " jump  ·  "
                     + in.label(Action.LOBBY_CROUCH) + " crouch  ·  " + in.label(Action.EMOTE_WHEEL) + " emotes  ·  "
@@ -1213,7 +1457,8 @@ final class LobbyScreen extends Screen {
         ui.scrim();
         boolean hosting = arcade.server() != null;
         float w = 380, bh = 46, gap = 10;
-        int n = hosting ? 6 : 5;
+        boolean hockey = hockeyPanel != null;
+        int n = (hosting ? 6 : 5) + (hockey ? 1 : 0);
         float h = 96 + n * (bh + gap) + (confirmLeave ? 40 : 0);
         float x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
         ui.panel(x, y, w, h);
@@ -1225,6 +1470,17 @@ final class LobbyScreen extends Screen {
         float by = y + 82, bx = x + 30, bw = w - 60;
         if (ui.button("Back to the arcade", bx, by, bw, bh)) resume();
         by += bh + gap;
+        if (hockey) {
+            // (at the air hockey table, in a game: stepping back loses it)
+            boolean on = hockeyPanel.inGame(s);
+            if (ui.button(on ? "Step back from the table (lose the game)" : "Step back from the table", bx, by, bw, bh)) {
+                hockeyPanel.stepBack(s);
+                hockeyPanel = null;
+                steppedBack = true;
+                resume();
+            }
+            by += bh + gap;
+        }
         if (ui.button("Your look", bx, by, bw, bh)) {
             paused = false;
             arcade.show(new WardrobeScreen(arcade, this));

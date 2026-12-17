@@ -24,8 +24,9 @@ public enum SoundCategory {
             "The damage dice, blows landing, arrows and bolts striking, spells, poison, blocks and parries."),
     CREATURES("creatures", "Creatures",
             "The training dummies and the flying dummies - struck, knocked down, back up, diving at you."),
-    WORLD("world", "World & loot",
-            "The chests, the loot thrown out of them and its rarity, picking things up and dropping them."),
+    WORLD("world", "Games in the room",
+            "The things played on in the room itself: the air hockey table's puck off the mallets and rails, and"
+                    + " its goals."),
     AMBIENT("ambient", "Ambient",
             "Sounds of the place itself, looping quietly: the breeze over the meadow, and more to come."),
     MUSIC("music", "Music",

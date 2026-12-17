@@ -1,12 +1,16 @@
 package com.larsons.game.mp;
 
 import com.larsons.game.g3d.Renderer;
+import com.larsons.game.hockey.Rink;
+import com.larsons.game.hockey.Table;
+import com.larsons.game.lobby.Move;
 import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -68,7 +72,7 @@ class RoomLayoutTest {
 
     @Test
     void theMirrorTheMachinesAndTheJukeboxCanBeUsed() {
-        Set<String> kinds = Set.of("cabinet", "wardrobe", "machine", "jukebox");
+        Set<String> kinds = Set.of("cabinet", "wardrobe", "machine", "jukebox", Table.KIND);
         boolean mirror = false;
         int jukeboxes = 0;
         for (World.Usable u : room.world.usables()) {
@@ -83,6 +87,41 @@ class RoomLayoutTest {
         }
         assertTrue(mirror, "the mirror to change one's look at");
         assertEquals(1, jukeboxes, "the jukebox to choose the songs at");
+    }
+
+    @Test
+    void theAirHockeyTableHasAnEndForEachPlayer() {
+        List<Table> tables = Table.of(room.world);
+        assertEquals(1, tables.size(), "the air hockey table");
+        Table t = tables.get(0);
+        assertEquals("air_hockey", t.id());
+        assertEquals(0.8, t.y(), 0.05, "its playing surface is at hip height");
+        // the table is solid: nobody walks over the rink
+        World.Box body = null;
+        for (World.Box b : room.world.boxes()) {
+            if (b.minX() < t.x() && b.maxX() > t.x() && b.minZ() < t.z() && b.maxZ() > t.z()) body = b;
+        }
+        assertNotNull(body, "the table's own box");
+        assertTrue(body.maxY() >= t.y() && body.maxY() < 1.0, "its rails are as high as " + body.maxY());
+        for (int end = 0; end < 2; end++) {
+            World.Seat s = t.ends()[end];
+            // each end's player stands off that end of the table, facing down it
+            assertEquals(Rink.side(end), Math.signum(t.u(s.x(), s.z())), "end " + end + " stands at its own end");
+            assertEquals(0, t.v(s.x(), s.z()), 0.05, "in the middle of its end");
+            double gap = t.fromEdge(s.x(), s.z());
+            assertTrue(gap > Move.RADIUS && gap < 0.6, "end " + end + " stands " + gap + " m from the table");
+            double turn = Math.abs(Math.IEEEremainder(s.yaw() - t.yaw(end), 2 * Math.PI));
+            assertTrue(turn < 0.05, "end " + end + " faces down the table");
+            // with room to stand there, and the table the thing in reach when facing it
+            for (World.Box b : room.world.boxes()) {
+                boolean in = s.x() > b.minX() - Move.RADIUS && s.x() < b.maxX() + Move.RADIUS
+                        && s.z() > b.minZ() - Move.RADIUS && s.z() < b.maxZ() + Move.RADIUS && b.maxY() > 0.3;
+                assertFalse(in, "end " + end + " is in " + b);
+            }
+            World.Usable u = room.world.usableAt(s.x(), s.z(), t.yaw(end));
+            assertNotNull(u, "the table from end " + end);
+            assertEquals(t.id(), u.id());
+        }
     }
 
     @Test

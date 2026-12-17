@@ -10,7 +10,8 @@ a six-digit PIN) with each player's **tokens, tickets and prizes**: tokens
 come every day, and are wagered at the cabinets, whose rounds pay out by
 place; tickets unlock cosmetics at the **prize counter** - pets that follow
 you round, nameplates, clothes, emotes, voice lines and whole rooms of your
-own. Through a doorway by the prize counter is a grand **casino**, where the
+own. The arcade's **air hockey** table is played two at a time, for a wager
+if they like, while everyone standing round it watches. Through a doorway by the prize counter is a grand **casino**, where the
 poker tables deal **Texas hold'em** for up to nine players a table, the
 **roulette** wheels spin for five and the 32 **slot machines** pay on five
 lines, all bet in tokens - its blackjack and craps tables and big wheels
@@ -52,13 +53,17 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/slots.png" width="49%" alt="Sitting at a 777 slot machine after a win: three bars on the middle line and a cherry at the left of lines 3 and 5, each winning line drawn through its symbols from its numbered tab to the other in its own colour with what it won at its end, WIN 36 under the window, and the machine's deck along the foot: the TOKENS, BET and WIN meters, the line bet, the five lines, Max bet, Stop auto, Pays and the big Stop button">
   <img src="docs/arcade/slots-bank.png" width="49%" alt="A bank of four slot machines in the casino - 777, Jackpot, Diamonds and Lucky Stars - with three players on their stools, the reels turning behind the glass">
 </p>
+<p align="center">
+  <img src="docs/arcade/air-hockey.png" width="49%" alt="Playing air hockey from the red end: the player's hand on the red mallet, the puck beside it, the player at the blue end leaning over their mallet up the table, the score 4 to 4 along the top of the screen and the table's plaque with Step back at the top right">
+  <img src="docs/arcade/air-hockey-watch.png" width="49%" alt="Watching a game of air hockey from the table's side: both players leaning over their ends, a hand on each mallet and the other on the rail, the puck between them, a bot watching from the far side, the score 3 to 2 at the top of the screen with each player's name on their side, the bots' cheers in the chat">
+</p>
 
 ## Contents
 
 - [The game at a glance](#the-game-at-a-glance)
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
-  lobby, the casino, Texas hold'em, roulette, slot machines, tokens and wagers, the prize counter,
+  lobby, air hockey, the casino, Texas hold'em, roulette, slot machines, tokens and wagers, the prize counter,
   pets, the jukebox, the wardrobe, the settings
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
@@ -120,8 +125,13 @@ networking, characters and room. The models come from the
   shelves of plush, a token machine, a snack machine, a lit dance floor with a
   jukebox behind it, a mirror
   under a STYLE sign, neon signs (LARSON'S ARCADE, HIGH SCORE, GAME ON, PLAYER
-  1, PLAYER 2 ...), posters, a carpet straight out of the nineties, and 24
+  1, PLAYER 2 ...), posters, a carpet straight out of the nineties, and 25
   lamps. Walk up to a cabinet or a machine and press **E** (or **X**).
+- **Air hockey.** Step up to an end of the air hockey table and play
+  whoever takes the other, first to seven goals, the mallet following the
+  mouse (or the left stick) and the puck the host's, so both ends see the
+  same game. A wager plays for the cabinets' rewards. Everyone standing round
+  the table sees the score, and can watch the game from its side.
 - **The casino.** By the prize counter stands a door frame with CASINO in
   lights over it, and through it - only through it: from the side or behind
   it is just a frame - a grand hall of its own, 34 by 28 metres under a
@@ -329,6 +339,9 @@ press. Walk up to something and look at it, and its name and what **E** (or
 
 - **A cabinet**: sit down at its game, with a wager to play for rewards
   ([Tokens and wagers](#tokens-and-wagers)). Its label says how many are there.
+- **The air hockey table**: take an end and play whoever takes the other
+  ([Air hockey](#air-hockey)); with both ends taken, watch the game from
+  its side.
 - **The mirror** by the entrance, under the STYLE sign: the wardrobe.
 - **The prize counter**, in the back right corner: what tickets unlock
   ([The prize counter](#the-prize-counter)).
@@ -336,8 +349,7 @@ press. Walk up to something and look at it, and its name and what **E** (or
   in your hand ([Pets](#pets)).
 - **The token machine** says how many tokens you have, and **the snack
   machine** drops a treat for a puppy or a kitten. The other machines (the
-  claw machine, the pinball tables, the air hockey table) are there to look
-  at for now.
+  claw machine, the pinball tables) are there to look at for now.
 - **The casino's doorway**, beside the prize counter: walk through it
   ([The casino](#the-casino)).
 
@@ -364,6 +376,58 @@ to the front, while you keep facing where you were. Let go and it comes back.
 host's screen (when you host), leave the lobby (or close it, when you host),
 quit. It says which account you are signed in to. The lobby carries on around
 you while it is open.
+
+### Air hockey
+
+<p align="center">
+  <img src="docs/arcade/air-hockey-goal.png" width="70%" alt="A goal at the air hockey table, seen from a corner: both players leaning over their ends, the score board hung over the table lit 3 to 1 in the ends' colours, GOAL! and You scored! large in the middle of the scorer's screen, the score along its top">
+</p>
+
+The arcade's air hockey table is for two, an end each - red at one end, blue
+at the other, each end's rails lit in its colour round its goal - and the
+first to seven goals wins.
+
+- **Taking an end.** Walk up to the table and press **E** (or **X**): you
+  step up to the free end nearer you and lean over the table, one hand on
+  your mallet and the other on the rail, as everyone sees you. The view
+  looks down the table from your end, your goal at the foot of the screen
+  and the other end up it (in the view from behind, **V** / **Y**, from a
+  little behind and higher). The score is along the top, the table's plaque
+  with **Step back** at the top right. With nobody at the other end yet,
+  knock the puck about alone until someone comes.
+- **The mallet** follows the mouse over the table; **W A S D** move it too,
+  and on a controller the left stick pushes it where it is to go in your
+  half (let go and it goes back in front of your goal). It never leaves
+  your half. The host moves the puck and both mallets, so both ends see the
+  same game, and your own mallet answers the moment you move it.
+- **A game.** Between games the foot of the screen has the wager (**-5**,
+  **-1**, **+1**, **+5**, the mouse wheel over them, or **None**), what a
+  win would bring, how the other end stands, and **Ready** (or **Space** /
+  **A**). Once both ends are ready a countdown starts. A goal is the puck
+  down the slot in the other end's rail: the scorer's number blinks on the
+  score board over the table (each end's score lit in its colour), and the
+  puck comes back to whoever let it in, at rest in the middle of their half. A puck kept in one half for
+  seven seconds goes over to the other side (a few seconds, when nobody is
+  at that end to hit it back). First to seven wins.
+- **What it pays**, as at the cabinets ([Tokens and wagers](#tokens-and-wagers)):
+  each end's wager is taken as the game starts and never given back, and
+  the winner gets as many tokens as they wagered and ten times that in
+  tickets. No wager, no reward: a game for fun. **Step back** in a game
+  loses it (it asks again first); **Esc** in a game opens the menu while the
+  game goes on. After a game, **Rematch** readies you for the next one.
+- **Watching.** While a game is on, everyone standing near the table sees
+  its score at the top of the screen, each player's name on the side their
+  end is seen on. With both ends taken, **E** at the table watches it from
+  its side, over the heads of those round it (anyone right in front of the
+  view is seen through); **E**, **Esc** or a step and you are back to your
+  own eyes.
+
+The bots (`--bots=N`) take the other end when a real player stands alone at
+the table, wager a few tokens (sometimes none), get ready and play, and step
+back once the real players have gone. Others come over to watch a game,
+cheering the goals. The table's sounds - the puck off a mallet, off a rail,
+a goal - are in `assets/sounds/air_hockey/`, set by **Settings > Sound > Air
+hockey**.
 
 ### The casino
 
@@ -782,7 +846,7 @@ had, to start with).
 |---|---|
 | **Display** | Windowed, borderless or exclusive full screen; the frame rate (30, 60, 120, 144, uncapped) and vsync; smooth edges (multisampling, off to 8x); the resolution the arcade is drawn at (sharper, full, 3/4, half - the menus stay sharp); the field of view (60 to 110 degrees); the neon glow and how strong; which graphics card is drawing. |
 | **Gameplay** | First or third person; mouse sensitivity; controller look speed; invert the up-and-down look; head bob; names over heads; how long chat stays on screen. |
-| **Sound** | The master volume, and the music (the jukebox's too), movement, voices and interface each on its own. |
+| **Sound** | The master volume, and the music (the jukebox's too), footsteps, voices, the air hockey table and the menus each on its own. |
 | **Colour** | Ready-made looks (Arcade, Natural, Vivid, Soft, Bright, Noir), or brightness, contrast, saturation and gamma by hand; filters for red-, green- and blue-weak colour vision. The panel moves aside so the arcade shows the change. |
 | **Controls** | Every action's key and controller button, changed by clicking it and pressing the new one. |
 
@@ -835,6 +899,7 @@ everyone when it changes.
 | Crouch | C or Ctrl (hold) | B (hold) |
 | Jump | Space | A |
 | Use (a cabinet, a machine, the mirror) | E | X |
+| Your mallet, at the air hockey table | Mouse (W A S D too) | Left stick |
 | First person / over the shoulder | V | Y |
 | Chat | Enter or T | RB (brings up the on-screen keyboard) |
 | Emote wheel | Q (hold) | LB (hold), right stick to choose |
@@ -948,6 +1013,8 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=casino`, `--open=casino+walk` | In the lobby: walking to the casino's doorway, through it and a few steps in (with `walk`, at a walk), the way the bots go. |
 | `--open=poker`, `--open=poker:N`, `+ready`, `+play` | In the lobby: walking into the casino to poker table 1 (or N) and sitting down there; with `ready`, dealt into every hand; with `play`, playing each turn too (checking, calling, folding to big bets). With `--bots=6` the bots come and sit down too, and hands are played. |
 | `--open=roulette`, `--open=roulette:N`, `+play` | In the lobby: walking into the casino to roulette table 1 (or N) and sitting down on a stool; with `play`, putting a few of the usual bets down each spin, then Done. With `--bots=4` the bots come and bet too, and the wheel spins. |
+| `--open=hockey`, `+play` | In the lobby: walking to the air hockey table and taking its free end nearer you; with `play`, a wager of ten, ready for each game and the mallet played by itself, a bot's way. With `--bots=3` a bot takes the other end and games are played; others come to watch. |
+| `--open=watch` | In the lobby: watching the air hockey table from its side. |
 | `--open=slots`, `--open=slots:N`, `+play` | In the lobby: walking into the casino to slot machine 1 (or N, 1 to 32) and sitting down on its stool; with `play`, Auto spinning until stopped. With `--bots=3` the bots take the machines beside it and play too. `--open=gift:600+slots+play` gives yourself tokens first. |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. The casino is 100 m away along -z: its entrance's middle is at (0, 0, -86) and its own (x, z) is at (x, z - 100) (`--camera=0,1.75,-95,0,-3` looks from inside it out through its entrance). |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
@@ -962,11 +1029,11 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 | File (in `assets/models/`) | Made by | What it is |
 |---|---|---|
 | `lobby_feminine.glb`, `lobby_masculine.glb` | `lobby_characters_v2.py` (from `feminine_model_v2/` and `masculine_model_v2/`) | The two characters: about 275,000 triangles each **with the whole wardrobe** - a player wears a small part of it, and only that is drawn. The face's shapes are the v2 models' morph targets: five each for the eyes, nose, mouth, chin and ears on the head, and the brows' five on the brows; the eyes, lashes, brows and facial hair follow the eye, mouth and chin shapes with it. Their clips include `sit`, sitting at a poker table with both hands on its rail. |
-| `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. |
+| `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. Among them the air hockey table: its playing surface painted (`textures/arcade_hockey.png`: the air holes, centre line and creases), its rails, each end's in its colour round its goal's slot, the chutes, the score board hung over it with dark windows for the digits, and a `SEAT_` marker at each end where its player stands. |
 | `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
 | `casino_room.glb` | `casino_room.py` (`casino_art.py` paints its textures) | The casino: its hall, tables, slot machines, wheels, cage, bar and stage, about 90,000 triangles, with its own markers and lamps (a `SEAT_` marker on each poker chair, roulette stool and slot machine's stool). The roulette tables' bowls are here; their wheels turn in `poker_props.glb`. Each slot machine's bezel has three openings onto its reels, the lines' numbered tabs either side and its glass; the reels behind them turn in `poker_props.glb`. |
-| `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck; the poker screen draws the same deck painted four times the size, `assets/casino/poker_cards_large.png`) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. The cards are laid out as real ones are, so they read either way up: the rank and suit in two corners (the far one upside down), the lower half's pips upside down, the jacks, queens and kings double-headed. And what moves on the roulette tables: the wheel's turning part (its numbered pockets, frets, cone and turret), the ball, the dolly and eight colours of stool chips. The roulette screen draws the same wheel, its bowl, the layout and the chips from `assets/casino/roulette_*.png`. And the slot machines' reels: a tile of drum for each of the 18 symbols (`slot_symbol_<n>`, painted in `slot_symbols.png`, which the slot screen draws too as `assets/casino/slot_symbols.png`) and `slot_blur` for a reel turning too fast to see, laid round each reel's axis where the host's spin has it. |
+| `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck; the poker screen draws the same deck painted four times the size, `assets/casino/poker_cards_large.png`) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. The cards are laid out as real ones are, so they read either way up: the rank and suit in two corners (the far one upside down), the lower half's pips upside down, the jacks, queens and kings double-headed. And what moves on the roulette tables: the wheel's turning part (its numbered pockets, frets, cone and turret), the ball, the dolly and eight colours of stool chips. The roulette screen draws the same wheel, its bowl, the layout and the chips from `assets/casino/roulette_*.png`. And the slot machines' reels: a tile of drum for each of the 18 symbols (`slot_symbol_<n>`, painted in `slot_symbols.png`, which the slot screen draws too as `assets/casino/slot_symbols.png`) and `slot_blur` for a reel turning too fast to see, laid round each reel's axis where the host's spin has it. And the air hockey table's puck, its mallet (tinted in each end's colour) and the score board's digit segment, which the game lights to make each score. |
 | `pets/pet_<kind>_<n>.glb` (`pet_puppy_0.glb` ... `pet_alien_19.glb`, 55 in all) | `lobby_pets.py` (with `pets_*.py`) | The pets, one file a breed, colour or pattern (`n` counts from 0 in the prize counter's order): about 10,000 triangles each, skinned, with their walk, run, sprint, idle, sit, lie and jump (and, for the puppies and kittens, happy and eat), and their speeds and size in the armature's extras. |
 
 Each is also saved there as a `.blend`, to open and change in Blender. After
@@ -1120,6 +1187,17 @@ versions are kept in `larsons unfinished game/`.
   everyone where they turn from and to and how far into the spin it is,
   and pays the lines once they have landed - every game turns the reels the
   same way to the same stops on the host's clock (`ReelMotion`).
+- **The host plays the air hockey.** The table's puck and mallets are the
+  host's (`hockey/Rink`: the rink, its rules and its physics, with nothing
+  random and no clock read; `hockey/AirHockey`: a game of it, played as a
+  cabinet's round through `tokens/Match`): each tick it moves each mallet
+  toward where its player aims it - the aim rides with their inputs - and
+  the puck off the rails, the posts and the mallets, and puts the whole
+  rink in every snapshot. A player at an end plays their own aims on from
+  the newest snapshot, the way they play their own moves, so their mallet
+  and the puck off it answer at once; a difference from the host's word is
+  smoothed away. Everyone else sees the host's rink a moment late, with the
+  players (`mp/HockeyView`).
 - **Kind refusals.** A full lobby or a different version of the game (both
   numbers said) is said in words, a wrong PIN says how many tries are left, a
   player who floods the host is let go, and strays on the port are ignored
@@ -1129,7 +1207,7 @@ The networking is in `net/` (`Server`, `Client`, `Session`, `Protocol`,
 `Wire`, `Link`, `Addresses`), the rules both sides share in `lobby/`, the
 accounts and saves in `account/` (`Vault`, `Account`, `Pins`, `SignInSeal`,
 `PlayerSave`, `SaveFolder`), the tokens and the cabinets' rounds in `tokens/`,
-the casino's games in `casino/`.
+the casino's games in `casino/`, the air hockey in `hockey/`.
 The tests run a host and players on real sockets on the test machine.
 
 ---
@@ -1165,14 +1243,19 @@ The tests run a host and players on real sockets on the test machine.
   `TableArt`, its cards, chips and badges, and `Betting`, its quick amounts,
   slider and moves made in advance), `RoulettePanel` (with `RouletteArt`, its
   wheel, layout and chips), `SlotPanel` (with `SlotArt`, its symbols, lines
-  and meters), `WardrobeScreen`, `ArcadeSettings`; the characters and their clothes:
-  `Avatar`, `Cosmetics`, `Crowd`; the room: `Stage`, `RoomLayout`, `Assets`,
+  and meters), `HockeyPanel` (the air hockey's score, wager, Ready and the
+  view down the table), `WardrobeScreen`, `ArcadeSettings`; the characters and their clothes:
+  `Avatar`, `Cosmetics`, `Crowd`, `Reach` (a hand reaching for something,
+  leaning over to it); the room: `Stage`, `RoomLayout`, `Assets`,
   `TableProps` (the cards and chips on the poker tables), `WheelProps` and
   `WheelMotion` (the roulette wheels turning, their balls and chips), `SlotProps` and `ReelMotion` (the slot
-  machines' reels turning); `Bot`, `Paths` (the
+  machines' reels turning), `HockeyView` and `HockeyProps` (the air hockey
+  table as each player sees it: played on at once at an end, the host's
+  a moment late round it; its puck, mallets and lit score board); `Bot`, `Paths` (the
   bots' way round things), `DedicatedServer`), the networking is `net/`, the
   rules both sides share `lobby/`, the accounts and saves `account/`, tokens
-  and the cabinets' rounds `tokens/`, the casino's games `casino/`, the
+  and the cabinets' rounds `tokens/`, the casino's games `casino/`, the air
+  hockey's rink, game and computer-played mallet `hockey/`, the
   version `GameVersion`, the 3D renderer `g3d/`. The
   window, input (keyboard, mouse, controllers, the rebindable controls),
   interface, sound and settings are Larson's Game's, with the arcade's look
@@ -1184,10 +1267,14 @@ The tests run a host and players on real sockets on the test machine.
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 273 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 408 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
-  player), accounts over real sockets (making one, signing in, the daily
+  player), the casino's tables and machines over real sockets (hold'em,
+  roulette, the slot machines) and their rules, the air hockey table's rink
+  (the puck off the rails, posts and mallets, goals, the puck sent over from
+  a half it stays in, a game to seven, the same on both sides of the wire)
+  and a game of it over real sockets with the whole lobby watching, accounts over real sockets (making one, signing in, the daily
   tokens once a day, wrong PINs resting an account, a reset PIN, an account
   in use, bans, running out of tries, a round with wagers paid by the table,
   the accounts kept when the lobby closes mid-round), the prize counter over
@@ -1234,4 +1321,4 @@ The tests run a host and players on real sockets on the test machine.
   each pet adopted is yours to play as there.
 - Rewards for playing alone, and each game's own reward table where it needs
   one.
-- The machines working.
+- The other machines working: the claw machine and the pinball tables.

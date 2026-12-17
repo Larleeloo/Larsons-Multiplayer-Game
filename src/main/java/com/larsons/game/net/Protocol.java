@@ -1,5 +1,6 @@
 package com.larsons.game.net;
 
+import com.larsons.game.hockey.Rink;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
 
@@ -38,6 +39,12 @@ import java.util.List;
  * the lobby is told how each table stands, each with only their own cards
  * face up until the showdown ({@link TableState}).
  *
+ * <p><b>Air hockey.</b> A player takes an end of the table (the host stands them there: {@code
+ * PlayerState#atTable}) and the table's game is a match as at a cabinet (wagers, ready, the rewards); their
+ * inputs say where their mallet goes, and every snapshot carries the table as the host has it - the puck,
+ * the mallets, the score ({@code hockey/Rink}) - so everyone round it sees the same game, and the players
+ * play their own mallet on it ahead of the host.
+ *
  * <p><b>Cosmetics.</b> A player asks to unlock something at the prize counter
  * ({@code tokens/Unlockables}); the host takes the tickets, keeps it with the
  * account and tells the player all they own. A look shows what its player
@@ -70,7 +77,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 9;
+    public static final int VERSION = 10;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -711,13 +718,17 @@ public final class Protocol {
      * Where everyone is at host tick {@code tick}; {@code ack} is the last of
      * the receiving player's inputs the host had played by then.
      */
-    public record Snapshot(int tick, int ack, List<Entry> players) {
+    /** An air hockey table in a snapshot: its number among the room's ({@code hockey/Table#of}), as the host has it. */
+    public record Hockey(int table, Rink rink) {}
+
+    public record Snapshot(int tick, int ack, List<Entry> players, List<Hockey> hockey) {
+        public Snapshot(int tick, int ack, List<Entry> players) {
+            this(tick, ack, players, List.of());
+        }
+
         public void write(Wire.Writer w) {
-            w.i32(tick).i32(ack).u8(players.size());
-            for (Entry e : players) {
-                w.u8(e.id);
-                e.state.write(w);
-            }
+            w.i32(tick).i32(ack);
+            writeEntries(w, players, hockey);
         }
 
         public static Snapshot read(Wire.Reader r) {
@@ -725,7 +736,27 @@ public final class Protocol {
             if (n > 255) throw new Wire.Malformed("too many players");
             List<Entry> list = new ArrayList<>(n);
             for (int i = 0; i < n; i++) list.add(new Entry(r.u8(), PlayerState.read(r)));
-            return new Snapshot(tick, ack, list);
+            List<Hockey> tables = List.of();
+            if (r.remaining() > 0) {
+                int k = r.u8();
+                if (k > 8) throw new Wire.Malformed("too many air hockey tables");
+                tables = new ArrayList<>(k);
+                for (int i = 0; i < k; i++) tables.add(new Hockey(r.u8(), Rink.read(r)));
+            }
+            return new Snapshot(tick, ack, list, tables);
+        }
+    }
+
+    private static void writeEntries(Wire.Writer w, List<Entry> players, List<Hockey> hockey) {
+        w.u8(players.size());
+        for (Entry e : players) {
+            w.u8(e.id);
+            e.state.write(w);
+        }
+        w.u8(hockey.size());
+        for (Hockey h : hockey) {
+            w.u8(h.table());
+            h.rink().write(w);
         }
     }
 
@@ -746,12 +777,13 @@ public final class Protocol {
 
     /** The entries of a snapshot, written once and sent to every player (each with their own tick and ack). */
     public static byte[] snapshotEntries(List<Entry> players) {
-        Wire.Writer w = new Wire.Writer(8 + players.size() * (1 + PlayerState.BYTES));
-        w.u8(players.size());
-        for (Entry e : players) {
-            w.u8(e.id);
-            e.state.write(w);
-        }
+        return snapshotEntries(players, List.of());
+    }
+
+    /** The same, with the air hockey tables as the host has them. */
+    public static byte[] snapshotEntries(List<Entry> players, List<Hockey> hockey) {
+        Wire.Writer w = new Wire.Writer(8 + players.size() * (1 + PlayerState.BYTES) + hockey.size() * (1 + Rink.BYTES));
+        writeEntries(w, players, hockey);
         return w.toBytes();
     }
 

@@ -8,10 +8,11 @@ import java.util.Set;
 /**
  * Every sound the arcade makes, and the file a {@link SoundPack} expects for
  * it: the interface's clicks, the players' footsteps, jumps, landings and
- * emotes, and the songs.
+ * emotes, the air hockey table's puck and goals, and the songs.
  *
  * <pre>
  *   ui/click                        -&gt; ui/click.mp3
+ *   air_hockey/goal                 -&gt; air_hockey/goal.mp3
  *   player/feminine/footstep_stone  -&gt; player/feminine/footstep_stone.mp3, else player/footstep_stone.mp3
  *   player/masculine/emote_laugh    -&gt; player/masculine/emote_laugh.mp3, else player/emote_laugh.mp3
  *   music/copper_hearts             -&gt; music/copper_hearts.mp3  (a song)
@@ -35,6 +36,8 @@ public final class SoundKeys {
     public static final String PLAYER = "player";
     public static final String UI = "ui";
     public static final String MUSIC = "music";
+    /** The air hockey table ({@code hockey/AirHockey}): its puck and its goals. */
+    public static final String AIR_HOCKEY = "air_hockey";
     /**
      * The jukebox's songs: any MP3 put in this folder (or in folders inside
      * it, or straight into the pack's own folder) is a song on the lobby's
@@ -62,6 +65,12 @@ public final class SoundKeys {
      */
     public static final List<String> VOICE_SOUNDS = List.of("emote_laugh", "emote_cry", "emote_surprise",
             "emote_angry", "voice_bruh", "voice_tacobell", "voice_sixseven");
+
+    /**
+     * The air hockey table, heard from where it is ({@code mp/HockeyView}): the puck hit by a mallet, the
+     * puck off a rail or a goal's post, and a goal - the puck down the chute and the score board's chime.
+     */
+    public static final List<String> AIR_HOCKEY_SOUNDS = List.of("hit", "rail", "goal");
 
     /**
      * The interface: a button clicked, the keyboard's or the controller's
@@ -96,6 +105,7 @@ public final class SoundKeys {
         for (String body : BODIES) out.add(PLAYER + "/" + body);
         out.add(UI);
         out.add(MUSIC);
+        out.add(AIR_HOCKEY);
         return out;
     }
 
@@ -159,6 +169,7 @@ public final class SoundKeys {
             case "player" -> PLAYER;
             case "ui" -> UI;
             case "music" -> MUSIC;
+            case "air_hockey" -> AIR_HOCKEY;
             default -> null;
         };
     }
@@ -200,6 +211,7 @@ public final class SoundKeys {
         }
         for (Songs.Song song : Songs.ALL) out.add(row(SoundCategory.MUSIC, song.key(), song.label(), song.id()));
         for (String s : UI_SOUNDS) out.add(row(SoundCategory.INTERFACE, ui(s), uiName(s), s));
+        for (String s : AIR_HOCKEY_SOUNDS) out.add(row(SoundCategory.WORLD, airHockey(s), airHockeyName(s), s));
         // each body's own movement (each body's voice is listed above)
         for (String body : BODIES) {
             for (String s : MOVEMENT_SOUNDS) {
@@ -260,6 +272,15 @@ public final class SoundKeys {
         };
     }
 
+    private static String airHockeyName(String s) {
+        return switch (s) {
+            case "hit" -> "Air hockey: the puck hit by a mallet";
+            case "rail" -> "Air hockey: the puck off a rail";
+            case "goal" -> "Air hockey: a goal (down the chute, the board's chime)";
+            default -> s;
+        };
+    }
+
     // --- key builders (so callers never hand-splice strings) --------------------
 
     /** A body's sound, e.g. {@code player/feminine/land}; {@code body} is the look's body, or null for the default. */
@@ -277,6 +298,11 @@ public final class SoundKeys {
 
     public static String ui(String name) {
         return "ui/" + name;
+    }
+
+    /** One of the air hockey table's sounds ({@link #AIR_HOCKEY_SOUNDS}), e.g. {@code air_hockey/goal}. */
+    public static String airHockey(String name) {
+        return AIR_HOCKEY + "/" + name;
     }
 
     /** A song ({@link Songs}), e.g. {@code music/copper_hearts}. */
