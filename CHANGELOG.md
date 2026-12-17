@@ -30,9 +30,9 @@ watched by everyone standing round it.**
 - **A game.** Choose a wager (**-5 -1 +1 +5**, the mouse wheel, or
   **None**) and press **Ready** (or **Space** / **A**): once both ends are
   ready a countdown starts, and the first to **seven goals** wins. A goal
-  drops down the chute, lights the board over the table in the scorer's
-  colour and comes back on the side of whoever let it in, at rest in the
-  middle of their half. A puck kept in one half for seven seconds goes over
+  drops down the chute, the scorer's number blinks on the board over the
+  table (each end's score lit in its colour), and the puck comes back on
+  the side of whoever let it in, at rest in the middle of their half. A puck kept in one half for seven seconds goes over
   to the other side. Between games, and with nobody at the other end, the
   puck is knocked about for fun and nothing counts.
 - **Tokens and tickets**, as at the cabinets: wagers are taken as the game

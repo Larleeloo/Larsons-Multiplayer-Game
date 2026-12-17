@@ -404,9 +404,9 @@ first to seven goals wins.
   **-1**, **+1**, **+5**, the mouse wheel over them, or **None**), what a
   win would bring, how the other end stands, and **Ready** (or **Space** /
   **A**). Once both ends are ready a countdown starts. A goal is the puck
-  down the slot in the other end's rail: the score board over the table
-  lights in the scorer's colour, and the puck comes back to whoever let it
-  in, at rest in the middle of their half. A puck kept in one half for
+  down the slot in the other end's rail: the scorer's number blinks on the
+  score board over the table (each end's score lit in its colour), and the
+  puck comes back to whoever let it in, at rest in the middle of their half. A puck kept in one half for
   seven seconds goes over to the other side (a few seconds, when nobody is
   at that end to hit it back). First to seven wins.
 - **What it pays**, as at the cabinets ([Tokens and wagers](#tokens-and-wagers)):
