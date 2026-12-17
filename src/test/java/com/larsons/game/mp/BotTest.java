@@ -1,5 +1,7 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.casino.Blackjack;
+import com.larsons.game.casino.Cards;
 import com.larsons.game.casino.Reels;
 import com.larsons.game.casino.Roulette;
 import com.larsons.game.casino.Wheel;
@@ -25,8 +27,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Players the program runs join a real lobby in the arcade room, get about, and play at the cabinets, the tables,
- * the slot machines and the air hockey table.
+ * Players the program runs join a real lobby in the arcade room, get about, and play at the cabinets, the tables
+ * (hold'em, roulette, blackjack), the slot machines and the air hockey table.
  */
 @Timeout(60)
 class BotTest {
@@ -128,6 +130,25 @@ class BotTest {
         }
     }
 
+    /**
+     * The plain room with a blackjack table in it (beyond the spawns), its seven stools round its curve facing the
+     * curve's centre, first base on the dealer's left.
+     */
+    private static World withBlackjack() {
+        World f = World.fallback();
+        List<World.Box> boxes = new ArrayList<>(f.boxes());
+        boxes.add(World.Box.of(0, 6.4, 2.2, 1.4, 0, 0.9));
+        List<World.Usable> use = new ArrayList<>(f.usables());
+        use.add(new World.Usable("casino", "blackjack_1", "Blackjack table 1", 0, 0, 6.2, 2.5, 0));
+        List<World.Seat> seats = new ArrayList<>();
+        for (int k = 0; k < Blackjack.SEATS; k++) {
+            double a = Math.toRadians(35 + 110.0 * k / 6), sx = Math.cos(a), sz = Math.sin(a);
+            double lx = sx * 1.53, lz = -0.45 + sz * 1.53;
+            seats.add(new World.Seat("blackjack_1", k, -lx, 0, 6.2 - lz, Math.atan2(-sx, -sz) + Math.PI));
+        }
+        return new World(boxes, f.spawns(), use, f.rooms(), List.of(), seats);
+    }
+
     /** The plain room with a roulette table in it (beyond the spawns) and its five stools along the near side. */
     private static World withWheel() {
         World f = World.fallback();
@@ -201,6 +222,98 @@ class BotTest {
         } finally {
             for (Bot b : bots) b.close();
         }
+    }
+
+    @Test
+    @Timeout(100)
+    void botsTakeTheStoolsBesideARealPlayerAtBlackjackAndPlay() throws Exception {
+        World room = withBlackjack();
+        int port = freePort();
+        List<Bot> bots = new ArrayList<>();
+        String table = "blackjack_1";
+        try (Server server = Server.start(new Server.Config(port, "Bot Test", "Hi", 16, 60), room);
+             Session me = Session.join("127.0.0.1", port, Appearance.defaults(),
+                     new Session.Credentials("Larson", "418293"))) {
+            for (int i = 0; i < 2; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
+            boolean sat = false, bet = false, done = false;
+            Protocol.BlackjackState played = null;
+            // (at the latest the clock runs out: 30 s from the first bet, then the deal and the turns)
+            long end = System.nanoTime() + 85_000_000_000L, last = System.nanoTime();
+            while (System.nanoTime() < end && played == null) {
+                long now = System.nanoTime();
+                double dt = (now - last) / 1e9;
+                last = now;
+                for (Bot b : bots) b.update(dt);
+                me.update(dt, new PlayerInput());
+                if (!sat && me.joined() && me.wallet() != null && me.wallet().tokens() > 0) {
+                    me.sitAtTable(table);
+                    sat = true;
+                }
+                Session.Blackjack b = me.blackjack(table);
+                Protocol.BlackjackState st = b == null ? null : b.state();
+                Protocol.BlackjackSeat mine = st == null ? null : st.seatOf(me.myId());
+                if (mine != null) {
+                    Blackjack.Phase phase = Blackjack.Phase.values()[st.phase()];
+                    if (!bet) {
+                        me.blackjackBet(table, 2);
+                        bet = true;
+                    }
+                    // ready once a bot has a bet down too: then the bots say Deal, and the cards come
+                    boolean botsBet = st.seats().stream().anyMatch(x -> x.player() != me.myId() && x.bet() > 0);
+                    if (!done && botsBet) {
+                        me.blackjackDone(table, true);
+                        done = true;
+                    }
+                    if (phase == Blackjack.Phase.INSURANCE && mine.in() && !mine.has(Protocol.BJS_ANSWERED)) {
+                        me.blackjackInsure(table, false);
+                    }
+                    if (phase == Blackjack.Phase.PLAYING && st.actor() == mine.index()
+                            && st.actorHand() < mine.hands().size()) {
+                        me.blackjackMove(table, Protocol.BJ_STAND, st.actorHand(),
+                                mine.hands().get(st.actorHand()).size());
+                    }
+                    if (phase == Blackjack.Phase.RESULTS) played = st;
+                }
+                Thread.sleep(8);
+            }
+            assertNotNull(played, "a round with the bots");
+            int dealtIn = 0;
+            for (Protocol.BlackjackSeat x : played.seats()) {
+                if (x.player() == me.myId()) {
+                    assertEquals(2, x.hands().get(0).bet());
+                    continue;
+                }
+                String name = me.person(x.player()) == null ? "" : me.person(x.player()).name;
+                assertTrue(bots.stream().anyMatch(b -> b.name().equals(name)), "a bot sat down: " + name);
+                for (Protocol.BlackjackHand h : x.hands()) {
+                    assertTrue(h.size() >= 2);
+                    assertTrue(h.bet() >= played.least() && h.bet() <= played.most() * 2);
+                    assertNotEquals(Blackjack.PENDING, h.result(), "played out");
+                }
+                if (x.in()) dealtIn++;
+            }
+            assertTrue(dealtIn >= 1, "a bot was dealt in");
+        } finally {
+            for (Bot b : bots) b.close();
+        }
+    }
+
+    @Test
+    void aBotPlaysItsBlackjackHandsByTheBook() {
+        Protocol.BlackjackState st = new Protocol.BlackjackState("blackjack_1", "Blackjack table 1", 1, 100,
+                Blackjack.Phase.PLAYING.ordinal(), 40, 45, 3, 300, 312, false,
+                new int[]{Cards.parse("6h"), Cards.HIDDEN}, 0, 0, 0, List.of(), "");
+        Protocol.BlackjackHand eights = new Protocol.BlackjackHand(10, 0, Blackjack.PENDING, 0, Cards.parseAll("8s 8d"));
+        Protocol.BlackjackHand eleven = new Protocol.BlackjackHand(10, 0, Blackjack.PENDING, 0, Cards.parseAll("6s 5d"));
+        Protocol.BlackjackHand twelve = new Protocol.BlackjackHand(10, 0, Blackjack.PENDING, 0, Cards.parseAll("Ts 2d"));
+        Protocol.BlackjackSeat rich = new Protocol.BlackjackSeat(0, 3, 0, 500, 0, 10, 0, 0, 2, 0, List.of(eights));
+        Protocol.BlackjackSeat poor = new Protocol.BlackjackSeat(0, 3, 0, 4, 0, 10, 0, 0, 2, 0, List.of(eights));
+        assertEquals(Protocol.BJ_SPLIT, Bot.blackjackMove(st, rich, eights));
+        // (too few tokens to split or double: the book's next best, by the total)
+        assertEquals(Protocol.BJ_STAND, Bot.blackjackMove(st, poor, eights));
+        assertEquals(Protocol.BJ_DOUBLE, Bot.blackjackMove(st, rich, eleven));
+        assertEquals(Protocol.BJ_HIT, Bot.blackjackMove(st, poor, eleven));
+        assertEquals(Protocol.BJ_STAND, Bot.blackjackMove(st, rich, twelve));
     }
 
     /**

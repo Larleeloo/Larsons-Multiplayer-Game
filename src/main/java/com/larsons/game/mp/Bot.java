@@ -1,5 +1,6 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.casino.Blackjack;
 import com.larsons.game.casino.Cards;
 import com.larsons.game.casino.HandRank;
 import com.larsons.game.casino.Holdem;
@@ -21,6 +22,8 @@ import com.larsons.game.net.Session;
 import com.larsons.game.tokens.Match;
 import com.larsons.game.tokens.Unlockables;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -93,6 +96,16 @@ final class Bot implements AutoCloseable {
     private boolean atWheel;
     private double betWait, nextWheel;
     private int betSpin = Integer.MIN_VALUE, betsPut, betsWanted, saidSpin = Integer.MIN_VALUE;
+    /**
+     * A blackjack table it is heading for (or sits at); when it next bets, says Deal, answers about insurance or
+     * makes a move; the round it put its bet down for, whether it has, and the round it last spoke up at; the
+     * hand it last thought about.
+     */
+    private World.Usable blackjackTable;
+    private boolean atBlackjack, bjBet;
+    private double bjWait, nextBlackjack;
+    private int bjRound = Integer.MIN_VALUE, bjSaid = Integer.MIN_VALUE;
+    private String bjKey = "";
     /** A slot machine it is heading for (or plays); when it next pulls the handle; the spin it last spoke up at. */
     private World.Usable slotMachine;
     private boolean atSlot;
@@ -190,7 +203,7 @@ final class Bot implements AutoCloseable {
             want.pitch = (float) (hockeyPlays ? -0.45 : -0.3);
             return;
         }
-        if (cabinets(dt, me) || tables(dt, me) || wheels(dt, me) || slots(dt, me)) {
+        if (cabinets(dt, me) || tables(dt, me) || wheels(dt, me) || slots(dt, me) || blackjack(dt, me)) {
             want.yaw = (float) yaw;
             want.pitch = 0;
             return;
@@ -295,6 +308,7 @@ final class Bot implements AutoCloseable {
     private boolean cabinets(double dt, PlayerState me) {
         if (cabinet == null) {
             if (pokerTable != null || wheelTable != null || slotMachine != null || hockeyTable != null
+                    || blackjackTable != null
                     || (nextLook -= dt) > 0) return false;
             nextLook = 1 + random.nextDouble() * 2;
             for (Session.Cabinet c : session.cabinets().values()) {
@@ -371,6 +385,7 @@ final class Bot implements AutoCloseable {
     private boolean tables(double dt, PlayerState me) {
         if (pokerTable == null) {
             if (cabinet != null || wheelTable != null || slotMachine != null || hockeyTable != null
+                    || blackjackTable != null
                     || (nextTable -= dt) > 0) return false;
             nextTable = 1 + random.nextDouble() * 2;
             for (Session.Table t : session.tables().values()) {
@@ -472,6 +487,7 @@ final class Bot implements AutoCloseable {
     private boolean wheels(double dt, PlayerState me) {
         if (wheelTable == null) {
             if (cabinet != null || pokerTable != null || slotMachine != null || hockeyTable != null
+                    || blackjackTable != null
                     || (nextWheel -= dt) > 0) return false;
             nextWheel = 1 + random.nextDouble() * 2;
             for (Session.Wheel w : session.wheels().values()) {
@@ -571,6 +587,170 @@ final class Bot implements AutoCloseable {
         return true;
     }
 
+    /** A blackjack bet a bot likes, in the table's least: mostly the least, now and then twice or five times it. */
+    private static final int[] BJ_BETS = {1, 1, 1, 2, 2, 5};
+
+    /**
+     * The blackjack tables: off to one a real player sits at (while a few stools are left for anyone else), then
+     * a bet each round - a moment after the real players have had time to put theirs down - and Deal once they
+     * are ready (or the clock runs low); never insurance; each hand played by the book, a moment's thought a
+     * move. Up again once the real players have gone. True while it is busy with one (walking there or sitting).
+     */
+    private boolean blackjack(double dt, PlayerState me) {
+        if (blackjackTable == null) {
+            if (cabinet != null || pokerTable != null || wheelTable != null || slotMachine != null
+                    || hockeyTable != null || (nextBlackjack -= dt) > 0) return false;
+            nextBlackjack = 1 + random.nextDouble() * 2;
+            for (Session.Blackjack b : session.blackjacks().values()) {
+                Protocol.BlackjackState st = b.state();
+                if (!someoneReal(st) || taken(st) >= 4) continue;
+                if (random.nextDouble() > 0.6) continue;
+                long tokens = session.wallet() == null ? 0 : session.wallet().tokens();
+                if (tokens < st.least() * 20) continue;              // (too few to play a while: it stays out)
+                blackjackTable = usable(st.id());
+                if (blackjackTable == null) continue;
+                double[] to = blackjackApproach(world(), st, blackjackTable, me.x, me.z);
+                tx = to[0];
+                tz = to[1];
+                heading = 0;
+                stuck = 0;
+                lastDist = Double.MAX_VALUE;
+                atBlackjack = false;
+                walking = false;
+                return true;
+            }
+            return false;
+        }
+        String id = blackjackTable.id();
+        Session.Blackjack b = session.blackjack(id);
+        if (!atBlackjack) {
+            heading += dt;
+            if (b == null || !someoneReal(b.state()) || heading > 40) {
+                blackjackTable = null;
+                return false;
+            }
+            // (up to a free stool, then the host sits it on the free stool nearest it)
+            if (walkTo(dt, me, 0.5)) {
+                want.moveZ = 0;
+                session.sitAtTable(id);
+                atBlackjack = true;
+                heading = 0;
+                bjRound = Integer.MIN_VALUE;
+            }
+            return true;
+        }
+        want.moveX = 0;
+        want.moveZ = 0;
+        Protocol.BlackjackState st = b == null ? null : b.state();
+        Protocol.BlackjackSeat seat = st == null ? null : st.seatOf(session.myId());
+        heading += dt;
+        if (seat == null) {
+            if (heading > 3) {
+                blackjackTable = null;          // never sat down (full, too few tokens?), or stood up
+                atBlackjack = false;
+                nextBlackjack = 4 + random.nextDouble() * 4;
+            }
+            return blackjackTable != null;
+        }
+        heading = 0;
+        yaw = me.seatYaw;
+        Blackjack.Phase phase = Blackjack.Phase.values()[Math.min(Blackjack.Phase.values().length - 1, st.phase())];
+        boolean open = phase == Blackjack.Phase.OPEN || phase == Blackjack.Phase.BETTING;
+        if (!someoneReal(st) && (open || phase == Blackjack.Phase.RESULTS)) {
+            // (the real players have gone: up too, a bet down coming back)
+            session.leaveTable(id);
+            blackjackTable = null;
+            atBlackjack = false;
+            wait = 1 + random.nextDouble() * 3;
+            nextBlackjack = 3;
+            return false;
+        }
+        if (phase == Blackjack.Phase.RESULTS && bjSaid != st.round() && seat.has(Protocol.BJS_WINNER)) {
+            bjSaid = st.round();
+            if (random.nextDouble() < 0.35) session.say(WINS[random.nextInt(WINS.length)]);
+        }
+        if (open) {
+            if (seat.has(Protocol.BJS_DONE)) return true;
+            if (bjRound != st.round()) {
+                bjRound = st.round();
+                bjBet = false;
+                // (a while for the real players to bet first: no clock runs till a bet is down)
+                bjWait = phase == Blackjack.Phase.OPEN ? 4 + random.nextDouble() * 6 : 1 + random.nextDouble() * 3;
+            }
+            if ((bjWait -= dt * (phase == Blackjack.Phase.BETTING ? 2 : 1)) > 0) return true;
+            if (seat.bet() == 0 && !bjBet) {
+                long bet = st.least() * BJ_BETS[random.nextInt(BJ_BETS.length)];
+                bet = Math.min(st.most(), Math.min(bet, Math.max(st.least(), seat.tokens() / 15)));
+                if (bet <= seat.tokens()) session.blackjackBet(id, bet);
+                bjBet = true;
+                bjWait = 1 + random.nextDouble() * 2;
+            } else if (phase == Blackjack.Phase.BETTING && (realsReady(st) || b.left() < 12)) {
+                session.blackjackDone(id, true);
+                bjWait = 1.5;
+            } else {
+                bjWait = 0.5;
+            }
+            return true;
+        }
+        if (phase == Blackjack.Phase.INSURANCE && seat.in() && !seat.has(Protocol.BJS_ANSWERED)) {
+            // (never insurance: the book says it costs more than it pays)
+            if (!bjKey.equals("i" + st.round())) {
+                bjKey = "i" + st.round();
+                bjWait = 1 + random.nextDouble() * 2;
+            }
+            if ((bjWait -= dt) <= 0) {
+                session.blackjackInsure(id, false);
+                bjWait = 1e9;
+            }
+            return true;
+        }
+        int hi = st.actorHand();
+        if (phase != Blackjack.Phase.PLAYING || st.actor() != seat.index() || hi < 0 || hi >= seat.hands().size()) {
+            return true;
+        }
+        Protocol.BlackjackHand hand = seat.hands().get(hi);
+        String key = st.round() + "|" + hi + "|" + hand.size() + "|" + seat.hands().size();
+        if (!key.equals(bjKey)) {
+            bjKey = key;
+            bjWait = 1 + random.nextDouble() * 2;
+        }
+        if ((bjWait -= dt) > 0) return true;
+        bjWait = 1e9;                         // (till the hand changes)
+        session.blackjackMove(id, blackjackMove(st, seat, hand), hi, hand.size());
+        return true;
+    }
+
+    /** The move a bot makes with {@code hand} ({@code Protocol.BJ_HIT}...): the book's, as far as its tokens go. */
+    static int blackjackMove(Protocol.BlackjackState st, Protocol.BlackjackSeat seat, Protocol.BlackjackHand hand) {
+        List<Integer> cards = new ArrayList<>();
+        for (int c : hand.cards()) cards.add(c);
+        boolean two = hand.size() == 2 && !hand.has(Protocol.BJH_SPLIT_ACES);
+        boolean afford = seat.tokens() >= hand.bet();
+        boolean canSplit = two && afford && seat.hands().size() < Protocol.BJ_MOST_HANDS
+                && Blackjack.value(hand.card(0)) == Blackjack.value(hand.card(1));
+        int[] d = st.dealer();
+        int up = d.length > 0 && Cards.real(d[0]) ? d[0] : Cards.of(Cards.TEN, 0);
+        return switch (Blackjack.advice(cards, up, two && afford, canSplit)) {
+            case Blackjack.STAND -> Protocol.BJ_STAND;
+            case Blackjack.DOUBLE -> Protocol.BJ_DOUBLE;
+            case Blackjack.SPLIT -> Protocol.BJ_SPLIT;
+            default -> Protocol.BJ_HIT;
+        };
+    }
+
+    /** Whether every real player at blackjack table {@code st} is ready for the deal (and there is one). */
+    private boolean realsReady(Protocol.BlackjackState st) {
+        boolean any = false;
+        for (Protocol.BlackjackSeat s : st.seats()) {
+            if (s.has(Protocol.BJS_LEFT) || s.player() == session.myId()) continue;
+            Session.Person p = session.person(s.player());
+            if (p == null || BOTS.contains(p.name)) continue;
+            if (!s.has(Protocol.BJS_DONE)) return false;
+            any = true;
+        }
+        return any;
+    }
+
     /**
      * The slot machines: off to a free one beside a machine a real player plays (the nearest in the same row),
      * then pulling its handle every few seconds - the machine's least a line, now and then twice it, mostly all
@@ -580,6 +760,7 @@ final class Bot implements AutoCloseable {
     private boolean slots(double dt, PlayerState me) {
         if (slotMachine == null) {
             if (cabinet != null || pokerTable != null || wheelTable != null || hockeyTable != null
+                    || blackjackTable != null
                     || (nextSlot -= dt) > 0) return false;
             nextSlot = 1 + random.nextDouble() * 2;
             for (Session.Slot m : session.slots().values()) {
@@ -810,7 +991,7 @@ final class Bot implements AutoCloseable {
     private boolean hockey(double dt, PlayerState me) {
         if (hockeyTable == null) {
             if (cabinet != null || pokerTable != null || wheelTable != null || slotMachine != null
-                    || (nextHockey -= dt) > 0) return false;
+                    || blackjackTable != null || (nextHockey -= dt) > 0) return false;
             nextHockey = 1.5 + random.nextDouble() * 2.5;
             for (Table t : Table.of(world())) {
                 Session.RinkFrame f = session.rinkFrames(t.number()).peekLast();
@@ -1014,6 +1195,14 @@ final class Bot implements AutoCloseable {
     }
 
     /**
+     * Where to walk to, to sit down at blackjack table {@code table}: just behind its free stool nearest (x, z) (a
+     * stool whose player got up while their hands ride the round is not free till it ends).
+     */
+    static double[] blackjackApproach(World w, Protocol.BlackjackState st, World.Usable table, double x, double z) {
+        return approach(w, table, x, z, i -> st != null && st.seat(i) != null);
+    }
+
+    /**
      * Where to walk to, to sit down at slot machine {@code machine}: just behind its stool (in front of the machine,
      * a stool's length further out).
      */
@@ -1049,6 +1238,22 @@ final class Bot implements AutoCloseable {
     private boolean someoneReal(Protocol.TableState st) {
         for (Protocol.TableSeat s : st.seats()) {
             if (s.has(Protocol.SEAT_LEFT) || s.player() == session.myId()) continue;
+            Session.Person p = session.person(s.player());
+            if (p != null && !BOTS.contains(p.name)) return true;
+        }
+        return false;
+    }
+
+    private static int taken(Protocol.BlackjackState st) {
+        int n = 0;
+        for (Protocol.BlackjackSeat s : st.seats()) if (!s.has(Protocol.BJS_LEFT)) n++;
+        return n;
+    }
+
+    /** Whether anyone at blackjack table {@code st} is a real player, not one of the program's bots. */
+    private boolean someoneReal(Protocol.BlackjackState st) {
+        for (Protocol.BlackjackSeat s : st.seats()) {
+            if (s.has(Protocol.BJS_LEFT) || s.player() == session.myId()) continue;
             Session.Person p = session.person(s.player());
             if (p != null && !BOTS.contains(p.name)) return true;
         }
