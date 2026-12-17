@@ -58,8 +58,8 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/air-hockey-watch.png" width="49%" alt="Watching a game of air hockey from the table's side: both players leaning over their ends, a hand on each mallet and the other on the rail, the puck between them, a bot watching from the far side, the score 3 to 2 at the top of the screen with each player's name on their side, the bots' cheers in the chat">
 </p>
 <p align="center">
-  <img src="docs/arcade/blackjack.png" width="49%" alt="BLACKJACK_TURN_ALT">
-  <img src="docs/arcade/blackjack-table.png" width="49%" alt="BLACKJACK_TABLE_ALT">
+  <img src="docs/arcade/blackjack.png" width="49%" alt="Your turn at a blackjack table, from the middle stool: the dealer's nine and the card face down large at the top, your ace and seven large at the bottom with Soft 18 and your bet of 10, the four other players' badges on the felt with their totals and Stands on 17 popping up beside one, everyone's cards and chips on the felt, and the tray: the clock, More time, Hit, Stand, Double +10 and Split">
+  <img src="docs/arcade/blackjack-table.png" width="49%" alt="A blackjack table from behind the dealer while the dealer draws: five players on its stools leaning on the rail, their cards and chips on the felt in front of them, the dealer's cards by the chip rack, the shoe and the discard holder, two stools free">
 </p>
 
 ## Contents
@@ -654,7 +654,7 @@ gone.
 ### Blackjack
 
 <p align="center">
-  <img src="docs/arcade/blackjack-split.png" width="70%" alt="BLACKJACK_SPLIT_ALT">
+  <img src="docs/arcade/blackjack-split.png" width="70%" alt="The end of a round after splitting eights: the dealer's six, ten and two (18) large at the top with the winners named under it, your two hands large at the bottom - the first doubled to 20 and paid +20, the second 18 and a push - each other player's badge on the felt saying what they won or lost, and the tray with your tokens, You won 20, Same bet each round and when the next round opens">
 </p>
 
 The casino's four blackjack tables deal from a six-deck shoe to seven stools
