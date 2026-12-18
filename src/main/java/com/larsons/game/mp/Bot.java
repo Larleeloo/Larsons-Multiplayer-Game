@@ -23,6 +23,9 @@ import com.larsons.game.lobby.Predictor;
 import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Session;
+import com.larsons.game.pinball.Autoplay;
+import com.larsons.game.pinball.Pinball;
+import com.larsons.game.pinball.PinballTable;
 import com.larsons.game.tokens.Match;
 import com.larsons.game.tokens.Unlockables;
 
@@ -56,7 +59,11 @@ import java.util.function.UnaryOperator;
  * round the table to watch it, cheering the goals; and while a real player
  * plays the claw machine, a bot or two comes to watch, cheering a win and
  * groaning at a slip - and now and then, with nobody real near it, a bot has
- * a go or three at it itself (its way: {@link Aim}), for real tokens.
+ * a go or three at it itself (its way: {@link Aim}), for real tokens; and the
+ * same at the pinball tables: a bot or two watches a real player's game over
+ * their shoulder (a cheer for a jackpot or multiball, a groan for a ball gone
+ * down), and with nobody real near one, a bot plays a game or two there itself
+ * ({@link Autoplay}), stepping back between games for a real player who comes up.
  */
 final class Bot implements AutoCloseable {
 
@@ -140,6 +147,18 @@ final class Bot implements AutoCloseable {
     private double nextClaw = 8, clawWait, clawWatch;
     /** The claw as its own inputs since the host's word have moved it (as a player's own game has it). */
     private final Crane clawSeen = new Crane();
+    /**
+     * The pinball table it heads for, plays or watches; whether it is there (at its front, or at the spot it watches
+     * from) and whether it plays; its hands on the flippers; how many games it still means to have and when it asks
+     * for the next; when it next looks for one; how long it watches; the table's events last seen (its cheers).
+     */
+    private PinballTable pinTable;
+    private boolean pinPlays, pinThere;
+    private Autoplay pinHands;
+    private int pinGamesLeft, pinEvents = -1;
+    private double nextPinball = 12, pinWait, pinWatch;
+    /** The table as its own inputs since the host's word have moved it (as a player's own game has it). */
+    private final Pinball pinSeen = new Pinball();
     /** Whether the host's override is on for it ({@code --open=override}: everything it asks to wear shown). */
     boolean overridden;
 
@@ -225,6 +244,11 @@ final class Bot implements AutoCloseable {
         if (crane(dt, me)) {
             want.yaw = (float) yaw;
             want.pitch = (float) (clawThere ? -0.3 : 0);
+            return;
+        }
+        if (pinball(dt, me)) {
+            want.yaw = (float) yaw;
+            want.pitch = (float) (pinThere ? -0.45 : 0);
             return;
         }
         if (cabinets(dt, me) || tables(dt, me) || wheels(dt, me) || slots(dt, me) || blackjack(dt, me)) {
@@ -332,7 +356,7 @@ final class Bot implements AutoCloseable {
     private boolean cabinets(double dt, PlayerState me) {
         if (cabinet == null) {
             if (pokerTable != null || wheelTable != null || slotMachine != null || hockeyTable != null
-                    || blackjackTable != null || claw != null
+                    || blackjackTable != null || claw != null || pinTable != null
                     || (nextLook -= dt) > 0) return false;
             nextLook = 1 + random.nextDouble() * 2;
             for (Session.Cabinet c : session.cabinets().values()) {
@@ -409,7 +433,7 @@ final class Bot implements AutoCloseable {
     private boolean tables(double dt, PlayerState me) {
         if (pokerTable == null) {
             if (cabinet != null || wheelTable != null || slotMachine != null || hockeyTable != null
-                    || blackjackTable != null || claw != null
+                    || blackjackTable != null || claw != null || pinTable != null
                     || (nextTable -= dt) > 0) return false;
             nextTable = 1 + random.nextDouble() * 2;
             for (Session.Table t : session.tables().values()) {
@@ -511,7 +535,7 @@ final class Bot implements AutoCloseable {
     private boolean wheels(double dt, PlayerState me) {
         if (wheelTable == null) {
             if (cabinet != null || pokerTable != null || slotMachine != null || hockeyTable != null
-                    || blackjackTable != null || claw != null
+                    || blackjackTable != null || claw != null || pinTable != null
                     || (nextWheel -= dt) > 0) return false;
             nextWheel = 1 + random.nextDouble() * 2;
             for (Session.Wheel w : session.wheels().values()) {
@@ -623,7 +647,9 @@ final class Bot implements AutoCloseable {
     private boolean blackjack(double dt, PlayerState me) {
         if (blackjackTable == null) {
             if (cabinet != null || pokerTable != null || wheelTable != null || slotMachine != null
-                    || hockeyTable != null || claw != null || (nextBlackjack -= dt) > 0) return false;
+                    || hockeyTable != null || claw != null || pinTable != null || (nextBlackjack -= dt) > 0) {
+                return false;
+            }
             nextBlackjack = 1 + random.nextDouble() * 2;
             for (Session.Blackjack b : session.blackjacks().values()) {
                 Protocol.BlackjackState st = b.state();
@@ -784,7 +810,7 @@ final class Bot implements AutoCloseable {
     private boolean slots(double dt, PlayerState me) {
         if (slotMachine == null) {
             if (cabinet != null || pokerTable != null || wheelTable != null || hockeyTable != null
-                    || blackjackTable != null || claw != null
+                    || blackjackTable != null || claw != null || pinTable != null
                     || (nextSlot -= dt) > 0) return false;
             nextSlot = 1 + random.nextDouble() * 2;
             for (Session.Slot m : session.slots().values()) {
@@ -1015,7 +1041,9 @@ final class Bot implements AutoCloseable {
     private boolean hockey(double dt, PlayerState me) {
         if (hockeyTable == null) {
             if (cabinet != null || pokerTable != null || wheelTable != null || slotMachine != null
-                    || blackjackTable != null || claw != null || (nextHockey -= dt) > 0) return false;
+                    || blackjackTable != null || claw != null || pinTable != null || (nextHockey -= dt) > 0) {
+                return false;
+            }
             nextHockey = 1.5 + random.nextDouble() * 2.5;
             for (Table t : Table.of(world())) {
                 Session.RinkFrame f = session.rinkFrames(t.number()).peekLast();
@@ -1141,7 +1169,9 @@ final class Bot implements AutoCloseable {
     private boolean crane(double dt, PlayerState me) {
         if (claw == null) {
             if (cabinet != null || pokerTable != null || wheelTable != null || slotMachine != null
-                    || hockeyTable != null || blackjackTable != null || (nextClaw -= dt) > 0) return false;
+                    || hockeyTable != null || blackjackTable != null || pinTable != null || (nextClaw -= dt) > 0) {
+                return false;
+            }
             nextClaw = 4 + random.nextDouble() * 6;
             long tokens = session.wallet() == null ? 0 : session.wallet().tokens();
             for (Machine m : Machine.of(world())) {
@@ -1289,10 +1319,15 @@ final class Bot implements AutoCloseable {
 
     /** Whether a real player (not one of the program's bots) stands within {@code r} metres of {@code m}'s controls. */
     private boolean realNear(Machine m, double r) {
+        return realNear(m.stand(), r);
+    }
+
+    /** Whether a real player (not one of the program's bots) stands within {@code r} metres of {@code at}. */
+    private boolean realNear(World.Seat at, double r) {
         for (java.util.Map.Entry<Integer, PlayerState> e : session.others().entrySet()) {
             if (!real(e.getKey())) continue;
             PlayerState st = e.getValue();
-            if (Math.hypot(st.x - m.stand().x(), st.z - m.stand().z()) < r) return true;
+            if (Math.hypot(st.x - at.x(), st.z - at.z()) < r) return true;
         }
         return false;
     }
@@ -1317,6 +1352,194 @@ final class Bot implements AutoCloseable {
         Machine m = Machine.find(Machine.of(w), id);
         if (m == null) return new double[]{0, 0};
         return new double[]{m.stand().x() - m.fx() * 0.25, m.stand().z() - m.fz() * 0.25};
+    }
+
+    private static final String[] PIN_CHEERS = {"jackpot!!", "nice shot", "MULTIBALL", "go go go", "teach me",
+            "that's going on the board"};
+    private static final String[] PIN_GROANS = {"right down the middle", "nooo", "outlane...", "so close", "tilt!? oof"};
+    private static final String[] PIN_OWN = {"JACKPOT", "multiball!", "watch this", "come on, ball", "high score incoming"};
+    /** The pinball tables a bot is heading to, to play (one bot to a table). */
+    private static final Set<String> PINBALLS = ConcurrentHashMap.newKeySet();
+    /** How many bots watch each pinball table. */
+    private static final java.util.Map<String, Integer> PINBALL_WATCHERS = new ConcurrentHashMap<>();
+
+    /**
+     * The pinball tables: off to watch one a real player is playing (over their shoulder: a cheer for a jackpot or
+     * multiball, a groan for a ball gone down), or - now and then, with nobody real near it - to play a game or two at
+     * one itself. True while it is busy with one (walking there, playing or watching).
+     */
+    private boolean pinball(double dt, PlayerState me) {
+        if (pinTable == null) {
+            if (cabinet != null || pokerTable != null || wheelTable != null || slotMachine != null
+                    || hockeyTable != null || blackjackTable != null || claw != null || (nextPinball -= dt) > 0) {
+                return false;
+            }
+            nextPinball = 4 + random.nextDouble() * 6;
+            long tokens = session.wallet() == null ? 0 : session.wallet().tokens();
+            for (PinballTable t : PinballTable.of(world())) {
+                Session.PinballFrame f = session.pinballFrames(t.number()).peekLast();
+                if (f == null) continue;
+                Pinball p = f.pinball();
+                int who = p.player();
+                if (who != 0 && real(who) && p.busy() && random.nextDouble() < 0.4
+                        && PINBALL_WATCHERS.getOrDefault(t.id(), 0) < 2) {
+                    double[] spot = pinballSpot(t);
+                    if (spot == null) continue;
+                    goToPinball(t, false);
+                    PINBALL_WATCHERS.merge(t.id(), 1, Integer::sum);
+                    tx = spot[0];
+                    tz = spot[1];
+                    pinWatch = 30 + random.nextDouble() * 40;
+                    return true;
+                }
+                if (who == 0 && !realNear(t.stand(), 4) && tokens >= 3L * Pinball.PRICE && random.nextDouble() < 0.08
+                        && PINBALLS.add(t.id())) {
+                    goToPinball(t, true);
+                    double[] to = pinballApproach(world(), t.id());
+                    tx = to[0];
+                    tz = to[1];
+                    pinGamesLeft = 1 + random.nextInt(2);
+                    return true;
+                }
+            }
+            return false;
+        }
+        PinballTable t = pinTable;
+        Session.PinballFrame f = session.pinballFrames(t.number()).peekLast();
+        Pinball host = f == null ? null : f.pinball();
+        heading += dt;
+        int who = host == null ? 0 : host.player();
+        if (!pinThere) {
+            // on its way: to the table's front (still free), or to a spot behind the player
+            boolean still = host != null && (pinPlays ? who == 0 || who == session.myId() : who != 0 && real(who));
+            if (!still || heading > 40) return doneWithPinball(2);
+            if (walkTo(dt, me, pinPlays ? 0.4 : 0.5) || heading > 16) {
+                want.moveZ = 0;
+                pinThere = true;
+                heading = 0;
+                if (pinPlays) session.sitDown(t.id());
+            }
+            return true;
+        }
+        want.moveX = 0;
+        want.moveZ = 0;
+        // what has gone on at the table since it last looked: the big moments, the balls gone down
+        int good = 0, bad = 0;
+        if (host != null) {
+            int n = pinEvents < 0 ? 0 : Math.min(4, (host.events() - pinEvents) & 0xFFFF);
+            for (int k = 0; k < n; k++) {
+                int ev = host.lastEvent(k);
+                if (ev == Pinball.EV_JACKPOT || ev == Pinball.EV_MULTIBALL || ev == Pinball.EV_EXTRA) good++;
+                if (ev == Pinball.EV_BALL_OVER || ev == Pinball.EV_TILT) bad++;
+            }
+            pinEvents = host.events();
+        }
+        if (!pinPlays) {
+            // watching: its eyes on the playfield, a cheer for a big moment, a groan for a ball gone; off once the
+            // player is done
+            double cx = t.worldX(0, 0.45, 0), cz = t.worldZ(0, 0.45, 0);
+            yaw += Math.IEEEremainder(Math.atan2(cx - me.x, cz - me.z) - yaw, 2 * Math.PI) * Math.min(1, dt * 4);
+            if (good > 0 && random.nextDouble() < 0.7) want.emote = (random.nextDouble() < 0.8 ? Emote.CHEER : Emote.SURPRISE).id;
+            if (good > 0 && random.nextDouble() < 0.3) session.say(PIN_CHEERS[random.nextInt(PIN_CHEERS.length)]);
+            if (bad > 0 && random.nextDouble() < 0.35) want.emote = (random.nextBoolean() ? Emote.SAD : Emote.SURPRISE).id;
+            if (bad > 0 && random.nextDouble() < 0.12) session.say(PIN_GROANS[random.nextInt(PIN_GROANS.length)]);
+            pinWatch -= dt;
+            boolean playing = host != null && who != 0 && real(who) && host.phase() != Pinball.Phase.IDLE;
+            if (pinWatch <= 0 || !playing && heading > 6) return doneWithPinball(3);
+            if (playing) heading = 0;
+            return true;
+        }
+        // playing: at the front, a game at a time, the flippers worked as Autoplay works them
+        if (host == null || !t.standing(me) || who != session.myId()) {
+            if (heading > 3) return doneWithPinball(4);       // (never stood there - taken? - or sent off)
+            return true;
+        }
+        heading = 0;
+        yaw = me.seatYaw;
+        if (pinHands == null) {
+            pinHands = new Autoplay(random.nextLong(), 0.12 + random.nextDouble() * 0.2, 0.05 + random.nextDouble() * 0.15);
+        }
+        pinSeen.copyFrom(host);
+        Predictor pr = session.predictor();
+        if (pr != null) {
+            int next = pr.nextSeq();
+            for (int seq = Math.max(f.ack() + 1, next - 90); seq - next < 0; seq++) {
+                PlayerInput in = pr.input(seq);
+                if (in != null) pinSeen.replay(in.buttons, in.moveX, in.moveZ);
+            }
+        }
+        if (good > 0 && random.nextDouble() < 0.6) {
+            want.emote = Emote.CHEER.id;
+            if (random.nextDouble() < 0.4) session.say(PIN_OWN[random.nextInt(PIN_OWN.length)]);
+        } else if (bad > 0 && random.nextDouble() < 0.2) {
+            want.emote = Emote.SAD.id;
+        }
+        if (pinSeen.busy()) {
+            want.buttons = pinHands.buttons(pinSeen);
+            return true;
+        }
+        // between games (and a moment after asking for one, while the host starts it): another, or off (done, short
+        // of tokens, or a real player has come up wanting a go)
+        if ((pinWait -= dt) > 0) return true;
+        long tokens = session.wallet() == null ? 0 : session.wallet().tokens();
+        if (pinGamesLeft <= 0 || tokens < Pinball.PRICE || realNear(t.stand(), 3)) {
+            session.getUp();
+            return doneWithPinball(3);
+        }
+        session.pinballPlay(t.id());
+        pinGamesLeft--;
+        pinWait = 3 + random.nextDouble() * 3;
+        return true;
+    }
+
+    private void goToPinball(PinballTable t, boolean plays) {
+        pinTable = t;
+        pinPlays = plays;
+        pinThere = false;
+        pinHands = null;
+        pinEvents = -1;
+        pinWait = 1 + random.nextDouble();
+        heading = 0;
+        stuck = 0;
+        lastDist = Double.MAX_VALUE;
+        walking = false;
+    }
+
+    /** Off from the pinball table (to wander, after {@code wait} seconds or so); false: not busy there now. */
+    private boolean doneWithPinball(double wait) {
+        if (pinTable != null) {
+            if (pinPlays) PINBALLS.remove(pinTable.id());
+            else PINBALL_WATCHERS.computeIfPresent(pinTable.id(), (k, n) -> n <= 1 ? null : n - 1);
+        }
+        pinTable = null;
+        pinThere = false;
+        pinHands = null;
+        nextPinball = 15 + random.nextDouble() * 20;
+        this.wait = wait + random.nextDouble() * 2;
+        return false;
+    }
+
+    /**
+     * A spot to watch pinball table {@code t} from: behind its player, over a shoulder (a step back from where they
+     * stand, a little to one side), clear of anything there; null when there is none.
+     */
+    private double[] pinballSpot(PinballTable t) {
+        World w = world();
+        double back = t.ahead(t.stand().x(), t.stand().z());
+        for (int tries = 0; tries < 12; tries++) {
+            double side = random.nextBoolean() ? 1 : -1;
+            double u = side * (0.3 + random.nextDouble() * 0.3), a = back - 0.6 - random.nextDouble() * 0.4;
+            double x = t.x() - t.fz() * u + t.fx() * a, z = t.z() + t.fx() * u + t.fz() * a;
+            if (clear(w, x, z)) return new double[]{x, z};
+        }
+        return null;
+    }
+
+    /** Where to walk to, to play pinball table {@code id}: just behind where its player stands. */
+    static double[] pinballApproach(World w, String id) {
+        PinballTable t = PinballTable.find(PinballTable.of(w), id);
+        if (t == null) return new double[]{0, 0};
+        return new double[]{t.stand().x() - t.fx() * 0.25, t.stand().z() - t.fz() * 0.25};
     }
 
     private void goToHockey(Table t, boolean plays) {
@@ -1519,6 +1742,7 @@ final class Bot implements AutoCloseable {
         // (what it was heading for let go, so that another bot - in this lobby or the next one - may go for it)
         if (claw != null) doneWithClaw(0);
         if (hockeyTable != null) doneWithHockey(0);
+        if (pinTable != null) doneWithPinball(0);
         if (session != null) session.close();
         BOTS.remove(name);
     }

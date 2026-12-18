@@ -4,9 +4,12 @@ import com.larsons.game.crane.Crane;
 import com.larsons.game.hockey.Rink;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
+import com.larsons.game.pinball.Pinball;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What the host and the players say to each other.
@@ -53,6 +56,13 @@ import java.util.List;
  * host and everyone round it sees the same pile. The host decides what the claw takes hold of and keeps, and pays
  * what goes down the chute.
  *
+ * <p><b>Pinball.</b> As at the claw machine: a player steps up to a table (stood at its front) and pays for a game
+ * ({@link #C_PINBALL}); their inputs then work the flippers, the plunger and the nudges, one tick of the table for
+ * each, and the snapshots carry each table while a game is on ({@code pinball/Pinball}: the balls, the flippers, the
+ * score and the lights), so the player plays their own flippers ahead of the host and everyone round it sees the
+ * same ball. The host pays each game's score in tickets as it ends, and keeps every table's high scores
+ * ({@link #S_PINBALL_SCORES}).
+ *
  * <p><b>Cosmetics.</b> A player asks to unlock something at the prize counter
  * ({@code tokens/Unlockables}); the host takes the tickets, keeps it with the
  * account and tells the player all they own. A look shows what its player
@@ -85,7 +95,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 12;
+    public static final int VERSION = 13;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -116,9 +126,12 @@ public final class Protocol {
     // --- UDP (both ways)
     public static final int U_HELLO = 40, U_HELLO_ACK = 41, U_INPUTS = 42, U_SNAPSHOT = 43;
     // --- TCP, past the UDP ones (20 to 39 are all taken): host to player, player to host, host to player
-    public static final int S_SLOT = 44, C_BLACKJACK = 45, S_BLACKJACK = 46, C_CRANE = 47;
+    public static final int S_SLOT = 44, C_BLACKJACK = 45, S_BLACKJACK = 46, C_CRANE = 47, C_PINBALL = 48,
+            S_PINBALL_SCORES = 49;
     /** What a player asks a claw machine ({@link #C_CRANE}): a play (the tokens taken as it starts). */
     public static final int CRANE_PLAY = 1;
+    /** What a player asks a pinball table ({@link #C_PINBALL}): a game (the tokens taken as it starts). */
+    public static final int PINBALL_PLAY = 1;
 
     /** Who sent a chat line: a player's id, or the host itself. */
     public static final int FROM_HOST = 0;
@@ -924,18 +937,29 @@ public final class Protocol {
         }
     }
 
-    public record Snapshot(int tick, int ack, List<Entry> players, List<Hockey> hockey, List<ClawMachine> cranes) {
+    /**
+     * A pinball table in a snapshot: its number among the room's ({@code pinball/PinballTable#of}), as the host has
+     * it. A snapshot leaves out a table with no game on most of the time (it stands as the last one had it).
+     */
+    public record Pin(int table, Pinball pinball) {}
+
+    public record Snapshot(int tick, int ack, List<Entry> players, List<Hockey> hockey, List<ClawMachine> cranes,
+                           List<Pin> pinballs) {
         public Snapshot(int tick, int ack, List<Entry> players) {
-            this(tick, ack, players, List.of(), List.of());
+            this(tick, ack, players, List.of(), List.of(), List.of());
         }
 
         public Snapshot(int tick, int ack, List<Entry> players, List<Hockey> hockey) {
-            this(tick, ack, players, hockey, List.of());
+            this(tick, ack, players, hockey, List.of(), List.of());
+        }
+
+        public Snapshot(int tick, int ack, List<Entry> players, List<Hockey> hockey, List<ClawMachine> cranes) {
+            this(tick, ack, players, hockey, cranes, List.of());
         }
 
         public void write(Wire.Writer w) {
             w.i32(tick).i32(ack);
-            writeEntries(w, players, hockey, cranes);
+            writeEntries(w, players, hockey, cranes, pinballs);
         }
 
         public static Snapshot read(Wire.Reader r) {
@@ -961,11 +985,19 @@ public final class Protocol {
                     cranes.add(new ClawMachine(number, c, !c.kept()));
                 }
             }
-            return new Snapshot(tick, ack, list, tables, cranes);
+            List<Pin> pins = List.of();
+            if (r.remaining() > 0) {
+                int k = r.u8();
+                if (k > 8) throw new Wire.Malformed("too many pinball tables");
+                pins = new ArrayList<>(k);
+                for (int i = 0; i < k; i++) pins.add(new Pin(r.u8(), Pinball.read(r)));
+            }
+            return new Snapshot(tick, ack, list, tables, cranes, pins);
         }
     }
 
-    private static void writeEntries(Wire.Writer w, List<Entry> players, List<Hockey> hockey, List<ClawMachine> cranes) {
+    private static void writeEntries(Wire.Writer w, List<Entry> players, List<Hockey> hockey, List<ClawMachine> cranes,
+                                     List<Pin> pins) {
         w.u8(players.size());
         for (Entry e : players) {
             w.u8(e.id);
@@ -976,11 +1008,17 @@ public final class Protocol {
             w.u8(h.table());
             h.rink().write(w);
         }
-        if (cranes.isEmpty()) return;
+        if (cranes.isEmpty() && pins.isEmpty()) return;
         w.u8(cranes.size());
         for (ClawMachine c : cranes) {
             w.u8(c.machine());
             c.crane().write(w, c.plush());
+        }
+        if (pins.isEmpty()) return;
+        w.u8(pins.size());
+        for (Pin p : pins) {
+            w.u8(p.table());
+            p.pinball().write(w);
         }
     }
 
@@ -1011,15 +1049,67 @@ public final class Protocol {
 
     /** The same, with the claw machines too. */
     public static byte[] snapshotEntries(List<Entry> players, List<Hockey> hockey, List<ClawMachine> cranes) {
+        return snapshotEntries(players, hockey, cranes, List.of());
+    }
+
+    /** The same, with the pinball tables too. */
+    public static byte[] snapshotEntries(List<Entry> players, List<Hockey> hockey, List<ClawMachine> cranes,
+                                         List<Pin> pins) {
         Wire.Writer w = new Wire.Writer(8 + players.size() * (1 + PlayerState.BYTES) + hockey.size() * (1 + Rink.BYTES)
-                + cranes.size() * (1 + Crane.bytes(Crane.SLOTS)));
-        writeEntries(w, players, hockey, cranes);
+                + cranes.size() * (1 + Crane.bytes(Crane.SLOTS)) + pins.size() * (1 + Pinball.MOST_BYTES));
+        writeEntries(w, players, hockey, cranes, pins);
         return w.toBytes();
     }
 
     /** A player's ask of claw machine {@code id}: {@link #CRANE_PLAY}. */
     public static byte[] crane(String id, int action) {
         return frame(C_CRANE, new Wire.Writer(72).str(id, 64).u8(action));
+    }
+
+    /** A player's ask of pinball table {@code id}: {@link #PINBALL_PLAY}. */
+    public static byte[] pinball(String id, int action) {
+        return frame(C_PINBALL, new Wire.Writer(72).str(id, 64).u8(action));
+    }
+
+    /** A pinball table's high scores, best first: who and how many points ({@code pinball/Pinball}'s score). */
+    public record HighScore(String name, int score) {}
+
+    /** The longest list of high scores a table keeps. */
+    public static final int HIGH_SCORES = 5;
+
+    /**
+     * Every pinball table's high scores ({@link #S_PINBALL_SCORES}): sent to a player as they come in, and to
+     * everyone whenever one changes.
+     */
+    public record PinballScores(Map<String, List<HighScore>> tables) {
+        public byte[] encode() {
+            Wire.Writer w = new Wire.Writer(64 + tables.size() * HIGH_SCORES * 40).u8(Math.min(16, tables.size()));
+            int n = 0;
+            for (var e : tables.entrySet()) {
+                if (n++ >= 16) break;
+                w.str(e.getKey(), 64);
+                List<HighScore> list = e.getValue();
+                int k = Math.min(HIGH_SCORES, list.size());
+                w.u8(k);
+                for (int i = 0; i < k; i++) w.str(list.get(i).name(), MAX_NAME * 4).i32(list.get(i).score());
+            }
+            return frame(S_PINBALL_SCORES, w);
+        }
+
+        public static PinballScores decode(Wire.Reader r) {
+            int n = r.u8();
+            if (n > 16) throw new Wire.Malformed("too many pinball tables");
+            Map<String, List<HighScore>> tables = new LinkedHashMap<>();
+            for (int i = 0; i < n; i++) {
+                String id = r.str(64);
+                int k = r.u8();
+                if (k > HIGH_SCORES) throw new Wire.Malformed("too many high scores");
+                List<HighScore> list = new ArrayList<>(k);
+                for (int j = 0; j < k; j++) list.add(new HighScore(r.str(MAX_NAME * 4), Math.max(0, r.i32())));
+                tables.put(id, List.copyOf(list));
+            }
+            return new PinballScores(tables);
+        }
     }
 
     // ------------------------------------------------------------------ small messages

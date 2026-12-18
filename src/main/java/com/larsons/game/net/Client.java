@@ -48,7 +48,7 @@ public final class Client implements AutoCloseable {
     /** Something that happened, for the game's thread. */
     public sealed interface Event permits Welcomed, Joined, Left, Look, Chat, Pings, Snap, Ended, SignInAsked,
             SignInFailed, WalletChanged, MatchChanged, UnlocksChanged, PetActed, JukeboxChanged, JukeboxListed,
-            TableChanged, WheelChanged, SlotChanged, BlackjackChanged {}
+            TableChanged, WheelChanged, SlotChanged, BlackjackChanged, PinballScoresChanged {}
 
     /** A casino table changed (as this player is told it), and when it was heard ({@link System#nanoTime}). */
     public record TableChanged(Protocol.TableState state, long received) implements Event {}
@@ -61,6 +61,9 @@ public final class Client implements AutoCloseable {
 
     /** A blackjack table changed, and when it was heard ({@link System#nanoTime}). */
     public record BlackjackChanged(Protocol.BlackjackState state, long received) implements Event {}
+
+    /** The pinball tables' high scores (all of them, as they stand now). */
+    public record PinballScoresChanged(Protocol.PinballScores scores) implements Event {}
 
     /** What the jukebox plays and what waits changed, and when it was heard ({@link System#nanoTime}). */
     public record JukeboxChanged(Protocol.JukeboxState state, long received) implements Event {}
@@ -259,6 +262,7 @@ public final class Client implements AutoCloseable {
                 case Protocol.S_SLOT -> events.add(new SlotChanged(Protocol.SlotState.decode(r), System.nanoTime()));
                 case Protocol.S_BLACKJACK -> events.add(new BlackjackChanged(Protocol.BlackjackState.decode(r),
                         System.nanoTime()));
+                case Protocol.S_PINBALL_SCORES -> events.add(new PinballScoresChanged(Protocol.PinballScores.decode(r)));
                 case Protocol.S_UNLOCKS -> events.add(new UnlocksChanged(Protocol.Unlocks.decode(r)));
                 case Protocol.S_PET -> events.add(new PetActed(Protocol.PetAction.decode(r)));
                 case Protocol.S_JUKEBOX -> events.add(new JukeboxChanged(Protocol.JukeboxState.decode(r),
@@ -516,6 +520,12 @@ public final class Client implements AutoCloseable {
     public void crane(String id, int action) {
         Link l = link;
         if (l != null && status == Status.IN) l.send(Protocol.crane(id, action));
+    }
+
+    /** Ask pinball table {@code id} for a game ({@link Protocol#PINBALL_PLAY}). */
+    public void pinball(String id, int action) {
+        Link l = link;
+        if (l != null && status == Status.IN) l.send(Protocol.pinball(id, action));
     }
 
     public void wager(long tokens) {

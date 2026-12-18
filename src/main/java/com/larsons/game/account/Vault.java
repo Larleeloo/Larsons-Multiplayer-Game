@@ -74,7 +74,15 @@ public final class Vault {
     private final Map<String, Account> accounts = new LinkedHashMap<>();
     private final List<Ban> bans = new ArrayList<>();
     private final Map<String, Object> unknown = new LinkedHashMap<>();
+    /** Each pinball table's high scores (by its id), best first. */
+    private final Map<String, List<HighScore>> pinball = new LinkedHashMap<>();
     private String writtenBy = GameVersion.NUMBER;
+
+    /** A high score on a pinball table: who (the account's name), how many points, and when (an instant). */
+    public record HighScore(String name, int score, String when) {}
+
+    /** The most high scores a pinball table keeps. */
+    public static final int HIGH_SCORES = 5;
 
     private Vault(Path folder, SecretKey key) {
         this.folder = folder;
@@ -183,6 +191,40 @@ public final class Vault {
         return null;
     }
 
+    // ------------------------------------------------------------------ the pinball tables' high scores
+
+    /** Pinball table {@code table}'s high scores, best first (empty: none yet). */
+    public List<HighScore> highScores(String table) {
+        return pinball.getOrDefault(table, List.of());
+    }
+
+    /** Every pinball table's high scores, by table. */
+    public Map<String, List<HighScore>> highScores() {
+        return Collections.unmodifiableMap(pinball);
+    }
+
+    /**
+     * A game of {@code score} by {@code name} on pinball table {@code table}: its place among the table's high scores
+     * (1: the best), kept; 0 when it is not among them (or scored nothing). A player is on a table's list once, with
+     * their best.
+     */
+    public int highScore(String table, String name, int score, String when) {
+        if (score <= 0 || name == null || name.isBlank()) return 0;
+        List<HighScore> list = new ArrayList<>(highScores(table));
+        String key = Account.key(name);
+        for (HighScore h : list) {
+            if (Account.key(h.name()).equals(key) && h.score() >= score) return 0;
+        }
+        list.removeIf(h -> Account.key(h.name()).equals(key));
+        int place = 0;
+        while (place < list.size() && list.get(place).score() >= score) place++;
+        if (place >= HIGH_SCORES) return 0;
+        list.add(place, new HighScore(name, score, when));
+        while (list.size() > HIGH_SCORES) list.remove(list.size() - 1);
+        pinball.put(table, List.copyOf(list));
+        return place + 1;
+    }
+
     // ------------------------------------------------------------------ the bots' PINs
 
     /**
@@ -237,6 +279,21 @@ public final class Vault {
             bl.add(m);
         }
         j.put("bans", bl);
+        if (!pinball.isEmpty()) {
+            Map<String, Object> pm = new LinkedHashMap<>();
+            for (var e : pinball.entrySet()) {
+                List<Object> hl = new ArrayList<>();
+                for (HighScore h : e.getValue()) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("name", h.name());
+                    m.put("score", h.score());
+                    m.put("when", h.when());
+                    hl.add(m);
+                }
+                pm.put(e.getKey(), hl);
+            }
+            j.put("pinball", pm);
+        }
         return Json.stringify(j);
     }
 
@@ -273,6 +330,23 @@ public final class Vault {
                         Json.str(m, "when", "")));
             }
         }
+        if (j.get("pinball") instanceof Map<?, ?> pm) {
+            for (var e : pm.entrySet()) {
+                if (!(e.getKey() instanceof String table) || !(e.getValue() instanceof List<?> hl)) continue;
+                List<HighScore> list = new ArrayList<>();
+                for (Object o : hl) {
+                    if (!(o instanceof Map<?, ?>)) continue;
+                    Map<String, Object> m = Json.asObject(o);
+                    String name = Json.str(m, "name", null);
+                    double score = Json.num(m, "score", 0);
+                    if (name == null || !(score >= 1) || score > Integer.MAX_VALUE) continue;
+                    list.add(new HighScore(name, (int) score, Json.str(m, "when", "")));
+                }
+                list.sort((a, b) -> Integer.compare(b.score(), a.score()));
+                if (list.size() > HIGH_SCORES) list = list.subList(0, HIGH_SCORES);
+                if (!list.isEmpty()) pinball.put(table, List.copyOf(list));
+            }
+        }
         for (var e : j.entrySet()) if (!KEYS.contains(e.getKey())) unknown.put(e.getKey(), e.getValue());
     }
 
@@ -302,7 +376,7 @@ public final class Vault {
         return c.doFinal(sealed, 4 + NONCE, sealed.length - 4 - NONCE);
     }
 
-    private static final Set<String> KEYS = Set.of("format", "game", "saved", "accounts", "bans");
+    private static final Set<String> KEYS = Set.of("format", "game", "saved", "accounts", "bans", "pinball");
 
     private static byte[] header() {
         return new byte[]{MAGIC[0], MAGIC[1], MAGIC[2], (byte) FORMAT};
