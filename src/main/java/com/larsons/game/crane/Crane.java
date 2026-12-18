@@ -547,7 +547,10 @@ public final class Crane {
         quantizePlush();
     }
 
-    /** {@code p} to drop into the pit: somewhere over it clear of the chute's corner (right of it: {@code right}), turned any way. */
+    /**
+     * {@code p} to drop into the pit: somewhere over it clear of the chute's corner (right of it: {@code right}), turned
+     * mostly toward the player (as a machine is stocked: a plush's face is what sells a play).
+     */
     private static void drop(Plush p, RandomGenerator random, boolean right) {
         double r = p.kind.radius;
         do {
@@ -555,7 +558,7 @@ public final class Crane {
                     : -PIT_U + r + random.nextDouble() * (2 * (PIT_U - r));
             p.w = -PIT_W + r + random.nextDouble() * (2 * (PIT_W - r));
         } while (p.u < CHUTE_U + r + 0.03 && p.w < CHUTE_W + r + 0.03);
-        p.yaw = random.nextDouble() * 2 * Math.PI;
+        p.yaw = (random.nextDouble() - 0.5) * 2.6;
         p.state = Plush.State.FALL;
         spin(p, random, 1);
     }
