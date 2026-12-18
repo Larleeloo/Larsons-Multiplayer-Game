@@ -9,6 +9,82 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.15.0
+
+**Pinball: the arcade's three pinball tables are played, a player at a
+table, a whole game of three balls - and everyone sees the same ball.**
+
+- **Stepping up.** Walk up to a pinball table - Neon Nights, Star Voyager or
+  Hot Rod - and press **E** (or **X**): you stand at its front, a hand on
+  each flipper button, everyone sees you there, and the view looks down the
+  playfield from its foot to the score lit on the backbox. The plaque at the
+  top right has **Step back**; between games, along the foot, are the
+  table's high scores, what a game is and brings, your tokens and **Play**
+  (**Space** or **E**, **A** or **X**). **V** (or **Y**) looks closer over
+  the playfield, and back. One player a table: anyone else who walks up is
+  told who is playing, and can watch.
+- **A game** is 5 tokens, taken as it starts, and three balls. Hold
+  **Space** or **Down** (**A**, or the left stick drawn back) to pull the
+  plunger back, and let go to launch the ball round the arch. The flippers
+  are **Left Shift** or **Z** and **Right Shift** or **/** (the arrow keys
+  and the mouse buttons too; **LB** or **LT** and **RB** or **RT**). **A**,
+  **D** and **W** (the left stick pushed) nudge the table - a nudge within a
+  second of the last is a warning, and the third warning tilts it: the
+  flippers go dead and the ball is lost, its bonus with it.
+- **The playfield**: three pop bumpers, two slingshots, three top lanes (all
+  three put the bonus multiplier up, to 5x; the flippers move the lit lanes
+  round), the skill shot (a launch straight into the lane lit then,
+  25,000), three drop targets (all down, they light the lock at the saucer:
+  lock a ball there, knock them down again and it is **multiball**, two
+  balls at once, with the **jackpot** lit - 100,000, and 50,000 more each
+  time it is shot), three standups, the saucer (where every third bank of
+  targets lights the **extra ball** too), inlanes and outlanes, and the
+  ball save: a ball lost in its first eight seconds is given back. After
+  each ball its bonus, times the multiplier, is counted onto the score.
+- **What it pays**: a ticket for every 3,000 points of a game's score -
+  about ten tickets a token on the whole. Each table keeps its five best
+  scores, one a player (their best), with the host's accounts, shown on the
+  table's deck between games; the host tells the lobby when someone sets a
+  table's high score over 100,000, and a new best on a table counts as a
+  win on the account.
+- **The host plays the tables**, so every screen shows the same game: it
+  moves the balls by the player's flipper buttons, plunger and nudges, which
+  ride with their inputs, with nothing random and no clock read - so the
+  player's own game plays their buttons on from the host's newest word, and
+  their flippers answer the moment they press. Everyone else sees the
+  host's table a moment late.
+- **Stepping back** in a game (it asks again first) ends it there, its score
+  paid as it stands; so do leaving the lobby and the host closing it.
+  **Esc** in a game opens the menu, the game going on under it; between
+  games it steps back.
+- **Watching.** While someone is playing, **E** at their table watches over
+  their shoulder; **E**, **Esc** or a step is back to your own eyes.
+- **Bots** (`--bots=N`) play a game or two at a table now and then when no
+  real player is near it, give way between games when one comes up, and
+  come over to watch a real player's game, cheering a jackpot or multiball
+  and groaning at a ball gone down.
+- **Sounds**: the flippers, the bumpers, slingshots, targets and lanes, the
+  launch, the saucer, the lock, multiball, the jackpot, the extra ball, the
+  drain, the bonus counted, the warning, the tilt and the game over, in
+  `assets/sounds/pinball/` (placeholders made by `tools/sounds/pinball.py`,
+  to be swapped for real ones), set by **Settings > Sound > Games in the
+  room**.
+- **Made by hand in 3D-Modeling**: the three tables remade to be played -
+  each cabinet on its legs with its lockdown bar, coin door and backbox, its
+  playfield, sides and backglass painted in its theme
+  (`textures/arcade_pinball_<n>.jpg` and `arcade_pinball_<n>_cab.jpg`, made
+  by `pinball_art.py`), and the playfield's walls, posts, lanes, slingshots,
+  bumpers, saucer, apron and glass, built from the same measures as the
+  game's playfield (`pinball_layout.py`, `arcade_room.py`,
+  `arcade_room.glb`); and the ball, a flipper, the plunger and its spring, a
+  bumper's cap, the targets, the lamp inserts and an arrow
+  (`poker_props.glb`, `casino_props.py`, `pinball_props.py`).
+- `--open=pinball` (`pinball:N`, `+play`): walking to a pinball table and
+  stepping up to it; with `play`, a game after another, played a bot's way.
+  `--open=watchpinball` (`watchpinball:N`) watches one over its player's
+  shoulder.
+- A lobby's host and players need 0.15.0 together: share a new zip.
+
 ## 0.14.0
 
 **The skill crane: the arcade's claw machine is played, a player at a time,

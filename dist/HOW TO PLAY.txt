@@ -265,8 +265,23 @@ THE ARCADE
   "Tokens, tickets and prizes" above).
 - The token machine tells you your tokens, the prize counter your
   tickets and prizes.
-- The snack machine, the claw machine, the pinball tables and the air
-  hockey table are there to look at for now.
+- The air hockey table: walk up and press E (X) to take an end, and play
+  whoever takes the other, first to seven goals. The mallet follows the
+  mouse (the left stick). With both ends taken, E (X) watches the game.
+- The claw machine (SKILL CRANE): walk up and press E (X). A play is 5
+  tokens: W A S D (the left stick) steer the claw for twenty seconds, Space
+  or E (A or X) drops it. A plush down the chute brings tickets and a prize.
+- The pinball tables: walk up and press E (X). A game is 5 tokens and three
+  balls, and brings a ticket for every 3,000 points.
+    Left Shift or Z        left flipper  (controller: LB or LT)
+    Right Shift or /       right flipper (controller: RB or RT)
+    Space (hold, let go)   the plunger   (controller: A)
+    A, D, W                nudge the table (the left stick) - too often
+                           and it tilts
+    V                      closer over the playfield (controller: Y)
+  Each table keeps its five best scores. With someone else playing, E (X)
+  watches over their shoulder.
+- The snack machine drops a treat for a puppy or a kitten.
 - The jukebox, behind the dance floor: walk up and press E (X) to put a
   song on (1 token) or to skip the one playing (1 token). Everyone in the
   lobby hears it.
