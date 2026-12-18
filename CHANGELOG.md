@@ -79,8 +79,9 @@ table, a whole game of three balls - and everyone sees the same ball.**
   `arcade_room.glb`); and the ball, a flipper, the plunger and its spring, a
   bumper's cap, the targets, the lamp inserts and an arrow
   (`poker_props.glb`, `casino_props.py`, `pinball_props.py`).
-- `--open=pinball` (`pinball:N`, `+play`): walking to a pinball table and
-  stepping up to it; with `play`, a game after another, played a bot's way.
+- `--open=pinball` (`pinball:N`, `+play`, `+close`): walking to a pinball
+  table and stepping up to it; with `play`, a game after another, played a
+  bot's way; with `close`, the view closer over the playfield.
   `--open=watchpinball` (`watchpinball:N`) watches one over its player's
   shoulder.
 - A lobby's host and players need 0.15.0 together: share a new zip.

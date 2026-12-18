@@ -52,6 +52,8 @@ final class PinballPanel {
     private static final double NEWS = 1.8, OVER = 5;
     /** The least and most vertical field of view at the table (the whole playfield in sight). */
     private static final double LEAST_FOV_Y = Math.toRadians(44), MOST_FOV_Y = Math.toRadians(70);
+    /** The close view: how far down the screen the playfield's foot is, and how far up the top of its arch (-1..1). */
+    private static final double CLOSE_FOOT = 0.92, CLOSE_TOP = 0.70;
 
     private final Arcade arcade;
     private final Ui ui;
@@ -208,12 +210,29 @@ final class PinballPanel {
         double[] foot = {t.worldX(PinballProps.CAB_MID, -0.11, 0), t.worldY(-0.11, 0), t.worldZ(PinballProps.CAB_MID, -0.11, 0)};
         double ax = t.x() - t.fz() * PinballProps.CAB_MID + t.fx() * PinballProps.HEAD_ALONG;
         double az = t.z() + t.fx() * PinballProps.CAB_MID + t.fz() * PinballProps.HEAD_ALONG;
-        double[] head = {ax, t.y() + PinballProps.SCORE_RISE + (close ? -0.12 : 0.05), az};
+        double[] head = close
+                ? new double[]{t.worldX(PinballProps.CAB_MID, Playfield.LENGTH, 0), t.worldY(Playfield.LENGTH, 0),
+                        t.worldZ(PinballProps.CAB_MID, Playfield.LENGTH, 0)}
+                : new double[]{ax, t.y() + PinballProps.SCORE_RISE + 0.05, az};
         double down0 = Math.atan2(ey - foot[1], Math.hypot(foot[0] - ex, foot[2] - ez));
         double down1 = Math.atan2(ey - head[1], Math.hypot(head[0] - ex, head[2] - ez));
         double fov = Math.max(LEAST_FOV_Y, Math.min(MOST_FOV_Y, (down0 - down1) * 1.12));
         if (third) fov = Math.max(fov, Math.min(fovY, MOST_FOV_Y));
         double pitch = -(down0 + down1) / 2;
+        if (close) {
+            // closer: the foot near the bottom of the screen and the top of the arch clear of the score over it
+            // (how far down to look: where both fit the same field of view, found by halving)
+            double lo = down1, hi = down0;
+            for (int i = 0; i < 40; i++) {
+                double d = (lo + hi) / 2;
+                double t0 = Math.tan(down0 - d) / CLOSE_FOOT, t1 = Math.tan(d - down1) / CLOSE_TOP;
+                if (t0 > t1) lo = d;
+                else hi = d;
+            }
+            double d = (lo + hi) / 2;
+            pitch = -d;
+            fov = Math.max(LEAST_FOV_Y, Math.min(MOST_FOV_Y, 2 * Math.atan(Math.tan(down0 - d) / CLOSE_FOOT)));
+        }
         double mx = (foot[0] + head[0]) / 2, mz = (foot[2] + head[2]) / 2;
         double yaw = Math.atan2(mx - ex, mz - ez);
         return new double[]{ex, ey, ez, yaw, pitch, fov};

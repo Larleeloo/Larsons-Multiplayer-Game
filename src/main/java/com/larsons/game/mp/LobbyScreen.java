@@ -136,6 +136,8 @@ final class LobbyScreen extends Screen {
      */
     private String holdTable;
     private int tableAuto;
+    /** --open=pinball+close: the view closer over the playfield as the player steps up to a pinball table. */
+    private boolean closePinball;
     private double tableBest = Double.MAX_VALUE, tableStuck;
     private final Paths.Follow tableWay = new Paths.Follow();
     private double pettingAgain = 2.5;
@@ -582,6 +584,7 @@ final class LobbyScreen extends Screen {
             if (pt != null) {
                 pinballPanel = new PinballPanel(arcade, pt.id(), pt.label(), pinballView);
                 if (tableAuto > 1) pinballPanel.autoPlay();
+                if (closePinball) pinballPanel.toggleView();
             }
         }
     }
@@ -678,6 +681,7 @@ final class LobbyScreen extends Screen {
             steppedBack = false;
             pinballPanel = new PinballPanel(arcade, u.id(), u.label(), pinballView);
             if (tableAuto > 1) pinballPanel.autoPlay();
+            if (closePinball) pinballPanel.toggleView();
             return;
         }
         if (Machine.KIND.equals(u.kind())) {
@@ -807,7 +811,7 @@ final class LobbyScreen extends Screen {
     }
 
     /**
-     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|casino|petting|treat|petcam|cabinet|poker|roulette|blackjack|slots|hockey|watch|crane|watchcrane|pinball|watchpinball|ready|play|override|prizes|jukebox}
+     * {@code --open=pause|chat|wheel|players|orbit|crouch|down|walk|run|casino|petting|treat|petcam|cabinet|poker|roulette|blackjack|slots|hockey|watch|crane|watchcrane|pinball|watchpinball|ready|play|close|override|prizes|jukebox}
      * (several joined by {@code +}): that menu up from the start; orbit: the player seen from in front; crouch:
      * crouching; walk, run: going round in a wide circle (a pet following); casino: walking through the doorway
      * into the casino and a few metres on (with walk: walking, not running); petting: petting their own pet now and then
@@ -824,7 +828,8 @@ final class LobbyScreen extends Screen {
      * game); watch: watching the air hockey table from its side; crane: walking to the claw machine and stepping
      * up to its controls (with play: playing it by itself, a bot's way, one play after another); watchcrane:
      * watching the claw machine from its side; pinball ({@code pinball:N}): walking to the first pinball table (the
-     * N-th) and stepping up to it (with play: playing by itself, a bot's way, one game after another); watchpinball
+     * N-th) and stepping up to it (with play: playing by itself, a bot's way, one game after another; with close: the
+     * view closer over the playfield, as V); watchpinball
      * ({@code watchpinball:N}): watching the first pinball table (the N-th) over its player's shoulder;
      * {@code wheel:N}: the emote wheel pointing at its N-th emote; override: the host's override on
      * (1025); {@code prizes:<kind>:<n>}: the prize counter open at the n-th thing of a kind (from 0), and
@@ -891,6 +896,7 @@ final class LobbyScreen extends Screen {
             case "watchcrane" -> watching = "claw";
             case "pinball" -> holdTable = "pinball_1";
             case "watchpinball" -> watching = "pinball_1";
+            case "close" -> closePinball = true;
             case "jukebox" -> openJukebox();
             default -> {
                 if (what.startsWith("gift:") && arcade.server() != null && arcade.session() != null) {
@@ -1214,9 +1220,12 @@ final class LobbyScreen extends Screen {
                 // air hockey table, standing at its end, its hand on the mallet
                 stage.place(mine.x(), mine.y(), mine.z(), Avatar.REACH,
                         () -> mine.draw(stage.renderer(), p -> !Avatar.headPart(p), 1));
+            } else if (pinballClose && fixed == null) {
+                // (closer over a pinball table's playfield: the body left out - the camera is over its arms and
+                // in front of its head, and even seen through it would cover the flippers)
             } else if ((hockeyAt != null || craneAt != null && !craneSide || pinballAt != null) && fixed == null) {
-                // (from behind at the air hockey table, a claw machine or a pinball table - or over the playfield:
-                // the body seen through, the game not hidden by it)
+                // (from behind at the air hockey table, a claw machine or a pinball table: the body seen through,
+                // the game not hidden by it)
                 stage.place(mine.x(), mine.y(), mine.z(), Avatar.REACH, () -> mine.draw(stage.renderer(), null, 0.45f));
             } else if (firstPerson) {
                 // the body under the eyes, a little behind them, without its head: as far behind as its

@@ -67,8 +67,8 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/claw-machine-win.png" width="49%" alt="A win at the skill crane: the claw open over the chute, You won! A Puppy plush, +100 tickets, +1 prize in the middle of the screen, and the host's note along the foot: You won a Puppy plush from Skill crane: 100 tickets and a prize!">
 </p>
 <p align="center">
-  <img src="docs/arcade/pinball.png" width="49%" alt="Playing Neon Nights in first person: the playfield down from its foot, its pink and purple sunset art under the three pop bumpers, the ball on its way up past the slingshots, both flippers at the foot, the hands on the cabinet's sides, the score and Ball 1 of 3 with its bonus at the top of the screen, the table's plaque with Step back at the top right and the flipper, plunger and nudge keys along the foot">
-  <img src="docs/arcade/pinball-tables.png" width="49%" alt="The arcade's three pinball tables from the floor - Neon Nights, Star Voyager and Hot Rod - their backglasses lit, a player at the first one with the score on its backbox, a bot standing behind them watching">
+  <img src="docs/arcade/pinball.png" width="49%" alt="Playing Neon Nights in first person: the playfield down from its foot, its pink and purple sunset under the three pop bumpers, the ball by the right inlane, both flippers at the foot, the hands on the cabinet's sides, the score 18,200 and Ball 1 of 3 with its bonus at the top of the screen, the table's plaque with Step back at the top right, the flipper, plunger and nudge keys along the foot, Star Voyager beside it">
+  <img src="docs/arcade/pinball-tables.png" width="49%" alt="A player at Neon Nights seen from the arcade's floor, their hands on the cabinet, a bot in headphones watching over their shoulder and another standing by, the backbox lit with the score 38100 and ball 3, Star Voyager and Hot Rod beside it">
 </p>
 <p align="center">
   <img src="docs/arcade/blackjack.png" width="49%" alt="Your turn at a blackjack table, from the middle stool: the dealer's nine and the card face down large at the top, your ace and seven large at the bottom with Soft 18 and your bet of 10, the four other players' badges on the felt with their totals and Stands on 17 popping up beside one, everyone's cards and chips on the felt, and the tray: the clock, More time, Hit, Stand, Double +10 and Split">
@@ -522,8 +522,8 @@ room**.
 ### Pinball
 
 <p align="center">
-  <img src="docs/arcade/pinball-close.png" width="49%" alt="Closer over the playfield (V): Neon Nights from end to end filling the screen, the ball coming down toward the right flipper, the lanes, bumpers, drop targets, standups and the saucer's lit inserts, the score and the ball at the top of the screen">
-  <img src="docs/arcade/pinball-watch.png" width="49%" alt="Watching a game of pinball over the player's shoulder: the player at the front of the table, a hand on each flipper button, the ball on the playfield, the score lit on the backbox">
+  <img src="docs/arcade/pinball-close.png" width="49%" alt="Closer over the playfield (V): Neon Nights from the foot of its playfield to the top of its arch, the three pop bumpers under the sunset, the lock, jackpot and extra ball inserts, the multiplier's 2x to 5x, the slingshots and flippers, the ball by the right slingshot, the score and Ball 1 of 3 at the top of the screen">
+  <img src="docs/arcade/pinball-watch.png" width="49%" alt="Watching Larson play Neon Nights from a second game, over their shoulder: the left flipper up, the backbox lit 44000 and ball 2, Larson on Neon Nights, 44,000, ball 2 of 3 at the top of the screen and Watching Neon Nights, E, Esc or a step: back along the foot">
 </p>
 
 The arcade's three pinball tables - **Neon Nights**, **Star Voyager** and
@@ -1258,7 +1258,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=watch` | In the lobby: watching the air hockey table from its side. |
 | `--open=crane`, `+play` | In the lobby: walking to the skill crane and stepping up to its controls; with `play`, a play after another, the claw steered over a plush that lies clear and dropped, a bot's way. With `--bots=3` the bots come over to watch. `--open=gift:600+crane+play` gives yourself tokens first. |
 | `--open=watchcrane` | In the lobby: watching the skill crane from its side (the bots have a go at it now and then when nobody real is near). |
-| `--open=pinball`, `--open=pinball:N`, `+play` | In the lobby: walking to pinball table 1 (or N, 1 to 3) and stepping up to it; with `play`, a game after another, the plunger and the flippers worked by themselves, a bot's way. With `--bots=3` the bots come over to watch. `--open=gift:600+pinball+play` gives yourself tokens first. |
+| `--open=pinball`, `--open=pinball:N`, `+play`, `+close` | In the lobby: walking to pinball table 1 (or N, 1 to 3) and stepping up to it; with `play`, a game after another, the plunger and the flippers worked by themselves, a bot's way; with `close`, the view closer over the playfield (as **V**). With `--bots=3` the bots come over to watch. `--open=gift:600+pinball+play` gives yourself tokens first. |
 | `--open=watchpinball`, `--open=watchpinball:N` | In the lobby: watching pinball table 1 (or N) over its player's shoulder (the bots play a game now and then when nobody real is near). |
 | `--open=slots`, `--open=slots:N`, `+play` | In the lobby: walking into the casino to slot machine 1 (or N, 1 to 32) and sitting down on its stool; with `play`, Auto spinning until stopped. With `--bots=3` the bots take the machines beside it and play too. `--open=gift:600+slots+play` gives yourself tokens first. |
 | `--open=blackjack`, `--open=blackjack:N`, `+play` | In the lobby: walking into the casino to blackjack table 1 (or N, 1 to 4) and sitting down on a stool; with `play`, a bet each round (Same bet each round) and the hands played by the book. With `--bots=4` the bots come and sit down too, and rounds are dealt. `--open=gift:600+blackjack+play` gives yourself tokens first. |
