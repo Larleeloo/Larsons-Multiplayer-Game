@@ -1991,8 +1991,8 @@ public final class Server implements AutoCloseable {
     }
 
     /**
-     * Whether {@code id} still has bets riding a spin at a roulette table (or hands out at a blackjack table, or a
-     * slot machine's reels turning).
+     * Whether {@code id} still has bets riding a spin at a roulette table (or hands out at a blackjack table, a
+     * slot machine's reels turning, or a play of the claw machine on).
      */
     private boolean riding(int id) {
         for (Roulette w : wheels.values()) {
@@ -2002,7 +2002,7 @@ public final class Server implements AutoCloseable {
             for (int i = 0; i < Blackjack.SEATS; i++) if (b.seat(i).player == id) return true;
         }
         for (Slots m : slots.values()) if (m.player() == id) return true;
-        for (Claw c : cranes.values()) if (c.crane().player() == id && c.crane().busy()) return true;
+        for (Claw c : cranes.values()) if (c.crane().owes(id)) return true;
         return false;
     }
 
@@ -2379,9 +2379,7 @@ public final class Server implements AutoCloseable {
         }
         for (Slots m : slots.values()) if (m.player() == p.id) riders.put(p.id, new Rider(p.account, p.name));
         // (and a play of the claw machine goes on: what goes down the chute is paid to the account)
-        for (Claw c : cranes.values()) {
-            if (c.crane().player() == p.id && c.crane().busy()) riders.put(p.id, new Rider(p.account, p.name));
-        }
+        for (Claw c : cranes.values()) if (c.crane().owes(p.id)) riders.put(p.id, new Rider(p.account, p.name));
         p.account.seen(clock.instant().toString());
         vaultChanged();
     }
@@ -2766,6 +2764,10 @@ public final class Server implements AutoCloseable {
         // (and a slot machine's spin that never landed)
         for (Slots m : slots.values()) m.refundAll(wheelBank);
         slots.clear();
+        // (and a play of a claw machine that has won nothing yet)
+        for (Claw c : cranes.values()) {
+            if (c.crane().unfinished() && c.crane().player() != 0) wheelBank.give(c.crane().player(), Crane.PRICE);
+        }
         riders.clear();
         for (Player p : new ArrayList<>(players.values())) {
             gone(p);

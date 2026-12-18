@@ -296,7 +296,7 @@ public final class ArcadeSettings {
         y += 50;
         SoundCategory[] kinds = {SoundCategory.MUSIC, SoundCategory.MOVEMENT, SoundCategory.VOICES,
                 SoundCategory.WORLD, SoundCategory.INTERFACE};
-        String[] names = {"Music", "Footsteps", "Voices (emotes)", "Air hockey", "Menus and the chat"};
+        String[] names = {"Music", "Footsteps", "Voices (emotes)", "Games in the room", "Menus and the chat"};
         for (int i = 0; i < kinds.length; i++) {
             SoundCategory k = kinds[i];
             double now = s.soundVolumes.getOrDefault(k.key(), 1.0);

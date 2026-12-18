@@ -9,6 +9,72 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.14.0
+
+**The skill crane: the arcade's claw machine is played, a player at a time,
+for the plush in it - and everyone sees the same claw.**
+
+- **Stepping up.** Walk up to the claw machine by the mirror and press **E**
+  (or **X**): you stand at its controls, a hand on the joystick and the
+  other by the button, everyone sees you there, and the view looks in
+  through the glass at the pit, the claw over its chute. The plaque at the
+  top right has **Step back**; along the foot is what is in the machine and
+  what each brings, your tokens, and **Play** (**Space** or **E**, **A** or
+  **X**). One player at a time: anyone else who walks up is told who is
+  playing, and can watch.
+- **A play** is 5 tokens, taken as it starts. Then the claw is yours for
+  twenty seconds, counted down at the top of the screen and on the
+  machine's own clock: **W A S D** (or the left stick) move it over the pit,
+  and the button (**Space** or **E**, **A** or **X**) drops it - when the
+  time is up it drops by itself. It goes down onto whatever is under it,
+  closes, goes up and carries what it has back over the chute, and lets go:
+  down the chute and out of the PRIZE door. A plush lying clear of the
+  others, the claw right over its middle, is the one to go for; a big one,
+  or one with others lying on it, slips out more often. **V** (or **Y**)
+  looks at the pit from its side, to see how far in the claw is.
+- **The plush.** Thirty in the pit: teddy bears, puppies, kittens and
+  bunnies (100 tickets each), ducks (120), snails (150), narwhals and
+  stegosaurs (200), tigers (300), space aliens (500) and one golden bear
+  (2,000). A plush down the chute brings its tickets and a prize, and the
+  host tells the lobby about a big one (500 tickets or more); a plush that
+  slips out and rolls down the chute anyway counts too. The machine is
+  stocked again after every win, the golden bear first once it has gone. A
+  careful player wins about one play in three, about ten tickets a token on
+  the whole.
+- **The host plays the claw**, so every screen shows the same play: it
+  moves the claw by the stick and the button, rolls whether the claw keeps
+  hold of what it closed on, and pays what goes down the chute. The player
+  at the controls sees their own stick move the claw at once.
+- **Stepping back** in a play (or leaving the lobby) drops the claw where it
+  is, and the play goes on by itself: what it wins is still yours, paid to
+  your account. **Esc** in a play opens the menu, the play going on under
+  it; between plays it steps back. A play the host closes the lobby on
+  before the claw has won anything gives its tokens back.
+- **Watching.** While someone is playing, **E** at the machine watches the
+  play from the pit's side; **E**, **Esc** or a step is back to your own
+  eyes.
+- **Bots** (`--bots=N`) have a go or three now and then when no real player
+  is near the machine, give way when one comes up, and come over to watch a
+  real player's play, cheering a win and groaning at a slip.
+- **Sounds**: the coin, the carriage's motor, the claw dropping, closing
+  and going up, letting go, a plush slipping, a win and a big win, and the
+  clock's last seconds, in `assets/sounds/claw_machine/` (placeholders made
+  by `tools/sounds/claw_machine.py`, to be swapped for real ones). **Settings
+  > Sound > Games in the room** (it was "Air hockey") sets how loud they and
+  the air hockey table are.
+- **Made by hand in 3D-Modeling**: the claw machine remade to be played -
+  its cabinet painted (the SKILL CRANE marquee with its clock, the desk's
+  joystick and button, the coin panel, the backdrop and the sides), its own
+  clear glass, the pit's floor round the chute, the chute's fence, the
+  gantry, its light and the PRIZE door (`arcade_room.glb`, `arcade_room.py`,
+  `arcade_art.py`, `textures/arcade_claw.png`); the claw and its gantry, the
+  joystick and the button, and eleven plush - the ten kinds and the golden
+  bear (`poker_props.glb`, `casino_props.py`, `claw_props.py`).
+- `--open=crane` (`+play`): walking to the claw machine and stepping up;
+  with `play`, a play after another, steered a bot's way.
+  `--open=watchcrane` watches it from its side.
+- A lobby's host and players need 0.14.0 together: share a new zip.
+
 ## 0.13.0
 
 **Blackjack: the casino's four blackjack tables are played, in the style of

@@ -88,8 +88,8 @@ public final class Plush {
     double yaw, pitch, roll;
     /** How fast it tumbles as it falls (pitch, roll; radians a second), and the way it settles to lie. */
     double spinP, spinR, restPitch, restRoll;
-    /** Ticks it has hardly moved (it comes to rest after a few), and ticks left in the door. */
-    int still, doorTicks;
+    /** Ticks it has hardly moved (it comes to rest after a few), ticks it has been falling, and ticks left in the door. */
+    int still, falling, doorTicks;
     /** Where it hangs in the claw: under the hub, this far off its middle (u, w) and this far down. */
     double holdU, holdW, holdY;
 

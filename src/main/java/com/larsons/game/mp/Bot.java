@@ -1244,13 +1244,15 @@ final class Bot implements AutoCloseable {
             return true;
         }
         if (clawSeen.phase() != Crane.Phase.IDLE || host.busy()) return true;
-        // between plays: another, or off (done, short of tokens, or a real player has come up wanting a go)
+        // between plays, a moment after the last (and after asking for one, while the host starts it - stepping
+        // back then would drop the claw where it is, over the chute): another, or off (done, short of tokens,
+        // or a real player has come up wanting a go)
+        if ((clawWait -= dt) > 0) return true;
         long tokens = session.wallet() == null ? 0 : session.wallet().tokens();
         if (clawPlaysLeft <= 0 || tokens < Crane.PRICE || realNear(m, 3)) {
             session.getUp();
             return doneWithClaw(3);
         }
-        if ((clawWait -= dt) > 0) return true;
         session.cranePlay(m.id());
         clawPlaysLeft--;
         clawWait = 2.5 + random.nextDouble() * 2.5;
@@ -1514,6 +1516,9 @@ final class Bot implements AutoCloseable {
 
     @Override
     public void close() {
+        // (what it was heading for let go, so that another bot - in this lobby or the next one - may go for it)
+        if (claw != null) doneWithClaw(0);
+        if (hockeyTable != null) doneWithHockey(0);
         if (session != null) session.close();
         BOTS.remove(name);
     }

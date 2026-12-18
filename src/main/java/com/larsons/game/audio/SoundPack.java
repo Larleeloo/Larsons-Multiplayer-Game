@@ -367,9 +367,11 @@ public final class SoundPack {
                 (kept in `larsons unfinished game/`) - replace any of them with a
                 real recording of the same name. The prize counter's voice lines
                 (`player/<body>/voice_*.mp3`, spoken by the Kokoro text-to-speech voices),
-                the clown shoes' honk (`player/footstep_clown.mp3`, made in code) and the
+                the clown shoes' honk (`player/footstep_clown.mp3`, made in code), the
                 air hockey table's puck and goals (`air_hockey/`, made in code by
-                `tools/sounds/air_hockey.py`) are placeholders too.
+                `tools/sounds/air_hockey.py`) and the claw machine's motors, claw and
+                prizes (`claw_machine/`, made in code by `tools/sounds/claw_machine.py`)
+                are placeholders too.
 
                 ## Naming
 

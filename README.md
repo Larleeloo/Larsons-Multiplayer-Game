@@ -11,7 +11,9 @@ come every day, and are wagered at the cabinets, whose rounds pay out by
 place; tickets unlock cosmetics at the **prize counter** - pets that follow
 you round, nameplates, clothes, emotes, voice lines and whole rooms of your
 own. The arcade's **air hockey** table is played two at a time, for a wager
-if they like, while everyone standing round it watches. Through a doorway by the prize counter is a grand **casino**, where the
+if they like, while everyone standing round it watches, and its **skill
+crane** gives you twenty seconds a play to steer the claw over a pit of plush:
+whatever it carries down the chute is yours, in tickets and a prize. Through a doorway by the prize counter is a grand **casino**, where the
 poker tables deal **Texas hold'em** for up to nine players a table, the
 **roulette** wheels spin for five, the 32 **slot machines** pay on five
 lines and the **blackjack** tables deal to seven, all bet in tokens - its
@@ -58,6 +60,10 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/air-hockey-watch.png" width="49%" alt="Watching a game of air hockey from the table's side: both players leaning over their ends, a hand on each mallet and the other on the rail, the puck between them, a bot watching from the far side, the score 3 to 2 at the top of the screen with each player's name on their side, the bots' cheers in the chat">
 </p>
 <p align="center">
+  <img src="docs/arcade/claw-machine.png" width="49%" alt="Playing the skill crane, looking in through its glass: the claw carrying a puppy back up over the pit of plush - teddy bears, puppies, kittens, bunnies, narwhals, snails, tigers, space aliens and the golden bear - toward the chute's fence at the front left, Got the puppy! Hang on... at the top of the screen, the machine's plaque with Step back at the top right and what to press along the foot">
+  <img src="docs/arcade/claw-machine-win.png" width="49%" alt="A win at the skill crane: the claw open over the chute, You won! A Puppy plush, +100 tickets, +1 prize in the middle of the screen, and the host's note along the foot: You won a Puppy plush from Skill crane: 100 tickets and a prize!">
+</p>
+<p align="center">
   <img src="docs/arcade/blackjack.png" width="49%" alt="Your turn at a blackjack table, from the middle stool: the dealer's nine and the card face down large at the top, your ace and seven large at the bottom with Soft 18 and your bet of 10, the four other players' badges on the felt with their totals and Stands on 17 popping up beside one, everyone's cards and chips on the felt, and the tray: the clock, More time, Hit, Stand, Double +10 and Split">
   <img src="docs/arcade/blackjack-table.png" width="49%" alt="A blackjack table from behind the dealer while the dealer draws: five players on its stools leaning on the rail, their cards and chips on the felt in front of them, the dealer's cards by the chip rack, the shoe and the discard holder, two stools free">
 </p>
@@ -67,7 +73,7 @@ networking, characters and room. The models come from the
 - [The game at a glance](#the-game-at-a-glance)
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
-  lobby, air hockey, the casino, Texas hold'em, roulette, slot machines, blackjack, tokens and wagers, the prize counter,
+  lobby, air hockey, the skill crane, the casino, Texas hold'em, roulette, slot machines, blackjack, tokens and wagers, the prize counter,
   pets, the jukebox, the wardrobe, the settings
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
@@ -75,7 +81,7 @@ networking, characters and room. The models come from the
 - [Sharing the game](#sharing-the-game): the zip for friends
 - [A lobby with no window](#a-lobby-with-no-window): the dedicated server
 - [Trying things out](#trying-things-out): bots, and the command line's options
-- [The models](#the-models): the characters, the cosmetics, the pets, the room, the casino, the cabinet
+- [The models](#the-models): the characters, the cosmetics, the pets, the room, the claw machine and its plush, the casino, the cabinet
 - [The music](#the-music): the arcade's twenty songs, made as MIDI files
 - [How the multiplayer works](#how-the-multiplayer-works)
 - [Under the hood](#under-the-hood): drawing, speed, the code, the tests
@@ -136,6 +142,12 @@ networking, characters and room. The models come from the
   mouse (or the left stick) and the puck the host's, so both ends see the
   same game. A wager plays for the cabinets' rewards. Everyone standing round
   the table sees the score, and can watch the game from its side.
+- **The skill crane.** Step up to the claw machine and, for 5 tokens a play,
+  steer its claw over a pit of thirty plush for twenty seconds, then drop it.
+  What it carries back and lets go over the chute is yours: 100 to 500
+  tickets by the plush, and a prize - and the golden bear in there is worth
+  2,000. The claw is the host's, so everyone sees the same play, and anyone
+  can watch it from the machine's side.
 - **The casino.** By the prize counter stands a door frame with CASINO in
   lights over it, and through it - only through it: from the side or behind
   it is just a frame - a grand hall of its own, 34 by 28 metres under a
@@ -351,14 +363,17 @@ press. Walk up to something and look at it, and its name and what **E** (or
 - **The air hockey table**: take an end and play whoever takes the other
   ([Air hockey](#air-hockey)); with both ends taken, watch the game from
   its side.
+- **The skill crane**: step up to its controls and play ([The skill
+  crane](#the-skill-crane)); while someone else is playing, watch from its
+  side.
 - **The mirror** by the entrance, under the STYLE sign: the wardrobe.
 - **The prize counter**, in the back right corner: what tickets unlock
   ([The prize counter](#the-prize-counter)).
 - **A puppy or a kitten** - yours or anyone's: pet it, or feed it the treat
   in your hand ([Pets](#pets)).
 - **The token machine** says how many tokens you have, and **the snack
-  machine** drops a treat for a puppy or a kitten. The other machines (the
-  claw machine, the pinball tables) are there to look at for now.
+  machine** drops a treat for a puppy or a kitten. The pinball tables are
+  there to look at for now.
 - **The casino's doorway**, beside the prize counter: walk through it
   ([The casino](#the-casino)).
 
@@ -435,8 +450,59 @@ The bots (`--bots=N`) take the other end when a real player stands alone at
 the table, wager a few tokens (sometimes none), get ready and play, and step
 back once the real players have gone. Others come over to watch a game,
 cheering the goals. The table's sounds - the puck off a mallet, off a rail,
-a goal - are in `assets/sounds/air_hockey/`, set by **Settings > Sound > Air
-hockey**.
+a goal - are in `assets/sounds/air_hockey/`, set by **Settings > Sound > Games
+in the room**.
+
+### The skill crane
+
+<p align="center">
+  <img src="docs/arcade/claw-machine-side.png" width="49%" alt="The skill crane from the side of its pit (V): the player at the controls, a hand on the joystick and one on the button, the claw carrying a kitten up over the plush toward the chute at the front, Got the kitten! Hang on... at the top of the screen">
+  <img src="docs/arcade/claw-machine-floor.png" width="49%" alt="The skill crane from the arcade's floor: a player at its controls, the claw carrying a teddy bear up inside the lit glass, two others standing beside the machine watching, SKILL CRANE in lights on its marquee and the PRIZE door below the desk">
+</p>
+
+The claw machine by the mirror, SKILL CRANE in lights on its marquee, is
+played one player at a time, 5 tokens a play, for the plush in its pit:
+teddy bears, puppies, kittens, bunnies, ducks, snails, narwhals, stegosaurs,
+tigers, space aliens and one golden bear.
+
+- **Stepping up.** Walk up to the machine and press **E** (or **X**): you
+  stand at its controls, a hand on the joystick and the other by the button,
+  and look in through the glass at the pit, the claw over its chute in the
+  front left corner. The plaque at the top right has **Step back**; along the
+  foot of the screen is what is in the machine and what each brings, your
+  tokens, and **Play** (or **Space** or **E**; **A** or **X**).
+- **A play** takes 5 tokens, and the claw is yours for twenty seconds,
+  counted down at the top of the screen and on the machine's own clock: **W A
+  S D** (or the left stick) move it over the pit, and **Space** or **E** (**A**
+  or **X**) drops it - when the time is up it drops by itself. Down it goes,
+  closes on whatever is under it and carries it back over the chute, where
+  it lets go: down the chute and out of the PRIZE door. A plush lying clear
+  of the others, the claw come down right over its middle, is the one to go
+  for; a big one, or one with others lying on it, slips out more often.
+  **V** (or **Y**) looks at the pit from its side, to see how far in the
+  claw is (the stick then moves it the way the screen shows), and back.
+- **What it pays.** A plush down the chute brings its tickets - a teddy
+  bear, puppy, kitten or bunny 100, a duck 120, a snail 150, a narwhal or a
+  stegosaurus 200, a tiger 300, a space alien 500 and the golden bear 2,000 -
+  and a prize, and the host tells the lobby about a big one (500 tickets or
+  more). A plush that slips out on the way and rolls down the chute anyway
+  counts too. The machine is stocked again after every win, the golden bear
+  first when it has gone. A careful player wins about one play in three -
+  about ten tickets a token on the whole; a careless one far fewer.
+- **Stepping back** (**Step back**, or **Esc** between plays) in a play drops
+  the claw where it is, and the play goes on by itself: what it wins is still
+  yours, even if you leave the lobby. **Esc** in a play opens the menu, the
+  play going on under it.
+- **Watching.** While someone is playing, **E** at the machine watches from
+  the pit's side; **E**, **Esc** or a step and you are back to your own eyes.
+  Nobody else steps up until the play is over.
+
+The bots (`--bots=N`) have a go or three at the machine now and then when no
+real player is near it, and come over to watch a real player's play, cheering
+a win and groaning at a slip. The machine's sounds - the coin, the carriage's
+motor, the claw dropping, closing and going up, a plush won - are in
+`assets/sounds/claw_machine/`, set by **Settings > Sound > Games in the
+room**.
 
 ### The casino
 
@@ -984,6 +1050,8 @@ everyone when it changes.
 | Jump | Space | A |
 | Use (a cabinet, a machine, the mirror) | E | X |
 | Your mallet, at the air hockey table | Mouse (W A S D too) | Left stick |
+| The claw, at the skill crane: move it, drop it (and Play between plays) | W A S D; Space or E | Left stick; A or X |
+| The skill crane's pit from its side, and back | V | Y |
 | First person / over the shoulder | V | Y |
 | Chat | Enter or T | RB (brings up the on-screen keyboard) |
 | Emote wheel | Q (hold) | LB (hold), right stick to choose |
@@ -1099,6 +1167,8 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=roulette`, `--open=roulette:N`, `+play` | In the lobby: walking into the casino to roulette table 1 (or N) and sitting down on a stool; with `play`, putting a few of the usual bets down each spin, then Done. With `--bots=4` the bots come and bet too, and the wheel spins. |
 | `--open=hockey`, `+play` | In the lobby: walking to the air hockey table and taking its free end nearer you; with `play`, a wager of ten, ready for each game and the mallet played by itself, a bot's way. With `--bots=3` a bot takes the other end and games are played; others come to watch. |
 | `--open=watch` | In the lobby: watching the air hockey table from its side. |
+| `--open=crane`, `+play` | In the lobby: walking to the skill crane and stepping up to its controls; with `play`, a play after another, the claw steered over a plush that lies clear and dropped, a bot's way. With `--bots=3` the bots come over to watch. `--open=gift:600+crane+play` gives yourself tokens first. |
+| `--open=watchcrane` | In the lobby: watching the skill crane from its side (the bots have a go at it now and then when nobody real is near). |
 | `--open=slots`, `--open=slots:N`, `+play` | In the lobby: walking into the casino to slot machine 1 (or N, 1 to 32) and sitting down on its stool; with `play`, Auto spinning until stopped. With `--bots=3` the bots take the machines beside it and play too. `--open=gift:600+slots+play` gives yourself tokens first. |
 | `--open=blackjack`, `--open=blackjack:N`, `+play` | In the lobby: walking into the casino to blackjack table 1 (or N, 1 to 4) and sitting down on a stool; with `play`, a bet each round (Same bet each round) and the hands played by the book. With `--bots=4` the bots come and sit down too, and rounds are dealt. `--open=gift:600+blackjack+play` gives yourself tokens first. |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. The casino is 100 m away along -z: its entrance's middle is at (0, 0, -86) and its own (x, z) is at (x, z - 100) (`--camera=0,1.75,-95,0,-3` looks from inside it out through its entrance). |
@@ -1114,11 +1184,11 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 | File (in `assets/models/`) | Made by | What it is |
 |---|---|---|
 | `lobby_feminine.glb`, `lobby_masculine.glb` | `lobby_characters_v2.py` (from `feminine_model_v2/` and `masculine_model_v2/`) | The two characters: about 275,000 triangles each **with the whole wardrobe** - a player wears a small part of it, and only that is drawn. The face's shapes are the v2 models' morph targets: five each for the eyes, nose, mouth, chin and ears on the head, and the brows' five on the brows; the eyes, lashes, brows and facial hair follow the eye, mouth and chin shapes with it. Their clips include `sit`, sitting at a poker table with both hands on its rail. |
-| `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. Among them the air hockey table: its playing surface painted (`textures/arcade_hockey.png`: the air holes, centre line and creases), its rails, each end's in its colour round its goal's slot, the chutes, the score board hung over it with dark windows for the digits, and a `SEAT_` marker at each end where its player stands. |
+| `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. Among them the air hockey table: its playing surface painted (`textures/arcade_hockey.png`: the air holes, centre line and creases), its rails, each end's in its colour round its goal's slot, the chutes, the score board hung over it with dark windows for the digits, and a `SEAT_` marker at each end where its player stands. And the skill crane: its cabinet painted (`textures/arcade_claw.png`: the marquee, the desk with its joystick and button rings, the coin panel, the backdrop and the sides, made by `arcade_art.py`), its own clear glass, the pit's floor round the chute and the chute's fence, the gantry's rails, its light, the PRIZE door, a `USE_` marker of kind `crane` in the middle of the pit's floor and a `SEAT_` marker where its player stands. |
 | `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
 | `casino_room.glb` | `casino_room.py` (`casino_art.py` paints its textures) | The casino: its hall, tables, slot machines, wheels, cage, bar and stage, about 90,000 triangles, with its own markers and lamps (a `SEAT_` marker on each poker chair, roulette stool, blackjack stool and slot machine's stool). The roulette tables' bowls are here; their wheels turn in `poker_props.glb`. Each slot machine's bezel has three openings onto its reels, the lines' numbered tabs either side and its glass; the reels behind them turn in `poker_props.glb`. |
-| `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck; the poker screen draws the same deck painted four times the size, `assets/casino/poker_cards_large.png`) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. The cards are laid out as real ones are, so they read either way up: the rank and suit in two corners (the far one upside down), the lower half's pips upside down, the jacks, queens and kings double-headed. And what moves on the roulette tables: the wheel's turning part (its numbered pockets, frets, cone and turret), the ball, the dolly and eight colours of stool chips. The roulette screen draws the same wheel, its bowl, the layout and the chips from `assets/casino/roulette_*.png`. And the slot machines' reels: a tile of drum for each of the 18 symbols (`slot_symbol_<n>`, painted in `slot_symbols.png`, which the slot screen draws too as `assets/casino/slot_symbols.png`) and `slot_blur` for a reel turning too fast to see, laid round each reel's axis where the host's spin has it. And the air hockey table's puck, its mallet (tinted in each end's colour) and the score board's digit segment, which the game lights to make each score. |
+| `poker_props.glb` | `casino_props.py` (`casino_art.py` paints the deck; the poker screen draws the same deck painted four times the size, `assets/casino/poker_cards_large.png`) | What the poker tables deal with: the 52 cards and their back, six colours of chips and the dealer's button, drawn on the felt where the host has dealt them. The cards are laid out as real ones are, so they read either way up: the rank and suit in two corners (the far one upside down), the lower half's pips upside down, the jacks, queens and kings double-headed. And what moves on the roulette tables: the wheel's turning part (its numbered pockets, frets, cone and turret), the ball, the dolly and eight colours of stool chips. The roulette screen draws the same wheel, its bowl, the layout and the chips from `assets/casino/roulette_*.png`. And the slot machines' reels: a tile of drum for each of the 18 symbols (`slot_symbol_<n>`, painted in `slot_symbols.png`, which the slot screen draws too as `assets/casino/slot_symbols.png`) and `slot_blur` for a reel turning too fast to see, laid round each reel's axis where the host's spin has it. And the air hockey table's puck, its mallet (tinted in each end's colour) and the score board's digit segment, which the game lights to make each score. And the skill crane's moving parts (`claw_props.py`): the gantry's bridge, the carriage, the cable, the claw's hub and one finger (drawn three times round it, each opened as far as the host says), its shadow, the joystick and the button; and its eleven plush - a teddy bear, the golden bear (crowned), a puppy, a kitten, a bunny, a duck, a snail, a narwhal, a stegosaurus, a tiger and a space alien (`plush_<kind>`), each its prize's size - laid in the pit where the host has them. |
 | `pets/pet_<kind>_<n>.glb` (`pet_puppy_0.glb` ... `pet_alien_19.glb`, 55 in all) | `lobby_pets.py` (with `pets_*.py`) | The pets, one file a breed, colour or pattern (`n` counts from 0 in the prize counter's order): about 10,000 triangles each, skinned, with their walk, run, sprint, idle, sit, lie and jump (and, for the puppies and kittens, happy and eat), and their speeds and size in the armature's extras. |
 
 Each is also saved there as a `.blend`, to open and change in Blender. After
@@ -1288,6 +1358,16 @@ versions are kept in `larsons unfinished game/`.
   and the puck off it answer at once; a difference from the host's word is
   smoothed away. Everyone else sees the host's rink a moment late, with the
   players (`mp/HockeyView`).
+- **The host plays the claw.** Each skill crane is the host's (`crane/Crane`:
+  the claw, its moves, its grip and the plush's fall, roll and settling;
+  `crane/Plush`: what is in the machine and what each brings): it takes a
+  play's tokens, moves the claw by its player's stick and button - they ride
+  with their inputs - rolls whether the claw holds on to what it closed on
+  and where it lets go, pays what goes down the chute, and puts the machine
+  in every snapshot (its plush only while they move, and every half a second
+  when they lie still). The player at the controls plays their own stick on
+  from the newest snapshot, so the claw answers at once; everyone else sees
+  the host's claw a moment late (`mp/CraneView`).
 - **Kind refusals.** A full lobby or a different version of the game (both
   numbers said) is said in words, a wrong PIN says how many tries are left, a
   player who floods the host is let go, and strays on the port are ignored
@@ -1297,7 +1377,7 @@ The networking is in `net/` (`Server`, `Client`, `Session`, `Protocol`,
 `Wire`, `Link`, `Addresses`), the rules both sides share in `lobby/`, the
 accounts and saves in `account/` (`Vault`, `Account`, `Pins`, `SignInSeal`,
 `PlayerSave`, `SaveFolder`), the tokens and the cabinets' rounds in `tokens/`,
-the casino's games in `casino/`, the air hockey in `hockey/`.
+the casino's games in `casino/`, the air hockey in `hockey/`, the skill crane in `crane/`.
 The tests run a host and players on real sockets on the test machine.
 
 ---
@@ -1336,6 +1416,8 @@ The tests run a host and players on real sockets on the test machine.
   and meters), `BlackjackPanel` (the dealer's cards and yours, the other
   players' badges on the felt, the betting tray and the moves), `HockeyPanel`
   (the air hockey's score, wager, Ready and the view down the table),
+  `CranePanel` (the skill crane's clock, Play, what is in the machine, a win,
+  the view in through the glass and from the pit's side),
   `WardrobeScreen`, `ArcadeSettings`; the characters and their clothes:
   `Avatar`, `Cosmetics`, `Crowd`, `Reach` (a hand reaching for something,
   leaning over to it); the room: `Stage`, `RoomLayout`, `Assets`,
@@ -1344,11 +1426,13 @@ The tests run a host and players on real sockets on the test machine.
   machines' reels turning), `BlackjackProps` (the cards and chips on the
   blackjack tables, dealt from the shoe), `HockeyView` and `HockeyProps` (the air hockey
   table as each player sees it: played on at once at an end, the host's
-  a moment late round it; its puck, mallets and lit score board); `Bot`, `Paths` (the
+  a moment late round it; its puck, mallets and lit score board), `CraneView` and `CraneProps` (the
+  skill crane as each player sees it, its claw, plush, clock and lit button); `Bot`, `Paths` (the
   bots' way round things), `DedicatedServer`), the networking is `net/`, the
   rules both sides share `lobby/`, the accounts and saves `account/`, tokens
   and the cabinets' rounds `tokens/`, the casino's games `casino/`, the air
-  hockey's rink, game and computer-played mallet `hockey/`, the
+  hockey's rink, game and computer-played mallet `hockey/`, the skill crane's
+  claw, plush and the bots' aim `crane/`, the
   version `GameVersion`, the 3D renderer `g3d/`. The
   window, input (keyboard, mouse, controllers, the rebindable controls),
   interface, sound and settings are Larson's Game's, with the arcade's look
@@ -1360,7 +1444,7 @@ The tests run a host and players on real sockets on the test machine.
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 443 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 459 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), the casino's tables and machines over real sockets (hold'em,
@@ -1369,7 +1453,15 @@ The tests run a host and players on real sockets on the test machine.
   hockey table's rink
   (the puck off the rails, posts and mallets, goals, the puck sent over from
   a half it stays in, a game to seven, the same on both sides of the wire)
-  and a game of it over real sockets with the whole lobby watching, accounts over real sockets (making one, signing in, the daily
+  and a game of it over real sockets with the whole lobby watching, the skill
+  crane (a pile settled within reach, the claw steered within the glass and
+  dropped by the button or the clock, the fingers closing round what the claw
+  came down on, a plush down the chute won and the machine stocked again,
+  the pit still again after every play, the same claw on both sides of the
+  wire, what plays bring to a careful player and a careless one) and a play
+  of it over real sockets (one player at a time, the tokens, the claw the
+  same on every screen, what it wins paid, a player who leaves mid-play paid
+  all the same), accounts over real sockets (making one, signing in, the daily
   tokens once a day, wrong PINs resting an account, a reset PIN, an account
   in use, bans, running out of tries, a round with wagers paid by the table,
   the accounts kept when the lobby closes mid-round), the prize counter over
@@ -1390,7 +1482,7 @@ The tests run a host and players on real sockets on the test machine.
   newer version's fields kept), the player's save, the version against the
   changelog, bots sitting down to play, the movement and prediction, the room read
   from its model (spawns in the open, every cabinet playable, the lamps the
-  renderer can light), the casino joined to it (one doorway, by the prize
+  renderer can light, the skill crane and the place to play it from), the casino joined to it (one doorway, by the prize
   counter, its opening clear, a walk from where players arrive into the casino
   and back, its tables, machines and wheels to use, each blackjack table's
   seven stools round its curve, its own lamps and light),
@@ -1417,4 +1509,6 @@ The tests run a host and players on real sockets on the test machine.
   each pet adopted is yours to play as there.
 - Rewards for playing alone, and each game's own reward table where it needs
   one.
-- The other machines working: the claw machine and the pinball tables.
+- The pinball tables working.
+- The skill crane's real sounds (those in `assets/sounds/claw_machine/` are
+  placeholders made in code).

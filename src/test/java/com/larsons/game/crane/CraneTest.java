@@ -15,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * The claw machine: a pile that settles where it can be reached, the claw steered within the glass and dropped
  * (by the button or the clock), down onto what is under it and home over the chute; what falls down the chute
  * won by whoever played, and the machine stocked again after; one player at a time; the same claw in a player's
- * own game from a snapshot on; and what a play brings on the whole, to a careful player and to a careless one.
+ * own game from a snapshot on; the pit still again after every play; and what a play brings on the whole, to a
+ * careful player and to a careless one.
  */
 class CraneTest {
 
@@ -386,6 +387,32 @@ class CraneTest {
 
     static boolean clear(Crane c, int i) {
         return Aim.clear(c, i);
+    }
+
+    @Test
+    void afterEveryPlayThePitComesToRest() {
+        // (a plush wedged between others, or leaning on one falling too, once jiggled there for good: the pit never
+        // still again, every snapshot carrying the plush)
+        for (int m = 0; m < 6; m++) {
+            Random random = new Random(500 + m);
+            Crane c = machine(500 + m);
+            Aim aim = new Aim(m, 0.012);
+            for (int n = 0; n < 15; n++) {
+                assertTrue(c.play(ME));
+                for (int t = 0; c.busy(); t++) {
+                    assertTrue(t < 60 * Move.TICK_RATE, "a play ends");
+                    double[] s = aim.steer(c);
+                    tick(c, s[0], s[1], s[2] > 0, random);
+                    c.takeWon();
+                }
+                for (int t = 0; c.lively(); t++) {
+                    assertTrue(t < (DOOR_SECONDS + 2) * Move.TICK_RATE, "machine " + m + ", play " + n + ": the pit still moving");
+                    tick(c, 0, 0, false, random);
+                    c.takeWon();
+                }
+                assertEquals(STOCK, c.inPit(), "stocked again");
+            }
+        }
     }
 
     @Test

@@ -94,6 +94,8 @@ public final class Crane {
     /** The plush's fall: gravity; what is left of a bounce and of a slide at each touch; when it is still. */
     static final double G = 9.81, BOUNCE = 0.12, SLIDE = 0.82, STILL = 0.04;
     static final int STILL_TICKS = 14, SUBSTEPS = 3;
+    /** The longest a plush is let jiggle in the pile without quite stopping before it is let lie where it is (ticks). */
+    static final int FALL_MOST = 6 * Move.TICK_RATE;
     private static final double H = Move.TICK;
 
     /** Between plays; moving the claw; opening it at the top; going down; closing; going up; carrying it home; letting go; closing again. */
@@ -125,6 +127,10 @@ public final class Crane {
     int lastKind = -1, lastWinner;
     /** Who played last, and how long ago (ticks): a plush rolling down the chute just after is still theirs. */
     int lastPlayer, sinceLast;
+    /** {@link #wins} as the play on began. */
+    private int winsBefore;
+    /** How long after a play a plush that goes down the chute is still its player's (ticks). */
+    static final int LATE = 10 * Move.TICK_RATE;
     /** The claw moved on by its player this tick; ticks since it was. */
     private boolean operated;
     private int quiet;
@@ -195,6 +201,7 @@ public final class Crane {
         open = 0;
         aimAt = -1;
         plays++;
+        winsBefore = wins;
         lastPlayer = player;
         quantize();
         return true;
@@ -238,6 +245,24 @@ public final class Crane {
      */
     public boolean plushNews(int n) {
         return calm < 30 || n % 15 == 0;
+    }
+
+    /**
+     * Whether a plush that went down the chute now would be {@code player}'s: their play on, or just over with a
+     * plush still on the move (the host keeps a player who has left the lobby till then, to pay them).
+     */
+    public boolean owes(int player) {
+        if (player == 0) return false;
+        if (phase != Phase.IDLE) return this.player == player;
+        return lastPlayer == player && sinceLast < LATE && lively();
+    }
+
+    /**
+     * Whether the play on has won nothing yet and its claw is still to let go over the chute: one the host closes
+     * on now has its tokens given back.
+     */
+    public boolean unfinished() {
+        return phase != Phase.IDLE && phase.ordinal() < Phase.RELEASE.ordinal() && wins == winsBefore;
     }
 
     /** The plush won since last asked (each once). */
@@ -494,6 +519,7 @@ public final class Crane {
         }
         held = aimAt;
         p.state = Plush.State.HELD;
+        p.falling = 0;
         p.vu = p.vw = p.vy = 0;
         p.holdU = p.u - cu;
         p.holdW = p.w - cw;
@@ -671,7 +697,7 @@ public final class Crane {
     /** A falling plush moved on a tick: in a few small steps, off the floor, the glass, the fence and the others. */
     private void fall(Plush p) {
         boolean supported = false;
-        double h = H / SUBSTEPS;
+        double h = H / SUBSTEPS, u0 = p.u, w0 = p.w, y0 = p.y;
         for (int s = 0; s < SUBSTEPS; s++) {
             p.vy -= G * h;
             p.u += p.vu * h;
@@ -685,24 +711,30 @@ public final class Crane {
         if (p.u < CHUTE_U && p.w < CHUTE_W && p.y < -p.kind.radius * 0.5) {
             p.state = Plush.State.CHUTE;
             wins++;
-            int who = phase != Phase.IDLE ? player : sinceLast < 10 * Move.TICK_RATE ? lastPlayer : 0;
+            int who = phase != Phase.IDLE ? player : sinceLast < LATE ? lastPlayer : 0;
             lastKind = p.kind.ordinal();
             lastWinner = who;
             won.add(new Won(who, p.kind));
             return;
         }
-        double speed = Math.sqrt(p.vu * p.vu + p.vw * p.vw + p.vy * p.vy);
-        if (supported && speed < STILL) {
+        // still: it has hardly moved over the tick, held up. (How far it went, not how fast it was going: one
+        // wedged between others, or leaning on one that is falling too, jiggles where it is - pushed out of them
+        // as fast as it sinks into them.)
+        double du = p.u - u0, dw = p.w - w0, dy = p.y - y0, moved = Math.sqrt(du * du + dw * dw + dy * dy) / H;
+        if (moved < STILL && (supported || moved < STILL / 2)) {
             if (++p.still >= STILL_TICKS) rest(p);
         } else {
             p.still = 0;
         }
+        // (and one that never quite stops, in the end let lie where it is)
+        if (p.state == Plush.State.FALL && ++p.falling > FALL_MOST && moved < 2 * STILL) rest(p);
         // (fallen out of the machine somehow: back in at the top)
         if (p.y < -1 || Math.abs(p.u) > PIT_U + 0.2 || Math.abs(p.w) > PIT_W + 0.2) {
             p.u = 0;
             p.w = 0;
             p.y = TOP - 0.1;
             p.vu = p.vw = p.vy = 0;
+            p.falling = 0;
         }
     }
 
@@ -801,6 +833,7 @@ public final class Crane {
         p.vu = p.vw = p.vy = 0;
         p.spinP = p.spinR = 0;
         p.still = 0;
+        p.falling = 0;
         stable(p);
     }
 
