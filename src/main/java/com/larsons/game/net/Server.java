@@ -11,6 +11,9 @@ import com.larsons.game.casino.Reels;
 import com.larsons.game.casino.Blackjack;
 import com.larsons.game.casino.Roulette;
 import com.larsons.game.casino.Slots;
+import com.larsons.game.crane.Crane;
+import com.larsons.game.crane.Machine;
+import com.larsons.game.crane.Plush;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.Emote;
 import com.larsons.game.lobby.Move;
@@ -462,6 +465,12 @@ public final class Server implements AutoCloseable {
     private final Map<String, Hockey> hockey = new LinkedHashMap<>();
 
     private record Hockey(Table table, Rink rink, AirHockey game, Match match) {}
+    /** The claw machines, by id: each its place and the machine; the rooms they are in; snapshots sent. */
+    private final Map<String, Claw> cranes = new LinkedHashMap<>();
+    private final java.util.Set<Integer> craneRooms = new java.util.HashSet<>();
+    private int snapshotsSent;
+
+    private record Claw(Machine machine, Crane crane) {}
     private final Jukebox jukebox = new Jukebox();
     /** The jukebox's folder is being read; when it was read last (System.nanoTime); what it left out, told once. */
     private boolean jukeboxReading;
@@ -498,6 +507,10 @@ public final class Server implements AutoCloseable {
             Rink rink = new Rink();
             AirHockey game = new AirHockey(rink);
             hockey.put(t.id(), new Hockey(t, rink, game, new Match(t.id(), t.label(), game, random)));
+        }
+        for (Machine m : Machine.of(world)) {
+            cranes.put(m.id(), new Claw(m, Crane.stocked(random)));
+            craneRooms.add(world.roomAt(m.x(), m.z()));
         }
         for (World.Usable u : world.usables()) {
             long[] blinds = blinds(u.id());
@@ -698,6 +711,7 @@ public final class Server implements AutoCloseable {
         for (Player p : players.values()) simulate(p);
         matches();
         hockey();
+        cranes();
         tables();
         wheels();
         blackjacks();
@@ -1110,6 +1124,7 @@ public final class Server implements AutoCloseable {
             case Protocol.C_BYE -> p.link.close("left");
             case Protocol.C_HELLO -> p.link.close("said hello twice");
             case Protocol.C_MATCH_JOIN -> sitDown(p, r.str(64));
+            case Protocol.C_CRANE -> craneAsk(p, r.str(64), r.u8());
             case Protocol.C_MATCH_LEAVE -> getUp(p);
             case Protocol.C_MATCH_WAGER -> {
                 long amount = r.i64();
@@ -1385,8 +1400,16 @@ public final class Server implements AutoCloseable {
 
     // ------------------------------------------------------------------ the cabinets
 
-    /** {@code p} sits down at cabinet {@code id} (getting up from any other first), or takes an end of air hockey table {@code id}. */
+    /**
+     * {@code p} sits down at cabinet {@code id} (getting up from any other first), takes an end of air hockey table
+     * {@code id}, or steps up to the controls of claw machine {@code id}.
+     */
     private void sitDown(Player p, String id) {
+        Claw claw = cranes.get(id);
+        if (claw != null) {
+            stepUp(p, claw);
+            return;
+        }
         Hockey h = hockey.get(id);
         World.Usable u = h != null ? null : cabinets.get(id);
         if ((u == null && h == null) || id.equals(p.cabinet)) return;
@@ -1426,6 +1449,11 @@ public final class Server implements AutoCloseable {
     /** {@code p} gets up from their cabinet, or steps back from the air hockey table (forfeiting a round being played). */
     private void getUp(Player p) {
         if (p.cabinet == null) return;
+        Claw claw = cranes.get(p.cabinet);
+        if (claw != null) {
+            stepDown(p, claw);
+            return;
+        }
         Hockey h = hockey.get(p.cabinet);
         if (h != null) {
             leaveEnd(p, h);
@@ -1512,6 +1540,115 @@ public final class Server implements AutoCloseable {
             if (h.match().phase() != Match.Phase.PLAYING && h.rink().scoring()) h.rink().endGame();
             if (h.match().takeChanged()) broadcast(matchState(h.match()).encode(), null);
         }
+    }
+
+    // ------------------------------------------------------------------ the claw machines
+
+    /** How near a claw machine's controls a player must be to step up to them (metres). */
+    static final double CRANE_REACH = 2.5;
+
+    /**
+     * {@code p} steps up to the controls of claw machine {@code c} and is stood there, facing the glass (up from
+     * anything else first). Someone else at the controls, or their play still going on: not now.
+     */
+    private void stepUp(Player p, Claw c) {
+        Machine m = c.machine();
+        if (m.id().equals(p.cabinet)) return;
+        World.Seat at = m.stand();
+        if (Math.hypot(p.state.x - at.x(), p.state.z - at.z()) > CRANE_REACH) {
+            notice(p, "Walk up to " + m.label() + " to play.");
+            return;
+        }
+        Crane crane = c.crane();
+        if (crane.player() != 0 && crane.player() != p.id) {
+            Player other = players.get(crane.player());
+            notice(p, (other == null ? "Someone" : other.name) + (crane.here() ? " is playing " : "'s play is still on at ")
+                    + m.label() + ": watch, or wait for your turn.");
+            return;
+        }
+        if (!upFromTheRest(p)) return;
+        if (!crane.stand(p.id)) return;
+        p.cabinet = m.id();
+        Move.standAt(p.state, at);
+        p.state.quantize();
+        updateRoster();
+    }
+
+    /** {@code p} steps back from claw machine {@code c}: a play of theirs on goes on by itself (what it wins is theirs). */
+    private void stepDown(Player p, Claw c) {
+        p.cabinet = null;
+        if (c.crane().player() == p.id) c.crane().stand(0);
+        if (p.state.atTable) {
+            Move.leaveTable(p.state);
+            p.state.quantize();
+        }
+        updateRoster();
+    }
+
+    /** {@code p} asks claw machine {@code id} for a play: the tokens taken, the clock started. */
+    private void craneAsk(Player p, String id, int action) {
+        Claw c = cranes.get(id);
+        if (c == null || action != Protocol.CRANE_PLAY) return;
+        Crane crane = c.crane();
+        String label = c.machine().label();
+        if (!id.equals(p.cabinet) || crane.player() != p.id || !crane.here()) {
+            notice(p, "Step up to the controls of " + label + " to play.");
+            return;
+        }
+        if (crane.busy()) return;           // (pressed twice: one play is on)
+        if (p.account.tokens() < Crane.PRICE) {
+            notice(p, "A play of " + label + " is " + Tokens.count(Crane.PRICE, "token") + ": you have "
+                    + Tokens.count(p.account.tokens(), "token") + ".");
+            return;
+        }
+        if (!crane.play(p.id)) return;
+        p.account.addTokens(-Crane.PRICE);
+        p.account.played(Crane.PRICE, false);
+        wallet(p, -Crane.PRICE, 0, 0, Protocol.WALLET_STAKE, "");
+        vaultChanged();
+    }
+
+    /** Every claw machine moved on a tick: its claw (by itself when nobody steers it), its plush; each won paid. */
+    private void cranes() {
+        for (Claw c : cranes.values()) {
+            c.crane().tick(random);
+            for (Crane.Won won : c.crane().takeWon()) paid(c, won);
+        }
+    }
+
+    /** A plush down claw machine {@code c}'s chute: its tickets and a prize to whoever played (gone: their account). */
+    private void paid(Claw c, Crane.Won won) {
+        Plush.Kind kind = won.kind();
+        String label = c.machine().label();
+        Account a = won.player() == 0 ? null : accountOf(won.player());
+        if (a == null) {
+            log(Character.toUpperCase(kind.withArticle().charAt(0)) + kind.withArticle().substring(1)
+                    + " went down " + label + "'s chute by itself.");
+            return;
+        }
+        a.addTickets(kind.tickets);
+        a.addPrizes(1);
+        a.wonOne();
+        Player p = playerWith(a);
+        String name = p != null ? p.name : riders.containsKey(won.player()) ? riders.get(won.player()).name() : a.name();
+        if (p != null) {
+            wallet(p, 0, kind.tickets, 1, Protocol.WALLET_REWARD, "You won " + kind.withArticle() + " from " + label
+                    + ": " + kind.brings() + "!");
+        }
+        if (kind.tickets >= 500) hostSays(name + " won " + kind.withArticle() + " from " + label + "! ("
+                + Tokens.count(kind.tickets, "ticket") + ")");
+        log(name + " won " + kind.withArticle() + " from " + label + " (" + Tokens.count(kind.tickets, "ticket") + ").");
+        vaultChanged();
+    }
+
+    /** The claw machines as a snapshot carries them (the plush when they have moved, and now and then). */
+    private List<Protocol.ClawMachine> craneEntries() {
+        if (cranes.isEmpty()) return List.of();
+        List<Protocol.ClawMachine> list = new ArrayList<>(cranes.size());
+        for (Claw c : cranes.values()) {
+            list.add(new Protocol.ClawMachine(c.machine().number(), c.crane(), c.crane().plushNews(snapshotsSent)));
+        }
+        return list;
     }
 
     private List<Protocol.Hockey> hockeyEntries() {
@@ -1854,8 +1991,8 @@ public final class Server implements AutoCloseable {
     }
 
     /**
-     * Whether {@code id} still has bets riding a spin at a roulette table (or hands out at a blackjack table, or a
-     * slot machine's reels turning).
+     * Whether {@code id} still has bets riding a spin at a roulette table (or hands out at a blackjack table, a
+     * slot machine's reels turning, or a play of the claw machine on).
      */
     private boolean riding(int id) {
         for (Roulette w : wheels.values()) {
@@ -1865,6 +2002,7 @@ public final class Server implements AutoCloseable {
             for (int i = 0; i < Blackjack.SEATS; i++) if (b.seat(i).player == id) return true;
         }
         for (Slots m : slots.values()) if (m.player() == id) return true;
+        for (Claw c : cranes.values()) if (c.crane().owes(id)) return true;
         return false;
     }
 
@@ -2155,6 +2293,9 @@ public final class Server implements AutoCloseable {
             p.last = in;
             p.budget--;
             moved = true;
+            // (at a claw machine's controls: a tick of its claw, steered by the input)
+            Claw claw = p.cabinet == null ? null : cranes.get(p.cabinet);
+            if (claw != null) claw.crane().operate(p.id, in.moveX, in.moveZ, in.has(Crane.DROP_BUTTON), random);
         }
         if (moved) {
             p.idle = 0;
@@ -2177,8 +2318,17 @@ public final class Server implements AutoCloseable {
 
     private void snapshots() {
         if (players.isEmpty()) return;
-        byte[] entries = Protocol.snapshotEntries(entries(), hockeyEntries());
-        for (Player p : players.values()) sendSnapshotTo(p, entries);
+        snapshotsSent++;
+        List<Protocol.Entry> everyone = entries();
+        List<Protocol.Hockey> rinks = hockeyEntries();
+        List<Protocol.ClawMachine> claws = craneEntries();
+        byte[] entries = Protocol.snapshotEntries(everyone, rinks, claws), without = null;
+        for (Player p : players.values()) {
+            // (in another room than the claw machines - the casino - a few a second carry them)
+            boolean near = claws.isEmpty() || snapshotsSent % 6 == 0 || craneRooms.contains(world.roomAt(p.state.x, p.state.z));
+            if (!near && without == null) without = Protocol.snapshotEntries(everyone, rinks, List.of());
+            sendSnapshotTo(p, near ? entries : without);
+        }
     }
 
     private void sendSnapshotTo(Player p, byte[] entries) {
@@ -2228,6 +2378,8 @@ public final class Server implements AutoCloseable {
             }
         }
         for (Slots m : slots.values()) if (m.player() == p.id) riders.put(p.id, new Rider(p.account, p.name));
+        // (and a play of the claw machine goes on: what goes down the chute is paid to the account)
+        for (Claw c : cranes.values()) if (c.crane().owes(p.id)) riders.put(p.id, new Rider(p.account, p.name));
         p.account.seen(clock.instant().toString());
         vaultChanged();
     }
@@ -2274,7 +2426,9 @@ public final class Server implements AutoCloseable {
         long now = System.nanoTime();
         for (Player p : players.values()) {
             World.Usable at = p.cabinet == null ? null : cabinets.get(p.cabinet);
-            if (at == null && p.cabinet != null && hockey.containsKey(p.cabinet)) at = world.usable(p.cabinet);
+            if (at == null && p.cabinet != null && (hockey.containsKey(p.cabinet) || cranes.containsKey(p.cabinet))) {
+                at = world.usable(p.cabinet);
+            }
             Holdem t = p.table == null ? null : tables.get(p.table);
             Roulette w = p.table == null ? null : wheels.get(p.table);
             Blackjack b = p.table == null ? null : blackjacks.get(p.table);
@@ -2610,6 +2764,10 @@ public final class Server implements AutoCloseable {
         // (and a slot machine's spin that never landed)
         for (Slots m : slots.values()) m.refundAll(wheelBank);
         slots.clear();
+        // (and a play of a claw machine that has won nothing yet)
+        for (Claw c : cranes.values()) {
+            if (c.crane().unfinished() && c.crane().player() != 0) wheelBank.give(c.crane().player(), Crane.PRICE);
+        }
         riders.clear();
         for (Player p : new ArrayList<>(players.values())) {
             gone(p);

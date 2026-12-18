@@ -1,5 +1,7 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.crane.Crane;
+import com.larsons.game.crane.Machine;
 import com.larsons.game.g3d.Renderer;
 import com.larsons.game.hockey.Rink;
 import com.larsons.game.hockey.Table;
@@ -72,7 +74,7 @@ class RoomLayoutTest {
 
     @Test
     void theMirrorTheMachinesAndTheJukeboxCanBeUsed() {
-        Set<String> kinds = Set.of("cabinet", "wardrobe", "machine", "jukebox", Table.KIND);
+        Set<String> kinds = Set.of("cabinet", "wardrobe", "machine", "jukebox", Table.KIND, Machine.KIND);
         boolean mirror = false;
         int jukeboxes = 0;
         for (World.Usable u : room.world.usables()) {
@@ -121,6 +123,33 @@ class RoomLayoutTest {
             World.Usable u = room.world.usableAt(s.x(), s.z(), t.yaw(end));
             assertNotNull(u, "the table from end " + end);
             assertEquals(t.id(), u.id());
+        }
+    }
+
+    @Test
+    void theClawMachineHasAPlaceToPlayItFrom() {
+        List<Machine> machines = Machine.of(room.world);
+        assertEquals(1, machines.size(), "the skill crane");
+        Machine m = machines.get(0);
+        assertEquals("claw", m.id());
+        assertEquals(0.92, m.y(), 0.05, "its pit's floor is a little under the waist");
+        // its player stands in front of the glass, facing into it, and the pit's middle is in reach from there
+        World.Seat at = m.stand();
+        double toPit = Math.hypot(m.x() - at.x(), m.z() - at.z());
+        assertTrue(toPit > Crane.PIT_W + 0.3 && toPit < 1.2, "stands " + toPit + " m from the pit's middle");
+        assertEquals(m.yaw(), at.yaw(), 0.05, "faces the glass");
+        World.Usable u = room.world.usableAt(at.x(), at.z(), at.yaw());
+        assertNotNull(u, "the machine from its controls");
+        assertEquals(m.id(), u.id());
+        // with room to stand there (nothing solid in the way), the machine itself solid round its glass
+        for (World.Box b : room.world.boxes()) {
+            boolean in = at.x() > b.minX() - Move.RADIUS && at.x() < b.maxX() + Move.RADIUS
+                    && at.z() > b.minZ() - Move.RADIUS && at.z() < b.maxZ() + Move.RADIUS && b.maxY() > 0.3;
+            assertFalse(in, "its player stands in " + b);
+        }
+        for (double[] uw : new double[][]{{-Crane.PIT_U, -Crane.PIT_W}, {Crane.PIT_U, Crane.PIT_W}, {0, 0}}) {
+            double x = m.worldX(uw[0], uw[1]), z = m.worldZ(uw[0], uw[1]);
+            assertFalse(Move.fits(room.world, x, 0, z, Move.HEIGHT), "the pit at " + uw[0] + ", " + uw[1] + " is solid");
         }
     }
 

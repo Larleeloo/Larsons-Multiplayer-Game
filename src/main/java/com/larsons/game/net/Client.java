@@ -512,6 +512,12 @@ public final class Client implements AutoCloseable {
         if (l != null && status == Status.IN) l.send(Protocol.slot(id, action, lineBet, lines, ask));
     }
 
+    /** Ask claw machine {@code id} for a play ({@link Protocol#CRANE_PLAY}). */
+    public void crane(String id, int action) {
+        Link l = link;
+        if (l != null && status == Status.IN) l.send(Protocol.crane(id, action));
+    }
+
     public void wager(long tokens) {
         Link l = link;
         if (l != null && status == Status.IN) l.send(Protocol.frame(Protocol.C_MATCH_WAGER, new Wire.Writer().i64(tokens)));

@@ -5,11 +5,14 @@ import com.larsons.game.casino.Cards;
 import com.larsons.game.casino.Reels;
 import com.larsons.game.casino.Roulette;
 import com.larsons.game.casino.Wheel;
+import com.larsons.game.crane.Crane;
+import com.larsons.game.crane.Machine;
 import com.larsons.game.hockey.Rink;
 import com.larsons.game.hockey.Table;
 import com.larsons.game.hockey.Tactics;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.PlayerInput;
+import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Server;
@@ -28,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Players the program runs join a real lobby in the arcade room, get about, and play at the cabinets, the tables
- * (hold'em, roulette, blackjack), the slot machines and the air hockey table.
+ * (hold'em, roulette, blackjack), the slot machines, the air hockey table and the skill crane.
  */
 @Timeout(60)
 class BotTest {
@@ -466,6 +469,90 @@ class BotTest {
             assertTrue(moved[1] - moved[0] > 0.1, "the bot played: its mallet went " + (moved[1] - moved[0]) + " m");
             assertTrue(moved[0] * Rink.side(1 - myEnd) > 0 && moved[1] * Rink.side(1 - myEnd) > 0, "in its own half");
             assertNotNull(gone, "the bot stepped back once the real player had");
+        } finally {
+            for (Bot b : bots) b.close();
+        }
+    }
+
+    /** The plain room with a claw machine in it (beyond the cabinets' end of the room, away from the spawns). */
+    private static World withClaw() {
+        World f = World.fallback();
+        List<World.Box> boxes = new ArrayList<>(f.boxes());
+        // (its player stands on its +z side, facing -z: the spawns' way)
+        boxes.add(World.Box.of(-9, -5.0 - (0.5 - 0.64) / 2, 1.2, 1.14, 0, 2.25));
+        List<World.Usable> use = new ArrayList<>(f.usables());
+        use.add(new World.Usable(Machine.KIND, "claw", "Skill crane", -9, 0.92, -5.0, 1.7, Math.PI));
+        List<World.Seat> stand = List.of(new World.Seat("claw", 0, -9, 0, -4.05, Math.PI));
+        return new World(boxes, f.spawns(), use, f.rooms(), List.of(), stand);
+    }
+
+    @Test
+    @Timeout(150)
+    void botsHaveAGoAtTheClawMachineAndWatchARealPlayersPlay() throws Exception {
+        World room = withClaw();
+        int port = freePort();
+        List<Bot> bots = new ArrayList<>();
+        try (Server server = Server.start(new Server.Config(port, "Bot Test", "Hi", 16, 60), room);
+             Session me = Session.join("127.0.0.1", port, Appearance.defaults(),
+                     new Session.Credentials("Larson", "418293"))) {
+            Machine m = Machine.of(room).get(0);
+            for (int i = 0; i < 3; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
+            int botPlayed = 0;
+            double steered = 0;
+            boolean dropped = false, over = false, up = false;
+            String watcher = null;
+            java.util.Map<Integer, Double> near = new java.util.HashMap<>();
+            long end = System.nanoTime() + 135_000_000_000L, last = System.nanoTime();
+            while (System.nanoTime() < end && watcher == null) {
+                long now = System.nanoTime();
+                double dt = (now - last) / 1e9;
+                last = now;
+                for (Bot b : bots) b.update(dt);
+                PlayerInput in = new PlayerInput();
+                Crane c = me.craneFrames(0).isEmpty() ? null : me.craneFrames(0).peekLast().crane();
+                PlayerState st = me.meNow();
+                // nobody real near it: a bot has a go, the claw steered over the pit and dropped
+                if (c != null && !over && c.player() != 0 && c.player() != me.myId()) {
+                    botPlayed = c.player();
+                    if (c.phase() == Crane.Phase.AIM) {
+                        steered = Math.max(steered, Math.hypot(c.clawU() - Crane.HOME_U, c.clawW() - Crane.HOME_W));
+                    }
+                    if (c.busy() && c.phase() != Crane.Phase.AIM) dropped = true;
+                    if (dropped && !c.busy()) over = true;
+                }
+                // that play over, the player walks up, and steps up once the bot has given way
+                if (over && !up && st != null && c != null) {
+                    double dx = m.stand().x() - st.x, dz = m.stand().z() - st.z;
+                    if (Math.hypot(dx, dz) > 1.2) {
+                        in.yaw = (float) Math.atan2(dx, dz);
+                        in.moveZ = 1;
+                    } else if (c.player() == 0) {
+                        me.sitDown("claw");
+                        up = true;
+                    }
+                }
+                // at the controls: a bot comes over to watch, and stays beside them (not the one that gave way)
+                if (up && c != null && c.player() == me.myId()) {
+                    for (var e : me.others().entrySet()) {
+                        PlayerState o = e.getValue();
+                        boolean by = !o.atTable && Math.hypot(o.x - m.stand().x(), o.z - m.stand().z()) < 2.0;
+                        double t = by ? near.merge(e.getKey(), dt, Double::sum) : 0;
+                        if (!by) near.remove(e.getKey());
+                        if (t > 3 && e.getKey() != botPlayed && me.person(e.getKey()) != null) {
+                            watcher = me.person(e.getKey()).name;
+                        }
+                    }
+                }
+                me.update(dt, in);
+                Thread.sleep(8);
+            }
+            String played = me.person(botPlayed) == null ? "" : me.person(botPlayed).name;
+            assertTrue(bots.stream().anyMatch(b -> b.name().equals(played)), "a bot had a go: " + played);
+            assertTrue(steered > 0.05, "steering the claw: " + steered + " m from home");
+            assertTrue(dropped && over, "and dropping it, the play over");
+            assertTrue(up, "the player stepped up once the bot had given way");
+            String saw = watcher;
+            assertTrue(bots.stream().anyMatch(b -> b.name().equals(saw)), "a bot came over to watch: " + saw);
         } finally {
             for (Bot b : bots) b.close();
         }

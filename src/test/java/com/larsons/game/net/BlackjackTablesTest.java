@@ -118,6 +118,9 @@ class BlackjackTablesTest {
         assertEquals(Blackjack.Phase.OPEN, phase(ann));
         assertEquals(1, state(ann).least());
         assertEquals(100, state(ann).most());
+        // (enough for the table's most whatever today's tokens came to: 50 to 200)
+        server.give("Ann", 200, 0);
+        run(3, () -> ann.wallet().tokens() >= 250, ann, bob);
         long annBefore = ann.wallet().tokens(), bobBefore = bob.wallet().tokens();
 
         // sitting down: on a stool, held there

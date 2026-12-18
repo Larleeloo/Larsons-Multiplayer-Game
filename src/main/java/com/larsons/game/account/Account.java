@@ -205,6 +205,11 @@ public final class Account {
         wagered = saturated(wagered, staked);
     }
 
+    /** A game won after it was counted as played (a plush down the claw machine's chute). */
+    public void wonOne() {
+        if (wins < Integer.MAX_VALUE) wins++;
+    }
+
     /** A round of two or more players wagered on, finished in {@code place}: firsts and seconds counted. */
     public void finished(int place) {
         if (place == 1 && firsts < Integer.MAX_VALUE) firsts++;

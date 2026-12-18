@@ -1,5 +1,6 @@
 package com.larsons.game.net;
 
+import com.larsons.game.crane.Crane;
 import com.larsons.game.hockey.Rink;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
@@ -45,6 +46,13 @@ import java.util.List;
  * the mallets, the score ({@code hockey/Rink}) - so everyone round it sees the same game, and the players
  * play their own mallet on it ahead of the host.
  *
+ * <p><b>The claw machine.</b> A player steps up to its controls (the host stands them there, as at the air
+ * hockey table) and pays for a play ({@link #C_CRANE}); their inputs then steer the claw - the stick's push, and
+ * the drop button - one tick of it for each input, and every snapshot carries the machine as the host has it
+ * (the claw, the plush in the pit: {@code crane/Crane}), so the player plays their own claw on it ahead of the
+ * host and everyone round it sees the same pile. The host decides what the claw takes hold of and keeps, and pays
+ * what goes down the chute.
+ *
  * <p><b>Cosmetics.</b> A player asks to unlock something at the prize counter
  * ({@code tokens/Unlockables}); the host takes the tickets, keeps it with the
  * account and tells the player all they own. A look shows what its player
@@ -77,7 +85,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 11;
+    public static final int VERSION = 12;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -108,7 +116,9 @@ public final class Protocol {
     // --- UDP (both ways)
     public static final int U_HELLO = 40, U_HELLO_ACK = 41, U_INPUTS = 42, U_SNAPSHOT = 43;
     // --- TCP, past the UDP ones (20 to 39 are all taken): host to player, player to host, host to player
-    public static final int S_SLOT = 44, C_BLACKJACK = 45, S_BLACKJACK = 46;
+    public static final int S_SLOT = 44, C_BLACKJACK = 45, S_BLACKJACK = 46, C_CRANE = 47;
+    /** What a player asks a claw machine ({@link #C_CRANE}): a play (the tokens taken as it starts). */
+    public static final int CRANE_PLAY = 1;
 
     /** Who sent a chat line: a player's id, or the host itself. */
     public static final int FROM_HOST = 0;
@@ -904,14 +914,28 @@ public final class Protocol {
     /** An air hockey table in a snapshot: its number among the room's ({@code hockey/Table#of}), as the host has it. */
     public record Hockey(int table, Rink rink) {}
 
-    public record Snapshot(int tick, int ack, List<Entry> players, List<Hockey> hockey) {
+    /**
+     * A claw machine in a snapshot: its number among the room's ({@code crane/Machine#of}), as the host has it -
+     * with its plush, or without them ({@code plush} false: they lie as the snapshot before had them).
+     */
+    public record ClawMachine(int machine, Crane crane, boolean plush) {
+        public ClawMachine(int machine, Crane crane) {
+            this(machine, crane, true);
+        }
+    }
+
+    public record Snapshot(int tick, int ack, List<Entry> players, List<Hockey> hockey, List<ClawMachine> cranes) {
         public Snapshot(int tick, int ack, List<Entry> players) {
-            this(tick, ack, players, List.of());
+            this(tick, ack, players, List.of(), List.of());
+        }
+
+        public Snapshot(int tick, int ack, List<Entry> players, List<Hockey> hockey) {
+            this(tick, ack, players, hockey, List.of());
         }
 
         public void write(Wire.Writer w) {
             w.i32(tick).i32(ack);
-            writeEntries(w, players, hockey);
+            writeEntries(w, players, hockey, cranes);
         }
 
         public static Snapshot read(Wire.Reader r) {
@@ -926,11 +950,22 @@ public final class Protocol {
                 tables = new ArrayList<>(k);
                 for (int i = 0; i < k; i++) tables.add(new Hockey(r.u8(), Rink.read(r)));
             }
-            return new Snapshot(tick, ack, list, tables);
+            List<ClawMachine> cranes = List.of();
+            if (r.remaining() > 0) {
+                int k = r.u8();
+                if (k > 4) throw new Wire.Malformed("too many claw machines");
+                cranes = new ArrayList<>(k);
+                for (int i = 0; i < k; i++) {
+                    int number = r.u8();
+                    Crane c = Crane.read(r);
+                    cranes.add(new ClawMachine(number, c, !c.kept()));
+                }
+            }
+            return new Snapshot(tick, ack, list, tables, cranes);
         }
     }
 
-    private static void writeEntries(Wire.Writer w, List<Entry> players, List<Hockey> hockey) {
+    private static void writeEntries(Wire.Writer w, List<Entry> players, List<Hockey> hockey, List<ClawMachine> cranes) {
         w.u8(players.size());
         for (Entry e : players) {
             w.u8(e.id);
@@ -940,6 +975,12 @@ public final class Protocol {
         for (Hockey h : hockey) {
             w.u8(h.table());
             h.rink().write(w);
+        }
+        if (cranes.isEmpty()) return;
+        w.u8(cranes.size());
+        for (ClawMachine c : cranes) {
+            w.u8(c.machine());
+            c.crane().write(w, c.plush());
         }
     }
 
@@ -965,9 +1006,20 @@ public final class Protocol {
 
     /** The same, with the air hockey tables as the host has them. */
     public static byte[] snapshotEntries(List<Entry> players, List<Hockey> hockey) {
-        Wire.Writer w = new Wire.Writer(8 + players.size() * (1 + PlayerState.BYTES) + hockey.size() * (1 + Rink.BYTES));
-        writeEntries(w, players, hockey);
+        return snapshotEntries(players, hockey, List.of());
+    }
+
+    /** The same, with the claw machines too. */
+    public static byte[] snapshotEntries(List<Entry> players, List<Hockey> hockey, List<ClawMachine> cranes) {
+        Wire.Writer w = new Wire.Writer(8 + players.size() * (1 + PlayerState.BYTES) + hockey.size() * (1 + Rink.BYTES)
+                + cranes.size() * (1 + Crane.bytes(Crane.SLOTS)));
+        writeEntries(w, players, hockey, cranes);
         return w.toBytes();
+    }
+
+    /** A player's ask of claw machine {@code id}: {@link #CRANE_PLAY}. */
+    public static byte[] crane(String id, int action) {
+        return frame(C_CRANE, new Wire.Writer(72).str(id, 64).u8(action));
     }
 
     // ------------------------------------------------------------------ small messages

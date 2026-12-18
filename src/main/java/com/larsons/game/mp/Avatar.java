@@ -168,6 +168,7 @@ public final class Avatar {
      * Reach the right hand for (x, y, z) in the room (an air hockey mallet's knob), and when {@code at} has three
      * more, rest the left on that point (the table's rail); null: let go. Four numbers: the right hand only, the
      * body standing upright where it is (seen through its own eyes, bowed over the table it would fill the view).
+     * Seven: both hands (a claw machine's drop button, then its joystick), the body upright where it stands.
      */
     public void reach(double[] at) {
         reachAt = at;
@@ -329,11 +330,14 @@ public final class Avatar {
      * reaching it ({@link Reach}).
      */
     private void reach(double dt, PlayerState s) {
-        boolean on = reachAt != null && s.atTable, upright = reachAt != null && reachAt.length == 4;
+        boolean on = reachAt != null && s.atTable;
+        boolean upright = reachAt != null && (reachAt.length == 4 || reachAt.length == 7);
+        // (at a claw machine's controls: where it stands, both hands on the desk)
+        boolean still = reachAt != null && reachAt.length == 7;
         reachWeight += ((on ? 1 : 0) - reachWeight) * Math.min(1, dt * 6);
         double wantX = 0, wantZ = 0;
         double fx = Math.sin(bodyYaw), fz = Math.cos(bodyYaw), rx = -Math.cos(bodyYaw), rz = Math.sin(bodyYaw);
-        if (on) {
+        if (on && !still) {
             double dx = reachAt[0] - x, dz = reachAt[2] - z;
             double across = dx * rx + dz * rz;
             // across to it, the right hand's way (the hand is to the right of the body's middle)
