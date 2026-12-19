@@ -9,6 +9,7 @@ import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.Predictor;
 import com.larsons.game.lobby.World;
+import com.larsons.game.pinball.Pinball;
 import com.larsons.game.tokens.Owned;
 
 import java.util.ArrayDeque;
@@ -58,6 +59,12 @@ public final class Session implements AutoCloseable {
      * then (its claw steered as that one said), and the machine.
      */
     public record CraneFrame(int tick, int ack, Crane crane) {}
+
+    /**
+     * A pinball table as a snapshot had it: the host's tick, the last of this player's inputs the host had played by
+     * then (its flippers worked as that one said), and the table.
+     */
+    public record PinballFrame(int tick, int ack, Pinball pinball) {}
 
     /** A casino table as last heard, and when ({@link System#nanoTime}): its seconds left count down from then. */
     public record Table(Protocol.TableState state, long heard) {
@@ -161,6 +168,9 @@ public final class Session implements AutoCloseable {
     private final Map<Integer, ArrayDeque<RinkFrame>> rinks = new HashMap<>();
     /** The claw machines, by number: the last snapshots' worth of each. */
     private final Map<Integer, ArrayDeque<CraneFrame>> cranes = new HashMap<>();
+    /** The pinball tables, by number: the last snapshots' worth of each; their high scores, by id. */
+    private final Map<Integer, ArrayDeque<PinballFrame>> pinballs = new HashMap<>();
+    private Map<String, List<Protocol.HighScore>> highScores = Map.of();
     private final Map<Integer, Person> people = new LinkedHashMap<>();
     private final ArrayDeque<Line> chat = new ArrayDeque<>();
     private final ArrayDeque<PlayerInput> sent = new ArrayDeque<>();
@@ -306,6 +316,7 @@ public final class Session implements AutoCloseable {
                     if (mine == null || heard(mine.heard(), betAsk)) betAsk = 0;
                 }
             }
+            case Client.PinballScoresChanged ps -> highScores = Map.copyOf(ps.scores().tables());
             case Client.SlotChanged c -> {
                 slots.put(c.state().id(), new Slot(c.state(), c.received()));
                 if (slotAsk != 0 && c.state().id().equals(slotAsked)
@@ -386,6 +397,26 @@ public final class Session implements AutoCloseable {
             q.addLast(new CraneFrame(s.tick(), s.ack(), c.crane()));
             while (q.size() > 90) q.pollFirst();
         }
+        for (Protocol.Pin pin : s.pinballs()) {
+            ArrayDeque<PinballFrame> q = pinballs.computeIfAbsent(pin.table(), k -> new ArrayDeque<>());
+            PinballFrame last = q.peekLast();
+            if (last != null && last.tick() >= s.tick()) continue;
+            q.addLast(new PinballFrame(s.tick(), s.ack(), pin.pinball()));
+            while (q.size() > 90) q.pollFirst();
+        }
+    }
+
+    /** Pinball table {@code table}'s last snapshots' worth, oldest first (empty: none heard). Not to be changed. */
+    public ArrayDeque<PinballFrame> pinballFrames(int table) {
+        ArrayDeque<PinballFrame> q = pinballs.get(table);
+        return q == null ? EMPTY_PINBALLS : q;
+    }
+
+    private static final ArrayDeque<PinballFrame> EMPTY_PINBALLS = new ArrayDeque<>();
+
+    /** Pinball table {@code id}'s high scores, best first (empty: none yet, or not heard). */
+    public List<Protocol.HighScore> highScores(String id) {
+        return highScores.getOrDefault(id, List.of());
     }
 
     /** Claw machine {@code machine}'s last snapshots' worth, oldest first (empty: none heard). Not to be changed. */
@@ -820,6 +851,11 @@ public final class Session implements AutoCloseable {
     /** A play of claw machine {@code id} (the player at its controls): the host takes its tokens and starts the clock. */
     public void cranePlay(String id) {
         client.crane(id, Protocol.CRANE_PLAY);
+    }
+
+    /** A game of pinball table {@code id} (the player at it): the host takes its tokens and serves ball 1. */
+    public void pinballPlay(String id) {
+        client.pinball(id, Protocol.PINBALL_PLAY);
     }
 
     /** Sit down at cabinet {@code id}'s game. */

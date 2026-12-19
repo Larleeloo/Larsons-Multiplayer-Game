@@ -100,6 +100,29 @@ class VaultTest {
     }
 
     @Test
+    void eachPinballTableKeepsItsBestFiveEachPlayerOnceWithTheirBest() throws IOException {
+        Vault v = withAnAccount();
+        String t = "pinball_1", when = "2026-12-18T08:00:00Z";
+        assertEquals(0, v.highScore(t, "Larson", 0, when), "nothing scored, nothing kept");
+        assertEquals(1, v.highScore(t, "Larson", 120_000, when));
+        assertEquals(2, v.highScore(t, "Ann", 80_000, when));
+        assertEquals(1, v.highScore(t, "Bob", 300_000, when));
+        assertEquals(0, v.highScore(t, "larson", 90_000, when), "not their best");
+        assertEquals(2, v.highScore(t, "Larson", 150_000, when), "a better one moves them up");
+        assertEquals(4, v.highScore(t, "Cat", 70_000, when));
+        assertEquals(5, v.highScore(t, "Dan", 60_000, when));
+        assertEquals(0, v.highScore(t, "Eve", 50_000, when), "five places");
+        assertEquals(List.of("Bob", "Larson", "Ann", "Cat", "Dan"),
+                v.highScores(t).stream().map(Vault.HighScore::name).toList(), "once each, best first");
+        assertEquals(150_000, v.highScores(t).get(1).score());
+        assertTrue(v.highScores("pinball_2").isEmpty(), "each table its own");
+        v.save();
+        byte[] onDisk = Files.readAllBytes(dir.resolve(Vault.VAULT));
+        assertFalse(new String(onDisk, StandardCharsets.ISO_8859_1).contains("Bob"), "sealed like the rest");
+        assertEquals(v.highScores(t), Vault.open(dir).highScores(t), "kept");
+    }
+
+    @Test
     void theKeyIsForThisUserAlone() throws IOException {
         Vault.open(dir);
         Path key = dir.resolve(Vault.KEY);

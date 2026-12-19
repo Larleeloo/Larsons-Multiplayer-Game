@@ -8,13 +8,14 @@ import java.util.Set;
 /**
  * Every sound the arcade makes, and the file a {@link SoundPack} expects for
  * it: the interface's clicks, the players' footsteps, jumps, landings and
- * emotes, the air hockey table's puck and goals, the claw machine, and the
- * songs.
+ * emotes, the air hockey table's puck and goals, the claw machine, the
+ * pinball tables, and the songs.
  *
  * <pre>
  *   ui/click                        -&gt; ui/click.mp3
  *   air_hockey/goal                 -&gt; air_hockey/goal.mp3
  *   claw_machine/grab               -&gt; claw_machine/grab.mp3
+ *   pinball/bumper                  -&gt; pinball/bumper.mp3
  *   player/feminine/footstep_stone  -&gt; player/feminine/footstep_stone.mp3, else player/footstep_stone.mp3
  *   player/masculine/emote_laugh    -&gt; player/masculine/emote_laugh.mp3, else player/emote_laugh.mp3
  *   music/copper_hearts             -&gt; music/copper_hearts.mp3  (a song)
@@ -41,6 +42,8 @@ public final class SoundKeys {
     /** The air hockey table ({@code hockey/AirHockey}): its puck and its goals. */
     public static final String AIR_HOCKEY = "air_hockey";
     public static final String CLAW_MACHINE = "claw_machine";
+    /** The pinball tables ({@code pinball/Pinball}): the flippers, the bumpers, the ball, the tunes. */
+    public static final String PINBALL = "pinball";
     /**
      * The jukebox's songs: any MP3 put in this folder (or in folders inside
      * it, or straight into the pack's own folder) is a song on the lobby's
@@ -85,6 +88,17 @@ public final class SoundKeys {
             "release", "win", "golden", "slip", "tick");
 
     /**
+     * The pinball tables, heard from where they are ({@code mp/PinballView}): a flipper, a slingshot, a pop
+     * bumper, a drop target knocked down and a standup hit, a lane rolled through, the saucer taking a ball and
+     * kicking it out, the ball down the drain, the plunger's launch, the bank of drop targets all down, something
+     * lit, a ball locked, multiball, the jackpot, the extra ball, the ball saved, the skill shot, a nudge, the tilt's
+     * warning and the tilt, a game started, a ball over and its bonus counted, and the game over.
+     */
+    public static final List<String> PINBALL_SOUNDS = List.of("flipper", "sling", "bumper", "target", "standup",
+            "lane", "saucer", "kick", "drain", "launch", "bank", "lit", "lock", "multiball", "jackpot", "extra_ball",
+            "saved", "skill_shot", "nudge", "warning", "tilt", "start", "ball_over", "bonus", "game_over");
+
+    /**
      * The interface: a button clicked, the keyboard's or the controller's
      * focus moved, backing out, pausing and resuming, something put on in
      * the wardrobe, a screenshot, a choice made, a colour picked, the
@@ -119,6 +133,7 @@ public final class SoundKeys {
         out.add(MUSIC);
         out.add(AIR_HOCKEY);
         out.add(CLAW_MACHINE);
+        out.add(PINBALL);
         return out;
     }
 
@@ -184,6 +199,7 @@ public final class SoundKeys {
             case "music" -> MUSIC;
             case "air_hockey" -> AIR_HOCKEY;
             case "claw_machine" -> CLAW_MACHINE;
+            case "pinball" -> PINBALL;
             default -> null;
         };
     }
@@ -227,6 +243,7 @@ public final class SoundKeys {
         for (String s : UI_SOUNDS) out.add(row(SoundCategory.INTERFACE, ui(s), uiName(s), s));
         for (String s : AIR_HOCKEY_SOUNDS) out.add(row(SoundCategory.WORLD, airHockey(s), airHockeyName(s), s));
         for (String s : CLAW_MACHINE_SOUNDS) out.add(row(SoundCategory.WORLD, clawMachine(s), clawMachineName(s), s));
+        for (String s : PINBALL_SOUNDS) out.add(row(SoundCategory.WORLD, pinball(s), pinballName(s), s));
         // each body's own movement (each body's voice is listed above)
         for (String body : BODIES) {
             for (String s : MOVEMENT_SOUNDS) {
@@ -312,6 +329,37 @@ public final class SoundKeys {
         };
     }
 
+    private static String pinballName(String s) {
+        return switch (s) {
+            case "flipper" -> "Pinball: a flipper flipped";
+            case "sling" -> "Pinball: a slingshot kicking the ball";
+            case "bumper" -> "Pinball: a pop bumper hit";
+            case "target" -> "Pinball: a drop target knocked down";
+            case "standup" -> "Pinball: a standup target hit";
+            case "lane" -> "Pinball: a lane rolled through";
+            case "saucer" -> "Pinball: the saucer taking the ball";
+            case "kick" -> "Pinball: the saucer kicking the ball out";
+            case "drain" -> "Pinball: the ball down the drain";
+            case "launch" -> "Pinball: the plunger launching the ball";
+            case "bank" -> "Pinball: all three drop targets down";
+            case "lit" -> "Pinball: something lit (the lock, the extra ball, the multiplier)";
+            case "lock" -> "Pinball: a ball locked";
+            case "multiball" -> "Pinball: multiball";
+            case "jackpot" -> "Pinball: the jackpot";
+            case "extra_ball" -> "Pinball: an extra ball (and shoot again)";
+            case "saved" -> "Pinball: the ball saved";
+            case "skill_shot" -> "Pinball: the skill shot";
+            case "nudge" -> "Pinball: the table nudged";
+            case "warning" -> "Pinball: the tilt's warning";
+            case "tilt" -> "Pinball: tilt";
+            case "start" -> "Pinball: a game started (the coin, the tune)";
+            case "ball_over" -> "Pinball: a ball over";
+            case "bonus" -> "Pinball: the bonus counted (each step of it)";
+            case "game_over" -> "Pinball: the game over";
+            default -> s;
+        };
+    }
+
     // --- key builders (so callers never hand-splice strings) --------------------
 
     /** A body's sound, e.g. {@code player/feminine/land}; {@code body} is the look's body, or null for the default. */
@@ -339,6 +387,11 @@ public final class SoundKeys {
     /** One of the claw machine's sounds ({@link #CLAW_MACHINE_SOUNDS}), e.g. {@code claw_machine/grab}. */
     public static String clawMachine(String name) {
         return CLAW_MACHINE + "/" + name;
+    }
+
+    /** One of the pinball tables' sounds ({@link #PINBALL_SOUNDS}), e.g. {@code pinball/bumper}. */
+    public static String pinball(String name) {
+        return PINBALL + "/" + name;
     }
 
     /** A song ({@link Songs}), e.g. {@code music/copper_hearts}. */

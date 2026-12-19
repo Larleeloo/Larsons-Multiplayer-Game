@@ -17,6 +17,9 @@ import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Server;
 import com.larsons.game.net.Session;
+import com.larsons.game.pinball.Pinball;
+import com.larsons.game.pinball.PinballTable;
+import com.larsons.game.pinball.Playfield;
 import com.larsons.game.tokens.Match;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -31,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Players the program runs join a real lobby in the arcade room, get about, and play at the cabinets, the tables
- * (hold'em, roulette, blackjack), the slot machines, the air hockey table and the skill crane.
+ * (hold'em, roulette, blackjack), the slot machines, the air hockey table, the skill crane and the pinball tables.
  */
 @Timeout(60)
 class BotTest {
@@ -551,6 +554,103 @@ class BotTest {
             assertTrue(steered > 0.05, "steering the claw: " + steered + " m from home");
             assertTrue(dropped && over, "and dropping it, the play over");
             assertTrue(up, "the player stepped up once the bot had given way");
+            String saw = watcher;
+            assertTrue(bots.stream().anyMatch(b -> b.name().equals(saw)), "a bot came over to watch: " + saw);
+        } finally {
+            for (Bot b : bots) b.close();
+        }
+    }
+
+    /**
+     * The plain room with three pinball tables in it, beyond the cabinets' ends of the room (each facing -z, its
+     * player on its +z side): two side by side at one end, the third far off at the other.
+     */
+    private static World withPinball() {
+        World f = World.fallback();
+        List<World.Box> boxes = new ArrayList<>(f.boxes());
+        List<World.Usable> use = new ArrayList<>(f.usables());
+        List<World.Seat> stand = new ArrayList<>();
+        String[] names = {"Neon Nights", "Star Voyager", "Hot Rod"};
+        double[] xs = {-11, -9.5, 10};
+        for (int i = 0; i < 3; i++) {
+            String id = "pinball_" + (i + 1);
+            boxes.add(World.Box.of(xs[i], -5.6, 0.72, 1.4, 0, 1.9));
+            use.add(new World.Usable(PinballTable.KIND, id, names[i], xs[i], 0.88, -5.0, 1.0, Math.PI));
+            stand.add(new World.Seat(id, 0, xs[i], 0, -4.58, Math.PI));
+        }
+        return new World(boxes, f.spawns(), use, f.rooms(), List.of(), stand);
+    }
+
+    @Test
+    @Timeout(150)
+    void botsPlayPinballAndWatchARealPlayersGame() throws Exception {
+        World room = withPinball();
+        int port = freePort();
+        List<Bot> bots = new ArrayList<>();
+        try (Server server = Server.start(new Server.Config(port, "Bot Test", "Hi", 16, 60), room);
+             Session me = Session.join("127.0.0.1", port, Appearance.defaults(),
+                     new Session.Credentials("Larson", "418293"))) {
+            List<PinballTable> tables = PinballTable.of(room);
+            PinballTable mine = tables.get(2);
+            for (int i = 0; i < 3; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
+            int botPlayed = 0;
+            boolean launched = false, flipped = false, up = false, asked = false;
+            String watcher = null;
+            java.util.Map<Integer, Double> near = new java.util.HashMap<>();
+            long end = System.nanoTime() + 135_000_000_000L, last = System.nanoTime();
+            while (System.nanoTime() < end && !(launched && flipped && watcher != null)) {
+                long now = System.nanoTime();
+                double dt = (now - last) / 1e9;
+                last = now;
+                for (Bot b : bots) b.update(dt);
+                PlayerInput in = new PlayerInput();
+                PlayerState st = me.meNow();
+                // the two tables far from the player: a bot has a game at one, the ball launched and flipped at
+                for (PinballTable t : tables.subList(0, 2)) {
+                    Session.PinballFrame f = me.pinballFrames(t.number()).peekLast();
+                    Pinball p = f == null ? null : f.pinball();
+                    if (p == null || p.player() == 0 || p.player() == me.myId() || !p.busy()) continue;
+                    botPlayed = p.player();
+                    for (int i = 0; i < Pinball.MOST_BALLS; i++) {
+                        launched |= p.ballOn(i) && !p.ballHeld(i) && p.ballU(i) < Playfield.RIGHT;
+                    }
+                    flipped |= p.flipperHeld(0) || p.flipperHeld(1);
+                }
+                // the player walks over to the far table, steps up to it and starts a game
+                Session.PinballFrame f = me.pinballFrames(mine.number()).peekLast();
+                Pinball p = f == null ? null : f.pinball();
+                if (!up && st != null && p != null) {
+                    double dx = mine.stand().x() - st.x, dz = mine.stand().z() - st.z;
+                    if (Math.hypot(dx, dz) > 1.2) {
+                        in.yaw = (float) Math.atan2(dx, dz);
+                        in.moveZ = 1;
+                    } else if (p.player() == 0) {
+                        me.sitDown(mine.id());
+                        up = true;
+                    }
+                }
+                if (up && p != null && p.player() == me.myId() && !asked) {
+                    me.pinballPlay(mine.id());
+                    asked = true;
+                }
+                // their game on: a bot comes over to watch it, over their shoulder, and stays
+                if (p != null && p.player() == me.myId() && p.busy()) {
+                    for (var e : me.others().entrySet()) {
+                        PlayerState o = e.getValue();
+                        boolean by = !o.atTable && Math.hypot(o.x - mine.stand().x(), o.z - mine.stand().z()) < 2.0;
+                        double t = by ? near.merge(e.getKey(), dt, Double::sum) : 0;
+                        if (!by) near.remove(e.getKey());
+                        if (t > 3 && me.person(e.getKey()) != null) watcher = me.person(e.getKey()).name;
+                    }
+                }
+                me.update(dt, in);
+                Thread.sleep(8);
+            }
+            String played = me.person(botPlayed) == null ? "" : me.person(botPlayed).name;
+            assertTrue(bots.stream().anyMatch(b -> b.name().equals(played)), "a bot had a game: " + played);
+            assertTrue(launched, "the bot launched the ball");
+            assertTrue(flipped, "and worked the flippers");
+            assertTrue(up && asked, "the player stepped up to the far table and started a game");
             String saw = watcher;
             assertTrue(bots.stream().anyMatch(b -> b.name().equals(saw)), "a bot came over to watch: " + saw);
         } finally {

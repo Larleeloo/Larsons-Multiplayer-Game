@@ -2,22 +2,26 @@ package com.larsons.game.mp;
 
 import com.larsons.game.crane.Crane;
 import com.larsons.game.crane.Machine;
+import com.larsons.game.g3d.Gltf;
 import com.larsons.game.g3d.Renderer;
 import com.larsons.game.hockey.Rink;
 import com.larsons.game.hockey.Table;
 import com.larsons.game.lobby.Move;
 import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
+import com.larsons.game.pinball.PinballTable;
+import com.larsons.game.pinball.Playfield;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The arcade room's model, read as the host reads it: walls, spawns, cabinets, things to use, lamps. */
+/** The arcade room's model, read as the host reads it: walls, spawns, cabinets, things to use (the tables), lamps. */
 class RoomLayoutTest {
 
     static final Path ROOM = Path.of("assets", "models", Assets.ROOM);
@@ -74,7 +78,8 @@ class RoomLayoutTest {
 
     @Test
     void theMirrorTheMachinesAndTheJukeboxCanBeUsed() {
-        Set<String> kinds = Set.of("cabinet", "wardrobe", "machine", "jukebox", Table.KIND, Machine.KIND);
+        Set<String> kinds = Set.of("cabinet", "wardrobe", "machine", "jukebox", Table.KIND, Machine.KIND,
+                PinballTable.KIND);
         boolean mirror = false;
         int jukeboxes = 0;
         for (World.Usable u : room.world.usables()) {
@@ -151,6 +156,53 @@ class RoomLayoutTest {
             double x = m.worldX(uw[0], uw[1]), z = m.worldZ(uw[0], uw[1]);
             assertFalse(Move.fits(room.world, x, 0, z, Move.HEIGHT), "the pit at " + uw[0] + ", " + uw[1] + " is solid");
         }
+    }
+
+    @Test
+    void thePinballTablesAreTheGamesPlayfieldsWithAPlaceToPlayEach() throws Exception {
+        List<PinballTable> tables = PinballTable.of(room.world);
+        assertEquals(3, tables.size(), "three pinball tables");
+        Gltf g = Gltf.load(ROOM);
+        for (PinballTable t : tables) {
+            assertEquals("pinball_" + (t.number() + 1), t.id());
+            assertEquals(Playfield.Theme.of(t.number()).title, t.label(), "named as it is painted");
+            assertEquals(0.88, t.y(), 0.03, "its playfield a little under the waist");
+            // the playfield the room builds is the one the game plays: its measures on the table's mark
+            Map<String, Object> ex = null;
+            for (Gltf.Node n : g.nodes) if (("USE_" + t.id()).equals(n.name)) ex = n.extras;
+            assertNotNull(ex, t.id());
+            double[][] same = {{Math.toDegrees(Playfield.SLOPE), num(ex, "slope")}, {Playfield.LENGTH, num(ex, "length")},
+                    {Playfield.LEFT, num(ex, "left")}, {Playfield.OUTER, num(ex, "outer")},
+                    {Playfield.FLIPPER_U, num(ex, "flipper_u")}, {Playfield.FLIPPER_W, num(ex, "flipper_w")},
+                    {Playfield.SAUCER_U, num(ex, "saucer_u")}, {Playfield.SAUCER_W, num(ex, "saucer_w")}};
+            for (double[] pair : same) assertEquals(pair[0], pair[1], 1e-6, t.id() + "'s playfield");
+            // its player stands in front of the cabinet, between the flippers, facing up the table
+            World.Seat at = t.stand();
+            assertEquals(t.yaw(), at.yaw(), 0.05, "faces up the table");
+            assertEquals(0, t.u(at.x(), at.z()), 0.01, "between the flippers");
+            double back = -t.ahead(at.x(), at.z());
+            assertTrue(back > 0.3 && back < 0.6, "stands " + back + " m back from the flippers");
+            // with room to stand there, and the table the thing in reach
+            for (World.Box b : room.world.boxes()) {
+                boolean in = at.x() > b.minX() - Move.RADIUS && at.x() < b.maxX() + Move.RADIUS
+                        && at.z() > b.minZ() - Move.RADIUS && at.z() < b.maxZ() + Move.RADIUS && b.maxY() > 0.3;
+                assertFalse(in, t.id() + "'s player stands in " + b);
+            }
+            World.Usable u = room.world.usableAt(at.x(), at.z(), at.yaw());
+            assertNotNull(u, t.id() + " from its front");
+            assertEquals(t.id(), u.id());
+            // the cabinet is solid, from its front to its backbox
+            for (double w : new double[]{0.0, 0.5, 1.0}) {
+                assertFalse(Move.fits(room.world, t.worldX(0, w, 0), 0, t.worldZ(0, w, 0), Move.HEIGHT),
+                        t.id() + " is solid at w " + w);
+            }
+        }
+    }
+
+    private static double num(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        assertTrue(v instanceof Number, key + " is " + v);
+        return ((Number) v).doubleValue();
     }
 
     @Test

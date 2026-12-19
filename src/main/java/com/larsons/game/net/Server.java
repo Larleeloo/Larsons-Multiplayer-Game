@@ -20,6 +20,8 @@ import com.larsons.game.lobby.Move;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
+import com.larsons.game.pinball.Pinball;
+import com.larsons.game.pinball.PinballTable;
 import com.larsons.game.tokens.LuckyDraw;
 import com.larsons.game.hockey.AirHockey;
 import com.larsons.game.hockey.Rink;
@@ -471,6 +473,13 @@ public final class Server implements AutoCloseable {
     private int snapshotsSent;
 
     private record Claw(Machine machine, Crane crane) {}
+    /** The pinball tables, by id: each its place and its table; the rooms they are in. */
+    private final Map<String, PinballAt> pinballs = new LinkedHashMap<>();
+    private final java.util.Set<Integer> pinballRooms = new java.util.HashSet<>();
+
+    private record PinballAt(PinballTable table, Pinball pinball) {}
+    /** The accounts signed in as the arcade's own bots (with their PIN, {@link Vault#botPin}): no high scores for them. */
+    private final java.util.Set<String> botAccounts = new java.util.HashSet<>();
     private final Jukebox jukebox = new Jukebox();
     /** The jukebox's folder is being read; when it was read last (System.nanoTime); what it left out, told once. */
     private boolean jukeboxReading;
@@ -511,6 +520,10 @@ public final class Server implements AutoCloseable {
         for (Machine m : Machine.of(world)) {
             cranes.put(m.id(), new Claw(m, Crane.stocked(random)));
             craneRooms.add(world.roomAt(m.x(), m.z()));
+        }
+        for (PinballTable t : PinballTable.of(world)) {
+            pinballs.put(t.id(), new PinballAt(t, new Pinball()));
+            pinballRooms.add(world.roomAt(t.x(), t.z()));
         }
         for (World.Usable u : world.usables()) {
             long[] blinds = blinds(u.id());
@@ -712,6 +725,7 @@ public final class Server implements AutoCloseable {
         matches();
         hockey();
         cranes();
+        pinballs();
         tables();
         wheels();
         blackjacks();
@@ -853,6 +867,8 @@ public final class Server implements AutoCloseable {
             return;
         }
         String name = o.name().strip().replaceAll("\\s+", " ");
+        if (o.pin().equals(vault.botPin(name))) botAccounts.add(Account.key(name));
+        else botAccounts.remove(Account.key(name));
         if (s.mode() == Protocol.CREATE) create(link, g, name, o.pin());
         else check(link, g, name, o.pin());
     }
@@ -1050,6 +1066,7 @@ public final class Server implements AutoCloseable {
         for (Roulette w : wheels.values()) link.send(wheelState(w).encode());
         for (Blackjack b : blackjacks.values()) link.send(blackjackState(b).encode());
         for (Slots m : slots.values()) link.send(slotState(m).encode());
+        if (!pinballs.isEmpty()) link.send(pinballScores().encode());
         for (byte[] page : jukeboxPages()) link.send(page);
         link.send(jukeboxState().encode());
         broadcast(Protocol.joined(new Protocol.Member(id, p.name, p.look.toLine())), p);
@@ -1125,6 +1142,7 @@ public final class Server implements AutoCloseable {
             case Protocol.C_HELLO -> p.link.close("said hello twice");
             case Protocol.C_MATCH_JOIN -> sitDown(p, r.str(64));
             case Protocol.C_CRANE -> craneAsk(p, r.str(64), r.u8());
+            case Protocol.C_PINBALL -> pinballAsk(p, r.str(64), r.u8());
             case Protocol.C_MATCH_LEAVE -> getUp(p);
             case Protocol.C_MATCH_WAGER -> {
                 long amount = r.i64();
@@ -1410,6 +1428,11 @@ public final class Server implements AutoCloseable {
             stepUp(p, claw);
             return;
         }
+        PinballAt pin = pinballs.get(id);
+        if (pin != null) {
+            stepUp(p, pin);
+            return;
+        }
         Hockey h = hockey.get(id);
         World.Usable u = h != null ? null : cabinets.get(id);
         if ((u == null && h == null) || id.equals(p.cabinet)) return;
@@ -1452,6 +1475,11 @@ public final class Server implements AutoCloseable {
         Claw claw = cranes.get(p.cabinet);
         if (claw != null) {
             stepDown(p, claw);
+            return;
+        }
+        PinballAt pin = pinballs.get(p.cabinet);
+        if (pin != null) {
+            stepDown(p, pin);
             return;
         }
         Hockey h = hockey.get(p.cabinet);
@@ -1647,6 +1675,134 @@ public final class Server implements AutoCloseable {
         List<Protocol.ClawMachine> list = new ArrayList<>(cranes.size());
         for (Claw c : cranes.values()) {
             list.add(new Protocol.ClawMachine(c.machine().number(), c.crane(), c.crane().plushNews(snapshotsSent)));
+        }
+        return list;
+    }
+
+    // ------------------------------------------------------------------ the pinball tables
+
+    /** How near a pinball table's front a player must be to step up to it (metres). */
+    static final double PINBALL_REACH = 2.5;
+
+    /**
+     * {@code p} steps up to pinball table {@code t} and is stood at its front, facing up the table (up from anything
+     * else first). Someone else at it, or their game still going on: not now.
+     */
+    private void stepUp(Player p, PinballAt t) {
+        PinballTable table = t.table();
+        if (table.id().equals(p.cabinet)) return;
+        World.Seat at = table.stand();
+        if (Math.hypot(p.state.x - at.x(), p.state.z - at.z()) > PINBALL_REACH) {
+            notice(p, "Walk up to " + table.label() + " to play.");
+            return;
+        }
+        Pinball pb = t.pinball();
+        if (pb.player() != 0 && pb.player() != p.id) {
+            Player other = players.get(pb.player());
+            notice(p, (other == null ? "Someone" : other.name) + " is playing " + table.label()
+                    + ": watch, or wait for your turn.");
+            return;
+        }
+        if (!upFromTheRest(p)) return;
+        if (!pb.stand(p.id)) return;
+        p.cabinet = table.id();
+        Move.standAt(p.state, at);
+        p.state.quantize();
+        updateRoster();
+    }
+
+    /** {@code p} steps back from pinball table {@code t}: a game of theirs on ends there, its score paid at once. */
+    private void stepDown(Player p, PinballAt t) {
+        p.cabinet = null;
+        if (t.pinball().player() == p.id) {
+            t.pinball().stand(0);
+            for (Pinball.Over over : t.pinball().takeOvers()) paid(t, over);
+        }
+        if (p.state.atTable) {
+            Move.leaveTable(p.state);
+            p.state.quantize();
+        }
+        updateRoster();
+    }
+
+    /** {@code p} asks pinball table {@code id} for a game: the tokens taken, ball 1 served. */
+    private void pinballAsk(Player p, String id, int action) {
+        PinballAt t = pinballs.get(id);
+        if (t == null || action != Protocol.PINBALL_PLAY) return;
+        Pinball pb = t.pinball();
+        String label = t.table().label();
+        if (!id.equals(p.cabinet) || pb.player() != p.id || !pb.here()) {
+            notice(p, "Step up to " + label + " to play.");
+            return;
+        }
+        if (pb.busy()) return;              // (pressed twice: one game is on)
+        if (p.account.tokens() < Pinball.PRICE) {
+            notice(p, "A game of " + label + " is " + Tokens.count(Pinball.PRICE, "token") + ": you have "
+                    + Tokens.count(p.account.tokens(), "token") + ".");
+            return;
+        }
+        if (!pb.play(p.id)) return;
+        p.account.addTokens(-Pinball.PRICE);
+        p.account.played(Pinball.PRICE, false);
+        wallet(p, -Pinball.PRICE, 0, 0, Protocol.WALLET_STAKE, "");
+        vaultChanged();
+    }
+
+    /** Every pinball table moved on a tick (by itself when nobody plays it); each game over paid. */
+    private void pinballs() {
+        for (PinballAt t : pinballs.values()) {
+            t.pinball().tick();
+            for (Pinball.Over over : t.pinball().takeOvers()) paid(t, over);
+        }
+    }
+
+    /** A game over at pinball table {@code t}: its score in tickets to whoever played it, and the high scores. */
+    private void paid(PinballAt t, Pinball.Over over) {
+        String label = t.table().label();
+        Account a = over.player() == 0 ? null : accountOf(over.player());
+        if (a == null) return;
+        int score = over.score();
+        long tickets = Pinball.tickets(score);
+        if (tickets > 0) a.addTickets(tickets);
+        Player p = playerWith(a);
+        String name = p != null ? p.name : riders.containsKey(over.player()) ? riders.get(over.player()).name() : a.name();
+        String points = String.format(java.util.Locale.ROOT, "%,d", score);
+        int place = botAccounts.contains(a.key()) ? 0
+                : vault.highScore(t.table().id(), a.name(), score, clock.instant().toString());
+        if (place == 1) a.wonOne();
+        if (p != null) {
+            String why = "Game over on " + label + ": " + points + (score == 1 ? " point" : " points")
+                    + (tickets > 0 ? ", " + Tokens.count(tickets, "ticket") : "")
+                    + (place == 1 ? ". The high score!" : place > 1 ? ". #" + place + " on its high scores!" : ".");
+            wallet(p, 0, tickets, 0, tickets > 0 ? Protocol.WALLET_REWARD : Protocol.WALLET_BALANCE, why);
+        }
+        if (place == 1 && score >= PINBALL_SHOUT) hostSays(name + " set the high score on " + label + ": " + points + "!");
+        if (place > 0) broadcast(pinballScores().encode(), null);
+        log(name + " scored " + points + " on " + label + " (" + Tokens.count(tickets, "ticket")
+                + (place > 0 ? ", #" + place + " on its high scores" : "") + ").");
+        vaultChanged();
+    }
+
+    /** A new best on a table this high is shouted to the lobby. */
+    static final int PINBALL_SHOUT = 100_000;
+
+    /** Every pinball table's high scores, as the players are told them. */
+    private Protocol.PinballScores pinballScores() {
+        Map<String, List<Protocol.HighScore>> out = new LinkedHashMap<>();
+        for (PinballAt t : pinballs.values()) {
+            List<Protocol.HighScore> list = new ArrayList<>();
+            for (Vault.HighScore h : vault.highScores(t.table().id())) list.add(new Protocol.HighScore(h.name(), h.score()));
+            out.put(t.table().id(), list);
+        }
+        return new Protocol.PinballScores(out);
+    }
+
+    /** The pinball tables a snapshot numbered {@code n} carries: those with a game on, and the rest now and then. */
+    private List<Protocol.Pin> pinballEntries(int n) {
+        if (pinballs.isEmpty()) return List.of();
+        List<Protocol.Pin> list = new ArrayList<>(pinballs.size());
+        for (PinballAt t : pinballs.values()) {
+            if (t.pinball().news(n)) list.add(new Protocol.Pin(t.table().number(), t.pinball()));
         }
         return list;
     }
@@ -2296,6 +2452,9 @@ public final class Server implements AutoCloseable {
             // (at a claw machine's controls: a tick of its claw, steered by the input)
             Claw claw = p.cabinet == null ? null : cranes.get(p.cabinet);
             if (claw != null) claw.crane().operate(p.id, in.moveX, in.moveZ, in.has(Crane.DROP_BUTTON), random);
+            // (at a pinball table: a tick of it, by the flipper buttons, the plunger and the stick)
+            PinballAt pin = p.cabinet == null ? null : pinballs.get(p.cabinet);
+            if (pin != null) pin.pinball().operate(p.id, in.buttons, in.moveX, in.moveZ);
         }
         if (moved) {
             p.idle = 0;
@@ -2322,13 +2481,49 @@ public final class Server implements AutoCloseable {
         List<Protocol.Entry> everyone = entries();
         List<Protocol.Hockey> rinks = hockeyEntries();
         List<Protocol.ClawMachine> claws = craneEntries();
-        byte[] entries = Protocol.snapshotEntries(everyone, rinks, claws), without = null;
+        List<Protocol.Pin> pins = pinballEntries(snapshotsSent);
+        byte[] entries = Protocol.snapshotEntries(everyone, rinks, claws, pins), without = null;
+        Map<Integer, byte[]> trimmed = null;
         for (Player p : players.values()) {
-            // (in another room than the claw machines - the casino - a few a second carry them)
-            boolean near = claws.isEmpty() || snapshotsSent % 6 == 0 || craneRooms.contains(world.roomAt(p.state.x, p.state.z));
-            if (!near && without == null) without = Protocol.snapshotEntries(everyone, rinks, List.of());
-            sendSnapshotTo(p, near ? entries : without);
+            // (in another room than the claw machines and the pinball tables - the casino - a few a second carry them)
+            int room = world.roomAt(p.state.x, p.state.z);
+            boolean near = claws.isEmpty() && pins.isEmpty() || snapshotsSent % 6 == 0 || craneRooms.contains(room)
+                    || pinballRooms.contains(room);
+            if (!near) {
+                if (without == null) without = Protocol.snapshotEntries(everyone, rinks, List.of());
+                sendSnapshotTo(p, without);
+            } else if (entries.length <= SNAPSHOT_ROOM || pins.size() < 2) {
+                sendSnapshotTo(p, entries);
+            } else {
+                // (games on at every pinball table, and a crowd: more than a datagram holds - the table the player
+                // is at, and one other in turn)
+                PinballAt at = p.cabinet == null ? null : pinballs.get(p.cabinet);
+                int mine = at == null ? -1 : at.table().number();
+                if (trimmed == null) trimmed = new HashMap<>();
+                sendSnapshotTo(p, trimmed.computeIfAbsent(mine, k -> fewer(everyone, rinks, claws, pins, k)));
+            }
         }
+    }
+
+    /** Room in a datagram for a snapshot's entries (past its magic, type, tick and ack). */
+    static final int SNAPSHOT_ROOM = Protocol.MAX_DATAGRAM - 13;
+
+    /** A snapshot's entries with fewer pinball tables: table {@code mine} (-1: none) and one other in turn, if it fits. */
+    private byte[] fewer(List<Protocol.Entry> everyone, List<Protocol.Hockey> rinks, List<Protocol.ClawMachine> claws,
+                         List<Protocol.Pin> pins, int mine) {
+        Protocol.Pin own = null, turn = null;
+        int k = Math.floorMod(snapshotsSent, pins.size());
+        for (int i = 0; i < pins.size(); i++) {
+            Protocol.Pin pin = pins.get(i);
+            if (pin.table() == mine) own = pin;
+            else if (turn == null || i == k) turn = pin;
+        }
+        List<Protocol.Pin> two = new ArrayList<>(2);
+        if (own != null) two.add(own);
+        if (turn != null) two.add(turn);
+        byte[] e = Protocol.snapshotEntries(everyone, rinks, claws, two);
+        if (e.length <= SNAPSHOT_ROOM || two.size() < 2) return e;
+        return Protocol.snapshotEntries(everyone, rinks, claws, List.of(two.get(0)));
     }
 
     private void sendSnapshotTo(Player p, byte[] entries) {
@@ -2426,7 +2621,8 @@ public final class Server implements AutoCloseable {
         long now = System.nanoTime();
         for (Player p : players.values()) {
             World.Usable at = p.cabinet == null ? null : cabinets.get(p.cabinet);
-            if (at == null && p.cabinet != null && (hockey.containsKey(p.cabinet) || cranes.containsKey(p.cabinet))) {
+            if (at == null && p.cabinet != null && (hockey.containsKey(p.cabinet) || cranes.containsKey(p.cabinet)
+                    || pinballs.containsKey(p.cabinet))) {
                 at = world.usable(p.cabinet);
             }
             Holdem t = p.table == null ? null : tables.get(p.table);
@@ -2767,6 +2963,11 @@ public final class Server implements AutoCloseable {
         // (and a play of a claw machine that has won nothing yet)
         for (Claw c : cranes.values()) {
             if (c.crane().unfinished() && c.crane().player() != 0) wheelBank.give(c.crane().player(), Crane.PRICE);
+        }
+        // (and a pinball game on: it ends there, its score paid)
+        for (PinballAt t : pinballs.values()) {
+            t.pinball().end();
+            for (Pinball.Over over : t.pinball().takeOvers()) paid(t, over);
         }
         riders.clear();
         for (Player p : new ArrayList<>(players.values())) {

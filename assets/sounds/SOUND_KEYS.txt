@@ -69,6 +69,31 @@ The things played on in the room itself: the air hockey table's puck off the mal
   claw_machine/golden.mp3                        Claw machine: a big prize won (the alien, the golden bear) claw_machine/golden
   claw_machine/slip.mp3                          Claw machine: a plush slipping from the claw     claw_machine/slip
   claw_machine/tick.mp3                          Claw machine: the last seconds to aim            claw_machine/tick
+  pinball/flipper.mp3                            Pinball: a flipper flipped                       pinball/flipper
+  pinball/sling.mp3                              Pinball: a slingshot kicking the ball            pinball/sling
+  pinball/bumper.mp3                             Pinball: a pop bumper hit                        pinball/bumper
+  pinball/target.mp3                             Pinball: a drop target knocked down              pinball/target
+  pinball/standup.mp3                            Pinball: a standup target hit                    pinball/standup
+  pinball/lane.mp3                               Pinball: a lane rolled through                   pinball/lane
+  pinball/saucer.mp3                             Pinball: the saucer taking the ball              pinball/saucer
+  pinball/kick.mp3                               Pinball: the saucer kicking the ball out         pinball/kick
+  pinball/drain.mp3                              Pinball: the ball down the drain                 pinball/drain
+  pinball/launch.mp3                             Pinball: the plunger launching the ball          pinball/launch
+  pinball/bank.mp3                               Pinball: all three drop targets down             pinball/bank
+  pinball/lit.mp3                                Pinball: something lit (the lock, the extra ball, the multiplier) pinball/lit
+  pinball/lock.mp3                               Pinball: a ball locked                           pinball/lock
+  pinball/multiball.mp3                          Pinball: multiball                               pinball/multiball
+  pinball/jackpot.mp3                            Pinball: the jackpot                             pinball/jackpot
+  pinball/extra_ball.mp3                         Pinball: an extra ball (and shoot again)         pinball/extra_ball
+  pinball/saved.mp3                              Pinball: the ball saved                          pinball/saved
+  pinball/skill_shot.mp3                         Pinball: the skill shot                          pinball/skill_shot
+  pinball/nudge.mp3                              Pinball: the table nudged                        pinball/nudge
+  pinball/warning.mp3                            Pinball: the tilt's warning                      pinball/warning
+  pinball/tilt.mp3                               Pinball: tilt                                    pinball/tilt
+  pinball/start.mp3                              Pinball: a game started (the coin, the tune)     pinball/start
+  pinball/ball_over.mp3                          Pinball: a ball over                             pinball/ball_over
+  pinball/bonus.mp3                              Pinball: the bonus counted (each step of it)     pinball/bonus
+  pinball/game_over.mp3                          Pinball: the game over                           pinball/game_over
 
 
 MUSIC
