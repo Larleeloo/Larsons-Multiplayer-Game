@@ -53,7 +53,7 @@ public final class Monster {
     /** So many at most strike, and so many throw, at one player at a time. */
     static final int AT_ONCE = 3;
     /** Each room's monsters have so much more health than the last one's, and strike so much harder; and more health for each player past the first. */
-    private static final double TOUGHER = 1.10, HARDER = 0.065, COMPANY = 0.06;
+    private static final double TOUGHER = 1.10, HARDER = 0.08, COMPANY = 0.06;
     /** A shot throws one back so many metres for the whole of its health, the most of it at once, and so fast that is over, seconds. */
     private static final double KNOCK = 3, KNOCK_MOST = 1.6, KNOCK_FADES = 0.11;
     /** What it steps up or down in passing, metres; what is lower is an edge. */

@@ -58,8 +58,8 @@ public final class Arena {
     /** The room waits this long for those who are not in it yet. */
     private static final int PATIENCE = 10 * Motion.RATE;
 
-    /** Danger in a room for each player: in the first one, and what each one more adds. */
-    private static final double DANGER = 7.5, DANGER_MORE = 1.15;
+    /** Danger in a room for one player: in the first one, and what each one more adds; for a party it is this power of their number times that. */
+    private static final double DANGER = 8.5, DANGER_MORE = 1.4, PARTY = 0.9;
     /** The most monsters at once: ever, for one player, for each one more; and one more every so many rooms. */
     private static final int CROWD = 60, CROWD_FIRST = 7, CROWD_EACH = 4, CROWD_ROOMS = 4;
     /** Ammo and coins of a monster, for each point of danger, for the whole party, and how much more in each room; the chance of a gun. */
@@ -694,7 +694,7 @@ public final class Arena {
         phase(FIGHT);
         party = 0;
         for (Seat s : seats) if (s != null) party++;
-        double danger = (DANGER + DANGER_MORE * (number - 1)) * room.site.size().more * party;
+        double danger = (DANGER + DANGER_MORE * (number - 1)) * room.site.size().more * Math.pow(party, PARTY);
         double ghosts = Math.min(0.4, 0.2 + 0.02 * number);
         List<Monster.Kind> all = new ArrayList<>();
         while (danger > 0.4) {
