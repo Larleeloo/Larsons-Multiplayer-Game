@@ -13,8 +13,9 @@ import java.util.Map;
 
 /**
  * A room as it is on disk, read into memory: its shapes ({@link ShapeFile}) and what they are made of, its lamps, flames,
- * fog and sky (a {@code .json} beside them), as 3D-Modeling's {@code looter_shooter/to_game.py} writes them. Nothing
- * here touches the graphics card, so a room can be read while another is played ({@link Room} puts it there).
+ * fog and sky (a {@code .json} beside them), as 3D-Modeling's {@code looter_shooter/to_game.py} writes them; or one put
+ * together by the game itself ({@link #made}). Nothing here touches the graphics card, so a room can be read while another
+ * is played ({@link Room} puts it there).
  */
 public final class RoomFile {
 
@@ -125,6 +126,26 @@ public final class RoomFile {
         RoomFile f = new RoomFile(name, j);
         f.shapes.addAll(ShapeFile.read(folder.resolve(name + ".shapes"), f.surfaces));
         return f;
+    }
+
+    /**
+     * A room that was never on disk: {@code json} says what the file beside the shapes would ({@link #read}), and
+     * {@link #shape} puts the shapes in.
+     */
+    public static RoomFile made(String name, Map<String, Object> json) {
+        return new RoomFile(name, json);
+    }
+
+    /**
+     * Put a shape made of {@code surface} into it: where its corners are and the way each faces, three numbers each, and its
+     * triangles. The rays' triangles ({@link Room#rays}) are numbered in the order they are put in.
+     */
+    public RoomFile shape(String name, String surface, float[] places, float[] ways, int[] triangles) {
+        Surface s = surfaces.get(surface);
+        if (s == null) throw new IllegalArgumentException("there is no surface called " + surface);
+        int n = places.length / 3;
+        shapes.add(new Shape(name, s, places, ways, new float[n * 2], new float[n * 4], triangles));
+        return this;
     }
 
     private RoomFile(String name, Map<String, Object> j) {

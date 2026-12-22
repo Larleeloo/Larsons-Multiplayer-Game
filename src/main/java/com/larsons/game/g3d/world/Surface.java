@@ -45,7 +45,12 @@ public final class Surface {
     public final boolean ripples, sways, ghost;
     /** How brightly the texture shines of itself: a window with a light behind it. */
     public final float shine, strength;
-    /** What a shot leaves in it ({@link Marks}): 0 a crater as in stone, 1 a hole as in wood, 2 a dent as in metal, 3 a pit as in earth, -1 nothing. */
+    /** How strong the lines are that rule a plain one into metres (0: there are none). */
+    public final float ruled;
+    /**
+     * What a shot leaves in it ({@link Marks}): 0 a crater as in stone, 1 a hole as in wood, 2 a dent as in metal, 3 a pit as in earth,
+     * -1 nothing. As its texture says, or as its file does ({@code hit}: "stone", "wood" ...).
+     */
     final int hit;
 
     Surface(String name, Map<String, Object> j) {
@@ -82,6 +87,7 @@ public final class Surface {
         ghost = Json.bool(j, "ghost", false);
         shine = num(j, "shine", 0);
         strength = num(j, "strength", 1);
+        ruled = num(j, "ruled", 0);
         colour = three(j.get("colour"), 0.5f, 0.5f, 0.5f);
         glow = new float[3];
         if (j.get("glow") instanceof List<?> g && g.size() == 4) {
@@ -89,7 +95,9 @@ public final class Surface {
             for (int i = 0; i < 3; i++) glow[i] = ((Number) g.get(i)).floatValue() * k;
         }
         if (spark) for (int i = 0; i < 3; i++) glow[i] = colour[i] * strength;
-        hit = glass || ghost || ripples || sways || spark || shine > 0 ? -1 : ground || texture == null ? ground ? 3 : 0 : switch (texture) {
+        String takes = Json.str(j, "hit", null);
+        hit = takes != null ? List.of("stone", "wood", "metal", "earth").indexOf(takes)
+                : glass || ghost || ripples || sways || spark || shine > 0 ? -1 : ground || texture == null ? ground ? 3 : 0 : switch (texture) {
             case "wood", "walnut", "bark", "linen", "leather", "hide" -> 1;
             case "iron", "steel", "brass" -> 2;
             case "soil", "mud" -> 3;

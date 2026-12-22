@@ -46,13 +46,16 @@ public final class Model implements AutoCloseable {
          */
         public final List<String> morphs;
         public final int vertexCount;
+        /** What it was made from. */
+        public final Gltf.Primitive source;
         final int vao, vbo, ebo, count;
         final boolean shortIndices;
         /** The morph targets on the GPU: a buffer texture of two texels a vertex a target (0: none). */
-        final int morphBuffer, morphTexture;
+        public final int morphTexture;
+        final int morphBuffer;
 
         Part(int node, String name, int material, boolean skinned, float[] min, float[] max, int vao, int vbo,
-             int ebo, int count, boolean shortIndices, int vertexCount, List<String> morphs, int morphBuffer,
+             int ebo, int count, boolean shortIndices, Gltf.Primitive source, List<String> morphs, int morphBuffer,
              int morphTexture) {
             this.node = node;
             this.name = name;
@@ -65,7 +68,8 @@ public final class Model implements AutoCloseable {
             this.ebo = ebo;
             this.count = count;
             this.shortIndices = shortIndices;
-            this.vertexCount = vertexCount;
+            this.source = source;
+            this.vertexCount = source.vertexCount;
             this.morphs = morphs;
             this.morphBuffer = morphBuffer;
             this.morphTexture = morphTexture;
@@ -82,6 +86,51 @@ public final class Model implements AutoCloseable {
         public int triangles() {
             return count / 3;
         }
+
+        /** Draw its triangles, whatever shader is in place (the GL thread). */
+        public void draw() {
+            glBindVertexArray(vao);
+            glDrawElements(GL_TRIANGLES, count, shortIndices ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, 0);
+        }
+
+        /**
+         * A new vertex array over its corners with the triangles in buffer {@code indices} (four bytes each) instead of
+         * its own: for whoever draws it more simply, and deletes both (the GL thread).
+         */
+        public int with(int indices) {
+            int v = glGenVertexArrays();
+            glBindVertexArray(v);
+            glBindBuffer(GL_ARRAY_BUFFER, vbo);
+            layout(skinned);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices);
+            glBindVertexArray(0);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+            return v;
+        }
+    }
+
+    /** Where a corner's parts are in the bound buffer, for the bound vertex array. */
+    private static void layout(boolean skinned) {
+        int stride = stride(skinned);
+        glVertexAttribPointer(0, 3, GL_FLOAT, false, stride, 0);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(1, 3, GL_FLOAT, false, stride, 12);
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(2, 2, GL_FLOAT, false, stride, 24);
+        glEnableVertexAttribArray(2);
+        glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, true, stride, 32);
+        glEnableVertexAttribArray(3);
+        if (skinned) {
+            glVertexAttribIPointer(4, 4, GL_UNSIGNED_BYTE, stride, 40);
+            glEnableVertexAttribArray(4);
+            glVertexAttribPointer(5, 4, GL_FLOAT, false, stride, 44);
+            glEnableVertexAttribArray(5);
+        }
+    }
+
+    /** Bytes a corner takes: pos 12, normal 12, uv 8, colour 4, other 4 | joints 4, weights 16. */
+    private static int stride(boolean skinned) {
+        return skinned ? 60 : 40;
     }
 
     /** A material as drawn. */
@@ -304,8 +353,7 @@ public final class Model implements AutoCloseable {
 
     private Part uploadPart(int node, String name, Gltf.Primitive p, boolean skinned, List<String> targetNames) {
         int n = p.vertexCount;
-        int stride = skinned ? 60 : 40;      // pos 12, normal 12, uv 8, colour 4, other 4 | joints 4, weights 16
-        ByteBuffer vb = MemoryUtil.memAlloc(n * stride);
+        ByteBuffer vb = MemoryUtil.memAlloc(n * stride(skinned));
         float[] min = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE};
         float[] max = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
         float[] normals = p.normals != null ? p.normals : flatNormals(p);
@@ -340,20 +388,7 @@ public final class Model implements AutoCloseable {
             glBindVertexArray(vao);
             glBindBuffer(GL_ARRAY_BUFFER, vbo);
             glBufferData(GL_ARRAY_BUFFER, vb, GL_STATIC_DRAW);
-            glVertexAttribPointer(0, 3, GL_FLOAT, false, stride, 0);
-            glEnableVertexAttribArray(0);
-            glVertexAttribPointer(1, 3, GL_FLOAT, false, stride, 12);
-            glEnableVertexAttribArray(1);
-            glVertexAttribPointer(2, 2, GL_FLOAT, false, stride, 24);
-            glEnableVertexAttribArray(2);
-            glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, true, stride, 32);
-            glEnableVertexAttribArray(3);
-            if (skinned) {
-                glVertexAttribIPointer(4, 4, GL_UNSIGNED_BYTE, stride, 40);
-                glEnableVertexAttribArray(4);
-                glVertexAttribPointer(5, 4, GL_FLOAT, false, stride, 44);
-                glEnableVertexAttribArray(5);
-            }
+            layout(skinned);
             boolean shortIdx = n <= 65535;
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
             if (shortIdx) {
@@ -374,7 +409,7 @@ public final class Model implements AutoCloseable {
             for (int t = 0; morph[1] != 0 && t < p.targetPositions.length; t++) {
                 morphs.add(t < targetNames.size() ? targetNames.get(t) : "target_" + t);
             }
-            return new Part(node, name, p.material, skinned, min, max, vao, vbo, ebo, p.indices.length, shortIdx, n,
+            return new Part(node, name, p.material, skinned, min, max, vao, vbo, ebo, p.indices.length, shortIdx, p,
                     List.copyOf(morphs), morph[0], morph[1]);
         } finally {
             MemoryUtil.memFree(vb);

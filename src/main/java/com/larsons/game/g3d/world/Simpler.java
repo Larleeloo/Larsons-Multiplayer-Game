@@ -36,14 +36,21 @@ final class Simpler {
      * as {@link Shapes} lays them out, with {@code triangles} pointing at them.
      */
     static Level[] of(ByteBuffer corners, int[] triangles, Surface surface) {
-        List<Level> out = new ArrayList<>();
         if (surface.sways) {
             // blades of grass, three triangles each: fewer of them
-            out.add(new Level(triangles, 0));
-            out.add(new Level(blades(triangles, 2), 0.010f));
-            out.add(new Level(blades(triangles, 4), 0.022f));
-            return out.toArray(new Level[0]);
+            return new Level[]{new Level(triangles, 0), new Level(blades(triangles, 2), 0.010f), new Level(blades(triangles, 4), 0.022f)};
         }
+        return of((v, k) -> corners.getFloat(v * Shapes.CORNER + k * 4), triangles);
+    }
+
+    /** Where a corner is, along one of the three axes. */
+    interface Places {
+        float at(int corner, int axis);
+    }
+
+    /** The same for any triangles, whose corners are where {@code places} says. */
+    static Level[] of(Places places, int[] triangles) {
+        List<Level> out = new ArrayList<>();
         // only the corners it has, numbered from 0
         int[] own = Arrays.stream(triangles).distinct().sorted().toArray();
         int n = triangles.length;
@@ -51,7 +58,7 @@ final class Simpler {
         IntBuffer from = MemoryUtil.memAllocInt(n), to = MemoryUtil.memAllocInt(n), was = MemoryUtil.memAllocInt(n);
         FloatBuffer off = MemoryUtil.memAllocFloat(1);
         try {
-            for (int v : own) for (int k = 0; k < 3; k++) at.put(corners.getFloat(v * Shapes.CORNER + k * 4));
+            for (int v : own) for (int k = 0; k < 3; k++) at.put(places.at(v, k));
             at.flip();
             for (int i = 0; i < n; i++) from.put(i, Arrays.binarySearch(own, triangles[i]));
             meshopt_optimizeVertexCache(was, from, own.length);

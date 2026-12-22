@@ -27,6 +27,11 @@ public final class Prop implements AutoCloseable {
         return new Prop(f, textures);
     }
 
+    /** One the game puts together itself ({@link RoomFile#made}; any thread), of nothing but plain surfaces. */
+    public static Prop made(RoomFile f) throws IOException {
+        return new Prop(f, null);
+    }
+
     private Prop(RoomFile f, Textures textures) throws IOException {
         name = f.name;
         // how open its corners lie, in its own folds: what is round it where it stands is the picture's business (Contact)
@@ -44,7 +49,7 @@ public final class Prop implements AutoCloseable {
             v += s.places.length;
         }
         shapes = Shapes.of(f.shapes, 0, RoomLight.open(f, Bvh.of(places, triangles), 16));
-        textures.give(shapes);
+        if (textures != null) textures.give(shapes);
         casts = Json.bool(f.json, "casts", true);
         float r = 0;
         for (int i = 0; i < 3; i++) middle[i] = (shapes.lo[i] + shapes.hi[i]) / 2;

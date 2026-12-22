@@ -108,8 +108,8 @@ final class Marks implements AutoCloseable {
                     q[2] += d * way[i];
                 }
                 room.way(t, v, q, 6);
-                q[9] = room.light.open[v * 2] & 255;
-                q[10] = room.light.open[v * 2 + 1] & 255;
+                q[9] = room.light == null ? 255 : room.light.open[v * 2] & 255;
+                q[10] = room.light == null ? 255 : room.light.open[v * 2 + 1] & 255;
             }
             // (which way it faces in the mark's own axes: along the third, or it is another side of what was hit)
             float nx = (p[1][1] - p[0][1]) * (p[2][2] - p[0][2]) - (p[1][2] - p[0][2]) * (p[2][1] - p[0][1]);

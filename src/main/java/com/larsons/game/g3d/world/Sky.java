@@ -28,9 +28,15 @@ final class Sky implements AutoCloseable {
     private final byte[] noise;
     private int clouds;
 
-    /** Room {@code folder}'s own sky (any thread). */
+    /** Room {@code folder}'s own sky (any thread); one that has no picture of its clouds' noise makes some. */
     static Sky read(Path folder, RoomFile.Sky s) throws IOException {
-        return new Sky(s, s.toward() == null || s.clouds() == null ? null : noise(folder.resolve(s.clouds())));
+        return new Sky(s, s.toward() == null ? null : s.clouds() == null ? noise() : noise(folder.resolve(s.clouds())));
+    }
+
+    private static byte[] noise() {
+        byte[] out = new byte[SIZE * SIZE];
+        new java.util.Random(26).nextBytes(out);
+        return out;
     }
 
     private Sky(RoomFile.Sky s, byte[] noise) {
@@ -77,7 +83,7 @@ final class Sky implements AutoCloseable {
             out[2] = (float) (b * 0.35 * s);
             return;
         }
-        double m = Math.max(y, 0.10), px = x / m, py = -z / m, f = 0, a = 1, total = 0;
+        double m = y > 0.2 ? y : 0.10 + 2.5 * y * y, px = x / m, py = -z / m, f = 0, a = 1, total = 0;
         for (int o = 0; o < 7; o++) {
             f += a * look(px * 2.1 * (1 << o) + 13.7 * o + 40, py * 1.5 * (1 << o) + 7.1 * o + 40);
             total += a;
@@ -168,7 +174,8 @@ final class Sky implements AutoCloseable {
                 float up = clamp(d.y, 0.0, 1.0);
                 vec3 c = vec3(0.0300, 0.0675, 0.1275) * pow(1.0 - up, 2.2) + vec3(0.004, 0.009, 0.022);
                 if (d.y < 0.0) return c * (0.35 * uSkyColour.w);
-                float m = max(d.y, 0.10), f = 0.0, k = 1.0, s = 1.0;
+                // (the clouds lie flat overhead, and bend down to a horizon ten times as far off as they are high)
+                float m = d.y > 0.2 ? d.y : 0.10 + 2.5 * d.y * d.y, f = 0.0, k = 1.0, s = 1.0;
                 vec2 p = vec2(-d.z, d.x) / m + vec2(0.0, uWeather.w);
                 float smaller = log2(2.1 * pixel / (m * m)) - 0.5;
                 for (int o = 0; o < 7; o++) {

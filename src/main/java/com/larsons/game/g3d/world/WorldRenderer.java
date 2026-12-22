@@ -49,6 +49,8 @@ public final class WorldRenderer implements AutoCloseable {
     private final Rain drops;
     private final Marks marks;
     private final Cards cards;
+    private final People people;
+    private final Streaks.Drawn streaks;
     private final Contact contact;
     private final Settle settle;
     private final Timers timers = new Timers();
@@ -84,8 +86,16 @@ public final class WorldRenderer implements AutoCloseable {
     private int[] moonMoves;
     private int moonTile;
     private float[] moonWay;                // toward the moon over a room without a roof (null: it shines through a hole)
-    /** How far round the player what moves has shadows in that moon's light, metres. */
-    private static final float MOON_MOVES = 13;
+    /** How far round the player what moves has fine shadows in that moon's light, metres, and in a large room how far any at all. */
+    private static final float MOON_MOVES = 13, MOON_FAR_MOVES = 52;
+    /**
+     * Where a room is much wider than this one picture of its shadows is too coarse: then what lies as near as this has a
+     * finer one, drawn again when the player has gone so far from where it was drawn last.
+     */
+    private static final float MOON_NEAR = 45, MOON_AGAIN = 8;
+    private int[] moonNear, moonFarMoves;   // where those are drawn (null: this room needs neither)
+    private float moonLow, moonHigh;        // how far along the moon's way anything lies that throws a shadow
+    private final double[] moonDrawn = new double[3];
     private float[] above;                  // from the world to its picture from straight above (null: it has a roof)
     private final float[] aboveBox = new float[4], aboveTop = new float[2];
     private boolean overhead;               // that is what is being drawn: grass is not in the rain's way
@@ -117,6 +127,8 @@ public final class WorldRenderer implements AutoCloseable {
         drops = new Rain(q);
         marks = new Marks();
         cards = new Cards();
+        people = new People(q);
+        streaks = new Streaks.Drawn();
         contact = q.contact > 0 ? new Contact(q) : null;
         settle = new Settle(q);
         noise = Noise.texture();
@@ -182,6 +194,16 @@ public final class WorldRenderer implements AutoCloseable {
         return true;
     }
 
+    /**
+     * The mark of a shot somebody else has traced, and its sparks: it met triangle {@code triangle} of {@link Room#rays} at
+     * {@code at}, which faces {@code way} there (unit length, toward where the shot came from).
+     */
+    public void mark(float[] at, float[] way, int triangle, double time) {
+        Bvh.Hit h = new Bvh.Hit();
+        h.triangle = triangle;
+        if (scene != null && marks.add(scene.room, h, at, way)) particles.shot(at, way, time);
+    }
+
     /** What was seen a frame ago says nothing of what is seen now: the camera has jumped. */
     public void cut() {
         frames = 0;
@@ -201,16 +223,18 @@ public final class WorldRenderer implements AutoCloseable {
     /** The room's moonlight: a lamp far above that shines through a hole, or the moon over it all. */
     private void moon(Room r) {
         frame.moonWay[3] = 0;
-        frame.movesBox[2] = 0;
+        frame.movesBox[2] = frame.nearBox[2] = frame.farMovesBox[2] = 0;
         beam = 0;
         moonMatrix = null;
         moonWay = null;
-        moonMoves = null;
+        moonMoves = moonNear = moonFarMoves = null;
         if (r.file.beam != null) beam(r.file.beam, r.file.fog.beam());
         else if (r.file.moon != null) moonOver(r);
-        if (moonMatrix == null || quality.moving == 0) return;
+        // (out of doors the moon is the one lamp there is, and people without a shadow would seem to float)
+        if (moonMatrix == null || quality.moving == 0 && moonWay == null) return;
         moonTile = moonWay == null ? Math.min(quality.moonShadow, 1024) / 2 : quality.moonShadow / 2;
         moonMoves = shadows.take(moonTile, moonTile);
+        if (moonNear != null) moonFarMoves = shadows.take(moonTile, moonTile);
     }
 
     private void beam(RoomFile.Beam m, float strength) {
@@ -256,23 +280,56 @@ public final class WorldRenderer implements AutoCloseable {
         int[] at = shadows.take(n, n);
         double half = Math.max(e[1] - e[0], e[3] - e[2]) / 2 * 1.01;
         // (what stands outside but in between throws its shadow in as well)
-        moonMatrix = flat(best, (e[0] + e[1]) / 2, (e[2] + e[3]) / 2, half, all[4], Math.min(all[5], e[5] + 150));
+        moonLow = all[4];
+        moonHigh = Math.min(all[5], e[5] + 150);
+        moonMatrix = flat(best, (e[0] + e[1]) / 2, (e[2] + e[3]) / 2, half, moonLow, moonHigh);
         shadows.tile(at[0], at[1], n, n);
         casters(moonMatrix, new float[]{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}, 1e6f);
         double texel = 2 * half / n;
         Frame.set(frame.moonWay, w[0], w[1], w[2], 1);
         float[] c = m.colour();
         // as soft as it would be behind something three metres off
-        Frame.set(frame.moonColour, c[0] * m.power(), c[1] * m.power(), c[2] * m.power(), Math.max(1.5, Math.min(24, 3 * m.wide() / texel * 0.5)));
+        Frame.set(frame.moonColour, c[0] * m.power(), c[1] * m.power(), c[2] * m.power(), soft(m, texel));
         Frame.set(frame.moonCone, -w[0], -w[1], -w[2], texel);
         System.arraycopy(shadows.map(moonMatrix, at[0], at[1], n, n), 0, frame.moonMap, 0, 16);
         box(frame.moonBox, at, n, n);
+        if (half < MOON_NEAR * 1.5) return;
+        moonNear = shadows.take(n, n);
+        moonDrawn[0] = Double.NaN;
+        double fine = 2 * MOON_NEAR / n;
+        Frame.set(frame.moonMore, soft(m, fine), fine, 4 * MOON_FAR_MOVES / n, 0);
+    }
+
+    /** How wide the edge of a shadow is in the moon's light, in texels {@code texel} metres wide. */
+    private static double soft(RoomFile.Moon m, double texel) {
+        return Math.max(1.5, Math.min(24, 3 * m.wide() / texel * 0.5));
+    }
+
+    /** The finer picture of the moon's shadows round the player, if it is time to draw it again. */
+    private boolean moonNear(Camera c, boolean begun) {
+        if (moonNear == null) return begun;
+        double dx = c.x - moonDrawn[0], dy = c.y - moonDrawn[1], dz = c.z - moonDrawn[2];
+        if (dx * dx + dy * dy + dz * dz < MOON_AGAIN * MOON_AGAIN) return begun;
+        moonDrawn[0] = c.x;
+        moonDrawn[1] = c.y;
+        moonDrawn[2] = c.z;
+        if (!begun) begun = draw();
+        int n = quality.moonShadow;
+        float[] a = across(moonWay, 0);
+        double texel = 2 * MOON_NEAR / n, x = a[0] * c.x + a[1] * c.y + a[2] * c.z, y = a[3] * c.x + a[4] * c.y + a[5] * c.z;
+        // (by whole texels, so that what stands still keeps the shadow it had)
+        float[] matrix = flat(a, Math.rint(x / texel) * texel, Math.rint(y / texel) * texel, MOON_NEAR, moonLow, moonHigh);
+        shadows.tile(moonNear[0], moonNear[1], n, n);
+        casters(matrix, new float[]{(float) c.x, (float) c.y, (float) c.z}, 1e6f);
+        System.arraycopy(shadows.map(matrix, moonNear[0], moonNear[1], n, n), 0, frame.nearMap, 0, 16);
+        box(frame.nearBox, moonNear, n, n);
+        return begun;
     }
 
     /** The room from straight above, for the rain: where it comes down, and what it meets there. */
     private void above(Room r) {
         above = null;
-        if (r.file.moon == null) return;
+        if (r.file.moon == null || r.light == null) return;     // (a room the game made itself has no rain)
         float[] lo = r.file.area == null ? r.shapes.lo : r.file.area.from(), hi = r.file.area == null ? r.shapes.hi : r.file.area.to();
         int n = quality.moonShadow / 2;
         int[] at = shadows.take(n, n);
@@ -350,8 +407,15 @@ public final class WorldRenderer implements AutoCloseable {
 
     /** Everything that can move near {@code at} that {@code matrix} sees, as distances. */
     private void movers(float[] matrix, float[] at, float reach) {
-        depth.setMatrix("uMatrix", matrix);
+        movers(matrix, at, reach, 0.01f);
+    }
+
+    /** ... each no more than {@code off} metres beside where it truly is, for it is drawn as simply as may be. */
+    private void movers(float[] matrix, float[] at, float reach, float off) {
         float[] planes = planes(matrix), m = new float[3];
+        people.shadows(scene.figures, matrix, planes, at, reach, off);
+        depth.use();
+        depth.setMatrix("uMatrix", matrix);
         for (Thing t : scene.things) {
             if (!t.shown || !t.casts) continue;
             t.middle(m);
@@ -360,7 +424,7 @@ public final class WorldRenderer implements AutoCloseable {
             depth.setMatrix("uModel", t.matrix);
             glBindVertexArray(t.prop.shapes.vao);
             begin();
-            for (Shapes.Part p : t.prop.shapes.parts) if (!p.surface.clear()) for (Shapes.Chunk c : p.chunks) add(c, c.level(0.01f));
+            for (Shapes.Part p : t.prop.shapes.parts) if (!p.surface.clear()) for (Shapes.Chunk c : p.chunks) add(c, c.level(off));
             flush();
         }
         depth.setMatrix("uModel", still);
@@ -494,6 +558,7 @@ public final class WorldRenderer implements AutoCloseable {
         shows = 2 * tanY / h * 0.8f / quality.detail;
 
         timers.begin("shadows");
+        people.send(s.figures);
         shadows(camera);
         fill(camera, time, w, h);
         lamps.sort(lit, camera.view(), tanX, tanY, FAR, quality.lamps, shadows);
@@ -514,6 +579,8 @@ public final class WorldRenderer implements AutoCloseable {
         eye[2] = (float) camera.z;
         for (Thing t : s.things) t.look();
         List<Thing> things = things(planes);
+        List<Figure> figures = new ArrayList<>();
+        for (Figure f : s.figures) if (people.sees(planes, f)) figures.add(f);
         glBindFramebuffer(GL_FRAMEBUFFER, targets.main);
         glViewport(0, 0, w, h);
         glEnable(GL_DEPTH_TEST);
@@ -526,6 +593,7 @@ public final class WorldRenderer implements AutoCloseable {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         depths(room.shapes, null);
         for (Thing t : things) depths(t.prop.shapes, t);
+        people.depths(figures, eye, shows);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, targets.main);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targets.depthFbo);
         glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
@@ -546,6 +614,7 @@ public final class WorldRenderer implements AutoCloseable {
         glDepthMask(false);
         surfaces(room.shapes, null, false);
         for (Thing t : things) surfaces(t.prop.shapes, t, false);
+        people.surfaces(figures, eye, shows, false);
         // (from here on the picture's fourth number stays as it is: it says what moved)
         glColorMask(true, true, true, false);
         if (marks.any()) {
@@ -571,6 +640,7 @@ public final class WorldRenderer implements AutoCloseable {
         glDepthMask(false);
         surfaces(room.shapes, null, true);
         for (Thing t : things) surfaces(t.prop.shapes, t, true);
+        people.surfaces(figures, eye, shows, true);
         glDepthMask(true);
         glDisable(GL_BLEND);
         flames.draw();
@@ -584,6 +654,7 @@ public final class WorldRenderer implements AutoCloseable {
         timers.begin("air");
         glBindFramebuffer(GL_FRAMEBUFFER, targets.lightFbo);
         particles.draw(time % 3600, 2 * tanX / w, 2 * tanY / h);
+        streaks.draw(s.streaks, 2 * tanX / w, 2 * tanY / h);
         drops.draw(rain, above, aboveBox, aboveTop[0], aboveTop[1], 2 * tanX / w, 2 * tanY / h);
 
         timers.begin("finish");
@@ -607,6 +678,7 @@ public final class WorldRenderer implements AutoCloseable {
         glUseProgram(0);
         glActiveTexture(GL_TEXTURE0);
         frames++;
+        drawn += people.drawn;
         System.arraycopy(camera.viewProj(), 0, frame.lastViewProj, 0, 16);
     }
 
@@ -644,20 +716,22 @@ public final class WorldRenderer implements AutoCloseable {
         }
         // where things that move show most: bright lamps near them, near the eye
         for (Lamp l : lit) l.moving = -1;
+        float[] m = new float[3];
         if (!moving.isEmpty()) {
             List<Lamp> by = new ArrayList<>();
             List<Float> how = new ArrayList<>();
-            float[] m = new float[3];
             for (Lamp l : lit) {
                 if (l.tile < 0) continue;
                 float score = 0;
                 for (Thing t : scene.things) {
                     if (!t.shown || !t.casts || t.lamp == l) continue;
                     t.middle(m);
-                    double d = Math.sqrt((m[0] - l.x) * (m[0] - l.x) + (m[1] - l.y) * (m[1] - l.y) + (m[2] - l.z) * (m[2] - l.z)) - t.prop.reach;
-                    if (d > l.reach) continue;
-                    double e = (m[0] - camera.x) * (m[0] - camera.x) + (m[1] - camera.y) * (m[1] - camera.y) + (m[2] - camera.z) * (m[2] - camera.z);
-                    score += (float) (l.watts / (Math.max(d, 0.4) * Math.max(d, 0.4)) / (4 + e));
+                    score += shows(l, m, t.prop.reach, camera);
+                }
+                for (Figure f : scene.figures) {
+                    if (f.first < 0 || !f.casts) continue;
+                    f.middle(m);
+                    score += shows(l, m, f.reach, camera);
                 }
                 if (score <= 0) continue;
                 int i = 0;
@@ -671,25 +745,47 @@ public final class WorldRenderer implements AutoCloseable {
                 if (!begun) begun = draw();
                 shadows.draw(l.moving, l, this::movers);
             }
-            frame.movesBox[2] = 0;
-            if (moonMatrix != null && moonMoves != null) {
-                float[] eye = {(float) camera.x, (float) camera.y, (float) camera.z}, matrix = moonWay == null ? moonMatrix : near(camera);
-                float[] planes = planes(matrix);
-                boolean any = false;
-                for (Thing t : scene.things) {
-                    t.middle(m);
-                    any |= t.shown && t.casts && sees(planes, m, t.prop.reach);
-                }
-                if (any) {
-                    if (!begun) begun = draw();
-                    shadows.tile(moonMoves[0], moonMoves[1], moonTile, moonTile);
-                    movers(matrix, eye, 1e6f);
-                    System.arraycopy(shadows.map(matrix, moonMoves[0], moonMoves[1], moonTile, moonTile), 0, frame.movesMap, 0, 16);
-                    box(frame.movesBox, moonMoves, moonTile, moonTile);
-                }
-            }
         }
+        begun = moonNear(camera, begun);
+        frame.movesBox[2] = frame.farMovesBox[2] = 0;
+        if (moonMoves != null) begun = moonMoves(moonMoves, frame.movesMap, frame.movesBox, moonWay == null ? moonMatrix : near(camera), camera, 0.01f, begun);
+        if (moonFarMoves != null) begun = moonMoves(moonFarMoves, frame.farMovesMap, frame.farMovesBox, far(camera), camera, 0.04f, begun);
         if (begun) shadows.end();
+    }
+
+    /** How much it shows that a thing at {@code m} which reaches so far stands in the light of {@code l}. */
+    private static float shows(Lamp l, float[] m, float reach, Camera camera) {
+        double d = Math.sqrt((m[0] - l.x) * (m[0] - l.x) + (m[1] - l.y) * (m[1] - l.y) + (m[2] - l.z) * (m[2] - l.z)) - reach;
+        if (d > l.reach) return 0;
+        double e = (m[0] - camera.x) * (m[0] - camera.x) + (m[1] - camera.y) * (m[1] - camera.y) + (m[2] - camera.z) * (m[2] - camera.z);
+        return (float) (l.watts / (Math.max(d, 0.4) * Math.max(d, 0.4)) / (4 + e));
+    }
+
+    /** What moves in the moon's light and {@code matrix} sees, into the part of the shadow map at {@code at}: nothing at all if nothing does. */
+    private boolean moonMoves(int[] at, float[] map, float[] box, float[] matrix, Camera camera, float off, boolean begun) {
+        float[] planes = planes(matrix), m = new float[3];
+        boolean any = false;
+        for (Thing t : scene.things) {
+            t.middle(m);
+            any |= t.shown && t.casts && sees(planes, m, t.prop.reach);
+        }
+        for (Figure f : scene.figures) any |= f.casts && people.sees(planes, f);
+        if (!any) return begun;
+        if (!begun) draw();
+        shadows.tile(at[0], at[1], moonTile, moonTile);
+        movers(matrix, new float[]{(float) camera.x, (float) camera.y, (float) camera.z}, 1e6f, off);
+        System.arraycopy(shadows.map(matrix, at[0], at[1], moonTile, moonTile), 0, map, 0, 16);
+        box(box, at, moonTile, moonTile);
+        return true;
+    }
+
+    /** The moon's view of all round the player that throws a shadow worth seeing. */
+    private float[] far(Camera c) {
+        float[] a = across(moonWay, 0);
+        double[] at = new double[3];
+        for (int i = 0; i < 3; i++) at[i] = a[i * 3] * c.x + a[i * 3 + 1] * c.y + a[i * 3 + 2] * c.z;
+        double texel = 2 * MOON_FAR_MOVES / moonTile;
+        return flat(a, Math.rint(at[0] / texel) * texel, Math.rint(at[1] / texel) * texel, MOON_FAR_MOVES, at[2] - 75, at[2] + 75);
     }
 
     /** The moon's view of what is round the player, more of it ahead than behind. */
@@ -722,9 +818,15 @@ public final class WorldRenderer implements AutoCloseable {
         Frame.set(f.clip, c.near, c.far, k[0], k[1]);
         Frame.set(f.cellGrid, Lamps.ACROSS, Lamps.DOWN, Lamps.DEEP, quality.lamps);
         RoomLight l = room.light;
-        Frame.set(f.probeFrom, l.from[0], l.from[1], l.from[2], 0.4 * Math.max(l.step[0], l.step[2]));
-        Frame.set(f.probeStep, 1 / l.step[0], 1 / l.step[1], 1 / l.step[2], 1);
-        Frame.set(f.probeGrid, l.nx, l.ny, l.nz, 1);
+        if (l == null) {
+            Frame.set(f.probeFrom, 0, 0, 0, 0);
+            Frame.set(f.probeStep, 1, 1, 1, 1);
+            Frame.set(f.probeGrid, 1, 1, 1, 0);
+        } else {
+            Frame.set(f.probeFrom, l.from[0], l.from[1], l.from[2], 0.4 * Math.max(l.step[0], l.step[2]));
+            Frame.set(f.probeStep, 1 / l.step[0], 1 / l.step[1], 1 / l.step[2], 1);
+            Frame.set(f.probeGrid, l.nx, l.ny, l.nz, 1);
+        }
         RoomFile.Fog g = room.file.fog;
         Frame.set(f.weather, rain, 0.09, 0.04, 0);
         room.sky.fill(f, time);
@@ -831,7 +933,7 @@ public final class WorldRenderer implements AutoCloseable {
         if (s.glass) to.set("uTint", 0f, 0f, 0f);
         else to.set("uTint", c[0], c[1], c[2]);
         to.set("uGlow", s.glow[0], s.glow[1], s.glow[2], s.spark ? s.sparkScale : 0);
-        to.set("uGlowMore", s.sparkDark, s.ripples ? 1 : 0, s.shine, 0);
+        to.set("uGlowMore", s.sparkDark, s.ripples ? 1 : 0, s.shine, s.ruled);
     }
 
     private void full() {
@@ -939,6 +1041,8 @@ public final class WorldRenderer implements AutoCloseable {
         drops.close();
         marks.close();
         cards.close();
+        people.close();
+        streaks.close();
         if (contact != null) contact.close();
         settle.close();
         timers.close();

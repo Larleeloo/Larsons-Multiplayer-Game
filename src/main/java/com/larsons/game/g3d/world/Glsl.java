@@ -67,6 +67,11 @@ final class Glsl {
                 vec4 uMoonBox;      // the part of the shadow map that is the moon's
                 mat4 uMovesMap;     // the same for what moves in its light
                 vec4 uMovesBox;     // (all 0: nothing does)
+                mat4 uNearMap;      // the same for the room round the player, finer, where the room is large
+                vec4 uNearBox;      // (all 0: one map does for all of it)
+                mat4 uFarMovesMap;  // and for what moves farther off, more roughly
+                vec4 uFarMovesBox;
+                vec4 uMoonMore;     // the finer map: how wide its edge is, and how large its texels are (metres); the rougher one's texels
                 vec4 uShadowMap;    // one over its width; how far off a surface may be, a metre away; w: how wide a shadow's edge, texels
                 mat4 uSteady;       // uViewProj without this frame's push aside, for what moves by itself (Settle)
                 vec4 uGrain;        // that push, pixels; z: what makes this frame's noise another one than the last's
@@ -218,9 +223,28 @@ final class Glsl {
                 return s / float(LOOKS);
             #endif
             }
-            float moonShade(vec3 p, vec3 n, vec2 pixel) {
-                float s = moonPart(p, n, pixel, uMoonMap, uMoonBox, uMoonColour.w);
-                if (uMovesBox.z > 0.0 && s > 0.0) s = min(s, moonPart(p, n, pixel, uMovesMap, uMovesBox, min(uMoonColour.w, 4.0)));
+            // whether p, moved off its surface by so much, lies well inside one of its maps
+            bool mapped(vec3 p, mat4 map, vec4 box) {
+                if (box.z <= 0.0) return false;
+                vec2 q = (map * vec4(p, 1.0)).xy, e = 8.0 * uShadowMap.xx;
+                return all(greaterThan(q, box.xy + e)) && all(lessThan(q, box.zw - e));
+            }
+            // lift: how far off the surface p is asked for, besides a texel of the map it is looked up in
+            float moonShade(vec3 p, vec3 n, float lift, vec2 pixel) {
+                float s;
+                if (uMoonWay.w > 1.5) {
+                    p += n * (lift + 0.02);
+                    s = moonPart(p, n, pixel, uMoonMap, uMoonBox, uMoonColour.w);
+                    if (uMovesBox.z > 0.0 && s > 0.0) s = min(s, moonPart(p, n, pixel, uMovesMap, uMovesBox, min(uMoonColour.w, 4.0)));
+                    return s;
+                }
+                vec3 q = p + n * (lift + uMoonMore.y);
+                if (mapped(q, uNearMap, uNearBox)) s = moonPart(q, n, pixel, uNearMap, uNearBox, uMoonMore.x);
+                else s = moonPart(p + n * (lift + uMoonCone.w), n, pixel, uMoonMap, uMoonBox, uMoonColour.w);
+                if (s <= 0.0) return s;
+                q = p + n * (lift + 0.03);
+                if (mapped(q, uMovesMap, uMovesBox)) s = min(s, moonPart(q, n, pixel, uMovesMap, uMovesBox, min(uMoonColour.w, 4.0)));
+                else if (uFarMovesBox.z > 0.0) s = min(s, moonPart(p + n * (lift + uMoonMore.z), n, pixel, uFarMovesMap, uFarMovesBox, 1.5));
                 return s;
             }
 
@@ -468,9 +492,24 @@ final class Glsl {
             uniform vec4 uStrip;        // fray, crease, by its own coordinates, no texture at all (2: glass)
             uniform vec3 uTint;
             uniform vec4 uGlow;         // light of its own; w: threads of it, so fine
-            uniform vec4 uGlowMore;     // how dark between the threads, ripples on it, how bright its texture shines
+            uniform vec4 uGlowMore;     // how dark between the threads, ripples on it, how bright its texture shines, how strong its lines
 
             struct Made { vec3 colour; float rough; float bumps; float metal; vec3 way; vec3 glow; };
+
+            // lines a metre apart in q, so wide: how much of a pixel they fill, however far off they are and however slanted (Golus)
+            float lines(vec2 q, vec2 dx, vec2 dy, float wide) {
+                vec2 w = max(sqrt(dx * dx + dy * dy), vec2(1e-6)), as = clamp(vec2(wide), w, vec2(0.5)), soft = w * 1.5;
+                vec2 g = smoothstep(as + soft, as - soft, 1.0 - abs(fract(q) * 2.0 - 1.0)) * clamp(wide / as, 0.0, 1.0);
+                g = mix(g, vec2(wide), clamp(w * 2.0 - 1.0, 0.0, 1.0));
+                return mix(g.x, 1.0, g.y);
+            }
+            // a plain wall or floor ruled into metres, every fifth line a strong one: so one sees how far, how high and how steep
+            float ruled(vec3 at, vec3 way) {
+                vec3 a = abs(way), dx = dFdx(at), dy = dFdy(at);
+                bool level = a.y > 0.6, side = a.x > a.z;
+                vec2 q = level ? at.xz : side ? at.zy : at.xy, x = level ? dx.xz : side ? dx.zy : dx.xy, y = level ? dy.xz : side ? dy.zy : dy.xy;
+                return max(0.55 * lines(q, x, y, 0.022), lines(q * 0.2, x * 0.2, y * 0.2, 0.0105));
+            }
 
             // threads along a strip of cloth: so many across it and along it
             float threads(vec2 uv, float seed, float across, float along) {
@@ -538,6 +577,38 @@ final class Glsl {
                 m.bumps = min(mix(sq(turfs.b * turfs.b) * uLay.z * uLay.z, sq(muds.b * muds.b) * uOver.y * uOver.y, k) + 0.02 * gone, 1.0);
                 vec3 s = vec3(slope.x, 0.0, -slope.y);
                 m.way = normalize(way - (s - way * dot(way, s)));
+                return m;
+            }
+            #elif defined(PERSON)
+            uniform sampler2D uPicture;     // what shines of itself
+            uniform vec4 uBase;             // the material's own colour
+            uniform vec4 uDye;              // cloth: what the colour picked for it adds where there is most dye; w: 1 it is dyed, 0 tinted all over
+            uniform vec4 uSkin;             // how rough, how much metal, how deep the bumps; w: less colour than this and there is nothing
+            float covers;
+
+            Made surface(vec3 p, vec3 n, vec3 at, vec3 way, vec2 uv, vec4 marks, float corner) {
+                Made m;
+                vec4 c = texture(uColour, uv) * uBase * marks;
+                vec2 cloth = texture(uRough, uv).rg;
+                covers = c.a;
+                m.colour = uDye.w > 0.5 ? max(c.rgb + cloth.r * uDye.rgb, 0.0) : c.rgb * uTint;
+                m.rough = clamp(uSkin.x * cloth.g, 0.05, 1.0);
+                m.metal = uSkin.y;
+                m.bumps = 0.0;
+                m.way = way;
+                if (uSkin.z > 0.0) {
+                    // its right and its up are found from how the texture lies on what is seen (glTF's maps have up the way v falls)
+                    vec3 dx = dFdx(at), dy = dFdy(at), px = cross(dy, way), py = cross(way, dx);
+                    vec2 ux = dFdx(uv), uy = dFdy(uv);
+                    vec3 right = px * ux.x + py * uy.x, down = px * ux.y + py * uy.y;
+                    float size = max(dot(right, right), dot(down, down));
+                    if (size > 1e-20) {
+                        vec2 b = (texture(uBumps, uv).rg * 2.0 - 1.0) * uSkin.z;
+                        m.way = normalize((right * b.x - down * b.y) * inversesqrt(size) + way * sqrt(max(1.0 - dot(b, b), 0.05)));
+                    }
+                }
+                m.glow = uGlow.rgb * uTint;
+                if (uGlow.w > 0.5) m.glow *= texture(uPicture, uv).rgb;
                 return m;
             }
             #elif defined(MARK)
@@ -623,6 +694,11 @@ final class Glsl {
                                 * mix(uGlowMore.x, 1.0, smoothstep(0.36, 0.66, t));
                     }
                     if (uGlowMore.y > 0.0) m.way = rippled(at, way);
+                    if (uGlowMore.w > 0.0) {
+                        float cloud = cloudy(at * 0.35), fine = finely(at);
+                        m.colour *= (0.86 + 0.28 * cloud) * (0.95 + 0.10 * fine) * (1.0 - uGlowMore.w * ruled(at, way));
+                        m.rough = clamp(m.rough + 0.12 * (fine - 0.5), 0.05, 1.0);
+                    }
                     return m;
                 }
                 vec4 c, r = vec4(0.0);
@@ -720,6 +796,40 @@ final class Glsl {
                 return m;
             }
             #endif
+            """;
+
+    /**
+     * A corner of somebody with bones ({@link People}), as {@link com.larsons.game.g3d.Model} lays it out, put where their pose has it:
+     * where in the room, and which way it faces there. The bones come three texels each, already from the model to the room.
+     */
+    static final String POSED = """
+            layout(location = 0) in vec3 aPlace;
+            layout(location = 1) in vec3 aWay;
+            layout(location = 2) in vec2 aUv;
+            layout(location = 3) in vec4 aColour;
+            layout(location = 4) in uvec4 aBones;
+            layout(location = 5) in vec4 aShare;
+            uniform samplerBuffer uBones, uMorphs;
+            uniform ivec3 uWho;         // where their bones begin; how many shapes are blended in, and how many corners the part has
+            uniform int uShape[8];
+            uniform float uShapeBy[8];
+            void posed(out vec4 at, out vec3 way) {
+                vec4 p = vec4(aPlace, 1.0), a = vec4(0.0), b = vec4(0.0), c = vec4(0.0);
+                vec3 n = aWay;
+                for (int i = 0; i < uWho.y + uNoUnroll; i++) {
+                    int k = (uShape[i] * uWho.z + gl_VertexID) * 2;
+                    p.xyz += uShapeBy[i] * texelFetch(uMorphs, k).xyz;
+                    n += uShapeBy[i] * texelFetch(uMorphs, k + 1).xyz;
+                }
+                for (int i = 0; i < 4; i++) {
+                    int k = uWho.x + int(aBones[i]) * 3;
+                    a += aShare[i] * texelFetch(uBones, k);
+                    b += aShare[i] * texelFetch(uBones, k + 1);
+                    c += aShare[i] * texelFetch(uBones, k + 2);
+                }
+                at = vec4(dot(a, p), dot(b, p), dot(c, p), 1.0);
+                way = vec3(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n));
+            }
             """;
 
     /** Grass in the wind: where a corner is just now ({@code marks.z}: how far up its blade it is). */

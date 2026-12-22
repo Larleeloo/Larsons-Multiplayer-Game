@@ -16,13 +16,14 @@ final class Frame implements AutoCloseable {
             fogColour = new float[4], fogGrid = new float[4], fogMore = new float[4], moonWay = new float[4],
             moonColour = new float[4], moonCone = new float[4], sky = new float[4], skyColour = new float[4],
             ahead = new float[4], weather = new float[4];
-    final float[] moonMap = new float[16], movesMap = new float[16];
-    final float[] moonBox = new float[4], movesBox = new float[4], shadowMap = new float[4];
+    final float[] moonMap = new float[16], movesMap = new float[16], nearMap = new float[16], farMovesMap = new float[16];
+    final float[] moonBox = new float[4], movesBox = new float[4], nearBox = new float[4], farMovesBox = new float[4], moonMore = new float[4],
+            shadowMap = new float[4];
     final float[] steady = new float[16], grain = new float[4];
 
     private final float[][] all = {viewProj, view, lastViewProj, invViewProj, eye, screen, clip, cellGrid, probeFrom,
             probeStep, probeGrid, fogThick, fogColour, fogGrid, fogMore, moonWay, moonColour, moonCone, sky, skyColour,
-            ahead, weather, moonMap, moonBox, movesMap, movesBox, shadowMap, steady, grain};
+            ahead, weather, moonMap, moonBox, movesMap, movesBox, nearMap, nearBox, farMovesMap, farMovesBox, moonMore, shadowMap, steady, grain};
     private final FloatBuffer data;
     private final int buffer;
 

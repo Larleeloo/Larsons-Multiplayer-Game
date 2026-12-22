@@ -7,7 +7,7 @@ import com.larsons.game.net.Wire;
  * largest); a monster is one number of 64 bits, another player one and a half. The host compares these numbers from one
  * snapshot to the next, and sends what differs from what a player has.
  */
-final class Pack {
+public final class Pack {
 
     /** Bytes of a monster and of another player in a snapshot, with the number of their place in it. */
     static final int MONSTER = 1 + 8, PLAYER = 1 + 8 + 4 + 1;
@@ -65,7 +65,7 @@ final class Pack {
     // ---- another player: where, where they look, what they are doing, how far their gun is raised, how often they have fired
 
     /** What another player is doing. */
-    static final int GROUND = 1, CROUCHING = 2, SPRINTING = 4, SLIDING = 8, DASHING = 16, CLIMBING = 32, SHOVING = 64, AIMING = 128;
+    public static final int GROUND = 1, CROUCHING = 2, SPRINTING = 4, SLIDING = 8, DASHING = 16, CLIMBING = 32, SHOVING = 64, AIMING = 128;
 
     static int doing(Body b) {
         return (b.ground ? GROUND : 0) | (b.crouching ? CROUCHING : 0) | (b.sprinting ? SPRINTING : 0) | (b.slide > 0 ? SLIDING : 0)
@@ -87,7 +87,8 @@ final class Pack {
         return (is & THERE) != 0;
     }
 
-    static boolean other(int is, int before) {
+    /** Out of {@link Trail.Spot#is} of a player: whether it is somebody else than before ... */
+    public static boolean other(int is, int before) {
         return ((is ^ before) & (THERE | ODD)) != 0;
     }
 
@@ -96,16 +97,18 @@ final class Pack {
                 b & 0xFFFFFF, anew);
     }
 
-    /** Out of {@link Trail.Spot#is} of a player. */
-    static int gun(int is) {
+    /** ... the gun in their hands ... */
+    public static int gun(int is) {
         return is >> 20 & 0xF;
     }
 
-    static int doing(int is) {
+    /** ... what they are doing ... */
+    public static int doing(int is) {
         return is >> 8 & 0xFF;
     }
 
-    static int shots(int is) {
+    /** ... and how many shots they have fired, eight bits of it. */
+    public static int shots(int is) {
         return is & 0xFF;
     }
 }

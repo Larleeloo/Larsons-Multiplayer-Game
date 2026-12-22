@@ -9,10 +9,10 @@ import java.util.Random;
  * back elsewhere. It is there to feel a crowd, to have something to hit, and to load the network as the game's own
  * monsters will; those come later, and will be cleverer.
  */
-final class Monster {
+public final class Monster {
 
     /** What there is. */
-    enum Kind {
+    public enum Kind {
         /** On its feet, slow. */
         WALKER(0.32, 1.80, 0.16, 2.4, 5, 0),
         /** In the air, up walls and over gaps. */
@@ -21,11 +21,11 @@ final class Monster {
         RUNNER(0.34, 0.95, 0.17, 5.5, 2, 0);
 
         /** Half as wide as it is, how tall, and half as wide as its head, metres. */
-        final double wide, tall, head;
+        public final double wide, tall, head;
         /** Metres a second; how many light shots it takes; how high it floats. */
         final double speed;
         final int health;
-        final double floats;
+        public final double floats;
 
         Kind(double wide, double tall, double head, double speed, int health, double floats) {
             this.wide = wide;
@@ -38,9 +38,9 @@ final class Monster {
     }
 
     /** What it is doing: on its way, about to throw, about to strike, flying back from a shove, hurt, out, coming up. */
-    static final int WALK = 0, THROW = 1, STRIKE = 2, FLOWN = 3, HURT = 4, DOWN = 5, RISE = 6;
+    public static final int WALK = 0, THROW = 1, STRIKE = 2, FLOWN = 3, HURT = 4, DOWN = 5, RISE = 6;
     /** How long each lasts, ticks. */
-    static final int THROWS = 36, STRIKES = 30, FLIES = 27, HURTS = 8, FALLS = 50, RISES = 40, GONE = 90, STUNNED = 60;
+    public static final int THROWS = 36, STRIKES = 30, FLIES = 27, HURTS = 8, FALLS = 50, RISES = 40, GONE = 90, STUNNED = 60;
     /** How far away it strikes and throws from, metres. */
     static final double REACH = 1.9, THROW_FAR = 24;
     /** So many at most strike, and so many throw, at one player at a time. */
@@ -48,16 +48,18 @@ final class Monster {
 
     private static final Kind[] KINDS = Kind.values();
 
-    /** Out of what a snapshot says of it: which kind (null: there is none), what it is doing, and whether it is a new one in the same place. */
-    static Kind kind(int is) {
+    /** Out of what a snapshot says of it ({@link Trail.Spot#is}): which kind (null: there is none) ... */
+    public static Kind kind(int is) {
         return (is & 3) == 0 ? null : KINDS[(is & 3) - 1];
     }
 
-    static int state(int is) {
+    /** ... what it is doing ... */
+    public static int state(int is) {
         return is >> 3 & 7;
     }
 
-    static boolean other(int is, int before) {
+    /** ... and whether it is another one than that before it in the same place. */
+    public static boolean other(int is, int before) {
         return ((is ^ before) & 7) != 0;
     }
 
