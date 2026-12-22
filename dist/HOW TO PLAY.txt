@@ -15,7 +15,7 @@ together, everyone needs the same version: the lobby says so if not.
 WHAT YOU NEED
 -------------
 - Windows 10 or 11, macOS 11 (Big Sur) or newer, or Linux.
-- About 200 MB of free disk space.
+- About 250 MB of free disk space.
 - 4 GB of memory (RAM) or more.
 - A graphics chip from the last ten years or so (it needs OpenGL 3.3).
 - Java 21 or newer (free, see step 1).

@@ -46,13 +46,14 @@ import static org.lwjgl.opengl.GL33C.*;
  *   body | look | clip@seconds | yaw | frame [| label]
  * </pre>
  * {@code body}: feminine or masculine; {@code look}: an appearance
- * ({@code shirt=tee;pants=jeans;...}: the parts and colours the game would
+ * ({@code shirt=hoodie;pants=cargo;...}: the parts and colours the game would
  * draw, what is covered left out; empty: the default look); {@code clip}: an
  * animation's name, or {@code rest}; {@code yaw}: degrees round the
  * character (0: in front of it, 90: its left side); {@code frame}: {@code
- * full}, {@code upper}, {@code chest} (close, a shirt's pockets and buttons), {@code lower}, {@code hips},
- * {@code crotch}, {@code under} (the crotch from below), {@code thighs}, {@code head}, {@code face},
- * {@code feet} or {@code shoes} (both feet, wide enough for a clown shoe's toe).
+ * full}, {@code upper}, {@code chest} (close, a shirt's pockets and buttons), {@code neck} (collars and
+ * necklaces), {@code waist} (where a shirt meets trousers), {@code lower}, {@code hips}, {@code crotch}, {@code
+ * under} (the crotch from below), {@code thighs}, {@code head}, {@code face}, {@code feet}, {@code lfoot} or
+ * {@code rfoot} (one of them), or {@code shoes} (both feet, wide enough for a clown shoe's toe).
  */
 public final class ModelSheet {
 
@@ -325,6 +326,8 @@ public final class ModelSheet {
             case "eyes" -> new double[]{head[0], head[1] + 0.09, head[2], 0.15};
             case "upper" -> new double[]{chest[0], chest[1] - 0.02, chest[2], 0.95};
             case "chest" -> new double[]{chest[0], chest[1] + 0.02, chest[2], 0.42};
+            case "neck" -> new double[]{head[0], head[1] - 0.08, head[2], 0.34};
+            case "waist" -> new double[]{hips[0], hips[1] + 0.06, hips[2], 0.4};
             case "hips" -> new double[]{hips[0], hips[1] - 0.05, hips[2], 0.62};
             case "crotch", "under" -> new double[]{hips[0], hips[1] - 0.12, hips[2], 0.34};
             case "thighs" -> new double[]{hips[0], hips[1] - 0.26, hips[2], 0.30};
@@ -335,7 +338,8 @@ public final class ModelSheet {
             case "rfoot" -> new double[]{rf[0], rf[1] - 0.02, rf[2] + 0.03, 0.34};
             default -> {
                 double top = head[1] + 0.25, bottom = Math.min(feet[1], hips[1] - 0.9) - 0.08;
-                yield new double[]{(head[0] + feet[0]) / 2, (top + bottom) / 2, (hips[2] + feet[2]) / 2, (top - bottom) * 1.04};
+                // (with room for a hat and for long shoes)
+                yield new double[]{(head[0] + feet[0]) / 2, (top + bottom) / 2, (hips[2] + feet[2]) / 2, (top - bottom) * 1.12};
             }
         };
     }

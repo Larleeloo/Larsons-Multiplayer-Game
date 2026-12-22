@@ -9,6 +9,51 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.16.0
+
+**New clothes: Larson's v2 shirts, pants and shoes take the place of the ones
+that were there.**
+
+- **Fifteen new pieces**, made for the v2 characters, on both bodies. Tops:
+  the pocket tee, the oxford shirt, the fleece hoodie, the flannel shirt and
+  the sleeveless henley. Bottoms: classic jeans, dress chinos, cargo pants,
+  fleece joggers and wide corduroys. Shoes: running shoes, penny loafers,
+  lace-up boots, canvas high-tops and buckle sandals. Up close their cloth
+  shows: the denim's twill and orange stitching, the corduroy's ribs, the
+  fleece, the flannel's tartan, the leather's shine.
+- **In their own colours, or in yours.** A new player's clothes are in the
+  colours Larson made them in, and **Original**, over the colours of the
+  tops, bottoms and shoes, puts any of them back in its own. Picking a colour
+  dyes the cloth and leaves the rest as it is: green jeans keep their orange
+  stitching, red high-tops their white toes, and a blue flannel is still a
+  tartan.
+- **The prize counter's five clothes are made again from the new pieces**: the
+  glowing mesh shirt and pants, the sheriff's shirt (with a western yoke,
+  piping, two flap pockets and pearl snaps), the light-up sneakers (now black
+  until you pick a colour) and the clown shoes (with bigger, rounder toes).
+  Whoever has one unlocked still has it.
+- **What you had on** becomes the nearest of the new pieces the first time
+  this version sees it: the tee the pocket tee, the long sleeves the oxford
+  shirt, the tank top the henley, the sweatshirt the hoodie, the jacket the
+  flannel, the crop top the pocket tee, jeans the classic jeans, joggers and
+  leggings the fleece joggers, shorts the cargo pants, sneakers the running
+  shoes, high-tops the canvas ones, boots the lace-up ones. A colour you had
+  picked stays; the ones everything started in give way to the pieces' own.
+- **What goes with them**: the socks are made again to fit in the new shoes,
+  the chain, the pendant and the sheriff's badge hang over each shirt or
+  under its collar, long hair lies over a shirt's back and goes into the
+  hoodie's hood, and everyone stands on their soles instead of a finger's
+  breadth into the floor.
+- **Drawn better**: the game draws the clothes' weave, stitching and shine
+  (a normal map and a roughness for each piece), which both characters share
+  from `assets/models/wardrobe/`; and a soft light from in front shows them at
+  the wardrobe's mirror and at the prize counter.
+- **Made in 3D-Modeling** from `feminine_model_v2/` and `masculine_model_v2/`
+  by `lobby_characters_v2.py`, with `lobby_wardrobe_v2.py` (the clothes) and
+  `lobby_prizes_v2.py` (the prize counter's). The hats, glasses, hairstyles
+  and undershirts are still the ones carried over from the earlier
+  characters.
+
 ## 0.15.0
 
 **Pinball: the arcade's three pinball tables are played, a player at a

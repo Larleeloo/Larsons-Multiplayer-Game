@@ -31,12 +31,12 @@ networking, characters and room. The models come from the
 (`multiplayer_lobby/`).
 
 <p align="center">
-  <img src="docs/arcade/lobby.png" width="49%" alt="The arcade in first person: rows of cabinets, the prize counter, other players with their names over their heads">
-  <img src="docs/arcade/third-person.png" width="49%" alt="Over the shoulder: the player's character in front, other players wandering the arcade">
+  <img src="docs/arcade/lobby.png" width="49%" alt="The arcade in first person: rows of cabinets, the casino's doorway, the prize counter, other players with their names over their heads, one of them asking who is up for air hockey">
+  <img src="docs/arcade/third-person.png" width="49%" alt="Over the shoulder: the player's character in front, in a flannel shirt and jeans, other players wandering the arcade">
 </p>
 <p align="center">
   <img src="docs/arcade/launch.png" width="49%" alt="The front screen: Host a lobby, Connect to a host, Host and play">
-  <img src="docs/arcade/wardrobe.png" width="49%" alt="The wardrobe at Eyes: the list of what can be changed and the eye shapes and colours on the left, the character's face close up on the right">
+  <img src="docs/arcade/wardrobe.png" width="49%" alt="The wardrobe at Top: the list of what can be changed, the tops and their colours on the left, Original first, the character in a flannel shirt, cargo pants and boots before the lit mirror on the right">
 </p>
 <p align="center">
   <img src="docs/arcade/host.png" width="49%" alt="The host's screen: the players in the lobby with their tokens and Give, Remove and Ban, what has happened, the addresses to give out">
@@ -199,10 +199,12 @@ networking, characters and room. The models come from the
   in 19 eye colours, 5 eyebrows, 5 noses, 5 mouths, 5 ears, 5 chins and 5
   kinds of facial hair. Things to wear in 12 slots - 10 hairstyles (each
   body's own and 9 more), 6 hats, 4 glasses, earrings, necklaces, watches and
-  bangles, 8 tops, undershirts, 5 bottoms, 3 kinds of underwear (each body's
-  own and 2 more), 3 socks and 5 shoes, 8 of them unlocked at the prize
+  bangles, 7 tops, undershirts, 6 bottoms, 3 kinds of underwear (each body's
+  own and 2 more), 3 socks and 7 shoes, 8 of them unlocked at the prize
   counter - each in a colour of its own; and 22 skin colours, 10 natural tones
-  and 12 of the arcade's own (reds, greens, blues ...).
+  and 12 of the arcade's own (reds, greens, blues ...). The tops, bottoms and
+  shoes are Larson's v2 clothes, in the colours they were made in or dyed in
+  yours.
 - **Together.** Names over heads, chat (with what each player says over their
   head for a few seconds), the players list with everyone's ping, and emotes:
   wave, cheer, dance, laugh, talk, cry, anger and surprise, from a wheel or a
@@ -1067,6 +1069,24 @@ long beard, a mustache and a goatee, on either body. Picking one of these
 brings the camera close to the face, and picking something else takes it back.
 The nose, mouth, ears and chin are the colour of your skin.
 
+<p align="center">
+  <img src="docs/arcade/wardrobe-face.png" width="70%" alt="The wardrobe at Eyes: the eye shapes and colours on the left, the character's face close up on the right">
+</p>
+
+**The clothes**: the tops are a pocket tee, an oxford shirt, a fleece hoodie, a
+flannel shirt and a sleeveless henley; the bottoms classic jeans, dress chinos,
+cargo pants, fleece joggers and wide corduroys; the shoes running shoes, penny
+loafers, lace-up boots, canvas high-tops and buckle sandals - and what the
+prize counter has of each. Each comes in the colour it was made in:
+**Original**, over the other colours, is that one. Any other colour dyes the
+cloth and leaves the stitching, the buttons, the soles and the tartan's stripes
+as they are. (A look saved before 0.16.0 wears the nearest of these to what it
+had on, in the colour picked for it, if one was.)
+
+<p align="center">
+  <img src="docs/arcade/clothes.png" width="98%" alt="The clothes on both characters, one outfit each: the pocket tee with classic jeans and running shoes, the oxford shirt with chinos and loafers, the hoodie with joggers and high-tops, the flannel shirt with cargo pants and boots, the henley with corduroys and sandals, and the prize counter's: the sheriff's shirt with clown shoes, and the glowing mesh shirt and pants with the light-up sneakers">
+</p>
+
 **Every colour is its own**: the eyebrows, the facial hair and the hair, the
 earrings, the necklace and the wrist, the underwear and the undershirt each
 take a colour of their own (a look saved before 0.8.0 gives the brows and the
@@ -1167,7 +1187,7 @@ Run the IntelliJ profile **Build Game to Share (zip)** (or `./gradlew
 shareZip`). In under a minute the Run window prints where it is:
 
 ```
-build/distributions/Larsons-Arcade.zip     (about 120 MB)
+build/distributions/Larsons-Arcade.zip     (about 140 MB)
   Larsons-Arcade/
     larsons-arcade.jar        the game, LWJGL and its natives for Windows, macOS and Linux (x64 and ARM64)
     Play on Windows.bat       double-click to play (checks for Java 21, opens the download page if missing)
@@ -1274,7 +1294,8 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 
 | File (in `assets/models/`) | Made by | What it is |
 |---|---|---|
-| `lobby_feminine.glb`, `lobby_masculine.glb` | `lobby_characters_v2.py` (from `feminine_model_v2/` and `masculine_model_v2/`) | The two characters: about 275,000 triangles each **with the whole wardrobe** - a player wears a small part of it, and only that is drawn. The face's shapes are the v2 models' morph targets: five each for the eyes, nose, mouth, chin and ears on the head, and the brows' five on the brows; the eyes, lashes, brows and facial hair follow the eye, mouth and chin shapes with it. Their clips include `sit`, sitting at a poker table with both hands on its rail. |
+| `lobby_feminine.glb`, `lobby_masculine.glb` | `lobby_characters_v2.py` (from `feminine_model_v2/` and `masculine_model_v2/`) | The two characters: about 205,000 triangles each **with the whole wardrobe** - a player wears a small part of it, and only that is drawn. The v2 shirts, pants and shoes among it have their textures beside them, in `wardrobe/` (below). The face's shapes are the v2 models' morph targets: five each for the eyes, nose, mouth, chin and ears on the head, and the brows' five on the brows; the eyes, lashes, brows and facial hair follow the eye, mouth and chin shapes with it. Their clips include `sit`, sitting at a poker table with both hands on its rail. |
+| `wardrobe/<item>_color.jpg`, `_normal.jpg`, `_rough.jpg` (54 in all) | `lobby_characters_v2.py` (`lobby_wardrobe_v2.py`, and `lobby_prizes_v2.py` for the prize counter's) | The v2 clothes' textures, the same for both characters: the cloth's colours as Larson made them, its weave and stitching, how rough it is and (in the red of that one) how much of the dye each point of it takes. |
 | `arcade_room.glb` | `arcade_room.py` | The room, its decorations, lamps and markers. Among them the air hockey table: its playing surface painted (`textures/arcade_hockey.png`: the air holes, centre line and creases), its rails, each end's in its colour round its goal's slot, the chutes, the score board hung over it with dark windows for the digits, and a `SEAT_` marker at each end where its player stands. And the skill crane: its cabinet painted (`textures/arcade_claw.png`: the marquee, the desk with its joystick and button rings, the coin panel, the backdrop and the sides, made by `arcade_art.py`), its own clear glass, the pit's floor round the chute and the chute's fence, the gantry's rails, its light, the PRIZE door, a `USE_` marker of kind `crane` in the middle of the pit's floor and a `SEAT_` marker where its player stands. And the three pinball tables (their measures in `pinball_layout.py`, the same as the game's `pinball/Playfield`): each cabinet on its legs with its lockdown bar, coin door and backbox, its playfield, sides and backglass painted in its theme (`textures/arcade_pinball_<n>.jpg` and `arcade_pinball_<n>_cab.jpg`, made by `pinball_art.py`), the playfield's walls, posts, lanes, slingshots, the bumpers' bodies, the saucer, the apron, the glass, the backbox's dark windows for the score, a `USE_` marker of kind `pinball` between the flippers (carrying the playfield's measures, for the tests) and a `SEAT_` marker where its player stands. |
 | `arcade_theme_office.glb`, `arcade_theme_medieval.glb`, `arcade_theme_beach.glb` | `arcade_room.py` (`arcade_theme_art.py` paints their textures) | The rooms the prize counter unlocks: each a floor, walls, ceiling and lamps in place of the arcade's own, and the light round it. |
 | `arcade_cabinet.glb` | `arcade_room.py` | The one cabinet, drawn wherever the room marks one. |
@@ -1284,8 +1305,8 @@ folder, made by scripts run in Blender (5.2, or Blender as a Python module):
 
 Each is also saved there as a `.blend`, to open and change in Blender. After
 running a script again, copy its `.glb` from `multiplayer_lobby/export/` into
-`assets/models/`; the tests check that the characters still have every part
-and animation the game uses.
+`assets/models/` (for the characters, the `wardrobe/` folder too); the tests
+check that the characters still have every part and animation the game uses.
 
 To look at the characters up close, the **model sheet** draws a grid of them
 as the game does, each in a look, a pose and a framing of its own, into one
@@ -1296,8 +1317,8 @@ java -cp <the game's classpath> com.larsons.game.tools.ModelSheet spec=sheet.txt
 ```
 
 Each line of the spec is one picture: `body | look | clip@seconds (or rest) | turn in degrees | framing | label`,
-where the look is the wardrobe's (`shirt=tee;pants=jeans;shoes=boots;shoes.color=7a5232;eyes=3;eyes.color=sapphire;chin=2`, with `hide=<part>`
-to leave a part out and see what is under it) and the framing is `full`, `upper`, `chest`, `crotch`,
+where the look is the wardrobe's (`shirt=hoodie;pants=cargo;shoes=laceup;shoes.color=7a5232;eyes=3;eyes.color=sapphire;chin=2`, with `hide=<part>`
+to leave a part out and see what is under it) and the framing is `full`, `upper`, `chest`, `neck`, `waist`, `crotch`,
 `feet`, `shoes` (both feet, wide enough for the clown shoes), `lfoot`, `rfoot`, `head`, `face` or `eyes`, and `lit=yes` in the look
 lights the light-up sneakers' soles. `models=` points it at freshly built `.glb` files instead of `assets/models/`.
 A pet's tile is `pet:pets/pet_puppy_0.glb | variant=0 | clip@seconds | turn | framing | label`, framed `full`,
@@ -1314,17 +1335,25 @@ crouch and jump, the fall, the talk, the laugh, surprise, cry and anger, the
 wave, the cheer and the dance, and the prize counter's: the finger gun (with
 a wink), the ballet pirouette, the dap, a facepalm for "Bruh", a bell rung and
 two thumbs up for "Taco Bell", the weighing hands of "Six Seven", and a pat and
-a treat held out for the puppies and kittens. The rest of the wardrobe is the
-one made for the earlier characters (`lobby_characters.py`, kept in
+a treat held out for the puppies and kittens.
+
+Their shirts, pants and shoes are the v2 models' own too
+(`lobby_wardrobe_v2.py`), made to be worn over one another, any with any:
+pockets laid on the cloth, a shirt's hem let out over every waist and moving
+with it, the pants' over boots and socks. The prize counter's five are made
+from the same pieces (`lobby_prizes_v2.py`), the socks on the v2 feet, and the
+necklaces hung over each shirt. The rest of the wardrobe (hairstyles, hats,
+glasses, earrings, watches, undershirts, underwear) is the one made for the
+earlier characters (`lobby_characters.py`, kept in
 `multiplayer_lobby/export/v1/`), carried over onto the v2 bodies by the
-script - each garment kept to the skin it lay on, hats, glasses and shoes
-moved whole - but not made again for them: some of it fits loosely until it
-is.
+script - each garment kept to the skin it lay on, hats and glasses moved
+whole - but not made again for them: some of it fits loosely until it is.
 Every wardrobe item is a part of
-the model named `<slot>_<style>` (`shirt_tee`, `hat_beanie` ...), skinned to the
+the model named `<slot>_<style>` (`shirt_hoodie`, `hat_beanie` ...), skinned to the
 same skeleton, and says which regions it covers; the game shows the worn parts
 and the skin nothing covers, and tints each with the player's colours (the
-textures are neutral for that).
+textures are neutral for that; the v2 clothes' have their own colours, and the
+player's takes the place of the cloth's own dye, texel by texel).
 
 **The pets** are built in Blender from smooth shapes blended together into one
 skin, its coat (or shell, scales or pattern) painted texel by texel with soft
@@ -1489,7 +1518,7 @@ The tests run a host and players on real sockets on the test machine.
   animation (blended between clips, skinned on the graphics card) and morph
   targets (the face's shapes: each part's targets in a buffer texture, up to
   eight of them added to its points on the graphics card before the
-  skinning), up to 32
+  skinning), the clothes' weave and shine from normal maps and roughness, up to 32
   lamps lighting each frame, sky-and-ground fill light, fog, the neon's bloom,
   multisampling, and the arcade drawn into a picture of its own (at the
   resolution the settings say) and then fitted to the window with the colour
@@ -1550,7 +1579,7 @@ The tests run a host and players on real sockets on the test machine.
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 481 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 500 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), the casino's tables and machines over real sockets (hold'em,
@@ -1606,7 +1635,9 @@ The tests run a host and players on real sockets on the test machine.
   seven stools round its curve, its own lamps and light),
   walking through a doorway (from in front only, the same on every computer,
   over the wire), the characters' models against the wardrobe (every part,
-  face shape and animation there, every shoe following its own foot), the
+  face shape and animation there, every shoe following its own foot, the
+  clothes in the colours the wardrobe says, their textures there), looks from
+  before the v2 clothes wearing the nearest of them, the
   models' face shapes read (sparse ones too), the settings file,
   the camera's collision with the walls (and through the doorway), bots
   joining a real lobby, and every
@@ -1621,8 +1652,9 @@ The tests run a host and players on real sockets on the test machine.
 - **The rest of the casino's games**: craps and the big wheels, at their
   tables in the casino.
 - **Each cabinet its own art**, painted on the template.
-- **The wardrobe made again for the v2 bodies** (the clothes, hats and
-  hairstyles carried over from the earlier characters fit them loosely).
+- **The rest of the wardrobe made again for the v2 bodies** (the hats,
+  hairstyles, glasses and undershirts carried over from the earlier characters
+  fit them loosely).
 - **Pets as characters to play** in the cabinets' games, once they come:
   each pet adopted is yours to play as there.
 - Rewards for playing alone, and each game's own reward table where it needs

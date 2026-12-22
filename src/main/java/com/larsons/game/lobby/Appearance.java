@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * How a player looks: the body, the skin tone, and the cosmetic worn in each
- * slot with its colour - {@code body=feminine;skin=c58c6e;hair=bob;hair.color=3b2a1e;shirt=tee;...}.
+ * slot with its colour - {@code body=feminine;skin=c58c6e;hair=bob;hair.color=3b2a1e;shirt=hoodie;...}.
  * It travels as that one line (at most {@link #MAX_LENGTH} characters), and
  * every copy that comes off the wire is cleaned ({@link #parse}): unknown
  * characters dropped, lengths capped, so another player's line can never be
@@ -31,13 +31,14 @@ public final class Appearance {
     }
 
     /**
-     * The look of a new player: the feminine body, its own hair and underwear, in a tee, jeans and sneakers
-     * (as the wardrobe's {@code Cosmetics.defaults}; this one is for where the wardrobe is not at hand).
+     * The look of a new player: the feminine body, its own hair and underwear, in a tee, jeans and running
+     * shoes in their own colours (as the wardrobe's {@code Cosmetics.defaults}; this one is for where the
+     * wardrobe is not at hand).
      */
     public static Appearance defaults() {
         return parse("body=feminine;skin=c58c6e;hair=longpart;hair.color=3b2a1e;eyes.color=hazel;"
-                + "brows.color=3b2a1e;facialhair.color=3b2a1e;shirt=tee;shirt.color=2f6fd6;pants=jeans;"
-                + "pants.color=33466b;shoes=sneakers;shoes.color=f2f2f2;socks=crew;socks.color=f2f2f2;"
+                + "brows.color=3b2a1e;facialhair.color=3b2a1e;shirt=crewtee;pants=classicjeans;shoes=athletic;"
+                + "socks=crew;socks.color=f2f2f2;"
                 + "underwear=fittedbriefs;underwear.color=3a3a3a;undertop=bralette;undertop.color=3a3a3a");
     }
 

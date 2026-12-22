@@ -4,9 +4,11 @@ import com.larsons.game.g3d.Gltf;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.Emote;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -81,7 +83,7 @@ class CosmeticsTest {
         for (String p : List.of("eyes_hazel", "brows", "body_head~lashes", "facialhair_longbeard", "hair_longpart")) {
             assertTrue(Avatar.headPart(p), p);
         }
-        assertFalse(Avatar.headPart("shirt_tee"));
+        assertFalse(Avatar.headPart("shirt_crewtee"));
     }
 
     @Test
@@ -120,10 +122,64 @@ class CosmeticsTest {
         assertEquals("bob", a.get("hair"));
         assertEquals("briefs", a.get("underwear"));
         assertEquals("bandeau", a.get("undertop"));
+        assertEquals("crewtee", a.get("shirt"));
+        assertNull(a.get("shirt.color"), "in the colour it started in: as the new one was made");
         assertEquals(a, Cosmetics.clean(a));
         // from then on each is its own
         Appearance b = Cosmetics.clean(a.withColor("hair", 0x0f0c0a));
         assertEquals("e0457b", b.get("brows.color"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"shirt,tee,crewtee", "shirt,longsleeve,buttondown", "shirt,tank,henley", "shirt,sweatshirt,hoodie",
+            "shirt,jacket,flannel", "shirt,crop,crewtee", "shirt,hoodie,hoodie", "pants,jeans,classicjeans",
+            "pants,joggers,athleticjoggers", "pants,shorts,cargo", "pants,leggings,athleticjoggers",
+            "pants,cargo,cargo", "shoes,sneakers,athletic", "shoes,hightops,canvas", "shoes,boots,laceup"})
+    void aLookFromBeforeTheV2ClothesWearsTheNearestOfThem(String slot, String was, String now) {
+        String rest = ";shirt.color=2f6fd6;pants.color=33466b;shoes.color=f2f2f2;";
+        String others = slot.equals("shirt") ? "pants=jeans;shoes=boots" : slot.equals("pants")
+                ? "shirt=tee;shoes=boots" : "shirt=tee;pants=jeans";
+        Appearance old = Appearance.parse("body=masculine;" + slot + "=" + was + rest + others);
+        // the colours were the ones everything started in: the new ones are as they were made
+        Appearance a = Cosmetics.clean(old);
+        assertEquals(now, a.get(slot));
+        if (!was.equals(now)) assertNull(a.get(slot + ".color"));
+        // a colour that was picked stays
+        Appearance dyed = Cosmetics.clean(old.withColor(slot, 0x27ae60));
+        assertEquals(now, dyed.get(slot));
+        assertEquals(0x27ae60, Cosmetics.color(dyed, slot));
+        for (Appearance b : List.of(a, dyed)) assertEquals(b, Cosmetics.clean(b), "moved once");
+    }
+
+    @Test
+    void aPrizeFromBeforeTheV2ClothesIsKeptWithItsColour() {
+        Appearance old = Appearance.parse("body=feminine;shirt=sheriff;shirt.color=2f6fd6;pants=mesh;"
+                + "pants.color=33466b;shoes=clown;shoes.color=f2f2f2;hat=cap");
+        for (String was : List.of("clown", "sneakers")) {           // (beside something that is no more, too)
+            Appearance a = Cosmetics.clean(old.with("shoes", was));
+            assertEquals("sheriff", a.get("shirt"));
+            assertEquals("2f6fd6", a.get("shirt.color"));
+            assertEquals("mesh", a.get("pants"));
+            assertEquals("33466b", a.get("pants.color"));
+        }
+    }
+
+    @Test
+    void clothesAreInTheirOwnColourUntilOneIsPicked() {
+        Appearance a = Cosmetics.defaults(Appearance.FEMININE);
+        for (Cosmetics.Slot s : List.of(Cosmetics.Slot.SHIRT, Cosmetics.Slot.PANTS, Cosmetics.Slot.SHOES)) {
+            for (Cosmetics.Style st : s.styles(Appearance.FEMININE)) {
+                Appearance worn = a.with(s.key, st.key());
+                assertTrue(st.natural() >= 0, st.label() + " has a colour of its own");
+                assertEquals(st.natural(), Cosmetics.original(worn, s.tint));
+                assertEquals(st.natural(), Cosmetics.color(worn, s.tint), st.label() + ", as it was made");
+                assertEquals(0x8e44ad, Cosmetics.color(worn.withColor(s.tint, 0x8e44ad), s.tint), st.label() + ", dyed");
+            }
+        }
+        // nothing worn, or a slot whose colour is always a pick: none
+        assertEquals(-1, Cosmetics.original(a.with("shirt", null), "shirt"));
+        assertEquals(-1, Cosmetics.original(a, "hair"));
+        assertEquals(Cosmetics.defaultColor("shirt"), Cosmetics.color(a.with("shirt", null), "shirt"));
     }
 
     @Test
@@ -146,12 +202,12 @@ class CosmeticsTest {
 
     @Test
     void cleaningTakesOffWhatIsNotInTheCatalogueAndPutsOnWhatMustBeWorn() {
-        Appearance sent = Appearance.parse("body=feminine;skin=zzzzzz;hat=crown;shirt=tee;shirt.color=nothex;"
+        Appearance sent = Appearance.parse("body=feminine;skin=zzzzzz;hat=crown;shirt=henley;shirt.color=nothex;"
                 + "glasses=round");
         Appearance a = Cosmetics.clean(sent);
         assertNull(a.get("hat"), "no such hat");
         assertEquals("round", a.get("glasses"));
-        assertEquals("tee", a.get("shirt"));
+        assertEquals("henley", a.get("shirt"));
         assertNull(a.get("shirt.color"), "not a colour");
         assertNull(a.get("skin"), "not a colour");
         // underwear always; on the feminine body a top under nothing
@@ -196,11 +252,11 @@ class CosmeticsTest {
     @Test
     void underwearStaysOffUnderTrousersAndWhatIsWornCoversTheSkin() {
         Appearance a = Cosmetics.defaults(Appearance.MASCULINE);
-        Map<String, List<String>> covers = Map.of("shirt_tee", List.of("chest", "belly"),
-                "pants_jeans", List.of("hips", "groin"));
+        Map<String, List<String>> covers = Map.of("shirt_crewtee", List.of("chest", "belly"),
+                "pants_classicjeans", List.of("hips", "groin"));
         Set<String> show = Cosmetics.parts(a, Cosmetics.allParts(Appearance.MASCULINE), covers);
-        assertTrue(show.contains("shirt_tee"));
-        assertTrue(show.contains("pants_jeans"));
+        assertTrue(show.contains("shirt_crewtee"));
+        assertTrue(show.contains("pants_classicjeans"));
         assertFalse(show.contains("underwear_boxerbriefs"), "under the jeans");
         assertFalse(show.contains("body_chest"), "under the tee");
         assertFalse(show.contains("body_groin"), "under the jeans");
@@ -212,8 +268,8 @@ class CosmeticsTest {
         Set<String> show2 = Cosmetics.parts(noPants, Cosmetics.allParts(Appearance.MASCULINE), covers);
         assertTrue(show2.contains("underwear_boxerbriefs"));
         // a part the model lacks is never asked for
-        Set<String> few = Cosmetics.parts(a, List.of("body_head", "shirt_tee"), covers);
-        assertEquals(Set.of("body_head", "shirt_tee"), few);
+        Set<String> few = Cosmetics.parts(a, List.of("body_head", "shirt_crewtee"), covers);
+        assertEquals(Set.of("body_head", "shirt_crewtee"), few);
     }
 
     /** The models from 3D-Modeling and this catalogue have to agree, part for part, shape for shape, clip for clip. */
@@ -248,8 +304,8 @@ class CosmeticsTest {
             if (over != null) assertTrue(catalogue.contains(over), body + " model's " + p + " lies over no item");
         }
         // clothes say what they hide
-        assertTrue(coversOf.containsKey("shirt_tee"), "shirt_tee covers nothing");
-        assertTrue(coversOf.containsKey("pants_jeans"), "pants_jeans covers nothing");
+        assertTrue(coversOf.containsKey("shirt_crewtee"), "shirt_crewtee covers nothing");
+        assertTrue(coversOf.containsKey("pants_classicjeans"), "pants_classicjeans covers nothing");
         // every shape the wardrobe offers is in the model
         for (Cosmetics.Slot f : Cosmetics.FACE) {
             for (Cosmetics.Style st : f.styles(body)) {
@@ -264,6 +320,43 @@ class CosmeticsTest {
             assertTrue(clips.contains(c), body + " has no " + c + " animation");
         }
         for (Emote e : Emote.values()) assertTrue(clips.contains(e.clip), body + " has no " + e.clip + " animation");
+    }
+
+    /**
+     * The clothes' materials against the catalogue: each is in the colour the wardrobe calls its original, and
+     * has its textures (files of their own beside the models, in {@code wardrobe/}, which both bodies share).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {Appearance.FEMININE, Appearance.MASCULINE})
+    void theClothesAreInTheColoursTheWardrobeSaysAndHaveTheirTextures(String body) throws Exception {
+        Gltf g = Gltf.load(Path.of("assets", "models", Assets.bodyFile(body)));
+        Set<String> cloth = new HashSet<>();
+        for (Gltf.Node n : g.nodes) {
+            if (n.mesh < 0) continue;
+            for (Gltf.Primitive p : g.meshes.get(n.mesh).primitives) {
+                if (p.material < 0 || !(g.materials.get(p.material).extras.get("tint_natural") instanceof String made)) {
+                    continue;
+                }
+                String item = Cosmetics.item(n.name), slot = item.substring(0, item.indexOf('_'));
+                Cosmetics.Style style = Cosmetics.Slot.of(slot).style(item.substring(slot.length() + 1), body);
+                assertEquals(style.natural(), Integer.parseInt(made, 16), item + " was made in #" + made);
+                assertEquals(slot, g.materials.get(p.material).extras.get("tint"));
+                cloth.add(item);
+            }
+        }
+        for (Cosmetics.Slot s : List.of(Cosmetics.Slot.SHIRT, Cosmetics.Slot.PANTS, Cosmetics.Slot.SHOES)) {
+            for (Cosmetics.Style st : s.styles(body)) {
+                // (the glowing nets have no cloth: they glow in the colour picked)
+                assertEquals(!Cosmetics.sheer(s, st.key()), cloth.contains(s.part(st.key())), s.part(st.key()));
+            }
+        }
+        int beside = 0;
+        for (Gltf.Image i : g.images) {
+            if (i.file() == null) continue;
+            assertTrue(Files.size(i.file()) > 10_000, "no picture " + i.file());
+            beside++;
+        }
+        assertEquals(cloth.size() * 3, beside, "a colour, a normal map and a roughness for each");
     }
 
     /**
@@ -303,6 +396,6 @@ class CosmeticsTest {
             }
             checked.add(Cosmetics.item(n.name));
         }
-        assertEquals(8, checked.size(), "five shoes and three socks: " + checked);
+        assertEquals(10, checked.size(), "seven shoes and three socks: " + checked);
     }
 }
