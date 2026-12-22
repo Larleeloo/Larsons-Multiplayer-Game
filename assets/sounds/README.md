@@ -12,9 +12,11 @@ real recording of the same name. The prize counter's voice lines
 the clown shoes' honk (`player/footstep_clown.mp3`, made in code), the
 air hockey table's puck and goals (`air_hockey/`, made in code by
 `tools/sounds/air_hockey.py`), the claw machine's motors, claw and
-prizes (`claw_machine/`, made in code by `tools/sounds/claw_machine.py`)
-and the pinball tables' flippers, bumpers and tunes (`pinball/`, made in
-code by `tools/sounds/pinball.py`) are placeholders too.
+prizes (`claw_machine/`, made in code by `tools/sounds/claw_machine.py`),
+the pinball tables' flippers, bumpers and tunes (`pinball/`, made in
+code by `tools/sounds/pinball.py`) and the looter-shooter's shots and
+moves (`looter_shooter/`, made in code by
+`tools/sounds/looter_shooter.py`) are placeholders too.
 
 ## Naming
 

@@ -22,6 +22,7 @@ import com.larsons.game.gfx.Window;
 import com.larsons.game.input.Action;
 import com.larsons.game.input.Bindings;
 import com.larsons.game.input.Input;
+import com.larsons.game.input.Rumble;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.net.Jukebox;
@@ -78,6 +79,7 @@ public final class Arcade implements AutoCloseable, Host {
     private final Stage stage;
     private final Crowd crowd;
     private final ArcadeSettings settingsMenu;
+    private final Rumble rumble = new Rumble();
     private Screen screen;
     private LobbyScreen lobbyScreen;
 
@@ -110,8 +112,9 @@ public final class Arcade implements AutoCloseable, Host {
 
     /**
      * What the command line asks for (mostly for trying things out and taking
-     * the README's pictures): {@code --screen=launch|host|join|lobby|wardrobe|tomb|graveyard|speedtest}
-     * (the last three: the looter-shooter's test rooms, and their speed test begun at once),
+     * the README's pictures): {@code --screen=launch|host|join|lobby|wardrobe|shooter|tomb|graveyard|speedtest}
+     * (shooter: a lobby with the looter-shooter's plain room open, and straight into it; the last three: its test
+     * rooms, and their speed test begun at once),
      * {@code --port=7777}, {@code --look=<appearance>}, {@code --name=...},
      * {@code --view=first|third}, {@code --camera=x,y,z,yaw,pitch} (degrees:
      * the camera put there, the scene still running), {@code --bots=N}
@@ -284,8 +287,8 @@ public final class Arcade implements AutoCloseable, Host {
             toast("Drawn without the graphics card (slow): update the graphics driver. Settings, Display says more.",
                     Theme.WARNING);
         }
-        if (options.bots() > 0 && !"lobby".equals(options.screen()) && !"server".equals(options.screen())) {
-            System.out.println("[arcade] --bots needs --screen=lobby or --screen=server");
+        if (options.bots() > 0 && !List.of("lobby", "server", "shooter").contains(options.screen())) {
+            System.out.println("[arcade] --bots needs --screen=lobby, --screen=shooter or --screen=server");
         }
         String open = options.open() == null ? "" : options.open();
         if (open.startsWith("settings")) {
@@ -300,17 +303,18 @@ public final class Arcade implements AutoCloseable, Host {
                 String err = host(serverConfig(), false);
                 if (err != null) toast(err, Theme.WARNING);
                 show(err == null ? new ServerScreen(this) : new HostScreen(this, false));
-                if (err == null) addBots();
+                if (err == null) bots(options.bots());
             }
             case "join" -> show(new JoinScreen(this));
             case "wardrobe" -> show(new WardrobeScreen(this, new LaunchScreen(this)));
+            case "looter" -> show(new ShooterPage(this, new LaunchScreen(this)));
             case "tomb" -> TestRoomScreen.open(this, TestRoomScreen.Place.TOMB, false);
             case "graveyard" -> TestRoomScreen.open(this, TestRoomScreen.Place.GRAVEYARD, false);
             case "speedtest" -> {
                 TestRoomScreen.open(this, TestRoomScreen.Place.TOMB, true);
                 if (screen instanceof TestRoomScreen t) t.startTest();
             }
-            case "lobby" -> {
+            case "lobby", "shooter" -> {
                 String err = options.join() != null ? null : host(serverConfig(), true);
                 if (err != null) {
                     toast(err, Theme.WARNING);
@@ -321,8 +325,9 @@ public final class Arcade implements AutoCloseable, Host {
                     var t = com.larsons.game.net.Addresses.parse(options.join(), Protocol.DEFAULT_PORT);
                     join(t.host(), t.port());
                 } else {
+                    if ("shooter".equals(options.screen())) server.arena(true);
                     join("127.0.0.1", server.port());
-                    addBots();
+                    bots(options.bots());
                 }
                 show(new ConnectingScreen(this, new LaunchScreen(this)));
             }
@@ -330,11 +335,40 @@ public final class Arcade implements AutoCloseable, Host {
         }
     }
 
-    /** {@code --bots=N}: players the program runs, into the lobby hosted here. */
-    private void addBots() {
+    /** So many players the program can run at most. */
+    static final int MOST_BOTS = 15;
+    /** How many of them the host has asked for last, and when (0: they are all there, or gone). */
+    private int botsWanted = 7;
+    private long botsAsked;
+
+    /** The most of them there is room for in the lobby hosted here (or that would be), next to the player. */
+    int mostBots() {
+        return Math.min(MOST_BOTS, (server != null ? server.config().maxPlayers() : lobby.maxPlayers) - 1);
+    }
+
+    /** How many of them there are, or are to be. */
+    int botsWanted() {
+        return server != null && botsAsked == 0 ? bots.size() : Math.min(mostBots(), botsWanted);
+    }
+
+    /** Have {@code n} of them, once the number has stood still for a moment (it is turned past others on the way). */
+    void wantBots(int n) {
+        if (n == botsWanted()) return;
+        botsWanted = n;
+        botsAsked = server == null ? 0 : System.nanoTime();
+    }
+
+    /** Have {@code n} of them there: more come in, or the last ones go. */
+    void bots(int n) {
+        if (server == null) return;
+        botsAsked = 0;
+        int wanted = Math.max(0, Math.min(MOST_BOTS, n)), coming = 0;
+        while (bots.size() > wanted) bots.remove(bots.size() - 1).close();
         // (one after another: a lobby lets only a few in at once from one address)
-        for (int i = 0; i < options.bots(); i++) {
-            bots.add(new Bot("127.0.0.1", server.port(), i, stage.world(), 0.6 + i * 0.5, server::botPin));
+        for (int i = 0; bots.size() < wanted; i++) {
+            int number = i;
+            if (bots.stream().anyMatch(b -> b.number == number)) continue;
+            bots.add(new Bot("127.0.0.1", server.port(), i, stage.world(), 0.6 + coming++ * 0.5, server::botPin));
         }
     }
 
@@ -375,6 +409,8 @@ public final class Arcade implements AutoCloseable, Host {
             JukeboxPlayer.update(dt);
             assets.pump();
             stage.options(settings, lobby);
+            rumble.strength(lobby.rumble);
+            if (!window.focused()) rumble.still();
             if (!overlay && in.pressed(Action.SETTINGS) && !Field.anyTyping()) {
                 in.consume(Action.SETTINGS);
                 settingsMenu.open(null);
@@ -386,6 +422,12 @@ public final class Arcade implements AutoCloseable, Host {
             screen.update(dt);
             in.setMuted(false);
             network(dt);
+            // (one that has made room for a friend is gone for good)
+            bots.removeIf(b -> {
+                if (b.over()) b.close();
+                return b.over();
+            });
+            if (botsAsked != 0 && System.nanoTime() - botsAsked > 500_000_000L && !in.mouseDown(GLFW_MOUSE_BUTTON_LEFT)) bots(botsWanted);
             for (Bot b : bots) {
                 b.update(dt);
                 if (server != null && b.id() > 0 && b.overridden != botsOverride) {
@@ -456,10 +498,14 @@ public final class Arcade implements AutoCloseable, Host {
             toast(overrideShown ? "Host override on: every cosmetic is open to look at and wear. " + OVERRIDE_CODE
                     + " again turns it off." : "Host override off: back to what your account has.", Theme.ACCENT);
         }
-        crowd.hear(!settingsMenu.open());
-        crowd.update(dt, session);
-        // pets petted and fed (the host tells everyone): each turns to whoever it was, happy or eating
-        if (session != null) for (var acted : session.takePetNews()) crowd.petActed(acted);
+        List<Protocol.PetAction> petted = session.takePetNews();
+        // (in the looter-shooter's room the lobby is somewhere else: nobody in it is seen, heard or moved on)
+        if (!session.inArena()) {
+            crowd.hear(!settingsMenu.open());
+            crowd.update(dt, session);
+            // pets petted and fed (the host tells everyone): each turns to whoever it was, happy or eating
+            for (var acted : petted) crowd.petActed(acted);
+        }
         if (session.chatCount() > chatHeard) {
             List<Session.Line> lines = session.chat();
             Session.Line last = lines.isEmpty() ? null : lines.get(lines.size() - 1);
@@ -536,6 +582,7 @@ public final class Arcade implements AutoCloseable, Host {
         if (server != null) {
             for (Bot b : bots) b.close();
             bots.clear();
+            botsAsked = 0;
             server.close();
             server = null;
             window.setTitle(TITLE);
@@ -814,6 +861,11 @@ public final class Arcade implements AutoCloseable, Host {
         return settingsMenu;
     }
 
+    /** The controller's shaking. */
+    Rumble rumble() {
+        return rumble;
+    }
+
     public Options options() {
         return options;
     }
@@ -842,6 +894,7 @@ public final class Arcade implements AutoCloseable, Host {
 
     @Override
     public void close() {
+        rumble.close();
         for (Bot b : bots) b.close();
         bots.clear();
         closeSession();

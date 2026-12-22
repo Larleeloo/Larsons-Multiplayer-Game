@@ -4,7 +4,8 @@ LARSON'S ARCADE - HOW TO PLAY
 Larson's Arcade is a multiplayer lobby in a big retro arcade: walk around
 it with friends, chat, wave and dance, change your look at the mirror, and
 wager tokens at the cabinets. The cabinets' own games come in later
-versions (for now they all run the same quick one, Lucky Draw). It is still
+versions (for now they all run the same quick one, Lucky Draw, and a first
+piece of the looter-shooter can be tried: see below). It is still
 in development, so anything that feels odd, confusing, slow or broken is
 exactly what Larson wants to hear.
 
@@ -293,6 +294,27 @@ THE ARCADE
   the game's zip are in everyone's copy already).
 
 
+THE LOOTER-SHOOTER, SO FAR
+--------------------------
+Cabinet 3's own game is being made. Its plain gray room can be tried while
+the host has it open: sit down at Arcade cabinet 3, or press Esc in the
+lobby and choose "The looter-shooter". (To try it by yourself: "Looter-
+shooter" on the front screen, then "Go in".) Up to 16 of you run about in
+it and shoot at gray monsters; nobody is ever out.
+  W A S D, mouse       move, look            (controller: the two sticks)
+  Shift (hold)         sprint                (click the left stick)
+  Space                jump, and climb what you jump at             (A)
+  Space in the air     dash, once in each jump                      (A)
+  C or Ctrl (hold)     crouch; in a sprint: slide                   (B)
+  Left mouse           shoot                                        (RT)
+  Right mouse (hold)   aim                                          (LT)
+  V                    shove them all away   (click the right stick)
+  1, 2                 the light gun, the heavy one with a scope    (Y)
+  O (hold)             look at yourself                    (D-pad down)
+  Esc                  its menu, and the way back to the arcade  (Menu)
+If it is slow, choose Low or Medium at the foot of its page.
+
+
 A LOBBY WITH NO WINDOW (for a computer left running)
 -----------------------------------------------------
 In a terminal (Command Prompt on Windows), in the Larsons-Arcade folder:
@@ -300,7 +322,8 @@ In a terminal (Command Prompt on Windows), in the Larsons-Arcade folder:
   java -jar larsons-arcade.jar --server --port=7777 --name="Friday Night" --max=8
 It prints the addresses players use, and where the accounts are kept (the
 same place the game's host screen keeps them). Type help for its commands:
-players, say, kick, ban, bans, unban, accounts, resetpin, stop.
+players, say, kick, ban, bans, unban, accounts, resetpin, give, giveall,
+looter, stop.
 
 
 YOUR SAVES

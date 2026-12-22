@@ -10,6 +10,8 @@ import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.Predictor;
 import com.larsons.game.lobby.World;
 import com.larsons.game.pinball.Pinball;
+import com.larsons.game.shooter.PlainRoom;
+import com.larsons.game.shooter.Play;
 import com.larsons.game.tokens.Owned;
 
 import java.util.ArrayDeque;
@@ -20,6 +22,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Being in a lobby, as the game's own thread sees it: signing in, who is here
@@ -213,6 +216,12 @@ public final class Session implements AutoCloseable {
     private List<Protocol.JukeboxSong> jukeboxSongs = List.of(), listing;
     private int jukeboxListings;
 
+    /** The looter-shooter's room as the host last told it; the player's side of it, once they are in and their copy of it is made. */
+    private Protocol.ArenaState arena;
+    private CompletableFuture<PlainRoom> making;
+    private Play play;
+    private String arenaTrouble;
+
     private Session(Client client) {
         this.client = client;
     }
@@ -241,7 +250,15 @@ public final class Session implements AutoCloseable {
      */
     public void update(double dt, PlayerInput want) {
         for (Client.Event e : client.poll()) take(e);
+        enterArena();
         if (me == null || world == null) return;
+        if (play != null) {
+            // in the looter-shooter's room: here they stand where they stood, and nothing need be said
+            ticks = 0;
+            sent.clear();
+            others.advance(dt);
+            return;
+        }
         ticks += dt * Move.TICK_RATE;
         int fresh = 0;
         while (ticks >= 1 && fresh < 8) {
@@ -257,8 +274,72 @@ public final class Session implements AutoCloseable {
         others.advance(dt);
     }
 
+    // ------------------------------------------------------------------ the looter-shooter's room
+
+    /** Into the looter-shooter's room or out of it, as the host has it: the room made (on another thread), then the player's side of it. */
+    private void enterArena() {
+        int place = arena == null || !arena.open() ? -1 : arena.place(myId);
+        if (place < 0) {
+            if (play != null || making != null) client.arena(null);
+            play = null;
+            making = null;
+            return;
+        }
+        if (play != null && play.number == place) return;
+        if (making == null) {
+            int size = arena.size(), seed = arena.seed();
+            making = CompletableFuture.supplyAsync(() -> PlainRoom.of(size, seed));
+        }
+        if (!making.isDone()) return;
+        PlainRoom room;
+        try {
+            room = making.join();
+        } catch (RuntimeException e) {
+            room = null;
+        }
+        if (room == null || room.ground.sum() != arena.sum()) {
+            // (cannot be, with the same version of the game on both ends; but walking on other ground than the host's is no use)
+            arenaTrouble = "This computer's copy of the room is not the host's.";
+            making = null;
+            client.getUp();
+            arena = null;
+            return;
+        }
+        Play p = new Play(room, place, client::sendArena);
+        client.arena((data, at) -> p.received(data, at / 1e9));
+        play = p;
+    }
+
+    /** The looter-shooter's room as the host last told it: whether it is open, at which cabinet, and who is in it (null: not told). */
+    public Protocol.ArenaState arena() {
+        return arena;
+    }
+
+    /** The player's side of the looter-shooter's room; null while they are not in it, or their copy of it is still being made. */
+    public Play play() {
+        return play;
+    }
+
+    /** Whether the host has the player in the looter-shooter's room. */
+    public boolean inArena() {
+        return arena != null && arena.open() && arena.place(myId) >= 0;
+    }
+
+    /** Why the player could not go into it, once (null: nothing went wrong). */
+    public String takeArenaTrouble() {
+        String t = arenaTrouble;
+        arenaTrouble = null;
+        return t;
+    }
+
+    /** Who has place {@code place} in it, or null. */
+    public Person inPlace(int place) {
+        return arena == null || place < 0 || place >= arena.in().length ? null : people.get(arena.in()[place]);
+    }
+
     private void take(Client.Event e) {
         switch (e) {
+            case Client.ArenaChanged a -> arena = a.state();
             case Client.SignInAsked a -> {
                 prompt = a.prompt();
                 if (auto != null) send(autoCreating, auto.name(), auto.pin());

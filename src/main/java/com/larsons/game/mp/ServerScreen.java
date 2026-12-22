@@ -19,8 +19,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
  * tokens, ping, how long they have been in, and buttons to give them tokens
  * and tickets, remove or ban them), what has happened, the accounts kept here
  * (with a way to give each tokens and tickets, and to reset a forgotten PIN)
- * and the bans, a line to say to everyone, where players find this computer -
- * and the way into the lobby, or to close it. Players' addresses are not
+ * and the bans, a line to say to everyone, where players find this computer,
+ * the looter-shooter's switch - and the way into the lobby, or to close it. Players' addresses are not
  * shown: the host never keeps them, except in a ban.
  *
  * <p>Giving opens a little window over the rest ({@link #giveWindow}): how
@@ -209,6 +209,7 @@ final class ServerScreen extends Screen {
         if (notice != null && time < noticeUntil) ui.paragraph(ui.small, notice, rightX, ry, rightW, Theme.OK);
 
         float by = y + h - 62;
+        looterShooter(s, rightX, Math.max(ry + 44, by - 194), rightW);
         if (ui.button(inLobby ? "Back into the lobby" : "Join the lobby", rightX, by - 52, rightW, 42)) {
             if (inLobby) {
                 arcade.show(arcade.lobbyScreen());
@@ -231,6 +232,17 @@ final class ServerScreen extends Screen {
         in.setMuted(wasMuted);
         if (giving) giveWindow(s, in);
         ui.end();
+    }
+
+    /** The looter-shooter's switch: whether cabinet 3 opens its room or plays its old game. */
+    private void looterShooter(Server s, float x, float y, float w) {
+        boolean open = s.arenaWanted();
+        double[] load = s.arenaLoad();
+        ui.text(ui.body, "The looter-shooter", x, y, Theme.TITLE);
+        ui.text(ui.small, load != null ? String.format(Locale.ROOT, "Open at cabinet 3  \u00b7  %.0f in it  \u00b7  a tick takes %.2f ms", load[2], load[0])
+                : open ? "Opening..." : "Closed: cabinet 3 plays Lucky Draw", x, y + 26, open ? Theme.OK : Theme.HINT);
+        if (ui.button(open ? "Close it" : "Open it", x, y + 50, w / 2 - 6, 36)) s.arena(!open);
+        if (ui.button("Its page", x + w / 2 + 6, y + 50, w / 2 - 6, 36)) arcade.show(new ShooterPage(arcade, this));
     }
 
     /** The give window, for {@code to} (an account's name; null: everyone in the lobby), its amounts empty. */

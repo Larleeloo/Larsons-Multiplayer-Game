@@ -1,0 +1,48 @@
+package com.larsons.game.g3d.world;
+
+import com.larsons.game.g3d.M4;
+import com.larsons.game.g3d.Model;
+
+import java.util.List;
+
+/**
+ * Somebody with bones in the room: a model, the pose it is in, and what of it is worn and in which colours. A player's own
+ * character from the arcade is one. Where they stand and how may change every frame; {@link People} draws them.
+ */
+public final class Figure {
+
+    /**
+     * One part of the model as it is worn: the colour it is tinted or dyed with (null: as it was made), and which of its
+     * shapes are blended in, and how far each.
+     */
+    public record Worn(Model.Part part, float[] tint, int[] shapes, float[] by) {}
+
+    public final Model model;
+    /** From the model's own axes to the room's (column after column). */
+    public final float[] matrix = M4.identity();
+    /** The pose: sixteen numbers a bone, as {@link com.larsons.game.g3d.Skeleton#skin} leaves them. */
+    public final float[] bones;
+    /** What of the model is there, and what of that the camera sees: a player does not see their own head, but it throws a shadow. */
+    public List<Worn> worn = List.of(), seen = List.of();
+    /** Whether they are drawn at all, and whether they throw shadows. */
+    public boolean shown = true, casts = true;
+    /** A ball that everything of them is in: how high its middle is over where they stand, and how far it reaches, metres. */
+    public float middle = 0.9f, reach = 1.5f;
+    /** Where their bones begin among this frame's, and where they began among the last one's (less than 0: they are not in it). */
+    int first = -1, before = -1;
+    /** The last frame they were in ({@link People#send}). */
+    long frame = -1;
+
+    /** Of {@code model}, in the pose it was made in. */
+    public Figure(Model model) {
+        this.model = model;
+        int n = model.skeleton == null ? 0 : model.skeleton.size();
+        bones = new float[n * 16];
+        for (int i = 0; i < n; i++) M4.identity(bones, i * 16);
+    }
+
+    /** Where the middle of that ball is in the room. */
+    void middle(float[] out) {
+        for (int r = 0; r < 3; r++) out[r] = matrix[4 + r] * middle + matrix[12 + r];
+    }
+}

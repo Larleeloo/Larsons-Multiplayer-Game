@@ -44,6 +44,8 @@ public final class SoundKeys {
     public static final String CLAW_MACHINE = "claw_machine";
     /** The pinball tables ({@code pinball/Pinball}): the flippers, the bumpers, the ball, the tunes. */
     public static final String PINBALL = "pinball";
+    /** The looter-shooter's ({@code mp/ShooterScreen}). */
+    public static final String SHOOTER = "looter_shooter";
     /**
      * The jukebox's songs: any MP3 put in this folder (or in folders inside
      * it, or straight into the pack's own folder) is a song on the lobby's
@@ -99,6 +101,14 @@ public final class SoundKeys {
             "saved", "skill_shot", "nudge", "warning", "tilt", "start", "ball_over", "bonus", "game_over");
 
     /**
+     * The looter-shooter, each heard from where it is ({@code mp/ShooterCast}): its two test guns, a shove, and what a
+     * player does and has done to them - a dash, a slide, pulling oneself up, the other gun, a shot that hits, one in the
+     * head, a monster down, being hit.
+     */
+    public static final List<String> SHOOTER_SOUNDS = List.of("shot_light", "shot_heavy", "shove", "dash", "slide",
+            "climb", "change", "hit", "hit_head", "down", "hurt");
+
+    /**
      * The interface: a button clicked, the keyboard's or the controller's
      * focus moved, backing out, pausing and resuming, something put on in
      * the wardrobe, a screenshot, a choice made, a colour picked, the
@@ -134,6 +144,7 @@ public final class SoundKeys {
         out.add(AIR_HOCKEY);
         out.add(CLAW_MACHINE);
         out.add(PINBALL);
+        out.add(SHOOTER);
         return out;
     }
 
@@ -200,6 +211,7 @@ public final class SoundKeys {
             case "air_hockey" -> AIR_HOCKEY;
             case "claw_machine" -> CLAW_MACHINE;
             case "pinball" -> PINBALL;
+            case "looter_shooter" -> SHOOTER;
             default -> null;
         };
     }
@@ -244,6 +256,7 @@ public final class SoundKeys {
         for (String s : AIR_HOCKEY_SOUNDS) out.add(row(SoundCategory.WORLD, airHockey(s), airHockeyName(s), s));
         for (String s : CLAW_MACHINE_SOUNDS) out.add(row(SoundCategory.WORLD, clawMachine(s), clawMachineName(s), s));
         for (String s : PINBALL_SOUNDS) out.add(row(SoundCategory.WORLD, pinball(s), pinballName(s), s));
+        for (String s : SHOOTER_SOUNDS) out.add(row(SoundCategory.WORLD, shooter(s), shooterName(s), s));
         // each body's own movement (each body's voice is listed above)
         for (String body : BODIES) {
             for (String s : MOVEMENT_SOUNDS) {
@@ -360,6 +373,23 @@ public final class SoundKeys {
         };
     }
 
+    private static String shooterName(String s) {
+        return switch (s) {
+            case "shot_light" -> "Looter-shooter: the light test gun fired";
+            case "shot_heavy" -> "Looter-shooter: the heavy test gun fired";
+            case "shove" -> "Looter-shooter: a shove";
+            case "dash" -> "Looter-shooter: a dash in the air";
+            case "slide" -> "Looter-shooter: a slide";
+            case "climb" -> "Looter-shooter: pulling yourself up";
+            case "change" -> "Looter-shooter: the other gun taken in hand";
+            case "hit" -> "Looter-shooter: your shot hits";
+            case "hit_head" -> "Looter-shooter: your shot hits a head";
+            case "down" -> "Looter-shooter: a monster falls to your shot";
+            case "hurt" -> "Looter-shooter: you are hit";
+            default -> s;
+        };
+    }
+
     // --- key builders (so callers never hand-splice strings) --------------------
 
     /** A body's sound, e.g. {@code player/feminine/land}; {@code body} is the look's body, or null for the default. */
@@ -392,6 +422,11 @@ public final class SoundKeys {
     /** One of the pinball tables' sounds ({@link #PINBALL_SOUNDS}), e.g. {@code pinball/bumper}. */
     public static String pinball(String name) {
         return PINBALL + "/" + name;
+    }
+
+    /** One of the looter-shooter's sounds ({@link #SHOOTER_SOUNDS}), e.g. {@code looter_shooter/shove}. */
+    public static String shooter(String name) {
+        return SHOOTER + "/" + name;
     }
 
     /** A song ({@link Songs}), e.g. {@code music/copper_hearts}. */

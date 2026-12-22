@@ -15,6 +15,8 @@ final class Targets implements AutoCloseable {
     final int main, mainLight, mainDepth;
     /** One sample a pixel: this frame's light as it was drawn (0: {@link #mainLight} is that already), and the depth. */
     final int freshFbo, fresh, depthFbo, depth;
+    /** How far what moves by itself has gone since the last frame, in parts of the picture (more than 8: it stands still). */
+    final int movedFbo, moved;
     /** The light come to rest ({@link Settle}), with smaller copies; what is kept of it for the next frame, this one's and the last's; and both to draw to at once. */
     final int lightFbo, light;
     final int[] kept = new int[2], settleFbo = new int[2];
@@ -64,6 +66,8 @@ final class Targets implements AutoCloseable {
         glDrawBuffer(GL_NONE);
         glReadBuffer(GL_NONE);
         check("its depth");
+        moved = texture(GL_RG16F, width, height, GL_NEAREST);
+        movedFbo = fbo(moved, "what moves");
         int w = width, h = height;
         for (int i = 0; i < GLOW; i++) {
             w = Math.max(1, w / 2);
@@ -112,6 +116,8 @@ final class Targets implements AutoCloseable {
         glDeleteTextures(mainDepth);
         glDeleteFramebuffers(depthFbo);
         glDeleteTextures(depth);
+        glDeleteFramebuffers(movedFbo);
+        glDeleteTextures(moved);
         if (fresh != 0) {
             glDeleteFramebuffers(freshFbo);
             glDeleteTextures(fresh);

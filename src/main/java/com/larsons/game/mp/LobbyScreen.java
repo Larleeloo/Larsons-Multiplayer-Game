@@ -22,6 +22,7 @@ import com.larsons.game.tokens.Match;
 import com.larsons.game.tokens.Tokens;
 import com.larsons.game.tokens.Unlockables;
 import com.larsons.game.ui.Theme;
+import com.larsons.game.ui.Ui;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -122,6 +123,8 @@ final class LobbyScreen extends Screen {
     private boolean wasSeated;
     /** A menu the command line opened ({@code --open=...}), kept open for its picture. */
     private boolean opened, holdWheel, holdPlayers, holdOrbit, holdCrouch;
+    /** Into the looter-shooter's room as soon as it is open ({@link #goesIn}, {@code --screen=shooter}). */
+    private boolean straightIn;
     /** {@code --open=walk} or {@code run}: the player going round in a wide circle (a walk, or a run). */
     private int holdCircle;
     /** {@code --open=petting}: the player turned to their own pet, petting it now and then (a treat: feeding it). */
@@ -169,6 +172,12 @@ final class LobbyScreen extends Screen {
         // (--view picks it for this run alone)
         String view = arcade.options().view();
         third = view != null ? "third".equals(view) : arcade.lobby().thirdPerson();
+        straightIn = "shooter".equals(arcade.options().screen());
+    }
+
+    /** The player has chosen to go into the looter-shooter's room, from its page: they do as soon as it is open. */
+    void goesIn() {
+        straightIn = true;
     }
 
     @Override
@@ -268,6 +277,30 @@ final class LobbyScreen extends Screen {
         time += dt;
         Session s = arcade.session();
         if (s == null || !s.joined()) return;
+        if (s.inArena()) {
+            // (the host has let the player into the looter-shooter's room, from wherever they were in the arcade: that is
+            // what there is to see until they are out)
+            cabinetPanel = null;
+            jukeboxPanel = null;
+            holdemPanel = null;
+            roulettePanel = null;
+            slotPanel = null;
+            blackjackPanel = null;
+            hockeyPanel = null;
+            cranePanel = null;
+            pinballPanel = null;
+            watching = null;
+            straightIn = false;
+            paused = false;
+            arcade.show(new ShooterScreen(arcade, this));
+            return;
+        }
+        String trouble = s.takeArenaTrouble();
+        if (trouble != null) arcade.toast(trouble, Theme.WARNING);
+        if (straightIn && s.arena() != null && s.arena().open()) {
+            straightIn = false;
+            s.sitDown(s.arena().cabinet());
+        }
         PlayerState now = s.meNow();
         if (!lookSet) {
             yaw = arcade.lastInput().yaw;
@@ -769,7 +802,8 @@ final class LobbyScreen extends Screen {
                 if (s == null) return;
                 Sounds.play(SoundKeys.ui("select"));
                 s.sitDown(u.id());
-                cabinetPanel = new CabinetPanel(arcade, u.id(), u.label());
+                // (the looter-shooter's, while its room is open: the host lets the player in, and that is seen in update)
+                if (!opensArena(s, u.id())) cabinetPanel = new CabinetPanel(arcade, u.id(), u.label());
             }
             case "jukebox" -> openJukebox();
             default -> {
@@ -798,6 +832,11 @@ final class LobbyScreen extends Screen {
                 }, Theme.BRASS_LIGHT);
             }
         }
+    }
+
+    /** Whether cabinet {@code id} leads into the looter-shooter's room now. */
+    private static boolean opensArena(Session s, String id) {
+        return s.arena() != null && s.arena().open() && s.arena().cabinet().equals(id);
     }
 
     /** Up to the jukebox: its panel, and the host reads its folder again (songs dropped in since show up). */
@@ -1416,6 +1455,25 @@ final class LobbyScreen extends Screen {
         PinballPanel.banner(ui, k, ui.width() / 2f, 14 * k, best, playing);
     }
 
+    /** Over the cabinet that leads into the looter-shooter's room, while it does: which one of the row it is, seen from afar. */
+    private void arenaSign(Session s, float w, float h) {
+        Protocol.ArenaState a = s.arena();
+        World.Usable u = a == null || !a.open() || s.world() == null ? null : s.world().usable(a.cabinet());
+        Stage stage = arcade.stage();
+        // (the cabinet stands ahead of where one plays it)
+        double[] seen = u == null ? null : stage.seen(u.x() + Math.sin(u.facing()) * 0.8, u.y() + 2.2, u.z() + Math.cos(u.facing()) * 0.8);
+        float[] at = seen == null ? null : stage.camera.project(seen[0], seen[1], seen[2], w, h);
+        if (at == null || at[2] > 1) return;
+        double dist = Math.hypot(seen[0] - stage.camera.x, seen[2] - stage.camera.z);
+        float shown = (float) Math.max(0.4, Math.min(1, 2.4 - dist / 16));
+        // (how far it is, for it is seen through all that stands before it: the cabinets have rows)
+        String t = "The looter-shooter" + (a.count() > 0 ? "  \u00b7  " + a.count() + " in it" : "") + (dist > 3 ? "  \u00b7  " + Math.round(dist) + " m" : "");
+        float tw = ui.small.width(t) + 26;
+        // (dark enough to be read before the arcade's neon)
+        ui.rounded(at[0] - tw / 2, at[1] - 26, tw, 26, 13, Theme.withAlpha(Theme.SOOT, 0.95f * shown));
+        ui.text(ui.small, t, at[0] - tw / 2 + 13, at[1] - 26 + (26 - ui.small.lineHeight()) / 2, Theme.withAlpha(Theme.TITLE, shown));
+    }
+
     private void hud(Session s, PlayerState me, boolean firstPerson) {
         Input in = ui.input();
         float w = ui.width(), h = ui.height();
@@ -1477,6 +1535,7 @@ final class LobbyScreen extends Screen {
                 }
             }
         }
+        if (!panelOpen()) arenaSign(s, w, h);
         // the middle: a dot to aim with (not over a slot machine's reels), and what can be used
         if (firstPerson && !paused && slotPanel == null && hockeyPanel == null && cranePanel == null
                 && pinballPanel == null) {
@@ -1517,7 +1576,9 @@ final class LobbyScreen extends Screen {
                     default -> "prizes".equals(usable.id()) ? "Shop" : "vending".equals(usable.id()) ? "Get a treat"
                             : "Use";
                 };
-                what = "wardrobe".equals(usable.kind()) ? "" : usable.label();
+                boolean arena = "cabinet".equals(usable.kind()) && opensArena(s, usable.id());
+                what = "wardrobe".equals(usable.kind()) ? "" : arena ? "the looter-shooter" : usable.label();
+                if (arena && s.arena().count() > 0) what += "  \u00b7  " + s.arena().count() + " in it";
                 Protocol.JukeboxState box = "jukebox".equals(usable.kind()) ? s.jukebox() : null;
                 if (box != null && box.waiting() > 0) what += "  ·  " + box.waiting() + " waiting";
                 Session.Cabinet at = "cabinet".equals(usable.kind()) ? s.cabinet(usable.id()) : null;
@@ -1619,7 +1680,7 @@ final class LobbyScreen extends Screen {
         if (tune != null) ui.text(ui.small, tune, 19, tuneY, Theme.ACCENT);
 
         chatBox(s, lines, now);
-        if ((in.down(Action.PLAYERS) || holdPlayers) && !paused && !chatOpen) players(s);
+        if ((in.down(Action.PLAYERS) || holdPlayers) && !paused && !chatOpen) players(ui, s);
         // the air hockey near by, for those standing round it
         if (hockeyPanel == null && !paused) spectate(s, me);
 
@@ -1667,24 +1728,32 @@ final class LobbyScreen extends Screen {
                 : Math.min(560, ui.width() * 0.42f), x = 16,
                 foot = roulettePanel != null ? roulettePanel.layoutTop() - 10
                 : slotPanel != null ? slotPanel.deckTop() - 10 : ui.height() - 52;
-        LobbySettings ls = arcade.lobby();
-        int most = chatOpen ? 14 : 7;
+        chatOpen = chatBox(ui, s, lines, now, arcade.lobby().chatSeconds, chat, chatOpen, x, foot, w);
+    }
+
+    /**
+     * The chat, its foot at {@code foot}: the last few lines, each for {@code seconds}, or ({@code open}) more of them and
+     * the line being typed. Returns whether it stays open: not once that is sent, or left.
+     */
+    static boolean chatBox(Ui ui, Session s, List<Session.Line> lines, long now, double seconds, Field chat, boolean open,
+                           float x, float foot, float w) {
+        int most = open ? 14 : 7;
         List<Session.Line> show = new ArrayList<>();
         for (int i = lines.size() - 1; i >= 0 && show.size() < most; i--) {
             Session.Line l = lines.get(i);
-            if (!chatOpen && now - l.when() > ls.chatSeconds * 1000) break;
+            if (!open && now - l.when() > seconds * 1000) break;
             show.add(0, l);
         }
         float lh = ui.small.lineHeight() + 4;
-        float boxH = show.size() * lh + (chatOpen ? 52 : 8);
+        float boxH = show.size() * lh + (open ? 52 : 8);
         float top = foot - boxH;
-        if (chatOpen || !show.isEmpty()) {
-            ui.rect(x, top, w, boxH, Theme.withAlpha(Theme.SOOT, chatOpen ? 0.72f : 0.35f));
-            if (chatOpen) ui.glow(x, top, w, boxH, Theme.PANEL_EDGE, 0.6f);
+        if (open || !show.isEmpty()) {
+            ui.rect(x, top, w, boxH, Theme.withAlpha(Theme.SOOT, open ? 0.72f : 0.35f));
+            if (open) ui.glow(x, top, w, boxH, Theme.PANEL_EDGE, 0.6f);
         }
         float y = top + 4;
         for (Session.Line l : show) {
-            float a = chatOpen ? 1 : (float) Math.max(0, Math.min(1, (ls.chatSeconds * 1000 - (now - l.when())) / 1500.0));
+            float a = open ? 1 : (float) Math.max(0, Math.min(1, (seconds * 1000 - (now - l.when())) / 1500.0));
             boolean host = l.from() == Protocol.FROM_HOST;
             String who = host ? "" : l.name() + ": ";
             float[] wc = host ? Theme.ACCENT : l.from() == s.myId() ? Theme.BRASS_LIGHT : Theme.ITEM_SELECTED;
@@ -1693,21 +1762,19 @@ final class LobbyScreen extends Screen {
                     Theme.withAlpha(host ? Theme.ACCENT : Theme.ITEM, a));
             y += lh;
         }
-        if (chatOpen) {
-            boolean sent = chat.draw(ui, x + 6, foot - 44, w - 12, 38, "Say something to everyone (Enter sends)");
-            if (sent) {
-                String text = chat.text.strip();
-                if (!text.isEmpty()) s.say(text);
-                chat.text = "";
-                chatOpen = false;
-            } else if (!chat.typing()) {
-                chatOpen = false;                       // Esc, or a click elsewhere
-            }
+        if (!open) return false;
+        boolean sent = chat.draw(ui, x + 6, foot - 44, w - 12, 38, "Say something to everyone (Enter sends)");
+        if (sent) {
+            String text = chat.text.strip();
+            if (!text.isEmpty()) s.say(text);
+            chat.text = "";
+            return false;
         }
+        return chat.typing();                           // (not: Esc, or a click elsewhere)
     }
 
     /** Who is here (held): each player's name and ping. */
-    private void players(Session s) {
+    static void players(Ui ui, Session s) {
         List<Session.Person> people = new ArrayList<>(s.people());
         float w = Math.min(440, ui.width() - 40), rh = 30, h = 70 + people.size() * rh;
         float x = (ui.width() - w) / 2, y = Math.max(20, (ui.height() - h) / 2 - 40);
@@ -1771,13 +1838,13 @@ final class LobbyScreen extends Screen {
         ui.text(ui.tiny, how, cx - ui.tiny.width(how) / 2, cy + r + disc + 16, Theme.HINT);
     }
 
-    /** Esc / Menu: back to the game, the wardrobe, the settings, the host's screen, leaving, quitting. */
+    /** Esc / Menu: back to the game, the wardrobe, the settings, the looter-shooter's page, the host's screen, leaving, quitting. */
     private void pauseMenu(Session s) {
         ui.scrim();
         boolean hosting = arcade.server() != null;
         float w = 380, bh = 46, gap = 10;
         boolean hockey = hockeyPanel != null, crane = cranePanel != null, pinball = pinballPanel != null;
-        int n = (hosting ? 6 : 5) + (hockey ? 1 : 0) + (crane ? 1 : 0) + (pinball ? 1 : 0);
+        int n = (hosting ? 7 : 6) + (hockey ? 1 : 0) + (crane ? 1 : 0) + (pinball ? 1 : 0);
         float h = 96 + n * (bh + gap) + (confirmLeave ? 40 : 0);
         float x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
         ui.panel(x, y, w, h);
@@ -1830,6 +1897,11 @@ final class LobbyScreen extends Screen {
         }
         by += bh + gap;
         if (ui.button("Settings", bx, by, bw, bh)) arcade.settingsMenu().open(null);
+        by += bh + gap;
+        if (ui.button("The looter-shooter", bx, by, bw, bh)) {
+            paused = false;
+            arcade.show(new ShooterPage(arcade, this));
+        }
         by += bh + gap;
         if (hosting) {
             if (ui.button("Host's screen", bx, by, bw, bh)) {

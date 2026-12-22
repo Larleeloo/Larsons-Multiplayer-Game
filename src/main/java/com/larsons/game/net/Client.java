@@ -48,7 +48,15 @@ public final class Client implements AutoCloseable {
     /** Something that happened, for the game's thread. */
     public sealed interface Event permits Welcomed, Joined, Left, Look, Chat, Pings, Snap, Ended, SignInAsked,
             SignInFailed, WalletChanged, MatchChanged, UnlocksChanged, PetActed, JukeboxChanged, JukeboxListed,
-            TableChanged, WheelChanged, SlotChanged, BlackjackChanged, PinballScoresChanged {}
+            TableChanged, WheelChanged, SlotChanged, BlackjackChanged, PinballScoresChanged, ArenaChanged {}
+
+    /** The looter-shooter's room opened or closed, or somebody came into it or left. */
+    public record ArenaChanged(Protocol.ArenaState state) implements Event {}
+
+    /** Whoever takes the host's packets about the looter-shooter's world: the bytes, and when they came ({@link System#nanoTime}). */
+    public interface ArenaPackets {
+        void received(byte[] data, long at);
+    }
 
     /** A casino table changed (as this player is told it), and when it was heard ({@link System#nanoTime}). */
     public record TableChanged(Protocol.TableState state, long received) implements Event {}
@@ -121,6 +129,7 @@ public final class Client implements AutoCloseable {
     private volatile DatagramSocket udp;
     private volatile boolean udpReady;
     private volatile long lastUdpSnapshot;
+    private volatile ArenaPackets arena;
     private volatile boolean ended;
 
     private volatile Protocol.Welcome welcome;
@@ -297,6 +306,11 @@ public final class Client implements AutoCloseable {
                     if (ms >= 0 && ms < 60_000) rttMs = rttMs < 0 ? ms : rttMs * 0.75 + ms * 0.25;
                 }
                 case Protocol.S_SNAPSHOT -> snapshot(Protocol.Snapshot.read(r), false);
+                case Protocol.S_ARENA -> events.add(new ArenaChanged(Protocol.ArenaState.decode(r)));
+                case Protocol.S_ARENA_WORLD -> {
+                    ArenaPackets to = arena;
+                    if (to != null) to.received(body, System.nanoTime());
+                }
                 default -> { /* from a newer host: not understood, not needed */ }
             }
         } catch (Wire.Malformed e) {
@@ -314,7 +328,8 @@ public final class Client implements AutoCloseable {
         }
         int last = lastSnapshotTick;
         if (last != Integer.MIN_VALUE && s.tick() - last <= 0) return;       // late, and already past it
-        if (last != Integer.MIN_VALUE && welcome != null) {
+        // (from the lobby come only a few while the player is in the looter-shooter's room)
+        if (last != Integer.MIN_VALUE && welcome != null && arena == null) {
             int every = Math.max(1, welcome.tickRate() / Math.max(1, welcome.snapshotRate()));
             int gap = (s.tick() - last) / every - 1;
             if (gap > 0 && gap < 1000) missedSnapshots += gap;
@@ -353,6 +368,11 @@ public final class Client implements AutoCloseable {
                     }
                 } else if (type == Protocol.U_SNAPSHOT) {
                     snapshot(Protocol.Snapshot.read(r), true);
+                } else if (type == Protocol.U_ARENA_WORLD) {
+                    long now = System.nanoTime();
+                    lastUdpSnapshot = now;
+                    ArenaPackets to = arena;
+                    if (to != null) to.received(java.util.Arrays.copyOfRange(buf, 5, packet.getLength()), now);
                 }
             } catch (Wire.Malformed e) {
                 // a broken packet: the next one will do
@@ -448,6 +468,23 @@ public final class Client implements AutoCloseable {
                 Protocol.writeInputs(w, history.subList(i, Math.min(n, i + 16)));
                 l.send(Protocol.frame(Protocol.C_INPUTS, w));
             }
+        }
+    }
+
+    /** Hand the host's packets about the looter-shooter's world to {@code to} from now on, as they come (null: to nobody). */
+    public void arena(ArenaPackets to) {
+        arena = to;
+    }
+
+    /** Send the player's input in the looter-shooter's room ({@code shooter/Play} wrote it). */
+    public synchronized void sendArena(Wire.Writer packet) {
+        Link l = link;
+        if (status != Status.IN || l == null) return;
+        if (udpReady) {
+            out.reset().i32(Protocol.MAGIC).u8(Protocol.U_ARENA_KEYS).u8(id).i32(token).bytes(packet.array(), 0, packet.length());
+            sendUdp(out);
+        } else {
+            l.send(Protocol.frame(Protocol.C_ARENA_KEYS, packet));
         }
     }
 

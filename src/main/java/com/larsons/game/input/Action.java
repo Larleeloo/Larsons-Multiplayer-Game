@@ -13,7 +13,9 @@ import static org.lwjgl.glfw.GLFW.*;
  * <p>The arcade (the multiplayer game) uses those in {@link #ARCADE}: some
  * shared with the 2D game's, some its own - an Xbox controller laid out as
  * a first-person game's is (A jump, B crouch, X use, Y the view, the
- * sticks to move and look, the d-pad for quick emotes).
+ * sticks to move and look, the d-pad for quick emotes). Its looter-shooter
+ * has keys of its own ({@link #SHOOTER}), which may be the lobby's too: one
+ * is never in both at once ({@link #meets}).
  */
 public enum Action {
 
@@ -95,19 +97,45 @@ public enum Action {
     CRY("Cry", Group.LOBBY, keys(GLFW_KEY_5), pads()),
     SURPRISE("Surprise", Group.LOBBY, keys(GLFW_KEY_6), pads()),
     ANGER("Anger", Group.LOBBY, keys(GLFW_KEY_7), pads()),
-    TALK("Talk", Group.LOBBY, keys(GLFW_KEY_8), pads());
+    TALK("Talk", Group.LOBBY, keys(GLFW_KEY_8), pads()),
 
-    /** What the arcade uses (its Controls page lists these alone, and binding one takes a key from these alone). */
-    public static final java.util.Set<Action> ARCADE = java.util.Collections.unmodifiableSet(java.util.EnumSet.of(
-            MOVE_FORWARD, MOVE_BACK, MOVE_LEFT, MOVE_RIGHT, JUMP, LOBBY_SPRINT, LOBBY_WALK, LOBBY_CROUCH,
-            CAMERA_LEFT, CAMERA_RIGHT, CAMERA_UP, CAMERA_DOWN, VIEW_TOGGLE, LOBBY_ORBIT,
-            PLAY, CHAT, PLAYERS, EMOTE_WHEEL, WAVE, DANCE, CHEER, LAUGH, CRY, SURPRISE, ANGER, TALK,
-            HIDE_HUD, PERF, SETTINGS, FULLSCREEN, PAUSE));
+    // --- the looter-shooter's, while one is in it -----------------------------------------
+    // (walking, looking, the chat and the menus are the arcade's: what follows may share its keys with the lobby)
+    SHOOTER_SPRINT("Sprint (hold)", Group.SHOOTER, keys(GLFW_KEY_LEFT_SHIFT), pads(Pad.LS)),
+    SHOOTER_JUMP("Jump, climb, dash in the air", Group.SHOOTER, keys(GLFW_KEY_SPACE), pads(Pad.A)),
+    SHOOTER_CROUCH("Crouch (hold), slide in a sprint", Group.SHOOTER, keys(GLFW_KEY_C, GLFW_KEY_LEFT_CONTROL), pads(Pad.B)),
+    SHOOTER_FIRE("Shoot", Group.SHOOTER, List.of(Bind.mouse(GLFW_MOUSE_BUTTON_LEFT)), pads(Pad.RT)),
+    SHOOTER_AIM("Aim (hold)", Group.SHOOTER, List.of(Bind.mouse(GLFW_MOUSE_BUTTON_RIGHT)), pads(Pad.LT)),
+    SHOOTER_SHOVE("Shove them away", Group.SHOOTER, keys(GLFW_KEY_V), pads(Pad.RS)),
+    SHOOTER_GUN_1("First gun", Group.SHOOTER, keys(GLFW_KEY_1), pads()),
+    SHOOTER_GUN_2("Second gun", Group.SHOOTER, keys(GLFW_KEY_2), pads()),
+    SHOOTER_NEXT("Next gun", Group.SHOOTER, keys(), pads(Pad.Y)),
+    SHOOTER_ORBIT("Look at yourself (hold)", Group.SHOOTER,
+            List.of(Bind.key(GLFW_KEY_O), Bind.mouse(GLFW_MOUSE_BUTTON_MIDDLE)), pads(Pad.DPAD_DOWN));
+
+    /** What both the lobby and the looter-shooter use: a key of theirs does nothing else in either. */
+    private static final java.util.Set<Action> BOTH = java.util.EnumSet.of(
+            MOVE_FORWARD, MOVE_BACK, MOVE_LEFT, MOVE_RIGHT, CAMERA_LEFT, CAMERA_RIGHT, CAMERA_UP, CAMERA_DOWN,
+            CHAT, PLAYERS, HIDE_HUD, PERF, SETTINGS, FULLSCREEN, PAUSE);
+    /** What the lobby uses. */
+    public static final java.util.Set<Action> LOBBY = with(BOTH, JUMP, LOBBY_SPRINT, LOBBY_WALK, LOBBY_CROUCH,
+            VIEW_TOGGLE, LOBBY_ORBIT, PLAY, EMOTE_WHEEL, WAVE, DANCE, CHEER, LAUGH, CRY, SURPRISE, ANGER, TALK);
+    /** What the looter-shooter uses. */
+    public static final java.util.Set<Action> SHOOTER = with(BOTH, SHOOTER_SPRINT, SHOOTER_JUMP, SHOOTER_CROUCH,
+            SHOOTER_FIRE, SHOOTER_AIM, SHOOTER_SHOVE, SHOOTER_GUN_1, SHOOTER_GUN_2, SHOOTER_NEXT, SHOOTER_ORBIT);
+    /** What the arcade uses, all in all (its Controls page lists these alone, and binding one takes a key from these alone). */
+    public static final java.util.Set<Action> ARCADE = with(LOBBY, SHOOTER.toArray(new Action[0]));
+
+    private static java.util.Set<Action> with(java.util.Set<Action> some, Action... more) {
+        java.util.EnumSet<Action> all = java.util.EnumSet.copyOf(some);
+        java.util.Collections.addAll(all, more);
+        return java.util.Collections.unmodifiableSet(all);
+    }
 
     /** The Controls page's sections. */
     public enum Group {
         MOVING("Moving"), FIGHTING("Fighting"), THINGS("Things"), CAMERA("Camera"), LOBBY("In the arcade"),
-        OTHER("Other");
+        SHOOTER("In the looter-shooter"), OTHER("Other");
 
         private final String label;
 
@@ -154,6 +182,15 @@ public enum Action {
 
     /** Whether the arcade uses it ({@link #ARCADE}). */
     public boolean arcade() { return ARCADE.contains(this); }
+
+    /**
+     * Whether this and {@code other} are ever listened for at the same time, so that one key cannot be both: what only the
+     * lobby uses and what only the looter-shooter uses never are.
+     */
+    public boolean meets(Action other) {
+        return !(LOBBY.contains(this) && SHOOTER.contains(other) && !SHOOTER.contains(this) && !LOBBY.contains(other)
+                || SHOOTER.contains(this) && LOBBY.contains(other) && !LOBBY.contains(this) && !SHOOTER.contains(other));
+    }
 
     /** Whether only the arcade has it (the 2D game's Controls page leaves it out). */
     public boolean arcadeOnly() { return ordinal() > PAUSE.ordinal(); }

@@ -149,6 +149,11 @@ public final class Shader implements AutoCloseable {
         glUniform2i(location(uniform), x, y);
     }
 
+    /** An {@code ivec3}. */
+    public void set3i(String uniform, int x, int y, int z) {
+        glUniform3i(location(uniform), x, y, z);
+    }
+
     public void set(String uniform, float x, float y, float z) {
         glUniform3f(location(uniform), x, y, z);
     }

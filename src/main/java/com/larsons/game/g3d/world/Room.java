@@ -30,7 +30,10 @@ public final class Room implements AutoCloseable {
     public final List<Lamp> lamps = new ArrayList<>();
     /** What is seen where it has no roof. */
     final Sky sky;
-    /** The soft light, and the shapes with how open their corners lie. */
+    /**
+     * The soft light (null: the game made this room itself, and the sky lights all of it alike), and the shapes with how
+     * open their corners lie.
+     */
     final RoomLight light;
     final Shapes shapes;
     /** The soft light's grid on the card, and how much of the lamps' own light is in it ({@link Quality#nearer}; 0: not on the card). */
@@ -46,7 +49,15 @@ public final class Room implements AutoCloseable {
     public static Room load(Path folder, String name, Textures textures) throws IOException {
         RoomFile f = RoomFile.read(folder, name);
         textures.want(f);
-        return new Room(folder, f, textures, RoomLight.read(folder, f), null);
+        return new Room(folder, f, textures, RoomLight.read(folder, f), null, 6);
+    }
+
+    /**
+     * A room the game puts together itself ({@link RoomFile#made}; any thread): nothing but plain surfaces, and no soft light
+     * worked out for it. It may be far larger than one that is read, so its chunks are {@code cell} metres wide.
+     */
+    public static Room made(RoomFile f, float cell) throws IOException {
+        return new Room(null, f, null, null, null, cell);
     }
 
     /**
@@ -54,7 +65,7 @@ public final class Room implements AutoCloseable {
      * beside it: nothing of it goes on a card.
      */
     public static Room forLight(Path folder, String name, Path surfaces, RoomLight.Care care) throws IOException {
-        return new Room(folder, RoomFile.read(folder, name), new Textures(surfaces, Quality.LOW, false), null, care);
+        return new Room(folder, RoomFile.read(folder, name), new Textures(surfaces, Quality.LOW, false), null, care, 6);
     }
 
     /** Write its soft light beside it. */
@@ -62,7 +73,7 @@ public final class Room implements AutoCloseable {
         light.write(folder.resolve(file.name + ".light"));
     }
 
-    private Room(Path folder, RoomFile f, Textures textures, RoomLight kept, RoomLight.Care care) throws IOException {
+    private Room(Path folder, RoomFile f, Textures textures, RoomLight kept, RoomLight.Care care, float cell) throws IOException {
         this.folder = folder;
         file = f;
         sky = Sky.read(folder, f.sky);
@@ -94,10 +105,10 @@ public final class Room implements AutoCloseable {
                 a.set(l.x(), l.y(), l.z(), l.colour(), l.watts() * 4).faint(f.faint);
                 a.toward(l.to()[0], l.to()[1], l.to()[2], Lamp.AHEAD);
             }
-            a.inSoft = true;
+            a.inSoft = textures != null;
             lamps.add(a);
         }
-        if (kept != null) {
+        if (kept != null || textures == null) {
             light = kept;
         } else {
             long t0 = System.nanoTime();
@@ -110,9 +121,10 @@ public final class Room implements AutoCloseable {
             System.out.printf("[world] %s: soft light worked out in %.1f s (%d x %d x %d points)%n", f.name,
                     (System.nanoTime() - t0) / 1e9, light.nx, light.ny, light.nz);
         }
-        shapes = Shapes.of(f.shapes, 6, light.open);
-        textures.give(shapes);
+        shapes = Shapes.of(f.shapes, cell, light == null ? null : light.open);
+        if (textures != null) textures.give(shapes);
         for (Shapes.Part p : shapes.parts) {
+            if (p.pictures == null && p.surface.texture != null) throw new IOException(p.surface.name + ", in " + f.name + ", is not a plain surface");
             float[] c = p.pictures == null ? p.surface.colour.clone() : p.pictures.mean.clone();
             if (p.pictures != null) for (int i = 0; i < 3; i++) c[i] *= p.surface.tint[i];
             colours.put(p.surface, c);
@@ -149,7 +161,7 @@ public final class Room implements AutoCloseable {
 
     /** Put the soft light on the card, with what the lamps send farther than {@code q} lets them reach in it. */
     void light(Quality q) {
-        if (nearer == q.nearer) return;
+        if (nearer == q.nearer || light == null) return;
         nearer = q.nearer;
         for (Lamp l : lamps) l.nearer(nearer);
         if (grid != 0) glDeleteTextures(new int[]{grid, air});

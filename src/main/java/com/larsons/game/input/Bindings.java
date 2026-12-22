@@ -21,7 +21,9 @@ import java.util.Map;
  * <p>One input does one thing: binding it to an action takes it away from
  * whatever had it, on the same device - among the actions in its {@link
  * #scope} (the arcade's own, say: what the program does not use keeps its
- * defaults and is no matter).
+ * defaults and is no matter) that are ever listened for at the same time
+ * ({@link Action#meets}: a key may be one thing in the lobby and another in
+ * the looter-shooter).
  */
 public final class Bindings {
 
@@ -67,12 +69,17 @@ public final class Bindings {
     /** {@code a}'s binds on the gamepad ({@code pad}) or the keyboard and mouse. */
     public List<Bind> of(Action a, boolean pad) { return pad ? pads.get(a) : keys.get(a); }
 
-    /** The action {@code bind} is, or null. */
+    /** The action {@code bind} is (the first of them, where it is one in the lobby and one in the looter-shooter), or null. */
     public Action actionOf(Bind bind) {
+        return holder(bind, null);
+    }
+
+    /** Of the actions that are listened for at the same time as {@code with} (null: of all), the one {@code bind} is, or null. */
+    private Action holder(Bind bind, Action with) {
         if (bind == null) return null;
         Map<Action, List<Bind>> map = bind.onPad() ? pads : keys;
         for (Map.Entry<Action, List<Bind>> e : map.entrySet()) {
-            if (scope.test(e.getKey()) && e.getValue().contains(bind)) return e.getKey();
+            if (scope.test(e.getKey()) && (with == null || with.meets(e.getKey())) && e.getValue().contains(bind)) return e.getKey();
         }
         return null;
     }
@@ -87,15 +94,15 @@ public final class Bindings {
         if (bind == null) return null;
         Map<Action, List<Bind>> map = bind.onPad() ? pads : keys;
         // the last key of an action that must have one stays its, unless it has another to fall back to
-        Action holder = actionOf(bind);
+        Action holder = holder(bind, a);
         if (holder != null && holder != a && holder.required() && !bind.onPad() && map.get(holder).size() == 1) {
             boolean spare = false;
-            for (Bind d : holder.defaultKeys()) spare |= !d.equals(bind) && actionOf(d) == null;
+            for (Bind d : holder.defaultKeys()) spare |= !d.equals(bind) && holder(d, holder) == null;
             if (!spare) return null;
         }
         Action had = null;
         for (Map.Entry<Action, List<Bind>> e : map.entrySet()) {
-            if (scope.test(e.getKey()) && e.getValue().remove(bind) && e.getKey() != a) had = e.getKey();
+            if (scope.test(e.getKey()) && a.meets(e.getKey()) && e.getValue().remove(bind) && e.getKey() != a) had = e.getKey();
         }
         List<Bind> list = map.get(a);
         if (slot >= 0 && slot < list.size()) list.set(slot, bind);
@@ -103,7 +110,7 @@ public final class Bindings {
         else list.set(SLOTS - 1, bind);
         // an action that must have a key gets its own back when its last was taken
         if (had != null && had.required() && !bind.onPad() && map.get(had).isEmpty()) {
-            for (Bind d : had.defaultKeys()) if (actionOf(d) == null) map.get(had).add(d);
+            for (Bind d : had.defaultKeys()) if (holder(d, had) == null) map.get(had).add(d);
         }
         return had;
     }

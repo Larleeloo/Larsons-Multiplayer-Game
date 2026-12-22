@@ -43,12 +43,9 @@ public final class ArcadeSettings {
     private boolean open;
     private Tab tab = Tab.DISPLAY;
     private float scroll;
-    /** Whether the looter-shooter's test rooms are here to open. */
-    private final boolean testRooms;
 
     ArcadeSettings(Arcade arcade) {
         this.arcade = arcade;
-        this.testRooms = TestRoomScreen.there(arcade);
         this.controls = new ControlsPanel(arcade, Action::arcade);
     }
 
@@ -237,26 +234,26 @@ public final class ArcadeSettings {
         y += 42;
         y += Neon.note(ui, "The glow round the neon signs, the screens and the lamps.", x, y, w) + 14;
 
-        if (testRooms) {
-            Neon.label(ui, "Looter-shooter", x, y, 34);
-            Quality[] qs = Quality.values();
-            String[] names = new String[qs.length];
-            for (int i = 0; i < qs.length; i++) names[i] = qs[i].label;
-            int q = choices(ui, names, arcade.worldQuality().ordinal(), c, y, 100);
-            if (q >= 0) ls.worldQuality = qs[q].name().toLowerCase(Locale.ROOT);
-            y += 42;
-            y += Neon.note(ui, "How well the new game's rooms are drawn; it is still being made. High is what they are made"
-                    + " for, Low is for graphics built into the processor.", x, y, w) + 14;
-            Neon.label(ui, "Its test rooms", x, y, 34);
-            int go = choices(ui, new String[]{"The tomb", "The graveyard", "Speed test"}, -1, c, y, 150);
-            if (go >= 0) {
+        Neon.label(ui, "Looter-shooter", x, y, 34);
+        Quality[] qs = Quality.values();
+        String[] names = new String[qs.length];
+        for (int i = 0; i < qs.length; i++) names[i] = qs[i].label;
+        int q = choices(ui, names, arcade.worldQuality().ordinal(), c, y, 100);
+        if (q >= 0) ls.worldQuality = qs[q].name().toLowerCase(Locale.ROOT);
+        y += 42;
+        y += Neon.note(ui, "How well the new game is drawn; it is still being made. High is what it is made for, Low is for"
+                + " graphics built into the processor.", x, y, w) + 14;
+        // (not from a room of its own: that has a menu, and the way out goes through it)
+        if (!(arcade.screen() instanceof ShooterPage || arcade.screen() instanceof ShooterScreen || arcade.screen() instanceof TestRoomScreen)) {
+            Neon.label(ui, "Try it", x, y, 34);
+            if (ui.button("The looter-shooter's page", c, y, 316, 34)) {
                 close();
-                TestRoomScreen.open(arcade, TestRoomScreen.Place.values()[go % 2], go == 2);
+                arcade.show(new ShooterPage(arcade, arcade.screen()));
                 return;
             }
             y += 42;
-            y += Neon.note(ui, "Walk round the first two rooms, or measure how fast this computer draws them. The lobby"
-                    + " carries on meanwhile.", x, y, w) + 14;
+            y += Neon.note(ui, "The plain room to play in, the first two rooms to walk round in, and the speed test. The"
+                    + " lobby carries on meanwhile.", x, y, w) + 14;
         }
 
         var gpu = window.gpu();
@@ -291,6 +288,16 @@ public final class ArcadeSettings {
         Neon.label(ui, "Controller look speed", x, y, 34);
         ls.padLookSpeed = slider(ui, ls.padLookSpeed, 0, 1, c, y, 320, Math.round(ls.padLookSpeed * 100) + "%");
         y += 42;
+        if (arcade.rumble().there()) {
+            Neon.label(ui, "Controller rumble", x, y, 34);
+            double was = ls.rumble;
+            ls.rumble = slider(ui, ls.rumble, 0, 1, c, y, 320, ls.rumble < 0.005 ? "off" : Math.round(ls.rumble * 100) + "%");
+            if (ls.rumble != was) {
+                arcade.rumble().strength(ls.rumble);
+                arcade.rumble().shake(0.6, 0.4, 0.15);
+            }
+            y += 42;
+        }
         Neon.label(ui, "Invert looking up and down", x, y, 34);
         ls.invertY = toggle(ui, ls.invertY, c, y);
         y += 42;

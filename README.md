@@ -23,8 +23,9 @@ lines and the **blackjack** tables deal to seven, all bet in tokens - its
 craps tables and big wheels still waiting for their games. The cabinets' own
 mini-games come later; for now each runs the same stand-in, Lucky Draw, so
 the wagers can be played for real. The first of them is being made: a
-**looter-shooter**, whose tomb and graveyard can already be walked round, from
-the settings.
+**looter-shooter**. You can already run, dash, slide, climb and shoot in a
+plain gray room of it, up to sixteen together, and walk round its tomb and its
+graveyard.
 
 Built in Java on OpenGL 3.3, from the engine of
 [Larson's Game](https://github.com/Larleeloo/Larsons-Game), with its own
@@ -87,7 +88,7 @@ networking, characters and room. The models come from the
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
   lobby, air hockey, the skill crane, pinball, the casino, Texas hold'em, roulette, slot machines, blackjack, tokens and wagers, the prize counter,
-  pets, the jukebox, the wardrobe, the settings, the looter-shooter's test rooms
+  pets, the jukebox, the wardrobe, the settings, the looter-shooter so far
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
 - [Controls](#controls): keyboard and mouse, Xbox controller
@@ -220,9 +221,11 @@ networking, characters and room. The models come from the
   key and button can be changed.
 - **Settings** like Larson's Game's: Display, Gameplay, Sound, Colour and
   Controls, from any screen (**F10**).
-- **A look at what comes next**: the first two rooms of the looter-shooter
-  that is being made for a cabinet, to walk round in, and a speed test of how
-  well this computer draws them.
+- **The looter-shooter so far.** It is being made for cabinet 3, and what
+  there is of it can be tried from its own page: a plain gray room to run,
+  dash, slide, climb and shoot in with up to sixteen players (or bots) and
+  sixty gray monsters, its first two rooms to walk round in, and a speed test
+  of how well this computer draws them.
 - **As close to real time as it gets.** The host runs the lobby 60 times a
   second; your own moves show the moment you make them (the game predicts
   them and corrects quietly if the host disagrees), and everyone else is
@@ -1108,20 +1111,70 @@ had, to start with).
 
 | Tab | What is in it |
 |---|---|
-| **Display** | Windowed, borderless or exclusive full screen; the frame rate (30, 60, 120, 144, uncapped) and vsync; smooth edges (multisampling, off to 8x); the resolution the arcade is drawn at (sharper, full, 3/4, half - the menus stay sharp); the field of view (60 to 110 degrees); the neon glow and how strong; how well the looter-shooter's rooms are drawn (Low, Medium, High, Ultra), [its test rooms](#the-looter-shooters-test-rooms) and their speed test; which graphics card is drawing. |
-| **Gameplay** | First or third person; mouse sensitivity; controller look speed; invert the up-and-down look; head bob; names over heads; how long chat stays on screen. |
-| **Sound** | The master volume, and the music (the jukebox's too), footsteps, voices, the air hockey table and the menus each on its own. |
+| **Display** | Windowed, borderless or exclusive full screen; the frame rate (30, 60, 120, 144, uncapped) and vsync; smooth edges (multisampling, off to 8x); the resolution the arcade is drawn at (sharper, full, 3/4, half - the menus stay sharp); the field of view (60 to 110 degrees); the neon glow and how strong; how well the looter-shooter is drawn (Low, Medium, High, Ultra) and the way to [its page](#the-looter-shooter-so-far); which graphics card is drawing. |
+| **Gameplay** | First or third person; mouse sensitivity; controller look speed; invert the up-and-down look; head bob; how strongly an Xbox controller shakes in the looter-shooter (Windows); names over heads; how long chat stays on screen. |
+| **Sound** | The master volume, and the music (the jukebox's too), footsteps, voices, the air hockey table, the looter-shooter and the menus each on its own. |
 | **Colour** | Ready-made looks (Arcade, Natural, Vivid, Soft, Bright, Noir), or brightness, contrast, saturation and gamma by hand; filters for red-, green- and blue-weak colour vision. The panel moves aside so the arcade shows the change. |
 | **Controls** | Every action's key and controller button, changed by clicking it and pressing the new one. |
 
-### The looter-shooter's test rooms
+### The looter-shooter so far
 
-A cabinet's own game is being made: a looter-shooter for a few players
-together, through tombs and graveyards full of monsters. Its first two rooms
-can be walked round already, though there is nothing to play in them yet.
-**Settings > Display > Its test rooms** (**F10** from any screen) opens **The
-tomb** or **The graveyard**; the lobby carries on meanwhile, and the menu
-there leads back to it.
+Cabinet 3's own game is being made: a looter-shooter for a few players
+together, through tombs and graveyards full of monsters. Its page has all
+there is of it to try: **Looter-shooter** on the front screen, **The
+looter-shooter** in the lobby's menu (**Esc**), on the host's screen and under
+**Settings > Display**. The lobby carries on meanwhile.
+
+<p align="center">
+  <img src="docs/arcade/looter-shooter-page.jpg" width="80%" alt="The looter-shooter's page: on the left the plain room, with Go in and a slider for the bots under its picture; on the right the tomb, the graveyard and the speed test; along the foot Low, Medium, High and Ultra">
+</p>
+
+#### The plain room
+
+A gray room half a kilometre across, to find out how it is to move and shoot
+in: a course of stairs, slopes, ledges, gaps, beams, rubble and mud, a house
+and a tower, and round it hills with ruins and sixty gray monsters. They come
+at you and strike, but nobody is ever out and there is nothing to win: that
+comes with the game itself.
+
+<p align="center">
+  <img src="docs/arcade/looter-shooter-plain-room.jpg" width="80%" alt="The plain room by moonlight, over a gun as it fires: gray monsters ahead, one of them falling over backwards, another player behind the flash, a house and tall blocks behind them and broad stairs on the right">
+</p>
+
+- **It is behind a switch of the host's**: **Open it** on the page (or on the
+  host's screen). While it is open, sitting down at **cabinet 3** leads into it
+  and **Go in** on the page does too, for everyone in the lobby; while it is
+  closed that cabinet plays Lucky Draw as before. **Go in** on the front
+  screen opens a lobby on this computer just for it (as Host and play does).
+- **Up to sixteen** at once. The page, and the room's own menu, have a slider
+  for **bots**: they come in after you, go round the course and fight, and one
+  leaves again when a friend finds the lobby full.
+- **Two guns** to try: a light one that fires as long as you hold it, and a
+  heavy one with a scope. They never run out.
+
+| | Keyboard and mouse | Xbox controller |
+|---|---|---|
+| Move, look | W A S D, mouse | Left stick, right stick |
+| Sprint | Shift (hold) | Click the left stick |
+| Jump | Space | A |
+| Climb: up to 2.2 m, whatever you jump at | Space | A |
+| Dash: 5 m the way you are going, once in each jump | Space again in the air | A again in the air |
+| Crouch | C or Ctrl (hold) | B (hold) |
+| Slide | C or Ctrl in a sprint | B in a sprint |
+| Shoot, aim | Left mouse, right mouse (hold) | RT, LT (hold) |
+| Shove them all away, every three seconds | V | Click the right stick |
+| The other gun | 1, 2 | Y |
+| Look at yourself (hold) | O or middle mouse | D-pad down |
+| Chat, who is here, the menu | Enter or T, Tab (hold), Esc | RB, View, Menu |
+
+All of them can be changed, under **Settings > Controls > In the
+looter-shooter**. A sprint leaves no hand for aiming, and what you carry slows
+you: the heavy gun more than the light one. Mud slows everyone.
+
+#### Its tomb and graveyard
+
+**The tomb** and **The graveyard** are the first two rooms the game will be
+played in. They can be walked round, with nothing to play in them yet.
 
 | | Keyboard and mouse | Xbox controller |
 |---|---|---|
@@ -1133,11 +1186,12 @@ there leads back to it.
 | Low, Medium, High, Ultra | 1, 2, 3, 4 | D-pad left and right |
 | The menu: the speed test, leave | Esc | Menu |
 
-**How well they are drawn** is a setting of its own, beside the rooms. High is
-what they are made for. Medium leaves out what is seen least, Low is for
-graphics built into the processor (a smaller picture, no mirrored floors,
-simpler shadows), and Ultra is for cards with time to spare. Until you pick
-one, the game goes by the name of your graphics card.
+**How well all of it is drawn** is a setting of its own, along the foot of the
+page; the lobby's settings do not change it. High is what it is made for.
+Medium leaves out what is seen least, Low is for graphics built into the
+processor (a smaller picture, no mirrored floors, simpler shadows), and Ultra
+is for cards with time to spare. Until you pick one, the game goes by the name
+of your graphics card.
 
 **The speed test** walks through both rooms at each of the four, eight walks
 of eight seconds, and says how many frames a second each kept, how slow the
@@ -1145,8 +1199,9 @@ slowest were, and which quality suits this computer (sixty a second or more
 in both rooms). Run it in full screen, with nothing else busy. It writes all
 of it to `logs/speed-test.txt`.
 
-The zip made to share leaves the rooms out while the game is being made
-(`./gradlew shareZip -Pshooter` puts them in, 65 MB more).
+The zip made to share leaves the tomb and the graveyard out while the game is
+being made (`./gradlew shareZip -Pshooter` puts them in, 65 MB more). The plain
+room needs no files, so friends can come into it all the same.
 
 ---
 
@@ -1278,6 +1333,7 @@ the accounts are, and keeps a log on the console. Its commands:
 | `resetpin <name>` | Clear an account's PIN, for a player who forgot it: their next sign-in sets a new one. |
 | `give <name> <tokens> <tickets>` | Give an account tokens and tickets (`give Ann 100 0`; a minus takes them back, never below none): they are told at once if they are in the lobby, or when they next join. |
 | `giveall <tokens> <tickets>` | The same to everyone in the lobby. |
+| `looter on`, `looter off` | Open [the looter-shooter's plain room](#the-looter-shooter-so-far) at cabinet 3, or close it. |
 | `stop` | Close the lobby. |
 
 ---
@@ -1290,15 +1346,19 @@ one after another), signing in to accounts of their own (with PINs only that
 host can make), in a look picked at random, then wander the arcade - walking
 to a spot, standing a while, now and then waving, dancing, hopping or saying
 something. When you sit down at a cabinet, some come over, wager a few tokens
-and play.
+and play. When you go into the looter-shooter's room they come in after you and
+play there. The host sets how many there are on the looter-shooter's page too,
+and a bot leaves when a friend finds the lobby full.
 
 The command line's options (after `--args=` with Gradle, or after the jar):
 
 | Option | What it does |
 |---|---|
 | `--screen=launch\|host\|join\|server\|lobby\|wardrobe` | The screen to start on: `lobby` hosts and joins at once, `server` hosts and shows the host's screen. |
+| `--screen=looter` | The looter-shooter's page. |
+| `--screen=shooter` | Hosts a lobby, opens the looter-shooter's plain room and goes in at once (`--open=pause` with its menu up, `--open=around` seen from outside). |
 | `--screen=tomb\|graveyard\|speedtest` | One of the looter-shooter's test rooms, or their speed test begun at once. |
-| `--bots=N` | With `lobby` or `server`: N players run by the game (up to 15). |
+| `--bots=N` | With `lobby`, `server` or `shooter`: N players run by the game (up to 15). |
 | `--port=7777` | The port to host on. |
 | `--join=host:port` | With `lobby`: join that lobby instead of hosting. |
 | `--name=...`, `--look=...` | The player's name and look (as the wardrobe saves them). |
@@ -1560,6 +1620,20 @@ versions are kept in `larsons unfinished game/`.
   snapshot (and the rest now and then). The player at the table plays their
   own buttons on from the newest snapshot, so the flippers answer at once;
   everyone else sees the host's table a moment late (`mp/PinballView`).
+- **The looter-shooter has a world of its own** on the host (`shooter/Arena`,
+  on a thread of its own, so the lobby never waits for it; `net/ArenaHost`
+  joins it to the lobby), 60 ticks a second like the lobby. Each player's
+  moves are worked out twice, by their own game at once and by the host a
+  moment later, from the same keys through the same sums (`shooter/Motion`,
+  `shooter/Hands`), which come out the same to the last bit on every
+  computer; so the two only part when a packet comes too late, and then the
+  player is put right by a few centimetres. Everyone else and every monster is
+  seen a moment late, smoothly. With each tick's keys a player says which
+  moment of the host's world they were looking at, and the host judges their
+  shot by where the monsters stood in that moment: what you saw yourself hit,
+  you hit. Sixteen players and sixty monsters come to about 180 kilobits a
+  second for each player: what has not changed is not sent, and the rest is
+  said in few bytes (`shooter/Pack`).
 - **Kind refusals.** A full lobby or a different version of the game (both
   numbers said) is said in words, a wrong PIN says how many tries are left, a
   player who floods the host is let go, and strays on the port are ignored
@@ -1569,7 +1643,8 @@ The networking is in `net/` (`Server`, `Client`, `Session`, `Protocol`,
 `Wire`, `Link`, `Addresses`), the rules both sides share in `lobby/`, the
 accounts and saves in `account/` (`Vault`, `Account`, `Pins`, `SignInSeal`,
 `PlayerSave`, `SaveFolder`), the tokens and the cabinets' rounds in `tokens/`,
-the casino's games in `casino/`, the air hockey in `hockey/`, the skill crane in `crane/`, the pinball in `pinball/`.
+the casino's games in `casino/`, the air hockey in `hockey/`, the skill crane in `crane/`, the pinball in `pinball/`,
+the looter-shooter in `shooter/`.
 The tests run a host and players on real sockets on the test machine.
 
 ---
@@ -1607,6 +1682,17 @@ The tests run a host and players on real sockets on the test machine.
   come after (`Particles`, `Rain`), then bloom and the tone curve. Each frame
   looks from a hair to the side of the last and is laid over it (`Settle`),
   which is what keeps twigs and wet stones still.
+- **The looter-shooter's plain room** is made by the program, out of a size
+  and a number (`shooter/PlainRoom`), the same to the last bit on every
+  computer: no file of it is sent or kept. What is stood on, run into, climbed
+  and shot at is its triangles themselves (`shooter/Ground`, a tree of them in
+  `g3d/world/Bvh`), so slopes, stairs and rubble need nothing made for them.
+  Its screen is `ShooterScreen` (`ShooterLook`: the room and its lamps for the
+  renderer; `ShooterCast`: everyone in it, their guns, shots and sounds;
+  `ShooterHud`: what is written over it), and the players' own characters are
+  drawn in the new light with their arms worked out to hold a gun
+  (`Fighter`, `Limbs`). Its bots play with the keys a player has
+  (`shooter/Wits`).
 - **Speed.** Models load on two threads behind the loading screen and go to
   the graphics card one a frame. The frame pacer holds the chosen frame rate
   (or vsync) evenly, the collector (ZGC) never stops a frame for more than a
@@ -1644,7 +1730,9 @@ The tests run a host and players on real sockets on the test machine.
   claw, plush and the bots' aim `crane/`, the pinball tables' playfield, game
   and computer-played flippers `pinball/`, the
   version `GameVersion`, the 3D renderer `g3d/` (the looter-shooter's rooms
-  `g3d/world/`, their screen `TestRoomScreen`, its `SpeedTest`). The
+  `g3d/world/`), the looter-shooter's moves, guns, monsters and network
+  `shooter/` (its page `ShooterPage`, its screen `ShooterScreen`, the test
+  rooms' `TestRoomScreen` and their `SpeedTest`). The
   window, input (keyboard, mouse, controllers, the rebindable controls),
   interface, sound and settings are Larson's Game's, with the arcade's look
   (neon) and actions added.
@@ -1655,7 +1743,7 @@ The tests run a host and players on real sockets on the test machine.
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 534 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 581 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), the casino's tables and machines over real sockets (hold'em,
@@ -1719,7 +1807,14 @@ The tests run a host and players on real sockets on the test machine.
   touches nothing, walls that stop you and steps that do not, the light that
   bounces in a plain room against the sum done by hand, a lamp's near and far
   light adding up to all of it, which lamps light which part of the picture,
-  marks cut to what was hit, the speed test's sums),
+  marks cut to what was hit, the speed test's sums), its movement measured
+  against its rules (running, stairs, slopes, jumps, the dash, climbing,
+  slides, mud, aiming; players who wander its plain room at random and never
+  fall out or stay stuck; the same keys leading to the same place on every
+  computer), sixteen players and sixty monsters over a bad line (nobody put
+  right on a good one, hits judged as they were seen, packets of nonsense
+  dropped), the room opened, played in and closed in a lobby over real
+  sockets, its bots, an Xbox controller's shaking,
   the camera's collision with the walls (and through the doorway), bots
   joining a real lobby, and every
   sound the arcade plays having its file.
@@ -1728,9 +1823,10 @@ The tests run a host and players on real sockets on the test machine.
 
 ## What comes next
 
-- **The looter-shooter**, the first of the cabinets' own games: how it plays
-  and how its first two rooms look are settled; moving, shooting, monsters and
-  loot come next.
+- **The looter-shooter**, the first of the cabinets' own games: how it plays,
+  how its first two rooms look and how its players move are settled; a first
+  run of it from start to end, with real guns, monsters and loot in plain gray
+  shapes, comes next.
 - **The other mini-games**: walk up to a cabinet, press E, and play - alone or
   against the others in the lobby.
 - **The rest of the casino's games**: craps and the big wheels, at their
@@ -1745,4 +1841,5 @@ The tests run a host and players on real sockets on the test machine.
   one.
 - Real sounds for the skill crane and the pinball tables (those in
   `assets/sounds/claw_machine/` and `assets/sounds/pinball/` are placeholders
-  made in code).
+  made in code, and so are the looter-shooter's in
+  `assets/sounds/looter_shooter/`, until the game has its own).

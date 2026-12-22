@@ -2,6 +2,8 @@ package com.larsons.game.g3d.world;
 
 import com.larsons.game.gfx.Shader;
 
+import static org.lwjgl.opengl.GL33C.glUseProgram;
+
 /** The shaders of the world itself: distances only, surfaces in their light, and the finished picture. */
 final class WorldShaders {
 
@@ -15,7 +17,6 @@ final class WorldShaders {
             layout(location = 3) in vec4 aMarks;
             layout(location = 4) in vec4 aOpen;
             uniform mat4 uModel;
-            uniform float uMoves;       // 1: it moves by itself, and takes no part in what Settle does
             """;
 
     /** A triangle over the whole picture, from nothing. */
@@ -42,7 +43,7 @@ final class WorldShaders {
                 invariant gl_Position;
                 void main() {
                     vec4 at = swayed(uModel * vec4(aPlace, 1.0), aMarks);
-                    gl_Position = (uMoves > 0.0 ? uSteady : uViewProj) * at;
+                    gl_Position = uViewProj * at;
                 }
                 """, "void main() {}\n");
     }
@@ -57,7 +58,7 @@ final class WorldShaders {
                     vec4 at = uModel * vec4(aPlace, 1.0);
                     vUv = aUv;
                     vMarks = aMarks;
-                    gl_Position = (uMoves > 0.0 ? uSteady : uViewProj) * at;
+                    gl_Position = uViewProj * at;
                 }
                 """, Glsl.FRAME + Glsl.NOISE_FN + Glsl.SURFACE + """
                 in vec2 vUv;
@@ -90,6 +91,119 @@ final class WorldShaders {
         return surface(q, "world marks", "#define MARK\n#define MARK_SIZES " + size + "\n");
     }
 
+    // ---- people: what has bones
+
+    /** Somebody's distances, for a lamp's shadows. */
+    static Shader personDepth() {
+        return Glsl.link("world person depth", "", Glsl.POSED + """
+                uniform mat4 uMatrix;
+                void main() {
+                    vec4 at;
+                    vec3 way;
+                    posed(at, way);
+                    gl_Position = uMatrix * at;
+                }
+                """, "void main() {}\n");
+    }
+
+    /** Somebody's depth as the camera has it; {@code cut}: with the holes their clothes have. */
+    static Shader personSeen(boolean cut) {
+        return Glsl.link(cut ? "world person seen cut" : "world person seen", "", Glsl.POSED + Glsl.FRAME + """
+                invariant gl_Position;
+                out vec2 vUv;
+                void main() {
+                    vec4 at;
+                    vec3 way;
+                    posed(at, way);
+                    vUv = aUv;
+                    gl_Position = uViewProj * at;
+                }
+                """, cut ? """
+                in vec2 vUv;
+                uniform sampler2D uColour;
+                uniform vec4 uSkin;
+                void main() {
+                    if (texture(uColour, vUv).a < uSkin.w) discard;
+                }
+                """ : "void main() {}\n");
+    }
+
+    /** Somebody in their light. */
+    static Shader person(Quality q) {
+        return Glsl.link("world person", defines(q) + "#define PERSON\n", Glsl.POSED + Glsl.FRAME + """
+                out vec3 vAt, vWay, vOwn, vOwnWay;
+                out vec2 vUv;
+                out vec4 vMarks, vOpen;
+                invariant gl_Position;
+                void main() {
+                    vec4 at;
+                    posed(at, vWay);
+                    vAt = at.xyz;
+                    vOwn = aPlace;
+                    vOwnWay = aWay;
+                    vUv = aUv;
+                    vMarks = aColour;
+                    vOpen = vec4(1.0);
+                    gl_Position = uViewProj * at;
+                }
+                """, lit(q));
+    }
+
+    // ---- how far what moves by itself has gone on the screen since the last frame (Settle)
+
+    /** The unit of where everybody's bones were then. */
+    static final int BEFORE = Glsl.PICTURE;
+
+    private static final String MOVED = Glsl.FRAME + """
+            in vec4 vNow, vWas;
+            uniform sampler2D uDepth;
+            layout(location = 0) out vec2 oMoved;
+            void main() {
+                // (only of what is seen: what is as far off as the depth picture has it here)
+                float here = metres(gl_FragCoord.z), there = metres(texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r);
+                if (abs(there - here) > 0.01 + 0.02 * here) discard;
+                oMoved = vWas.w > 0.0 ? (vNow.xy / vNow.w - vWas.xy / vWas.w) * 0.5 : vec2(4.0);
+            }
+            """;
+
+    /** A thing's, which stood as {@code uWas} has it. */
+    static Shader moved() {
+        return Glsl.link("world moved", "", CORNERS + Glsl.FRAME + """
+                uniform mat4 uWas;
+                out vec4 vNow, vWas;
+                void main() {
+                    vec4 p = vec4(aPlace, 1.0), at = uModel * p;
+                    vNow = uSteady * at;
+                    vWas = uLastViewProj * (uWas * p);
+                    gl_Position = uViewProj * at;
+                }
+                """, MOVED);
+    }
+
+    /** Somebody's, whose bones were the ones from {@code uFirst} on in {@code uBefore}. */
+    static Shader personMoved() {
+        Shader s = Glsl.link("world person moved", "", Glsl.POSED + Glsl.FRAME + """
+                uniform samplerBuffer uBefore;
+                uniform int uFirst;
+                out vec4 vNow, vWas;
+                void main() {
+                    vec4 at, was;
+                    vec3 way;
+                    posed(uBefore, uFirst, was, way);
+                    posed(at, way);
+                    vNow = uSteady * at;
+                    vWas = uLastViewProj * was;
+                    gl_Position = uViewProj * at;
+                }
+                """, MOVED);
+        s.use();
+        s.set("uBefore", BEFORE);
+        glUseProgram(0);
+        return s;
+    }
+
+    // ---- what has no bones
+
     private static Shader surface(Quality q, String name, String what) {
         return Glsl.link(name, defines(q) + what, CORNERS + Glsl.FRAME + Glsl.SWAYS + """
                 out vec3 vAt, vWay, vOwn, vOwnWay;
@@ -109,24 +223,36 @@ final class WorldShaders {
                     // a little nearer than the wall it is in, though it is seen in the same place
                     at.xyz += (uEye.xyz - at.xyz) * (0.0015 + 1.5 * uShadowMap.y) + aWay.xyz * 0.0008;
                 #endif
-                    gl_Position = (uMoves > 0.0 ? uSteady : uViewProj) * at;
+                    gl_Position = uViewProj * at;
                 }
-                """, Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + Glsl.FOG + Glsl.SHINE + Glsl.NOISE_FN + Sky.GLSL + Glsl.SURFACE + """
+                """, lit(q));
+    }
+
+    /** All the light there is on what is drawn. */
+    private static String lit(Quality q) {
+        return Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + Glsl.FOG + Glsl.SHINE + Glsl.NOISE_FN + Sky.GLSL + Glsl.SURFACE + """
                 in vec3 vAt, vWay, vOwn, vOwnWay;
                 in vec2 vUv;
                 in vec4 vMarks, vOpen;
                 uniform sampler2D uContact, uLast, uDepth;
-                uniform float uSways, uOff, uMoves;    // (uOff: how far off itself what is drawn may lie, for it is a simpler copy)
+                uniform float uSways, uOff;    // (uOff: how far off itself what is drawn may lie, for it is a simpler copy)
                 layout(location = 0) out vec4 oLight;
                 """ + (q.close > 0 ? Glsl.CLOSE : "") + (q.mirror > 0 ? Glsl.MIRRORS : "") + """
 
                 void main() {
-                    if (uStrip.x > 0.0 && torn(vUv, vMarks)) discard;
                     vec3 V = uEye.xyz - vAt;
                     float far = length(V);
                     V /= far;
+                #ifdef PERSON
+                    // (the inside of cloth, seen from within; but a sliver turned over in a crease, whose normal is its neighbours', is
+                    // lit as they are)
+                    vec3 way = normalize(vWay);
+                    if (!gl_FrontFacing && dot(way, V) < 0.0) way = -way;
+                #else
+                    if (uStrip.x > 0.0 && torn(vUv, vMarks)) discard;
                     float side = gl_FrontFacing ? 1.0 : -1.0;
                     vec3 way = normalize(vWay) * side;
+                #endif
                 #ifdef MARK
                     vec2 lies = vMarks.zw;
                     own = sq(vOpen.rgb);
@@ -136,6 +262,9 @@ final class WorldShaders {
                     Made m = surface(vOwn, normalize(vOwnWay), vAt, way, vUv, vMarks, lies.x);
                 #ifdef MARK
                     if (covers < 0.004) discard;
+                #endif
+                #ifdef PERSON
+                    if (covers < uSkin.w) discard;
                 #endif
                     vec3 N = m.way;
                     // where the bumps are finer than a pixel their shine spreads instead of glittering (Tokuyoshi and Kaplanyan)
@@ -190,7 +319,7 @@ final class WorldShaders {
                         }
                         float over = dot(way, L);
                         if (k > 0.0 && over > 0.0) {
-                            float on = moonShade(vAt + way * (lift + (uMoonWay.w > 1.5 ? 0.02 : uMoonCone.w)), way, gl_FragCoord.xy + uGrain.z);
+                            float on = moonShade(vAt, way, lift, gl_FragCoord.xy + uGrain.z);
                 #if CLOSE_STEPS > 0
                             if (on > 0.0 && z < 30.0 && uSways == 0.0) on *= mix(close(vAt, way, L, z, 0.12 + 0.02 * z), 1.0, smoothstep(20.0, 30.0, z));
                 #endif
@@ -225,15 +354,21 @@ final class WorldShaders {
                     oLight = vec4((light * fog.a + fog.rgb) * covers, covers);
                     return;
                 #endif
+                #ifdef PERSON
+                    // (a brow, a lens: what is behind it shows through)
+                    if (uStrip.w <= 1.5) covers = 1.0;
+                    oLight = vec4((light * fog.a + fog.rgb) * covers, covers);
+                    return;
+                #endif
                     if (uStrip.w > 1.5) {
                         // glass: only what it mirrors, and it hides as much of what is behind it
                         float hides = clamp(0.06 + 0.94 * pow(1.0 - NoV, 5.0), 0.0, 1.0);
                         oLight = vec4(light * fog.a, hides);
                         return;
                     }
-                    oLight = vec4(light * fog.a + fog.rgb, 1.0 - uMoves);
+                    oLight = vec4(light * fog.a + fog.rgb, 1.0);
                 }
-                """);
+                """;
     }
 
     /** Where nothing stands: the sky, and all the fog before it. */
@@ -287,7 +422,7 @@ final class WorldShaders {
                 """);
     }
 
-    /** Several samples a pixel made one, bright ones held back so that a flame's edge stays smooth; the fourth number: how much of it stands still. */
+    /** Several samples a pixel made one, bright ones held back so that a flame's edge stays smooth. */
     static Shader resolve(int samples) {
         return Glsl.link("world resolve", "#define SAMPLES " + samples + "\n", FULL_VS, """
                 in vec2 vScreen;
@@ -295,15 +430,15 @@ final class WorldShaders {
                 out vec4 oLight;
                 void main() {
                     ivec2 p = ivec2(gl_FragCoord.xy);
-                    vec4 sum = vec4(0.0);
+                    vec3 sum = vec3(0.0);
                     float total = 0.0;
                     for (int i = 0; i < SAMPLES; i++) {
-                        vec4 c = texelFetch(uSamples, p, i);
+                        vec3 c = texelFetch(uSamples, p, i).rgb;
                         float w = 1.0 / (1.0 + max(c.r, max(c.g, c.b)));
                         sum += c * w;
                         total += w;
                     }
-                    oLight = sum / total;
+                    oLight = vec4(sum / total, 1.0);
                 }
                 """);
     }

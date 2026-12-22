@@ -15,8 +15,12 @@ public final class Scene implements AutoCloseable {
 
     public final Room room;
     public final List<Thing> things = new ArrayList<>();
+    /** Those with bones. */
+    public final List<Figure> figures = new ArrayList<>();
     /** Lamps that belong to nothing: a muzzle's flash, a spell. Those of the room and its things need not be here. */
     public final List<Lamp> lamps = new ArrayList<>();
+    /** Light in the air, just now. */
+    public final Streaks streaks = new Streaks();
     /** The things the room was made with that float and turn or drift about, and where they do. */
     private record Floats(Thing thing, RoomFile.Stands at) {}
 
@@ -48,6 +52,12 @@ public final class Scene implements AutoCloseable {
 
     public Scene(Room room) {
         this.room = room;
+    }
+
+    /** Something that will stand in it, as often as one likes ({@link #things}): it goes on the card with the room, and is closed with it. */
+    public Prop keep(Prop p) {
+        if (props.putIfAbsent(p.name, p) != null) throw new IllegalArgumentException("two things called " + p.name);
+        return p;
     }
 
     /** Put the room and what stands in it on the card (the window's thread). */
