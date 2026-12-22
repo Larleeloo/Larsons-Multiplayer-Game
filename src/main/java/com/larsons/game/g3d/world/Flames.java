@@ -52,8 +52,8 @@ final class Flames implements AutoCloseable {
                     float wide = 0.62 * sqrt(clamp(v * 9.0, 0.0, 1.0)) * pow(clamp(1.0 - v, 0.0, 1.0), 0.75) * (1.0 + 0.45 * b * v);
                     float heat = clamp(1.0 - abs(u + a * 0.42 * v) / max(wide, 1e-3), 0.0, 1.0);
                     heat = pow(clamp(heat * 1.8, 0.0, 1.0), 1.2) * clamp(1.25 - v * 1.05 + 0.6 * b * v, 0.0, 1.0);
-                    vec3 c = vec3(clamp(heat * 2.1, 0.0, 1.0), pow(clamp(heat * 1.35 - 0.12, 0.0, 1.0), 1.25), pow(clamp(heat * 1.25 - 0.62, 0.0, 1.0), 1.6));
-                    c = pow(c, vec3(2.2)) * clamp(heat * 1.6, 0.0, 1.0) * vShape.x;
+                    // (the colours of soot that glows: 1300 degrees at the rim, 1900 at the heart of it)
+                    vec3 c = mix(vec3(1.0, 0.14, 0.008), vec3(1.0, 0.52, 0.14), clamp(heat * 1.5 - 0.25, 0.0, 1.0)) * (sq(clamp(heat * 1.7, 0.0, 1.0)) * vShape.x * 1.25);
                     oLight = vec4(c * fogTo(gl_FragCoord.xy * uScreen.zw, vDepth).a, 0.0);
                 }
                 """);

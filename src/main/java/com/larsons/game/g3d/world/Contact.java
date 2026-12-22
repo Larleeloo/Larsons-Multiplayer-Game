@@ -43,7 +43,7 @@ final class Contact implements AutoCloseable {
                     p += n * (0.0015 * -p.z);
                     vec2 reach = REACH / (2.0 * uTan * -p.z);
                     reach *= min(1.0, 0.22 / reach.y);
-                    float turn = speckle(gl_FragCoord.xy), start = speckle(gl_FragCoord.yx + 17.3), open = 0.0;
+                    float turn = grain(gl_FragCoord.xy), start = grain(gl_FragCoord.yx + 17.3), open = 0.0;
                     for (int i = 0; i < SLICES + uNoUnroll; i++) {
                         float a = (float(i) + turn) * PI / float(SLICES);
                         vec2 w = vec2(cos(a), sin(a));

@@ -15,6 +15,7 @@ final class WorldShaders {
             layout(location = 3) in vec4 aMarks;
             layout(location = 4) in vec4 aOpen;
             uniform mat4 uModel;
+            uniform float uMoves;       // 1: it moves by itself, and takes no part in what Settle does
             """;
 
     /** A triangle over the whole picture, from nothing. */
@@ -41,7 +42,7 @@ final class WorldShaders {
                 invariant gl_Position;
                 void main() {
                     vec4 at = swayed(uModel * vec4(aPlace, 1.0), aMarks);
-                    gl_Position = uViewProj * at;
+                    gl_Position = (uMoves > 0.0 ? uSteady : uViewProj) * at;
                 }
                 """, "void main() {}\n");
     }
@@ -56,7 +57,7 @@ final class WorldShaders {
                     vec4 at = uModel * vec4(aPlace, 1.0);
                     vUv = aUv;
                     vMarks = aMarks;
-                    gl_Position = uViewProj * at;
+                    gl_Position = (uMoves > 0.0 ? uSteady : uViewProj) * at;
                 }
                 """, Glsl.FRAME + Glsl.NOISE_FN + Glsl.SURFACE + """
                 in vec2 vUv;
@@ -108,14 +109,14 @@ final class WorldShaders {
                     // a little nearer than the wall it is in, though it is seen in the same place
                     at.xyz += (uEye.xyz - at.xyz) * (0.0015 + 1.5 * uShadowMap.y) + aWay.xyz * 0.0008;
                 #endif
-                    gl_Position = uViewProj * at;
+                    gl_Position = (uMoves > 0.0 ? uSteady : uViewProj) * at;
                 }
                 """, Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + Glsl.FOG + Glsl.SHINE + Glsl.NOISE_FN + Sky.GLSL + Glsl.SURFACE + """
                 in vec3 vAt, vWay, vOwn, vOwnWay;
                 in vec2 vUv;
                 in vec4 vMarks, vOpen;
                 uniform sampler2D uContact, uLast, uDepth;
-                uniform float uSways, uOff;    // (uOff: how far off itself what is drawn may lie, for it is a simpler copy)
+                uniform float uSways, uOff, uMoves;    // (uOff: how far off itself what is drawn may lie, for it is a simpler copy)
                 layout(location = 0) out vec4 oLight;
                 """ + (q.close > 0 ? Glsl.CLOSE : "") + (q.mirror > 0 ? Glsl.MIRRORS : "") + """
 
@@ -189,7 +190,7 @@ final class WorldShaders {
                         }
                         float over = dot(way, L);
                         if (k > 0.0 && over > 0.0) {
-                            float on = moonShade(vAt + way * (lift + (uMoonWay.w > 1.5 ? 0.02 : uMoonCone.w)), way, gl_FragCoord.xy);
+                            float on = moonShade(vAt + way * (lift + (uMoonWay.w > 1.5 ? 0.02 : uMoonCone.w)), way, gl_FragCoord.xy + uGrain.z);
                 #if CLOSE_STEPS > 0
                             if (on > 0.0 && z < 30.0 && uSways == 0.0) on *= mix(close(vAt, way, L, z, 0.12 + 0.02 * z), 1.0, smoothstep(20.0, 30.0, z));
                 #endif
@@ -230,7 +231,7 @@ final class WorldShaders {
                         oLight = vec4(light * fog.a, hides);
                         return;
                     }
-                    oLight = vec4(light * fog.a + fog.rgb, 1.0);
+                    oLight = vec4(light * fog.a + fog.rgb, 1.0 - uMoves);
                 }
                 """);
     }
@@ -286,7 +287,7 @@ final class WorldShaders {
                 """);
     }
 
-    /** Several samples a pixel made one, bright ones held back so that a flame's edge stays smooth. */
+    /** Several samples a pixel made one, bright ones held back so that a flame's edge stays smooth; the fourth number: how much of it stands still. */
     static Shader resolve(int samples) {
         return Glsl.link("world resolve", "#define SAMPLES " + samples + "\n", FULL_VS, """
                 in vec2 vScreen;
@@ -294,15 +295,15 @@ final class WorldShaders {
                 out vec4 oLight;
                 void main() {
                     ivec2 p = ivec2(gl_FragCoord.xy);
-                    vec3 sum = vec3(0.0);
+                    vec4 sum = vec4(0.0);
                     float total = 0.0;
                     for (int i = 0; i < SAMPLES; i++) {
-                        vec3 c = texelFetch(uSamples, p, i).rgb;
+                        vec4 c = texelFetch(uSamples, p, i);
                         float w = 1.0 / (1.0 + max(c.r, max(c.g, c.b)));
                         sum += c * w;
                         total += w;
                     }
-                    oLight = vec4(sum / total, 1.0);
+                    oLight = sum / total;
                 }
                 """);
     }
@@ -348,13 +349,26 @@ final class WorldShaders {
                 in vec2 vScreen;
                 uniform sampler2D uPicture, uLast;
                 uniform vec4 uFinish;       // exposure, how much glow, saturation, how dark the corners
+                uniform vec3 uSharp;        // a pixel's step in the picture; how much crisper than it came to rest (0: not at all)
                 out vec4 oColour;
                 float speckle(vec2 p) {
                     return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
                 }
+                // the light there on the game's tone curve, its root
+                vec3 toned(vec2 o, vec3 glow) {
+                    vec3 c = (texture(uPicture, vScreen + o * uSharp.xy).rgb + glow) * uFinish.x;
+                    return sqrt(clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0));
+                }
                 void main() {
-                    vec3 c = (texture(uPicture, vScreen).rgb + texture(uLast, vScreen).rgb * uFinish.y) * uFinish.x;
-                    c = clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
+                    vec3 glow = texture(uLast, vScreen).rgb * uFinish.y, c = toned(vec2(0.0), glow);
+                    if (uSharp.z > 0.0) {
+                        // crisper where there is room for it, not past white or black (AMD's contrast adaptive sharpening)
+                        vec3 n = toned(vec2(0.0, 1.0), glow), s = toned(vec2(0.0, -1.0), glow), e = toned(vec2(1.0, 0.0), glow), w = toned(vec2(-1.0, 0.0), glow);
+                        vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w)));
+                        vec3 k = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, 1e-3), 0.0, 1.0)) * -uSharp.z;
+                        c = clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
+                    }
+                    c *= c;
                     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
                     c = pow(clamp(mix(vec3(l), c, uFinish.z), 0.0, 1.0), vec3(1.0 / 2.2));
                     vec2 q = vScreen * 2.0 - 1.0;

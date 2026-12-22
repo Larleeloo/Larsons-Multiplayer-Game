@@ -45,6 +45,12 @@ final class Particles implements AutoCloseable {
             }
             """;
 
+    /** Whether something stands before a fragment: what is in the air is laid over the finished world, and looks for itself. */
+    static final String HIDDEN = """
+            uniform sampler2D uDepth;
+            bool hidden() { return gl_FragCoord.z > textureLod(uDepth, gl_FragCoord.xy * uScreen.zw, 0.0).r; }
+            """;
+
     private final Quality quality;
     private final Shader ember, smoke, dust, chips;
     private final int vao, buffer, chipVao, chipBuffer;
@@ -67,17 +73,17 @@ final class Particles implements AutoCloseable {
                     dim = wide / w;
                     vec3 side = normalize(cross(to, along) + vec3(1e-6, 0.0, 0.0));
                     vAt = c;
-                    return uViewProj * vec4(at + side * (c.x * w) + along * (c.y * 0.5) + normalize(along + vec3(0.0, 1e-6, 0.0)) * (c.y * w), 1.0);
+                    return uSteady * vec4(at + side * (c.x * w) + along * (c.y * 0.5) + normalize(along + vec3(0.0, 1e-6, 0.0)) * (c.y * w), 1.0);
                 }
                 """;
-        String speck = """
+        String speck = HIDDEN + """
                 in vec2 vAt;
                 in float vDepth;
                 flat in vec3 vLight;
                 layout(location = 0) out vec4 oLight;
                 void main() {
                     float r = dot(vAt, vAt);
-                    if (r > 1.0) discard;
+                    if (r > 1.0 || hidden()) discard;
                     oLight = vec4(vLight * (sq(1.0 - r) * fogTo(gl_FragCoord.xy * uScreen.zw, vDepth).a), 0.0);
                 }
                 """;
@@ -130,7 +136,7 @@ final class Particles implements AutoCloseable {
                     gl_Position = k <= 0.0 ? vec4(0.0, 0.0, -2.0, 1.0) : streak(at, vec3(0.0, 0.0005, 0.0), 0.0009 + 0.0008 * fract(aFrom.w * 13.7), dim);
                     vDepth = gl_Position.w;
                     // (each turns, and so glints and is gone)
-                    vLight = uMoonColour.rgb * (k * dim * smoothstep(0.25, 0.7, far) * 0.75 * (0.35 + 0.65 * sq(sin(t * (0.8 + aFrom.w) + aFrom.w * 60.0))));
+                    vLight = uMoonColour.rgb * (k * dim * smoothstep(0.25, 0.7, far) * 0.5 * (0.35 + 0.65 * sq(sin(t * (0.8 + aFrom.w) + aFrom.w * 60.0))));
                 }
                 """, Glsl.FRAME + Glsl.FOG + speck);
         smoke = Glsl.link("world smoke", defines, VERTEX + Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + AROUND + """
@@ -151,12 +157,12 @@ final class Particles implements AutoCloseable {
                     float size = (0.13 + 0.62 * age) * aMore.x, turn = r.z * 6.28 + (r.w - 0.5) * age * 2.0;
                     vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
                     vec3 to = normalize(uEye.xyz - at), side = normalize(vec3(to.z, 0.0, -to.x) + vec3(1e-6, 0.0, 0.0)), top = cross(to, side);
-                    vec4 mid = uViewProj * vec4(at, 1.0);
+                    vec4 mid = uSteady * vec4(at, 1.0);
                     vLight = around(at, mid) * 0.42;
                     vAt = c;
                     vOwn = r.zw * 7.0 + vec2(turn, age * 0.5);
                     vThick = 0.30 * smoothstep(0.0, 0.12, age) * sq(1.0 - age);
-                    gl_Position = uViewProj * vec4(at + (side * (c.x * cos(turn) - c.y * sin(turn)) + top * (c.x * sin(turn) + c.y * cos(turn))) * size, 1.0);
+                    gl_Position = uSteady * vec4(at + (side * (c.x * cos(turn) - c.y * sin(turn)) + top * (c.x * sin(turn) + c.y * cos(turn))) * size, 1.0);
                     vDepth = gl_Position.w;
                 }
                 """, Glsl.FRAME + Glsl.FOG + """
@@ -279,12 +285,11 @@ final class Particles implements AutoCloseable {
         lastShot = time;
     }
 
-    /** Smoke first, for it hides what is behind it; then all that only adds light. The depth is tested, not written. */
+    /** Smoke first, for it hides what is behind it; then all that only adds light. */
     void draw(double time, float pixelX, float pixelY) {
         boolean flying = time - lastShot < SEEN && time >= lastShot;
         if (embers + puffs + motes == 0 && !flying) return;
         glEnable(GL_BLEND);
-        glDepthMask(false);
         glBindVertexArray(vao);
         if (puffs > 0) {
             glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -311,7 +316,6 @@ final class Particles implements AutoCloseable {
             glBindVertexArray(chipVao);
             glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, SHOTS * CHIPS);
         }
-        glDepthMask(true);
         glDisable(GL_BLEND);
         glBindVertexArray(0);
     }

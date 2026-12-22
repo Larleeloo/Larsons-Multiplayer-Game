@@ -22,7 +22,8 @@ import static org.lwjgl.opengl.GL33C.*;
  * <p>A frame goes: the lamps are sorted into the cells of what the camera sees ({@link Lamps}); what moves is drawn into
  * its shadows ({@link Shadows}); the fog is lit ({@link Fog}); the depth of everything alone, and out of it the dark
  * corners ({@link Contact}); then every surface once in all its light ({@link WorldShaders}), pictures, glass and fire
- * over it; and the picture is finished - glow, exposure, tone. How much of each is {@link Quality}'s to say.
+ * over it; the picture comes to rest ({@link Settle}), what is in the air is laid over it, and it is finished - glow,
+ * exposure, tone. How much of each is {@link Quality}'s to say.
  *
  * <p>Everything here is for the window's thread. It binds what it needs and leaves the usual state behind: no depth
  * test, no blending, the framebuffer it drew into.
@@ -34,6 +35,8 @@ public final class WorldRenderer implements AutoCloseable {
     private static final float FAR = 120, FAR_OUT = 1000;
     /** For how many lamps the room's shadows are drawn in one frame, once a room is on: a gun dropped lights up at once. */
     private static final int A_FRAME = 2;
+    /** How much crisper the finished picture is made, for {@link Settle} softens it a little (an eighth is little, a fifth a lot). */
+    private static final float SHARP = 0.14f;
 
     public final Quality quality;
     private final Shader depth, seen, torn, surface, ground, marked, sky, ghost, resolve, shrink, grow, finish;
@@ -47,6 +50,7 @@ public final class WorldRenderer implements AutoCloseable {
     private final Marks marks;
     private final Cards cards;
     private final Contact contact;
+    private final Settle settle;
     private final Timers timers = new Timers();
     private final int noise, empty, noProbes, white;
     private final float[] still = M4.identity();
@@ -54,7 +58,7 @@ public final class WorldRenderer implements AutoCloseable {
     private PointerBuffer firsts = MemoryUtil.memAllocPointer(1024);
 
     private Targets targets;
-    private int now;                        // which of the two light pictures is this frame's
+    private int now;                        // which of the two kept pictures is this frame's
     private long frames;                    // since the last cut
     private Scene scene;
     /** How hard it rains: as the room says, unless told otherwise. */
@@ -101,6 +105,7 @@ public final class WorldRenderer implements AutoCloseable {
         marks = new Marks();
         cards = new Cards();
         contact = q.contact > 0 ? new Contact(q) : null;
+        settle = new Settle(q);
         noise = Noise.texture();
         empty = glGenVertexArrays();
         noProbes = glGenTextures();
@@ -492,6 +497,7 @@ public final class WorldRenderer implements AutoCloseable {
         eye[0] = (float) camera.x;
         eye[1] = (float) camera.y;
         eye[2] = (float) camera.z;
+        for (Thing t : s.things) t.look();
         List<Thing> things = things(planes);
         glBindFramebuffer(GL_FRAMEBUFFER, targets.main);
         glViewport(0, 0, w, h);
@@ -517,7 +523,7 @@ public final class WorldRenderer implements AutoCloseable {
         timers.begin("surfaces");
         Glsl.bind(Glsl.CONTACT, GL_TEXTURE_2D, open);
         Glsl.bind(Glsl.DEPTH, GL_TEXTURE_2D, targets.depth);
-        Glsl.bind(Glsl.LAST, GL_TEXTURE_2D, targets.light[now ^ 1]);
+        Glsl.bind(Glsl.LAST, GL_TEXTURE_2D, targets.light);
         room.sky.bind();
         glBindFramebuffer(GL_FRAMEBUFFER, targets.main);
         glViewport(0, 0, w, h);
@@ -525,11 +531,14 @@ public final class WorldRenderer implements AutoCloseable {
         glDepthMask(false);
         surfaces(room.shapes, null, false);
         for (Thing t : things) surfaces(t.prop.shapes, t, false);
+        // (from here on the picture's fourth number stays as it is: it says what moved)
+        glColorMask(true, true, true, false);
         if (marks.any()) {
             glEnable(GL_BLEND);
             glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
             marked.use();
             marked.setMatrix("uModel", still);
+            marked.set("uMoves", 0f);
             marks.draw();
             glDisable(GL_BLEND);
         }
@@ -550,19 +559,31 @@ public final class WorldRenderer implements AutoCloseable {
         glDepthMask(true);
         glDisable(GL_BLEND);
         flames.draw();
-        timers.begin("air");
-        particles.draw(time % 3600, 2 * tanX / w, 2 * tanY / h);
-        drops.draw(rain, above, aboveBox, aboveTop[0], aboveTop[1], 2 * tanX / w, 2 * tanY / h);
+        glColorMask(true, true, true, true);
         glDisable(GL_DEPTH_TEST);
 
-        timers.begin("finish");
+        timers.begin("settle");
         resolve();
+        settle.draw(targets.samples > 0 ? targets.fresh : targets.mainLight, targets.kept[now ^ 1], targets.depth, targets.settleFbo[now], w, h, empty);
+        // what is in the air is another every frame: it goes over the picture come to rest, and is not kept
+        timers.begin("air");
+        glBindFramebuffer(GL_FRAMEBUFFER, targets.lightFbo);
+        particles.draw(time % 3600, 2 * tanX / w, 2 * tanY / h);
+        drops.draw(rain, above, aboveBox, aboveTop[0], aboveTop[1], 2 * tanX / w, 2 * tanY / h);
+
+        timers.begin("finish");
+        if (quality.mirror > 0) {
+            // smaller copies, for what a rough floor mirrors in the next frame
+            Glsl.bind(Glsl.PICTURE, GL_TEXTURE_2D, targets.light);
+            glGenerateMipmap(GL_TEXTURE_2D);
+        }
         glow();
         glBindFramebuffer(GL_FRAMEBUFFER, target);
         glViewport(0, 0, width, height);
         finish.use();
         finish.set("uFinish", room.file.exposure, 0.07f, room.file.saturation, 0.12f);
-        Glsl.bind(Glsl.PICTURE, GL_TEXTURE_2D, targets.light[now]);
+        finish.set("uSharp", 1f / w, 1f / h, SHARP);
+        Glsl.bind(Glsl.PICTURE, GL_TEXTURE_2D, targets.light);
         Glsl.bind(Glsl.LAST, GL_TEXTURE_2D, targets.glow[0]);
         full();
         timers.next();
@@ -675,9 +696,10 @@ public final class WorldRenderer implements AutoCloseable {
         Frame f = frame;
         Room room = scene.room;
         if (frames == 0) System.arraycopy(c.viewProj(), 0, f.lastViewProj, 0, 16);
-        System.arraycopy(c.viewProj(), 0, f.viewProj, 0, 16);
+        System.arraycopy(c.viewProj(), 0, f.steady, 0, 16);
         System.arraycopy(c.view(), 0, f.view, 0, 16);
-        System.arraycopy(M4.invert(c.viewProj()), 0, f.invViewProj, 0, 16);
+        Settle.aside(c.viewProj(), frames, w, h, f.viewProj, f.grain);
+        System.arraycopy(M4.invert(f.viewProj), 0, f.invViewProj, 0, 16);
         Frame.set(f.eye, c.x, c.y, c.z, time % 3600);
         Frame.set(f.screen, w, h, 1.0 / w, 1.0 / h);
         float[] k = Lamps.slices(FAR);
@@ -696,7 +718,7 @@ public final class WorldRenderer implements AutoCloseable {
         Frame.set(f.fogThick, g.thick(), g.low(), g.top(), g.drift());
         // (the kit counts a lamp's watts whole; here they are spread over a ball)
         Frame.set(f.fogColour, g.colour()[0], g.colour()[1], g.colour()[2], g.lit() / Lamp.WATTS);
-        Frame.set(f.fogMore, Math.min(g.ceiling(), 1e6), frames, frames == 0 ? 0 : 0.9, beam);
+        Frame.set(f.fogMore, Math.min(g.ceiling(), 1e6), frames, Math.min(0.9, frames / (frames + 1.0)), beam);
         Frame.set(f.shadowMap, 1.0 / shadows.size, shows, 0, quality.shade == 1 ? 1 : 1.5);
     }
 
@@ -705,6 +727,7 @@ public final class WorldRenderer implements AutoCloseable {
         glBindVertexArray(s.vao);
         seen.use();
         seen.setMatrix("uModel", thing == null ? still : thing.matrix);
+        seen.set("uMoves", moves(thing));
         begin();
         for (Shapes.Part p : s.parts) if (!p.surface.clear() && p.surface.fray <= 0 && !p.surface.sways) addSeen(p, thing);
         flush();
@@ -719,6 +742,7 @@ public final class WorldRenderer implements AutoCloseable {
             if (p.surface.fray <= 0) continue;
             torn.use();
             torn.setMatrix("uModel", thing == null ? still : thing.matrix);
+            torn.set("uMoves", moves(thing));
             torn.set("uStrip", p.surface.fray, 0, 0, 0);
             addSeen(p, thing);
             flush();
@@ -736,6 +760,7 @@ public final class WorldRenderer implements AutoCloseable {
                 with = need;
                 with.use();
                 with.setMatrix("uModel", thing == null ? still : thing.matrix);
+                if (!p.surface.ghost) with.set("uMoves", moves(thing));
             }
             if (p.surface.ghost) {
                 float[] c = p.surface.colour;
@@ -758,6 +783,11 @@ public final class WorldRenderer implements AutoCloseable {
                 flush();
             }
         }
+    }
+
+    /** 1 for what has moved since the last frame, else 0. */
+    private static float moves(Thing t) {
+        return t == null || t.rests() ? 0 : 1;
     }
 
     /** What {@code p} is made of, for the shader {@code to}. */
@@ -795,30 +825,21 @@ public final class WorldRenderer implements AutoCloseable {
 
     /** The world's picture down to one sample a pixel. */
     private void resolve() {
-        glBindFramebuffer(GL_FRAMEBUFFER, targets.lightFbo[now]);
+        if (targets.samples == 0) return;
+        glBindFramebuffer(GL_FRAMEBUFFER, targets.freshFbo);
         glViewport(0, 0, targets.width, targets.height);
-        if (targets.samples > 0) {
-            resolve.use();
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, targets.mainLight);
-            full();
-            glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
-        } else {
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, targets.main);
-            glBlitFramebuffer(0, 0, targets.width, targets.height, 0, 0, targets.width, targets.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        }
-        if (quality.mirror > 0) {
-            // smaller copies, for what a rough floor mirrors
-            Glsl.bind(Glsl.PICTURE, GL_TEXTURE_2D, targets.light[now]);
-            glGenerateMipmap(GL_TEXTURE_2D);
-        }
+        resolve.use();
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, targets.mainLight);
+        full();
+        glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
     }
 
     /** What spills over round bright things: the picture halved six times, and all of them added up again. */
     private void glow() {
         shrink.use();
         shrink.set("uMost", 60f);
-        int from = targets.light[now], fw = targets.width, fh = targets.height;
+        int from = targets.light, fw = targets.width, fh = targets.height;
         for (int i = 0; i < Targets.GLOW; i++) {
             glBindFramebuffer(GL_FRAMEBUFFER, targets.glowFbo[i]);
             glViewport(0, 0, targets.glowW[i], targets.glowH[i]);
@@ -857,7 +878,7 @@ public final class WorldRenderer implements AutoCloseable {
     /** The last frame as light, before it was finished: three numbers a pixel, rows from the bottom up. */
     public float[] light() {
         float[] out = new float[targets.width * targets.height * 3];
-        Glsl.bind(Glsl.PICTURE, GL_TEXTURE_2D, targets.light[now]);
+        Glsl.bind(Glsl.PICTURE, GL_TEXTURE_2D, targets.light);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
         glGetTexImage(GL_TEXTURE_2D, 0, GL_RGB, GL_FLOAT, out);
         glBindTexture(GL_TEXTURE_2D, 0);
@@ -879,6 +900,7 @@ public final class WorldRenderer implements AutoCloseable {
         marks.close();
         cards.close();
         if (contact != null) contact.close();
+        settle.close();
         timers.close();
         for (int t : new int[]{noise, noProbes, white}) glDeleteTextures(t);
         glDeleteVertexArrays(empty);

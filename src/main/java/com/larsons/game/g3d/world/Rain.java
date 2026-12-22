@@ -50,7 +50,7 @@ final class Rain implements AutoCloseable {
                     vec3 low = uEye.xyz + uAhead.xyz * 6.0 - BOX * 0.5;
                     vec3 at = low + mod(aOwn.xyz * BOX + fall * uEye.w - low, BOX), along = fall * 0.019;
                     vec3 to = at - uEye.xyz;
-                    float far = length(to), wide = 0.0011, w = max(wide, 0.55 * far * uPixel.y);
+                    float far = length(to), wide = 0.0011, w = max(wide, far * uPixel.y);
                     if (far < 0.35 || open(at + along * 0.5) < 0.5) {
                         gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
                         vAt = vec2(0.0);
@@ -60,19 +60,20 @@ final class Rain implements AutoCloseable {
                     }
                     vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
                     vec3 side = normalize(cross(to, along));
-                    vec4 mid = uViewProj * vec4(at, 1.0);
+                    vec4 mid = uSteady * vec4(at, 1.0);
                     // (a drop bends the light of all that is round it toward the eye, most of what is behind it)
                     vLight = (around(at, mid) * 1.5 + (uMoonWay.w == 1.0 ? uMoonColour.rgb * 0.02 : vec3(0.0))) * (wide / w * 1.3 * smoothstep(12.0, 5.0, far) * smoothstep(0.35, 1.2, far));
                     vAt = c;
-                    gl_Position = uViewProj * vec4(at + side * (c.x * w) + along * (c.y * 0.5), 1.0);
+                    gl_Position = uSteady * vec4(at + side * (c.x * w) + along * (c.y * 0.5), 1.0);
                     vDepth = gl_Position.w;
                 }
-                """, Glsl.FRAME + Glsl.FOG + """
+                """, Glsl.FRAME + Glsl.FOG + Particles.HIDDEN + """
                 in vec2 vAt;
                 in float vDepth;
                 flat in vec3 vLight;
                 layout(location = 0) out vec4 oLight;
                 void main() {
+                    if (hidden()) discard;
                     float a = (1.0 - vAt.x * vAt.x) * (1.0 - vAt.y * vAt.y);
                     oLight = vec4(vLight * (a * fogTo(gl_FragCoord.xy * uScreen.zw, vDepth).a), 0.0);
                 }
@@ -97,7 +98,7 @@ final class Rain implements AutoCloseable {
                     at.y = high;
                     vec3 to = at - uEye.xyz;
                     float far = length(to);
-                    vec4 mid = uViewProj * vec4(at, 1.0);
+                    vec4 mid = uSteady * vec4(at, 1.0);
                     if (high <= uAboveTop.y + 0.02 || far < 0.5) mid.w = -1.0;
                     vec3 side = normalize(vec3(to.z, 0.0, -to.x));
                     vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
@@ -106,16 +107,17 @@ final class Rain implements AutoCloseable {
                     vAge = fract(clock);
                     vOwn = float(h >> 24u) / 255.0;
                     vLight = around(at + vec3(0.0, 0.05, 0.0), mid) * (0.9 * smoothstep(13.0, 6.0, far));
-                    gl_Position = mid.w <= 0.0 ? vec4(0.0, 0.0, -2.0, 1.0) : uViewProj * vec4(at + side * ((c.x - 0.5) * 2.0 * size) + vec3(0.0, c.y * size * 1.2, 0.0), 1.0);
+                    gl_Position = mid.w <= 0.0 ? vec4(0.0, 0.0, -2.0, 1.0) : uSteady * vec4(at + side * ((c.x - 0.5) * 2.0 * size) + vec3(0.0, c.y * size * 1.2, 0.0), 1.0);
                     vDepth = gl_Position.w;
                 }
-                """, Glsl.FRAME + Glsl.FOG + """
+                """, Glsl.FRAME + Glsl.FOG + Particles.HIDDEN + """
                 in vec2 vAt;
                 in float vDepth, vAge;
                 flat in vec3 vLight;
                 flat in float vOwn;
                 layout(location = 0) out vec4 oLight;
                 void main() {
+                    if (hidden()) discard;
                     // five droplets thrown up in a ring
                     float s = 0.0;
                     for (int i = 0; i < 5 + uNoUnroll; i++) {
@@ -154,7 +156,6 @@ final class Rain implements AutoCloseable {
         if (hard <= 0 || above == null) return;
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE);
-        glDepthMask(false);
         glBindVertexArray(vao);
         for (Shader s : new Shader[]{drops, splashes}) {
             s.use();
@@ -165,7 +166,6 @@ final class Rain implements AutoCloseable {
             int n = s == drops ? most : Math.min(most, Math.round(SPLASHES * quality.particles));
             glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, Math.round(n * Math.min(1, hard)));
         }
-        glDepthMask(true);
         glDisable(GL_BLEND);
         glBindVertexArray(0);
     }

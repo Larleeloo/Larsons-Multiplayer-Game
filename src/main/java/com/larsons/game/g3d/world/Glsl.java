@@ -68,6 +68,8 @@ final class Glsl {
                 mat4 uMovesMap;     // the same for what moves in its light
                 vec4 uMovesBox;     // (all 0: nothing does)
                 vec4 uShadowMap;    // one over its width; how far off a surface may be, a metre away; w: how wide a shadow's edge, texels
+                mat4 uSteady;       // uViewProj without this frame's push aside, for what moves by itself (Settle)
+                vec4 uGrain;        // that push, pixels; z: what makes this frame's noise another one than the last's
             };
             const float PI = 3.14159265;
             float sq(float x) { return x * x; }
@@ -89,6 +91,8 @@ final class Glsl {
             float speckle(vec2 p) {
                 return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
             }
+            // another one every frame, for what comes to rest over several of them
+            float grain(vec2 p) { return speckle(p + uGrain.z); }
             """;
 
     /** The lamps: which of them reach a place, and how much of one's light gets there past what stands in the way. */
@@ -241,7 +245,7 @@ final class Glsl {
             float close(vec3 p, vec3 n, vec3 L, float z, float reach) {
                 vec4 a = uViewProj * vec4(p, 1.0), b = uViewProj * vec4(p + L * reach, 1.0);
                 if (b.w < 0.1) return 1.0;
-                float start = speckle(gl_FragCoord.xy + 5.7), high = 0.0012 + 0.0007 * z + uOff;
+                float start = grain(gl_FragCoord.xy + 5.7), high = 0.0012 + 0.0007 * z + uOff;
                 for (int i = 0; i < CLOSE_STEPS + uNoUnroll; i++) {
                     float t = (float(i) + start) / float(CLOSE_STEPS);
                     vec4 q = mix(a, b, t * t * 0.95 + 0.05);
@@ -250,9 +254,10 @@ final class Glsl {
                     s = (floor(s * uScreen.xy) + 0.5) * uScreen.zw;
                     float d = textureLod(uDepth, s, 0.0).r, there = metres(d), behind = q.w - there;
                     if (behind < 0.0 || behind > 0.015 + 0.006 * z) continue;
-                    // (what lies in the surface itself is not in its way)
+                    // (what lies in the surface itself is not in its way, nor is ground that rolls a little)
                     vec4 at = uInvViewProj * vec4(vec3(s, d) * 2.0 - 1.0, 1.0);
-                    if (dot(at.xyz / at.w - p, n) > high) return smoothstep(0.6, 1.0, t);
+                    vec3 o = at.xyz / at.w - p;
+                    if (dot(o, n) > high + 0.12 * length(o)) return smoothstep(0.6, 1.0, t);
                 }
                 return 1.0;
             }
@@ -391,7 +396,7 @@ final class Glsl {
                 vec3 s = vec3(a.xy / a.w * 0.5 + 0.5, 1.0 / a.w), e = vec3(b.xy / b.w * 0.5 + 0.5, 1.0 / b.w) - s;
                 vec2 edge = (step(vec2(0.0), e.xy) - s.xy) / (abs(e.xy) + 1e-6) * sign(e.xy + 1e-9);
                 float most = clamp(min(edge.x, edge.y), 0.0, 1.0);
-                float start = fract(speckle(gl_FragCoord.xy) + uFogMore.y * 0.61803399), was = 0.0;
+                float start = grain(gl_FragCoord.xy), was = 0.0;
                 for (int i = 0; i < MIRROR_STEPS + uNoUnroll; i++) {
                     float t = (float(i) + start) / float(MIRROR_STEPS);
                     t = most * t * t + 0.002;
@@ -566,7 +571,7 @@ final class Glsl {
                 vec2 ux = dFdx(uv), uy = dFdy(uv);
                 float det = dot(px, a);
                 vec3 slope = ((a * ux.x + d * uy.x) * b.x + (a * ux.y + d * uy.y) * b.y) * (abs(det) > 1e-12 ? 1.0 / (det * STEP) : 0.0);
-                float grain = texture(uNoise, vec3(uv * 1.9 + seed * 3.7, seed * 5.0)).r, in_ = smoothstep(0.0, 0.07, edge);
+                float grain = texture(uNoise, vec3(uv * 1.9 + seed * 3.7, seed * 5.0)).r, in_ = smoothstep(-0.03, 0.12, edge + (grain - 0.5) * 0.12);
                 float out_ = clamp(1.0 - (far - 0.25) / 0.72, 0.0, 1.0);
                 m.glow = vec3(0.0);
                 m.metal = 0.0;
@@ -574,8 +579,8 @@ final class Glsl {
                 m.bumps = 0.03;
                 if (kind == 0) {
                     // fresh stone, paler than what the years have made of it, round the hole; soot and dust beyond
-                    m.colour = mix(own * 0.35, min(own * (1.5 + 0.8 * grain) + 0.035, vec3(0.7)), in_) * mix(0.10, 1.0, smoothstep(0.06, 0.20, far));
-                    covers = max(in_, 0.55 * out_ * out_ * smoothstep(0.35, 0.6, grain + 0.1));
+                    m.colour = mix(own * 0.30, min(own * (0.95 + 0.75 * grain) + 0.022, vec3(0.6)), in_) * mix(0.06, 1.0, smoothstep(0.06, 0.24, far));
+                    covers = max(in_ * 0.94, 0.62 * out_ * out_ * smoothstep(0.3, 0.6, grain + 0.1));
                 } else if (kind == 1) {
                     m.colour = mix(own * 0.4, own * (1.3 + 1.5 * grain) + vec3(0.05, 0.035, 0.018), in_) * mix(0.05, 1.0, smoothstep(0.14, 0.24, far));
                     covers = max(in_, 0.30 * sq(out_));

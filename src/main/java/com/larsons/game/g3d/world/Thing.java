@@ -12,6 +12,10 @@ public final class Thing {
     public Lamp lamp;
     /** Where its light is, seen from its middle. */
     public final float[] lampAt = new float[3];
+    /** Where it stood a frame ago ({@link #rests}). */
+    private final float[] was = new float[16];
+    private boolean rests;
+
     /** Whether it is drawn, and whether it throws shadows. */
     public boolean shown = true, casts;
 
@@ -38,6 +42,17 @@ public final class Thing {
             lamp.z = (float) z + lampAt[2];
         }
         return this;
+    }
+
+    /** Whether it stands where it stood a frame ago, as {@link #look} last found it. */
+    boolean rests() {
+        return rests;
+    }
+
+    /** Once a frame: whether it has moved since the last one. */
+    void look() {
+        rests = java.util.Arrays.equals(was, matrix);
+        System.arraycopy(matrix, 0, was, 0, 16);
     }
 
     /** Where the middle of its shape is in the room. */

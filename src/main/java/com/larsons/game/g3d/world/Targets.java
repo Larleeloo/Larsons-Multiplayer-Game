@@ -13,9 +13,11 @@ final class Targets implements AutoCloseable {
     final int width, height, samples;
     /** The world is drawn here: light and depth, several samples a pixel. */
     final int main, mainLight, mainDepth;
-    /** One sample a pixel: this frame's light and the last one's (each with smaller copies), and the depth. */
-    final int[] lightFbo = new int[2], light = new int[2];
-    final int depthFbo, depth;
+    /** One sample a pixel: this frame's light as it was drawn (0: {@link #mainLight} is that already), and the depth. */
+    final int freshFbo, fresh, depthFbo, depth;
+    /** The light come to rest ({@link Settle}), with smaller copies; what is kept of it for the next frame, this one's and the last's; and both to draw to at once. */
+    final int lightFbo, light;
+    final int[] kept = new int[2], settleFbo = new int[2];
     final int[] glowFbo = new int[GLOW], glow = new int[GLOW], glowW = new int[GLOW], glowH = new int[GLOW];
 
     Targets(int width, int height, int samples) {
@@ -42,11 +44,18 @@ final class Targets implements AutoCloseable {
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, mainDepth, 0);
         }
         check("the world");
+        fresh = this.samples > 0 ? texture(GL_RGBA16F, width, height, GL_NEAREST) : 0;
+        freshFbo = this.samples > 0 ? fbo(fresh, "its samples") : 0;
+        light = texture(GL_RGBA16F, width, height, GL_LINEAR);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        lightFbo = fbo(light, "its light");
         for (int i = 0; i < 2; i++) {
-            light[i] = texture(GL_RGBA16F, width, height, GL_LINEAR);
-            glGenerateMipmap(GL_TEXTURE_2D);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-            lightFbo[i] = fbo(light[i], "its light");
+            kept[i] = texture(GL_RGBA16F, width, height, GL_LINEAR);
+            settleFbo[i] = fbo(light, "its light");
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, kept[i], 0);
+            glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1});
+            check("what it keeps");
         }
         depth = texture(GL_DEPTH_COMPONENT24, width, height, GL_NEAREST);
         depthFbo = glGenFramebuffers();
@@ -103,9 +112,15 @@ final class Targets implements AutoCloseable {
         glDeleteTextures(mainDepth);
         glDeleteFramebuffers(depthFbo);
         glDeleteTextures(depth);
+        if (fresh != 0) {
+            glDeleteFramebuffers(freshFbo);
+            glDeleteTextures(fresh);
+        }
+        glDeleteFramebuffers(lightFbo);
+        glDeleteTextures(light);
         for (int i = 0; i < 2; i++) {
-            glDeleteFramebuffers(lightFbo[i]);
-            glDeleteTextures(light[i]);
+            glDeleteFramebuffers(settleFbo[i]);
+            glDeleteTextures(kept[i]);
         }
         for (int i = 0; i < GLOW; i++) {
             glDeleteFramebuffers(glowFbo[i]);
