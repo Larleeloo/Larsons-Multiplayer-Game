@@ -137,7 +137,7 @@ class BotTest {
         }
     }
 
-    /** With a real player in the looter-shooter's room the bots come in after them and play; they do not stay on alone. */
+    /** With a real player in the looter-shooter the bots come in after them and go where they go; they do not stay on alone. */
     @Test
     void botsPlayTheShooterWithARealPlayer() throws Exception {
         World room = RoomLayout.readOrFallback(Path.of("assets", "models", Assets.ROOM)).world;
@@ -149,7 +149,7 @@ class BotTest {
             for (int i = 0; i < 3; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
             double[][] first = new double[3][];
             boolean asked = false, alone = false, left = false;
-            double went = 0;
+            double went = 0, runs = 0;
             long end = System.nanoTime() + 50_000_000_000L, last = System.nanoTime(), out = 0;
             while (System.nanoTime() < end && !left) {
                 long now = System.nanoTime();
@@ -164,7 +164,13 @@ class BotTest {
                     me.sitDown(Server.ARENA_CABINET);
                     asked = true;
                 }
-                if (me.play() != null) me.play().update(dt, now / 1e9, new Keys());
+                if (me.play() != null) {
+                    // (once they are all there: ten metres or so through the hall)
+                    Keys k = new Keys();
+                    k.yaw = (float) me.play().now().yaw;
+                    if (first[0] != null && first[1] != null && first[2] != null && (runs += dt) < 2.5) k.ahead = 1;
+                    me.play().update(dt, now / 1e9, k);
+                }
                 for (int i = 0; i < 3 && asked && out == 0; i++) {
                     var play = bots.get(i).session().play();
                     if (play == null || !play.started()) continue;
