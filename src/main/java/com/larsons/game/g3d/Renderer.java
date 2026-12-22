@@ -168,6 +168,8 @@ public final class Renderer implements AutoCloseable {
         scene.set("uBaseTex", 0);
         scene.set("uEmissiveTex", 1);
         scene.set("uMorphTex", 2);
+        scene.set("uNormalTex", 3);
+        scene.set("uRoughTex", 4);
         composite.use();
         composite.set("uScene", 0);
         composite.set("uBloom", 1);
@@ -319,6 +321,7 @@ public final class Renderer implements AutoCloseable {
             Model.Material mat = p.material >= 0 && p.material < model.materials.size()
                     ? model.materials.get(p.material) : null;
             float[] tint = mat != null && mat.tint != null && tints != null ? tints.apply(mat.tint) : null;
+            if (tint == null && mat != null) tint = mat.natural;
             float dx = (float) (m[12] - camera.x), dy = (float) (m[13] - camera.y), dz = (float) (m[14] - camera.z);
             int[] on = null;
             float[] weights = null;
@@ -636,6 +639,25 @@ public final class Renderer implements AutoCloseable {
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, mat == null ? 0 : mat.emissiveTexture);
         scene.set("uHasEmissive", mat != null && mat.emissiveTexture != 0 ? 1 : 0);
+        boolean bumps = mat != null && mat.normalTexture != 0 && !depthOnly;
+        scene.set("uNormalScale", bumps ? mat.src.normalScale : 0f);
+        if (bumps) {
+            glActiveTexture(GL_TEXTURE3);
+            glBindTexture(GL_TEXTURE_2D, mat.normalTexture);
+        }
+        boolean rough = mat != null && mat.roughnessTexture != 0;
+        scene.set("uHasRough", rough ? 1 : 0);
+        if (rough) {
+            glActiveTexture(GL_TEXTURE4);
+            glBindTexture(GL_TEXTURE_2D, mat.roughnessTexture);
+        }
+        // cloth that can be dyed: the colour picked in place of its own
+        float[] made = mat == null ? null : mat.natural;
+        scene.set("uDyed", made != null ? 1 : 0);
+        if (made != null) {
+            scene.set("uDye", (d.tint[0] - made[0]) * mat.dye, (d.tint[1] - made[1]) * mat.dye,
+                    (d.tint[2] - made[2]) * mat.dye);
+        }
         glActiveTexture(GL_TEXTURE0);
         Model.Part p = d.part;
         if (d.morphs != null && p.morphTexture != 0) {
@@ -895,8 +917,17 @@ public final class Renderer implements AutoCloseable {
             uniform int uHasBase;
             uniform sampler2D uEmissiveTex;
             uniform int uHasEmissive;
+            // the surface's fine shape (a weave, stitches), and in one texture how rough it is (green) and how much
+            // of the cloth's dye is there (red)
+            uniform sampler2D uNormalTex;
+            uniform float uNormalScale;
+            uniform sampler2D uRoughTex;
+            uniform int uHasRough;
             uniform vec4 uBaseColor;
             uniform vec3 uTint;
+            // cloth that can be dyed: the colour picked less the one it was made in
+            uniform int uDyed;
+            uniform vec3 uDye;
             uniform vec3 uEmissive;
             uniform float uMetallic;
             uniform float uRoughness;
@@ -933,16 +964,36 @@ public final class Renderer implements AutoCloseable {
                 return gv * gl / max(4.0 * NoV * NoL, 1e-4);
             }
 
+            // N turned as the normal map says: its right and its up are found from how the texture lies on what is
+            // seen (glTF's maps have up the way v falls)
+            vec3 bumped(vec3 N) {
+                vec3 dx = dFdx(vPos), dy = dFdy(vPos);
+                vec2 ux = dFdx(vUv), uy = dFdy(vUv);
+                vec3 px = cross(dy, N), py = cross(N, dx);
+                vec3 right = px * ux.x + py * uy.x;
+                vec3 down = px * ux.y + py * uy.y;
+                float size = max(dot(right, right), dot(down, down));
+                if (size < 1e-20) return N;
+                vec2 n = (texture(uNormalTex, vUv).rg * 2.0 - 1.0) * uNormalScale;
+                float up = sqrt(max(1.0 - dot(n, n), 0.05));
+                return normalize((right * n.x - down * n.y) * inversesqrt(size) + N * up);
+            }
+
             void main() {
                 vec4 base = uBaseColor * vColor;
                 if (uHasBase == 1) base *= texture(uBaseTex, vUv);
-                base.rgb *= uTint;
+                vec2 cloth = uHasRough == 1 ? texture(uRoughTex, vUv).rg : vec2(0.0, 1.0);
+                if (uDyed == 1) base.rgb = max(base.rgb + cloth.r * uDye, 0.0);
+                else base.rgb *= uTint;
                 if (uAlphaMode == 1 && base.a < uAlphaCutoff) discard;
-                vec3 N = normalize(vNormal);
-                if (!gl_FrontFacing) N = -N;
                 vec3 V = normalize(uCamPos - vPos);
+                vec3 N = normalize(vNormal);
+                // the inside of cloth, seen from within; but a sliver turned over in a crease, whose normal is its
+                // neighbours', is lit as they are
+                if (!gl_FrontFacing && dot(N, V) < 0.0) N = -N;
+                if (uNormalScale > 0.0) N = bumped(N);
                 float NoV = clamp(dot(N, V), 1e-3, 1.0);
-                float rough = clamp(uRoughness, 0.045, 1.0);
+                float rough = clamp(uRoughness * cloth.g, 0.045, 1.0);
                 float a = rough * rough;
                 vec3 f0 = mix(vec3(0.04), base.rgb, uMetallic);
                 vec3 diffuse = base.rgb * (1.0 - uMetallic);

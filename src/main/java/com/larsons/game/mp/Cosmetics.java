@@ -17,7 +17,7 @@ import java.util.Set;
  * <p>Both character models ({@code assets/models/lobby_feminine.glb} and
  * {@code lobby_masculine.glb}, made from Larson's v2 models) carry every
  * cosmetic as an item named {@code <slot>_<style>} ({@code hair_bob}, {@code
- * shirt_tee}, {@code facialhair_goatee}), the eyes in each colour ({@code
+ * shirt_hoodie}, {@code facialhair_goatee}), the eyes in each colour ({@code
  * eyes_hazel} ...), the eyebrows ({@code brows}) and the body ({@code body},
  * and {@code body_head} above the collar, with the lashes, teeth and tongue
  * among its cells). The body, and a garment worn under others, is cut into
@@ -33,17 +33,23 @@ import java.util.Set;
  * ({@code EyeShape_03_...}, {@code Jaw_02_...}): five of each beside the
  * model's own, blended in as the look picks them ({@link #morphs}).
  *
- * <p>An {@link Appearance} names a style for each slot ({@code shirt=tee},
+ * <p>An {@link Appearance} names a style for each slot ({@code shirt=hoodie},
  * {@code chin=2}), a colour for each tint ({@code shirt.color=2f6fd6}) and
  * the eyes' colour ({@code eyes.color=sapphire}); this turns it into the
- * parts to draw, the shapes to blend in and the colours to draw them in.
+ * parts to draw, the shapes to blend in and the colours to draw them in. A
+ * shirt, trousers or shoes with no colour picked are in the ones they were
+ * made in ({@link Style#natural}), a tartan and its shades included.
  */
 public final class Cosmetics {
 
     private Cosmetics() {}
 
-    /** A style of a slot: what an appearance calls it, what the wardrobe does, and the body it is for (null: both). */
-    public record Style(String key, String label, String body) {
+    /**
+     * A style of a slot: what an appearance calls it, what the wardrobe does, the body it is for (null: both),
+     * and the colour it was made in, 0xRRGGBB (its main fabric's: what the model's materials call {@code
+     * tint_natural}), in which it is worn until another is picked (-1: none; the slot's colour is always a pick).
+     */
+    public record Style(String key, String label, String body, int natural) {
         /** Whether it is worn on {@code body}. */
         public boolean fits(String body) {
             return this.body == null || this.body.equals(body);
@@ -104,21 +110,26 @@ public final class Cosmetics {
         NECKLACE("necklace", "Necklace", "necklace", "None", null, option("chain", "Chain"),
                 option("pendant", "Pendant"), option("badge", "Sheriff's badge")),
         WRIST("wrist", "Wrist", "wrist", "None", null, option("watch", "Watch"), option("bangle", "Bangle")),
-        SHIRT("shirt", "Top", "shirt", "None", null, option("tee", "T-shirt"), option("longsleeve", "Long sleeves"),
-                option("tank", "Tank top"), option("sweatshirt", "Sweatshirt"), option("jacket", "Varsity jacket"),
-                option("crop", "Crop top"), option("mesh", "Glowing mesh shirt"), option("sheriff", "Sheriff's shirt")),
+        // (Larson's v2 clothes, then what the prize counter has, made from them)
+        SHIRT("shirt", "Top", "shirt", "None", null, made("crewtee", "Pocket tee", 0x2f6370),
+                made("buttondown", "Oxford shirt", 0xbde0ff), made("hoodie", "Fleece hoodie", 0x3d4c42),
+                made("flannel", "Flannel shirt", 0x982025), made("henley", "Sleeveless henley", 0xe4d7c1),
+                made("mesh", "Glowing mesh shirt", 0x2f6fd6), made("sheriff", "Sheriff's shirt", 0xb8a47e)),
         // (the v2 models' own underwear first)
         UNDERTOP("undertop", "Undershirt", "undertop", "None", null, forBody("bralette", "Bralette", FEM),
                 option("bandeau", "Bandeau"), option("tank", "Vest")),
-        PANTS("pants", "Bottoms", "pants", "None", null, option("jeans", "Jeans"), option("joggers", "Joggers"),
-                option("shorts", "Shorts"), option("leggings", "Leggings"), option("mesh", "Glowing mesh pants")),
+        PANTS("pants", "Bottoms", "pants", "None", null, made("classicjeans", "Classic jeans", 0x283e65),
+                made("chinos", "Dress chinos", 0xc6ae8b), made("cargo", "Cargo pants", 0x35383b),
+                made("athleticjoggers", "Fleece joggers", 0x83868d), made("corduroy", "Wide corduroys", 0x7f4426),
+                made("mesh", "Glowing mesh pants", 0x2f6fd6)),
         UNDERWEAR("underwear", "Underwear", "underwear", null, null, forBody("fittedbriefs", "Fitted briefs", FEM),
                 forBody("boxerbriefs", "Boxer briefs", MASC), option("briefs", "Briefs"), option("boxers", "Boxers")),
         SOCKS("socks", "Socks", "socks", "None", null, option("ankle", "Ankle socks"), option("crew", "Crew socks"),
                 option("knee", "Knee socks")),
-        SHOES("shoes", "Shoes", "shoes", "Barefoot", null, option("sneakers", "Sneakers"),
-                option("hightops", "High-tops"), option("boots", "Boots"), option("lightup", "Light-up sneakers"),
-                option("clown", "Clown shoes"));
+        SHOES("shoes", "Shoes", "shoes", "Barefoot", null, made("athletic", "Running shoes", 0xedf3fd),
+                made("loafers", "Penny loafers", 0x5a1e18), made("laceup", "Lace-up boots", 0x4a2c1c),
+                made("canvas", "Canvas high-tops", 0x292a2c), made("sandals", "Buckle sandals", 0x9a592c),
+                made("lightup", "Light-up sneakers", 0xf2f2f2), made("clown", "Clown shoes", 0xc0392b));
 
         /** What the appearance line calls it, and the start of its parts' names. */
         public final String key;
@@ -191,11 +202,16 @@ public final class Cosmetics {
     }
 
     private static Style option(String key, String label) {
-        return new Style(key, label, null);
+        return new Style(key, label, null, -1);
+    }
+
+    /** A style with a colour of its own, {@code natural}. */
+    private static Style made(String key, String label, int natural) {
+        return new Style(key, label, null, natural);
     }
 
     private static Style forBody(String key, String label, String body) {
-        return new Style(key, label, body);
+        return new Style(key, label, body, -1);
     }
 
     /** A face's five shapes ({@code 1} to {@code 5}), named for each body. */
@@ -269,7 +285,7 @@ public final class Cosmetics {
 
     /**
      * What a part belongs to: its name up to a {@code ~} or an {@code @} (the cells of one item: {@code
-     * body}, {@code body~1} ...; its variants: {@code necklace_chain@shirt_tee}).
+     * body}, {@code body~1} ...; its variants: {@code necklace_chain@shirt_hoodie}).
      */
     public static String item(String part) {
         int i = part.indexOf('~'), j = part.indexOf('@');
@@ -278,8 +294,8 @@ public final class Cosmetics {
     }
 
     /**
-     * The item a variant of a part is made to lie over, or null: {@code necklace_chain@shirt_tee} is the
-     * chain resting on the T-shirt, drawn instead of {@code necklace_chain} while the T-shirt is worn.
+     * The item a variant of a part is made to lie over, or null: {@code necklace_chain@shirt_hoodie} is the
+     * chain resting on the hoodie, drawn instead of {@code necklace_chain} while the hoodie is worn.
      */
     public static String over(String part) {
         int j = part.indexOf('@');
@@ -389,23 +405,35 @@ public final class Cosmetics {
     /** The colour {@code look} gives {@code tint} (skin included), 0xRRGGBB. */
     public static int color(Appearance look, String tint) {
         if (tint.equals("skin")) return Appearance.hex(look.get("skin"), defaultColor("skin"));
-        return look.color(tint, defaultColor(tint));
+        int own = original(look, tint);
+        return look.color(tint, own >= 0 ? own : defaultColor(tint));
+    }
+
+    /**
+     * The colour that what {@code look} wears in {@code tint}'s slot was made in ({@link Style#natural}), in
+     * which it is drawn while the look picks none; -1: it has none, or nothing is worn there.
+     */
+    public static int original(Appearance look, String tint) {
+        Slot slot = Slot.of(tint);                                  // (a tint is named as its slot)
+        Style style = slot == null || look.get(slot.key) == null ? null : slot.style(look.get(slot.key), look.body());
+        return style == null ? -1 : style.natural();
     }
 
     // ------------------------------------------------------------------ looks
 
     /**
      * A new player's look on {@code body}: the v2 model's own hair and underwear, dressed, in the default
-     * colours (every one of them its own), the face the model's own.
+     * colours (every one of them its own; the shirt, trousers and shoes as they were made), the face the
+     * model's own.
      */
     public static Appearance defaults(String body) {
         boolean fem = !Appearance.MASCULINE.equals(body);
         String line = "body=" + (fem ? Appearance.FEMININE : Appearance.MASCULINE) + ";skin=c58c6e;"
                 + "hair=" + (fem ? "longpart" : "shortpart") + ";hair.color=3b2a1e;"
                 + EYE_COLOUR + "=" + DEFAULT_EYES + ";brows.color=3b2a1e;facialhair.color=3b2a1e;"
-                + "shirt=tee;shirt.color=2f6fd6;pants=jeans;pants.color=33466b;shoes=sneakers;shoes.color=f2f2f2;"
-                + "socks=crew;socks.color=f2f2f2;underwear=" + (fem ? "fittedbriefs" : "boxerbriefs")
-                + ";underwear.color=3a3a3a" + (fem ? ";undertop=bralette" : "") + ";undertop.color=3a3a3a";
+                + "shirt=crewtee;pants=classicjeans;shoes=athletic;socks=crew;socks.color=f2f2f2;"
+                + "underwear=" + (fem ? "fittedbriefs" : "boxerbriefs") + ";underwear.color=3a3a3a;"
+                + (fem ? "undertop=bralette;" : "") + "undertop.color=3a3a3a";
         return Appearance.parse(line);
     }
 
@@ -435,11 +463,27 @@ public final class Cosmetics {
         return out;
     }
 
+    /** The shirts, trousers and shoes from before Larson's v2 ones (0.16.0), and the nearest of those to each. */
+    private static final Map<String, String> FORMER = Map.ofEntries(
+            Map.entry("shirt=tee", "crewtee"), Map.entry("shirt=longsleeve", "buttondown"),
+            Map.entry("shirt=tank", "henley"), Map.entry("shirt=sweatshirt", "hoodie"),
+            Map.entry("shirt=jacket", "flannel"), Map.entry("shirt=crop", "crewtee"),
+            Map.entry("pants=jeans", "classicjeans"), Map.entry("pants=joggers", "athleticjoggers"),
+            Map.entry("pants=shorts", "cargo"), Map.entry("pants=leggings", "athleticjoggers"),
+            Map.entry("shoes=sneakers", "athletic"), Map.entry("shoes=hightops", "canvas"),
+            Map.entry("shoes=boots", "laceup"));
+
+    /** The colours those started in: one still in it was never dyed, and its successor is worn as it was made. */
+    private static final Map<Slot, String> FORMER_COLOUR = Map.of(Slot.SHIRT, "2f6fd6", Slot.PANTS, "33466b",
+            Slot.SHOES, "f2f2f2");
+
     /**
-     * A look from before the v2 models (0.8.0) as it is worn now: the eyes' colour was their style ({@code
-     * eyes=hazel}); the earrings, necklace and wrist shared one colour ({@code jewelry.color}), the
+     * An earlier look as it is worn now. From before the v2 models (0.8.0): the eyes' colour was their style
+     * ({@code eyes=hazel}); the earrings, necklace and wrist shared one colour ({@code jewelry.color}), the
      * undershirt took the underwear's and the eyebrows the hair's - each now starts as that colour, then is
-     * its own. (The earlier face's features are not the v2 models': they are left for the model's own.)
+     * its own. (The earlier face's features are not the v2 models': they are left for the model's own.) From
+     * before the v2 clothes (0.16.0): a shirt, trousers or shoes that are no more become the nearest of the new
+     * ones, dyed if a colour had been picked for them.
      */
     static Appearance upgrade(Appearance look) {
         Appearance out = look;
@@ -460,6 +504,20 @@ public final class Cosmetics {
         String hair = out.get("hair.color");
         if (hair != null && out.get("brows.color") == null) out = out.with("brows.color", hair);
         if (hair != null && out.get("facialhair.color") == null) out = out.with("facialhair.color", hair);
+        boolean former = false;
+        for (Slot s : FORMER_COLOUR.keySet()) former |= FORMER.containsKey(s.key + "=" + out.get(s.key));
+        if (former) {
+            for (Map.Entry<Slot, String> e : FORMER_COLOUR.entrySet()) {
+                Slot s = e.getKey();
+                String style = out.get(s.key), now = FORMER.get(s.key + "=" + style);
+                // (one of the prize counter's stays as it was, colour and all; a bare slot's colour waits for
+                // whatever is put on next)
+                if (now != null) out = out.with(s.key, now);
+                if ((now != null || style == null) && e.getValue().equals(out.get(s.tint + ".color"))) {
+                    out = out.with(s.tint + ".color", null);
+                }
+            }
+        }
         return out;
     }
 
@@ -467,8 +525,9 @@ public final class Cosmetics {
      * A look on {@code body} picked at random: a style for each slot (the
      * extras - hats, glasses, jewellery - often none; the face often its own
      * shape; facial hair more often on the masculine body), colours from the
-     * swatches (the eyebrows and facial hair mostly the hair's), a natural skin
-     * tone from {@link #SKIN}, any eye colour.
+     * swatches (the eyebrows and facial hair mostly the hair's; the shirt,
+     * trousers and shoes mostly as they were made), a natural skin tone from
+     * {@link #SKIN}, any eye colour.
      */
     public static Appearance random(String body, java.util.Random r) {
         boolean fem = !Appearance.MASCULINE.equals(body);
@@ -486,7 +545,8 @@ public final class Cosmetics {
         a = a.with(EYE_COLOUR, EYE_COLOURS.get(r.nextInt(EYE_COLOURS.size())).key());
         for (String t : TINTS) {
             List<Swatch> list = swatches(t);
-            a = a.withColor(t, list.get(r.nextInt(list.size())).rgb());
+            Swatch dye = list.get(r.nextInt(list.size()));
+            a = original(a, t) >= 0 && r.nextDouble() < 0.65 ? a.with(t + ".color", null) : a.withColor(t, dye.rgb());
         }
         for (String t : List.of("brows", "facialhair")) {
             if (r.nextDouble() < 0.75) a = a.withColor(t, a.color("hair", defaultColor("hair")));

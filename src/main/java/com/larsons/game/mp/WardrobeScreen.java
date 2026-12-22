@@ -350,7 +350,19 @@ final class WardrobeScreen extends Screen {
         }
         ui.text(ui.body, Cosmetics.tintLabel(tint), x, cy, Theme.TITLE);
         cy += 30;
-        int now = Cosmetics.color(look, tint);
+        // what was made in a colour of its own is worn in that until another is picked, and again when none is
+        int own = Cosmetics.original(look, tint);
+        boolean original = own >= 0 && look.get(tint + ".color") == null;
+        if (own >= 0) {
+            if (ui.button("Original", x, cy, sw, sh, original, true) && !original) {
+                look = look.with(tint + ".color", null);
+                Sounds.play(SoundKeys.ui("brush"));
+            }
+            ui.rect(x + 8, cy + 8, sh - 16, sh - 16, rgb(own));
+            ui.outline(x + 8, cy + 8, sh - 16, sh - 16, 1, Theme.withAlpha(Theme.SOOT, 0.8f));
+            cy += sh + 10;
+        }
+        int now = original ? -1 : Cosmetics.color(look, tint);
         for (int c : swatches(Cosmetics.swatches(tint), now, x, cy, w)) look = look.withColor(tint, c);
     }
 
@@ -410,7 +422,7 @@ final class WardrobeScreen extends Screen {
         ui.rect(x + 4, y + 8, 2, 3, Theme.withAlpha(Theme.SOOT, 0.9f));
     }
 
-    /** A grid of colours, {@code now} marked; the one clicked this frame (none: empty). */
+    /** A grid of colours, {@code now} marked (-1: none); the one clicked this frame (none: empty). */
     private int[] swatches(List<Cosmetics.Swatch> list, int now, float x, float y, float w) {
         float size = 38, gap = 8;
         int per = Math.max(1, (int) ((w + gap) / (size + gap)));
@@ -418,10 +430,9 @@ final class WardrobeScreen extends Screen {
         for (int i = 0; i < list.size(); i++) {
             Cosmetics.Swatch s = list.get(i);
             float sx = x + (i % per) * (size + gap), sy = y + (i / per) * (size + gap);
-            float[] c = {(s.rgb() >> 16 & 255) / 255f, (s.rgb() >> 8 & 255) / 255f, (s.rgb() & 255) / 255f, 1};
             boolean on = s.rgb() == now;
             boolean hot = ui.hover(sx, sy, size, size);
-            ui.rect(sx, sy, size, size, c);
+            ui.rect(sx, sy, size, size, rgb(s.rgb()));
             if (on) ui.glow(sx - 2, sy - 2, size + 4, size + 4, Theme.ACCENT, 1);
             else ui.outline(sx, sy, size, size, 1, hot ? Theme.BRASS_LIGHT : Theme.withAlpha(Theme.SOOT, 0.8f));
             if (hot) ui.text(ui.tiny, s.name(), x, y + ((list.size() - 1) / per + 1) * (size + gap) + 2, Theme.HINT);
@@ -440,6 +451,11 @@ final class WardrobeScreen extends Screen {
 
     private static String hex(int rgb) {
         return String.format("%06x", rgb & 0xffffff);
+    }
+
+    /** 0xRRGGBB as the interface draws it. */
+    private static float[] rgb(int c) {
+        return new float[]{(c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, 1};
     }
 
     /** Where the character stands to be dressed (before the mirror), and the way it faces. */

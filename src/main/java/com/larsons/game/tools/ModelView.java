@@ -28,7 +28,7 @@ import java.util.Map;
  * {@code show=<part,part>}, {@code size=<w>x<h>}, {@code dist=<metres>},
  * {@code height=<metres>}, {@code tint=<name>:<rrggbb>,...} (a player's
  * colours for the materials that take them; a few are filled in to begin with),
- * {@code look=<appearance>} (a player's whole look, {@code body=...;shirt=tee;...}:
+ * {@code look=<appearance>} (a player's whole look, {@code body=...;shirt=hoodie;...}:
  * the parts and colours the game would draw, what is covered left out).
  */
 public final class ModelView {
