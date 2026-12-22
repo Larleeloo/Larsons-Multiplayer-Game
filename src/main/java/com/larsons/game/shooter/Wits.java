@@ -20,6 +20,8 @@ public final class Wits {
     private static final double SEES = 45;
     /** What is so much higher or lower is on another floor, metres. */
     private static final double FLOOR = 1.8;
+    /** So long at most they pick from what lies about once a room is cleared, seconds; then they go to a door. */
+    private static final double LOOKS_ROUND = 25;
 
     private final Random random;
     /** How far off they aim at worst, radians; how quick they are to turn; how often they go for the head; how much of what is thrown they see come. */
@@ -206,7 +208,9 @@ public final class Wits {
         }
         if (goal != NOTHING) return;
         boolean over = phase == Arena.CLEAR;
-        double far = over ? 30 : foe < 0 ? 12 : 0;
+        // (the others are not kept waiting for ever for a gun that cannot be had)
+        double far = over ? since < LOOKS_ROUND ? 30 : 0 : foe < 0 ? 12 : 0;
+        int meant = p.meant();
         for (int i = 0; i < Arena.THINGS; i++) {
             Loot l = p.loot(i);
             if (l == null || since < 0.5 || !better(b, l.gun())) continue;
@@ -214,7 +218,8 @@ public final class Wits {
             if (d >= far || nearer(p, -1, l.x(), l.z(), d)) continue;
             far = d;
             gun = i;
-            to(GUN, l.x(), l.y(), l.z(), 0.9);
+            // (right up to it, if another one lies nearer)
+            to(GUN, l.x(), l.y(), l.z(), meant == 0 || meant == Arena.LOOT + i ? 0.9 : 0.15);
         }
         if (goal != NOTHING) return;
         boolean led = leader >= 0 && leader != p.number && p.player(leader, spot);

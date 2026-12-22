@@ -2,6 +2,7 @@ package com.larsons.game.shooter;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,8 +52,8 @@ class WitsTest {
     }
 
     @Test
-    void aGunThatLiesRightBehindThemIsTakenToo() {
-        // (one stood in a cleared room for ever once: near enough to it to stop, with their back to it)
+    void theyTakeAGunThatLiesBehindThemOrBehindAPoorerOne() {
+        // (they stood in a cleared room for ever over each: near enough to stop, with their back to it, or with another nearer)
         int all = 8;
         Pretend p = new Pretend(Site.GATEHOUSE, 0, all, 0.03, 0.004, 0.01, i -> {
             Wits w = new Wits(i + 70);
@@ -72,6 +73,17 @@ class WitsTest {
         }
         p.run(2.5);
         for (int i = 0; i < all; i++) assertNotNull(p.arena.body(i).guns[2], "bot " + i + " left the gun at their feet");
+        // and a good one that lies behind a poor one, by those who carry three
+        Gun good = Gun.even(Gun.Kind.PISTOL, 0.95), poor = Gun.even(Gun.Kind.PISTOL, 0.1);
+        for (int i = 0; i < all; i++) {
+            Body b = p.arena.body(i);
+            for (int k = 0; k < Hands.GUNS; k++) b.guns[k] = Gun.even(Gun.Kind.SHOTGUN, 0.4 + k * 0.05);
+            double fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+            p.arena.put(new Loot(b.x - 0.35 * fx, b.y, b.z - 0.35 * fz, poor, 3));
+            p.arena.put(new Loot(b.x - 0.85 * fx, b.y, b.z - 0.85 * fz, good, 3));
+        }
+        p.run(4);
+        for (int i = 0; i < all; i++) assertTrue(Arrays.asList(p.arena.body(i).guns).contains(good), "bot " + i + " never got to the good one");
     }
 
     @Test
