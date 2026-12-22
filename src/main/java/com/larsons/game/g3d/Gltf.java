@@ -30,8 +30,11 @@ import java.util.Map;
  */
 public final class Gltf {
 
-    /** An image as it was stored (PNG or JPEG bytes). */
-    public record Image(String name, String mime, byte[] bytes) {}
+    /**
+     * An image as it was stored: PNG or JPEG bytes, or - one that is a file of its own beside the model, which
+     * several models may name - the file it is in (read when it is wanted).
+     */
+    public record Image(String name, String mime, byte[] bytes, Path file) {}
 
     /** A texture: an image and how it repeats. */
     public record Texture(int image, boolean repeatS, boolean repeatT, boolean nearest) {}
@@ -234,7 +237,8 @@ public final class Gltf {
             Map<String, Object> m = Json.asObject(o);
             String name = str(m, "name", "");
             String mime = str(m, "mimeType", "image/png");
-            byte[] data;
+            byte[] data = new byte[0];
+            Path file = null;
             int view = num(m, "bufferView", -1);
             if (view >= 0) {
                 ByteBuffer v = view(view);
@@ -245,14 +249,11 @@ public final class Gltf {
                 if (uri.startsWith("data:")) {
                     data = Base64.getDecoder().decode(uri.substring(uri.indexOf(',') + 1));
                 } else {
-                    try {
-                        data = Files.readAllBytes(dir.resolve(java.net.URLDecoder.decode(uri, StandardCharsets.UTF_8)));
-                    } catch (IOException | RuntimeException e) {
-                        data = new byte[0];         // a missing texture: drawn untextured
-                    }
+                    file = dir.resolve(java.net.URLDecoder.decode(uri, StandardCharsets.UTF_8)).toAbsolutePath()
+                            .normalize();
                 }
             }
-            images.add(new Image(name, mime, data));
+            images.add(new Image(name, mime, data, file));
         }
     }
 

@@ -87,25 +87,49 @@ public final class Model implements AutoCloseable {
     /** A material as drawn. */
     public static final class Material {
         public final Gltf.Material src;
-        public final int baseTexture, emissiveTexture, normalTexture;
+        public final int baseTexture, emissiveTexture, normalTexture, roughnessTexture;
         public final boolean blend, mask;
         /** Which colour of a player's look tints it ("hair", "shirt" ... from the material's custom property "tint"). */
         public final String tint;
+        /**
+         * Cloth that can be dyed (custom properties {@code tint_natural} and {@code tint_amount}): the colour its
+         * main fabric was made in, linear, and how much of that dye a full red channel of its roughness texture
+         * stands for. The tint goes in that dye's place, and only there: the stitching, buttons and soles keep
+         * their colours. Null: a tint colours all of it.
+         */
+        public final float[] natural;
+        public final float dye;
 
-        Material(Gltf.Material src, int base, int emissive, int normal) {
+        Material(Gltf.Material src, int base, int emissive, int normal, int roughness) {
             this.src = src;
             this.baseTexture = base;
             this.emissiveTexture = emissive;
             this.normalTexture = normal;
+            this.roughnessTexture = roughness;
             blend = "BLEND".equals(src.alphaMode);
             mask = "MASK".equals(src.alphaMode);
-            Object t = src.extras.get("tint");
-            tint = t instanceof String s ? s : null;
+            tint = src.extras.get("tint") instanceof String s ? s : null;
+            natural = roughness != 0 && src.extras.get("tint_natural") instanceof String s ? linear(s) : null;
+            dye = src.extras.get("tint_amount") instanceof Number n ? n.floatValue() : 1;
+        }
+
+        /** A colour {@code rrggbb} (sRGB) as linear RGB. */
+        private static float[] linear(String hex) {
+            float[] c = new float[3];
+            for (int i = 0; i < 3; i++) {
+                double v = Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16) / 255.0;
+                c[i] = (float) (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+            }
+            return c;
         }
     }
 
     /** A decoded image, ready to upload (RGBA, off the heap). */
-    record Pixels(int width, int height, ByteBuffer rgba) {}
+    record Pixels(int width, int height, ByteBuffer rgba) {
+        void free() {
+            STBImage.stbi_image_free(rgba);
+        }
+    }
 
     /** What {@link #read} makes off the GL thread. */
     public static final class Data {
@@ -133,6 +157,8 @@ public final class Model implements AutoCloseable {
     public final Skeleton skeleton;
     public final Map<String, Clip> clips = new LinkedHashMap<>();
     private final int[] textures;
+    /** The pictures it shares with other models ({@link SharedTextures}). */
+    private final List<Path> shared = new ArrayList<>();
     private final int[] meshVaos;
     private boolean closed;
 
@@ -140,20 +166,25 @@ public final class Model implements AutoCloseable {
     public static Data read(Path file) throws IOException {
         Gltf g = Gltf.load(file);
         Pixels[] images = new Pixels[g.images.size()];
-        for (int i = 0; i < images.length; i++) images[i] = decode(g.images.get(i));
+        for (int i = 0; i < images.length; i++) {
+            Gltf.Image img = g.images.get(i);
+            if (img.file() != null) SharedTextures.read(img.file());
+            else images[i] = decode(img.name(), img.bytes());
+        }
         String name = file.getFileName().toString().replaceFirst("\\.(glb|gltf)$", "");
         return new Data(name, g, images);
     }
 
-    private static Pixels decode(Gltf.Image img) {
-        if (img.bytes().length == 0) return null;
-        ByteBuffer src = MemoryUtil.memAlloc(img.bytes().length);
+    /** A PNG's or a JPEG's pixels ({@code name} for what is said if they cannot be read; then null). */
+    static Pixels decode(String name, byte[] bytes) {
+        if (bytes.length == 0) return null;
+        ByteBuffer src = MemoryUtil.memAlloc(bytes.length);
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            src.put(img.bytes()).flip();
+            src.put(bytes).flip();
             IntBuffer w = stack.mallocInt(1), h = stack.mallocInt(1), c = stack.mallocInt(1);
             ByteBuffer px = STBImage.stbi_load_from_memory(src, w, h, c, 4);
             if (px == null) {
-                System.err.println("[model] cannot decode image " + img.name() + ": " + STBImage.stbi_failure_reason());
+                System.err.println("[model] cannot decode image " + name + ": " + STBImage.stbi_failure_reason());
                 return null;
             }
             return new Pixels(w.get(0), h.get(0), px);
@@ -176,38 +207,41 @@ public final class Model implements AutoCloseable {
         name = d.name;
         gltf = d.gltf;
         Gltf g = d.gltf;
-        // textures: colour ones in sRGB (the shader works in linear light), the rest as they are
-        boolean[] srgb = new boolean[g.textures.size()];
+        // textures: colour ones in sRGB (the shader works in linear light), the rest as they are (of a normal map
+        // and a roughness texture only the first two channels are read)
+        int[] format = new int[g.textures.size()];
+        java.util.Arrays.fill(format, GL_RGBA8);
         for (Gltf.Material m : g.materials) {
-            if (m.baseColorTexture >= 0) srgb[m.baseColorTexture] = true;
-            if (m.emissiveTexture >= 0) srgb[m.emissiveTexture] = true;
+            if (m.normalTexture >= 0) format[m.normalTexture] = GL_RG8;
+            if (m.metallicRoughnessTexture >= 0) format[m.metallicRoughnessTexture] = GL_RG8;
+        }
+        for (Gltf.Material m : g.materials) {
+            if (m.baseColorTexture >= 0) format[m.baseColorTexture] = GL_SRGB8_ALPHA8;
+            if (m.emissiveTexture >= 0) format[m.emissiveTexture] = GL_SRGB8_ALPHA8;
         }
         textures = new int[g.textures.size()];
         float aniso = GL.getCapabilities().GL_EXT_texture_filter_anisotropic
                 ? Math.min(8f, glGetFloat(0x84FF)) : 0;          // GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT
+        Map<Path, Integer> outside = new HashMap<>();
         for (int i = 0; i < textures.length; i++) {
             Gltf.Texture t = g.textures.get(i);
-            Pixels px = t.image() >= 0 && t.image() < d.images.length ? d.images[t.image()] : null;
-            if (px == null) continue;
-            int id = glGenTextures();
-            glBindTexture(GL_TEXTURE_2D, id);
-            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-            glTexImage2D(GL_TEXTURE_2D, 0, srgb[i] ? GL_SRGB8_ALPHA8 : GL_RGBA8, px.width(), px.height(), 0,
-                    GL_RGBA, GL_UNSIGNED_BYTE, px.rgba());
-            glGenerateMipmap(GL_TEXTURE_2D);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, t.nearest() ? GL_NEAREST_MIPMAP_LINEAR
-                    : GL_LINEAR_MIPMAP_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, t.nearest() ? GL_NEAREST : GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, t.repeatS() ? GL_REPEAT : GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, t.repeatT() ? GL_REPEAT : GL_CLAMP_TO_EDGE);
-            if (aniso > 1) glTexParameterf(GL_TEXTURE_2D, 0x84FE, aniso);   // GL_TEXTURE_MAX_ANISOTROPY_EXT
-            textures[i] = id;
+            if (t.image() < 0 || t.image() >= d.images.length) continue;
+            int as = format[i];
+            Path file = g.images.get(t.image()).file();
+            if (file != null) {
+                textures[i] = outside.computeIfAbsent(file,
+                        f -> SharedTextures.upload(f, px -> uploadTexture(px, as, t, aniso)));
+            } else if (d.images[t.image()] != null) {
+                textures[i] = uploadTexture(d.images[t.image()], as, t, aniso);
+            }
         }
+        shared.addAll(outside.keySet());
         glBindTexture(GL_TEXTURE_2D, 0);
-        for (Pixels px : d.images) if (px != null) STBImage.stbi_image_free(px.rgba());
+        for (Pixels px : d.images) if (px != null) px.free();
 
         for (Gltf.Material m : g.materials) {
-            materials.add(new Material(m, tex(m.baseColorTexture), tex(m.emissiveTexture), tex(m.normalTexture)));
+            materials.add(new Material(m, tex(m.baseColorTexture), tex(m.emissiveTexture), tex(m.normalTexture),
+                    tex(m.metallicRoughnessTexture)));
         }
 
         nodeWorld = worldMatrices(g);
@@ -231,6 +265,22 @@ public final class Model implements AutoCloseable {
             }
         }
         meshVaos = vaos.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    /** {@code px} on the GPU with its mipmaps, stored as {@code format}, repeating and filtered as {@code t} says. */
+    private static int uploadTexture(Pixels px, int format, Gltf.Texture t, float aniso) {
+        int id = glGenTextures();
+        glBindTexture(GL_TEXTURE_2D, id);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexImage2D(GL_TEXTURE_2D, 0, format, px.width(), px.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE, px.rgba());
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, t.nearest() ? GL_NEAREST_MIPMAP_LINEAR
+                : GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, t.nearest() ? GL_NEAREST : GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, t.repeatS() ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, t.repeatT() ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+        if (aniso > 1) glTexParameterf(GL_TEXTURE_2D, 0x84FE, aniso);   // GL_TEXTURE_MAX_ANISOTROPY_EXT
+        return id;
     }
 
     private int tex(int i) {
@@ -444,6 +494,11 @@ public final class Model implements AutoCloseable {
             }
         }
         for (int v : meshVaos) glDeleteVertexArrays(v);
-        for (int t : textures) if (t != 0) glDeleteTextures(t);
+        for (int i = 0; i < textures.length; i++) {
+            int image = gltf.textures.get(i).image();
+            boolean own = image < 0 || gltf.images.get(image).file() == null;
+            if (own && textures[i] != 0) glDeleteTextures(textures[i]);
+        }
+        for (Path f : shared) SharedTextures.release(f);
     }
 }

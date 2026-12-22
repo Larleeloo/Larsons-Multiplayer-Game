@@ -191,6 +191,7 @@ final class ShopScreen extends Screen {
             pose.yaw = (float) (face + spin);
             emote(item, look, dt);
             avatar.update(dt, pose);
+            stage.portrait(ax, az, face);
             avatar.draw(stage.renderer(), null, 1);
         }
         counterPet(Unlockables.pet(look.get(Unlockables.PET)), ax, az, face, dt);

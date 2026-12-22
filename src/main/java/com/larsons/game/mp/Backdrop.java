@@ -20,9 +20,6 @@ final class Backdrop {
     /** Where the character stands, in front of the camera and to its right, the room behind. */
     static final double AT_X = 1.0, AT_Z = 6.2;
 
-    /** A soft light on the character from in front (the room's lamps are overhead). */
-    private final com.larsons.game.g3d.Renderer.Light key = new com.larsons.game.g3d.Renderer.Light();
-
     Backdrop(Arcade arcade) {
         this.arcade = arcade;
     }
@@ -62,8 +59,7 @@ final class Backdrop {
                 // facing the camera, turned a little toward the room
                 pose.yaw = (float) (Math.atan2(stage.camera.x - AT_X, stage.camera.z - AT_Z) - 0.45);
                 avatar.update(dt, pose);
-                float k = 34 * com.larsons.game.g3d.Renderer.WATTS;
-                stage.renderer().light(key.set((float) AT_X - 0.9f, 2.1f, (float) AT_Z + 1.6f, k, k * 0.93f, k * 0.86f, 6));
+                stage.portrait(AT_X, AT_Z, 0);
                 avatar.draw(stage.renderer(), null, 1);
             }
         }

@@ -412,7 +412,7 @@ class BotTest {
                      new Session.Credentials("Larson", "418293"))) {
             Table t = Table.of(room).get(0);
             for (int i = 0; i < 2; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
-            boolean sat = false, ready = false, left = false;
+            boolean sat = false, ready = false, left = false, another = false;
             int myEnd = -1;
             double[] moved = {Double.MAX_VALUE, -Double.MAX_VALUE};
             Protocol.MatchState played = null;
@@ -441,9 +441,23 @@ class BotTest {
                 }
                 if (myEnd < 0 && me.meNow() != null && me.meNow().atTable) myEnd = t.nearer(me.meNow().x, me.meNow().z);
                 Session.Cabinet c = me.cabinet("air_hockey");
-                if (!ready && myEnd >= 0 && r != null && r.here(1 - myEnd) && c != null && c.state().seats().size() == 2) {
-                    me.ready(true);      // a bot came over to the other end: a game, for fun
-                    ready = true;
+                if (!ready && !another && myEnd >= 0 && r != null && r.here(1 - myEnd) && c != null) {
+                    // a bot came over to the other end: a game with it, once it has put a wager down. (One time in
+                    // five a bot plays for nothing: then the player steps back, it goes, and they wait for another.)
+                    for (Protocol.Seat s : c.state().seats()) {
+                        if (s.id() == me.myId() || !s.ready()) continue;
+                        if (s.wager() > 0) {
+                            me.ready(true);
+                            ready = true;
+                        } else {
+                            me.getUp();
+                            another = true;
+                        }
+                    }
+                }
+                if (another && r != null && !r.here(0) && !r.here(1)) {
+                    another = sat = false;
+                    myEnd = -1;
                 }
                 if (c != null && c.state().phase() == Match.Phase.PLAYING.ordinal() && r != null) {
                     if (played == null) {
@@ -592,7 +606,8 @@ class BotTest {
                      new Session.Credentials("Larson", "418293"))) {
             List<PinballTable> tables = PinballTable.of(room);
             PinballTable mine = tables.get(2);
-            for (int i = 0; i < 3; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
+            // (up to two of them watch the player at a time, for up to a minute: the other three have the time to play)
+            for (int i = 0; i < 5; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
             int botPlayed = 0;
             boolean launched = false, flipped = false, up = false, asked = false;
             String watcher = null;
@@ -602,7 +617,8 @@ class BotTest {
                 long now = System.nanoTime();
                 double dt = (now - last) / 1e9;
                 last = now;
-                for (Bot b : bots) b.update(dt);
+                // (they come once the player is at the far table, so that none of them has taken it)
+                if (up) for (Bot b : bots) b.update(dt);
                 PlayerInput in = new PlayerInput();
                 PlayerState st = me.meNow();
                 // the two tables far from the player: a bot has a game at one, the ball launched and flipped at
