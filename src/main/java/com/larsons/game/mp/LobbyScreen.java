@@ -123,7 +123,7 @@ final class LobbyScreen extends Screen {
     private boolean wasSeated;
     /** A menu the command line opened ({@code --open=...}), kept open for its picture. */
     private boolean opened, holdWheel, holdPlayers, holdOrbit, holdCrouch;
-    /** {@code --screen=shooter}: into the looter-shooter's room as soon as it is open. */
+    /** Into the looter-shooter's room as soon as it is open ({@link #goesIn}, {@code --screen=shooter}). */
     private boolean straightIn;
     /** {@code --open=walk} or {@code run}: the player going round in a wide circle (a walk, or a run). */
     private int holdCircle;
@@ -173,6 +173,11 @@ final class LobbyScreen extends Screen {
         String view = arcade.options().view();
         third = view != null ? "third".equals(view) : arcade.lobby().thirdPerson();
         straightIn = "shooter".equals(arcade.options().screen());
+    }
+
+    /** The player has chosen to go into the looter-shooter's room, from its page: they do as soon as it is open. */
+    void goesIn() {
+        straightIn = true;
     }
 
     @Override
@@ -273,8 +278,19 @@ final class LobbyScreen extends Screen {
         Session s = arcade.session();
         if (s == null || !s.joined()) return;
         if (s.inArena()) {
-            // (the host has let the player into the looter-shooter's room: that is what there is to see until they are out)
+            // (the host has let the player into the looter-shooter's room, from wherever they were in the arcade: that is
+            // what there is to see until they are out)
             cabinetPanel = null;
+            jukeboxPanel = null;
+            holdemPanel = null;
+            roulettePanel = null;
+            slotPanel = null;
+            blackjackPanel = null;
+            hockeyPanel = null;
+            cranePanel = null;
+            pinballPanel = null;
+            watching = null;
+            straightIn = false;
             paused = false;
             arcade.show(new ShooterScreen(arcade, this));
             return;
@@ -1439,6 +1455,25 @@ final class LobbyScreen extends Screen {
         PinballPanel.banner(ui, k, ui.width() / 2f, 14 * k, best, playing);
     }
 
+    /** Over the cabinet that leads into the looter-shooter's room, while it does: which one of the row it is, seen from afar. */
+    private void arenaSign(Session s, float w, float h) {
+        Protocol.ArenaState a = s.arena();
+        World.Usable u = a == null || !a.open() || s.world() == null ? null : s.world().usable(a.cabinet());
+        Stage stage = arcade.stage();
+        // (the cabinet stands ahead of where one plays it)
+        double[] seen = u == null ? null : stage.seen(u.x() + Math.sin(u.facing()) * 0.8, u.y() + 2.2, u.z() + Math.cos(u.facing()) * 0.8);
+        float[] at = seen == null ? null : stage.camera.project(seen[0], seen[1], seen[2], w, h);
+        if (at == null || at[2] > 1) return;
+        double dist = Math.hypot(seen[0] - stage.camera.x, seen[2] - stage.camera.z);
+        float shown = (float) Math.max(0.4, Math.min(1, 2.4 - dist / 16));
+        // (how far it is, for it is seen through all that stands before it: the cabinets have rows)
+        String t = "The looter-shooter" + (a.count() > 0 ? "  \u00b7  " + a.count() + " in it" : "") + (dist > 3 ? "  \u00b7  " + Math.round(dist) + " m" : "");
+        float tw = ui.small.width(t) + 26;
+        // (dark enough to be read before the arcade's neon)
+        ui.rounded(at[0] - tw / 2, at[1] - 26, tw, 26, 13, Theme.withAlpha(Theme.SOOT, 0.95f * shown));
+        ui.text(ui.small, t, at[0] - tw / 2 + 13, at[1] - 26 + (26 - ui.small.lineHeight()) / 2, Theme.withAlpha(Theme.TITLE, shown));
+    }
+
     private void hud(Session s, PlayerState me, boolean firstPerson) {
         Input in = ui.input();
         float w = ui.width(), h = ui.height();
@@ -1500,6 +1535,7 @@ final class LobbyScreen extends Screen {
                 }
             }
         }
+        if (!panelOpen()) arenaSign(s, w, h);
         // the middle: a dot to aim with (not over a slot machine's reels), and what can be used
         if (firstPerson && !paused && slotPanel == null && hockeyPanel == null && cranePanel == null
                 && pinballPanel == null) {
@@ -1540,7 +1576,9 @@ final class LobbyScreen extends Screen {
                     default -> "prizes".equals(usable.id()) ? "Shop" : "vending".equals(usable.id()) ? "Get a treat"
                             : "Use";
                 };
-                what = "wardrobe".equals(usable.kind()) ? "" : usable.label();
+                boolean arena = "cabinet".equals(usable.kind()) && opensArena(s, usable.id());
+                what = "wardrobe".equals(usable.kind()) ? "" : arena ? "the looter-shooter" : usable.label();
+                if (arena && s.arena().count() > 0) what += "  \u00b7  " + s.arena().count() + " in it";
                 Protocol.JukeboxState box = "jukebox".equals(usable.kind()) ? s.jukebox() : null;
                 if (box != null && box.waiting() > 0) what += "  ·  " + box.waiting() + " waiting";
                 Session.Cabinet at = "cabinet".equals(usable.kind()) ? s.cabinet(usable.id()) : null;
@@ -1800,13 +1838,13 @@ final class LobbyScreen extends Screen {
         ui.text(ui.tiny, how, cx - ui.tiny.width(how) / 2, cy + r + disc + 16, Theme.HINT);
     }
 
-    /** Esc / Menu: back to the game, the wardrobe, the settings, the host's screen, leaving, quitting. */
+    /** Esc / Menu: back to the game, the wardrobe, the settings, the looter-shooter's page, the host's screen, leaving, quitting. */
     private void pauseMenu(Session s) {
         ui.scrim();
         boolean hosting = arcade.server() != null;
         float w = 380, bh = 46, gap = 10;
         boolean hockey = hockeyPanel != null, crane = cranePanel != null, pinball = pinballPanel != null;
-        int n = (hosting ? 6 : 5) + (hockey ? 1 : 0) + (crane ? 1 : 0) + (pinball ? 1 : 0);
+        int n = (hosting ? 7 : 6) + (hockey ? 1 : 0) + (crane ? 1 : 0) + (pinball ? 1 : 0);
         float h = 96 + n * (bh + gap) + (confirmLeave ? 40 : 0);
         float x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
         ui.panel(x, y, w, h);
@@ -1859,6 +1897,11 @@ final class LobbyScreen extends Screen {
         }
         by += bh + gap;
         if (ui.button("Settings", bx, by, bw, bh)) arcade.settingsMenu().open(null);
+        by += bh + gap;
+        if (ui.button("The looter-shooter", bx, by, bw, bh)) {
+            paused = false;
+            arcade.show(new ShooterPage(arcade, this));
+        }
         by += bh + gap;
         if (hosting) {
             if (ui.button("Host's screen", bx, by, bw, bh)) {

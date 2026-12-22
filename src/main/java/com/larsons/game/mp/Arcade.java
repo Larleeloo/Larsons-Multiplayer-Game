@@ -307,6 +307,7 @@ public final class Arcade implements AutoCloseable, Host {
             }
             case "join" -> show(new JoinScreen(this));
             case "wardrobe" -> show(new WardrobeScreen(this, new LaunchScreen(this)));
+            case "looter" -> show(new ShooterPage(this, new LaunchScreen(this)));
             case "tomb" -> TestRoomScreen.open(this, TestRoomScreen.Place.TOMB, false);
             case "graveyard" -> TestRoomScreen.open(this, TestRoomScreen.Place.GRAVEYARD, false);
             case "speedtest" -> {
@@ -336,15 +337,31 @@ public final class Arcade implements AutoCloseable, Host {
 
     /** So many players the program can run at most. */
     static final int MOST_BOTS = 15;
+    /** How many of them the host has asked for last, and when (0: they are all there, or gone). */
+    private int botsWanted = 7;
+    private long botsAsked;
 
-    /** How many of them there are in the lobby hosted here, or on their way into it. */
-    int bots() {
-        return bots.size();
+    /** The most of them there is room for in the lobby hosted here (or that would be), next to the player. */
+    int mostBots() {
+        return Math.min(MOST_BOTS, (server != null ? server.config().maxPlayers() : lobby.maxPlayers) - 1);
+    }
+
+    /** How many of them there are, or are to be. */
+    int botsWanted() {
+        return server != null && botsAsked == 0 ? bots.size() : Math.min(mostBots(), botsWanted);
+    }
+
+    /** Have {@code n} of them, once the number has stood still for a moment (it is turned past others on the way). */
+    void wantBots(int n) {
+        if (n == botsWanted()) return;
+        botsWanted = n;
+        botsAsked = server == null ? 0 : System.nanoTime();
     }
 
     /** Have {@code n} of them there: more come in, or the last ones go. */
     void bots(int n) {
         if (server == null) return;
+        botsAsked = 0;
         int wanted = Math.max(0, Math.min(MOST_BOTS, n)), coming = 0;
         while (bots.size() > wanted) bots.remove(bots.size() - 1).close();
         // (one after another: a lobby lets only a few in at once from one address)
@@ -410,6 +427,7 @@ public final class Arcade implements AutoCloseable, Host {
                 if (b.over()) b.close();
                 return b.over();
             });
+            if (botsAsked != 0 && System.nanoTime() - botsAsked > 500_000_000L && !in.mouseDown(GLFW_MOUSE_BUTTON_LEFT)) bots(botsWanted);
             for (Bot b : bots) {
                 b.update(dt);
                 if (server != null && b.id() > 0 && b.overridden != botsOverride) {
@@ -564,6 +582,7 @@ public final class Arcade implements AutoCloseable, Host {
         if (server != null) {
             for (Bot b : bots) b.close();
             bots.clear();
+            botsAsked = 0;
             server.close();
             server = null;
             window.setTitle(TITLE);

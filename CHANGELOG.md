@@ -9,6 +9,50 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.18.0
+
+**The looter-shooter moves: a plain gray room to run, dash, slide, climb and
+shoot in, up to sixteen together.**
+
+- **The plain room**, half a kilometre across: a course of stairs, slopes,
+  ledges, gaps, beams, rubble and mud, a house and a tower, and hills with
+  ruins round it. Sprint, jump, dash in the air (five metres, once in each
+  jump), slide out of a sprint, climb whatever you jump at up to 2.2 m, aim,
+  and shove everything near you away. Two gray guns to try, a light one and a
+  heavy one with a scope, against sixty gray monsters that come at you and
+  strike. Nobody is ever out and there is nothing to win yet: guns that wear
+  out, loot and rooms come with the next phases.
+- **As your own character**, in either body and in your own look, a gun in
+  both hands. Hold **O** (D-pad down) to see yourself.
+- **One page for all of it**: **Looter-shooter** on the front screen, and
+  **The looter-shooter** in the lobby's menu, on the host's screen and under
+  Settings > Display. The plain room, the tomb, the graveyard, the speed test
+  and how well they are drawn (Low to Ultra) are all there; the test rooms
+  used to be hard to find.
+- **A switch of the host's** opens the plain room to everyone in the lobby, at
+  cabinet 3 and from that page. While it is off, which it is until the host
+  turns it on, cabinet 3 plays Lucky Draw as before.
+- **Bots**, up to fifteen, for company: they come in after you, find their way
+  round the course and fight. A bot leaves again when a friend finds the lobby
+  full. (They wander about the lobby too, as `--bots` always had them.)
+- **Its own keys and buttons**, laid out for a shooter and listed under
+  Settings > Controls; a key can be one thing in the lobby and another there.
+  An Xbox controller shakes with the shots, the landings and the blows, on
+  Windows; how strongly is under Settings > Gameplay.
+- **A world of its own on the host**, so the lobby runs as smoothly as before.
+  Your own moves show at once, and a shot is judged by what you saw when you
+  fired. Sixteen players and sixty monsters take about 180 kilobits a second
+  for each player.
+- **What moves is as smooth as what stands still**: people, monsters and the
+  gun in your hands no longer have rough edges, in the tomb and the graveyard
+  too.
+- **Stand-in sounds** for shots, hits and moves, made in code like the pinball
+  tables', with a volume of their own.
+- **E works from right up against a cabinet**: standing too close to one, and a
+  little to its side, used to make the hint go away.
+- The zip to share has the plain room in it (it takes no files); the tomb and
+  the graveyard still stay out unless `-Pshooter` puts them in.
+
 ## 0.17.0
 
 **The looter-shooter begins: its tomb and its graveyard, to walk round in,

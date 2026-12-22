@@ -6,8 +6,9 @@ import com.larsons.game.ui.Theme;
 
 /**
  * The launch prompt: host a lobby, connect to a host, or host and play -
- * and the player's look, the settings, quitting - over the arcade seen from
- * its doors, the player's character standing in front.
+ * and the player's look, the settings, what there is of the looter-shooter
+ * so far, quitting - over the arcade seen from its doors, the player's
+ * character standing in front.
  */
 final class LaunchScreen extends Screen {
 
@@ -67,7 +68,8 @@ final class LaunchScreen extends Screen {
         if (ui.button("Your look", x, y, half, 42)) arcade.show(new WardrobeScreen(arcade, this));
         if (ui.button("Settings", x + half + gap, y, half, 42)) arcade.settingsMenu().open(null);
         y += 42 + gap;
-        if (ui.button("Quit", x, y, half, 42)) arcade.quit();
+        if (ui.button("Looter-shooter", x, y, half, 42)) arcade.show(new ShooterPage(arcade, this));
+        if (ui.button("Quit", x + half + gap, y, half, 42)) arcade.quit();
         y += 42 + 22;
         LobbySettings ls = arcade.lobby();
         ui.text(ui.small, "Playing as " + ls.name + (arcade.server() != null

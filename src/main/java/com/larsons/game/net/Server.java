@@ -2777,7 +2777,8 @@ public final class Server implements AutoCloseable {
             Blackjack b = p.table == null ? null : blackjacks.get(p.table);
             Slots m = p.table == null ? null : slots.get(p.table);
             list.add(new PlayerInfo(p.id, p.name, p.pingMs, p.udpOk, (now - p.joined) / 1e9, p.link.bytesIn(),
-                    p.link.bytesOut(), p.account.tokens(), at != null ? at.label() : t != null ? t.label()
+                    p.link.bytesOut(), p.account.tokens(), arena != null && ARENA_CABINET.equals(p.cabinet) ? "the looter-shooter"
+                    : at != null ? at.label() : t != null ? t.label()
                     : w != null ? w.label() : b != null ? b.label() : m != null ? m.label() : null));
         }
         roster = List.copyOf(list);

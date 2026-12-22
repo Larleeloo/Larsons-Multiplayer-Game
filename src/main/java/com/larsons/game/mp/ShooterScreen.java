@@ -75,7 +75,7 @@ final class ShooterScreen extends Screen {
     private double aroundYaw, aroundPitch, aroundIn;
     private static final double AROUND_PITCH = -0.16;
 
-    private boolean paused, chatOpen, sure;
+    private boolean paused, chatOpen;
     private final Field chat = Field.text("", Protocol.MAX_CHAT);
     private final Bvh.Hit hit = new Bvh.Hit();
     private String opened;
@@ -205,7 +205,6 @@ final class ShooterScreen extends Screen {
         if (!Field.anyTyping() && in.pressed(Action.PAUSE)) {
             in.consume(Action.PAUSE);
             paused = !paused;
-            sure = false;
             Sounds.play(SoundKeys.ui(paused ? "pause" : "resume"));
         }
         if (world == null || cast == null) {
@@ -586,7 +585,8 @@ final class ShooterScreen extends Screen {
 
     private void menu(Session s) {
         ui.scrim();
-        float w = 400, bh = 46, gap = 10, h = 96 + 4 * (bh + gap) + (sure ? 26 : 0), x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
+        boolean host = arcade.server() != null;
+        float w = 400, bh = 46, gap = 10, h = 96 + 4 * (bh + gap) + (host ? 48 : 0), x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
         ui.panel(x, y, w, h);
         Neon.centred(ui, ui.large, "The plain room", x + w / 2, y + 18, Theme.TITLE);
         String line = "A first piece of the looter-shooter. It goes on around you.";
@@ -602,6 +602,8 @@ final class ShooterScreen extends Screen {
         if (ui.button("Settings", bx, by, bw, bh)) arcade.settingsMenu().open(null);
         by += bh + gap;
         if (ui.button("Its keys and buttons", bx, by, bw, bh)) arcade.settingsMenu().open(ArcadeSettings.Tab.CONTROLS);
+        by += bh + gap + 2;
+        if (host) ShooterPage.bots(arcade, ui, bx, by, bw);
         if (ui.input().pressed(GLFW_KEY_ESCAPE)) {
             ui.input().consumeKey(GLFW_KEY_ESCAPE);
             paused = false;

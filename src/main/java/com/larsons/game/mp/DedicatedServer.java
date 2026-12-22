@@ -136,6 +136,8 @@ public final class DedicatedServer {
                                                   or when they next join (give Ann 100 0)
                               giveall <tokens> <tickets>
                                                   the same to everyone in the lobby
+                              looter on|off       open the looter-shooter's plain room at cabinet 3 (it is
+                                                  still being made), or close it again
                               stop                close the lobby (quit, exit too)""");
                     case "players", "who", "list" -> {
                         var ps = server.players();
@@ -203,6 +205,10 @@ public final class DedicatedServer {
                         long[] n = parts.length == 2 ? amounts(parts[0], parts[1]) : null;
                         if (n == null) System.out.println("giveall <tokens> <tickets> - a minus takes them back");
                         else give(server, null, n);
+                    }
+                    case "looter" -> {
+                        if (rest.equalsIgnoreCase("on") || rest.equalsIgnoreCase("off")) server.arena(rest.equalsIgnoreCase("on"));
+                        else System.out.println("looter on|off - the looter-shooter is " + (server.arenaWanted() ? "on" : "off"));
                     }
                     case "say" -> server.say(rest);
                     case "kick" -> {

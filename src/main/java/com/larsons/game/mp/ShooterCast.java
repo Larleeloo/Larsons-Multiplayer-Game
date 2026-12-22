@@ -21,6 +21,7 @@ import com.larsons.game.shooter.Trail;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 /**
  * Everybody and everything in the looter-shooter's room but its walls, as {@link Play} has them at this moment: the player's
@@ -66,8 +67,16 @@ final class ShooterCast {
     /** Light that is there for a moment and dies away. */
     private record Spark(double x, double y, double z, double wide, double[] colour, double strong, double lasts, double[] age) {}
 
+    /** The fire at the mouth of somebody's gun, for a moment, and going where the gun goes: along which way, and which of the many shapes it can have. */
+    private record Flame(Fighter by, double dx, double dy, double dz, boolean heavy, boolean own, long shape, double[] age) {
+        double lasts() {
+            return heavy ? 0.075 : 0.042;
+        }
+    }
+
     private final List<Flight> flights = new ArrayList<>();
     private final List<Spark> sparks = new ArrayList<>();
+    private final List<Flame> flames = new ArrayList<>();
 
     private static final class Flash {
         final Lamp lamp = new Lamp();
@@ -347,17 +356,24 @@ final class ShooterCast {
         for (Bolt b : play.bolts()) {
             if (!b.flies(now)) continue;
             double x = b.x(now), y = b.y(now), z = b.z(now), beat = 0.85 + 0.15 * Math.sin(time * 23 + b.number);
-            scene.streaks.ball(x, y, z, 0.30, BOLT[0] * 2.2 * beat, BOLT[1] * 2.2 * beat, BOLT[2] * 2.2 * beat);
-            scene.streaks.ball(x, y, z, 0.13, 5 * beat, 7 * beat, 9 * beat);
-            double back = Math.min(1.1, (now - b.start) * Motion.TICK * Bolt.SPEED) / Bolt.SPEED;
-            scene.streaks.line(x - b.vx * back, y - b.vy * back, z - b.vz * back, x, y, z, 0.07, BOLT[0] * 1.6, BOLT[1] * 1.6, BOLT[2] * 1.6);
+            double back = Math.min(1.1, (now - b.start) * Motion.TICK * Bolt.SPEED) / Bolt.SPEED, bx = x - b.vx * back, by = y - b.vy * back, bz = z - b.vz * back;
+            // (the nearer it comes to the eye the fainter: one that strikes home must not fill the picture with light)
+            double k = beat * faint(far(x, y, z)), l = 1.6 * faint(Math.min(far(x, y, z), Math.min(far(bx, by, bz), far((x + bx) / 2, (y + by) / 2, (z + bz) / 2))));
+            scene.streaks.ball(x, y, z, 0.30, BOLT[0] * 2.2 * k, BOLT[1] * 2.2 * k, BOLT[2] * 2.2 * k);
+            scene.streaks.ball(x, y, z, 0.13, 5 * k, 7 * k, 9 * k);
+            scene.streaks.line(bx, by, bz, x, y, z, 0.07, BOLT[0] * l, BOLT[1] * l, BOLT[2] * l);
             if (lit < GLOWS && far(x, y, z) < LIT) {
-                Lamp l = glows[lit++].set(x, y, z, new float[]{(float) BOLT[0], (float) BOLT[1], (float) BOLT[2]}, 26 * beat);
-                l.shadow = false;
-                if (!scene.lamps.contains(l)) scene.lamps.add(l);
+                Lamp lamp = glows[lit++].set(x, y, z, new float[]{(float) BOLT[0], (float) BOLT[1], (float) BOLT[2]}, 26 * beat);
+                lamp.shadow = false;
+                if (!scene.lamps.contains(lamp)) scene.lamps.add(lamp);
             }
         }
         for (int i = lit; i < GLOWS; i++) scene.lamps.remove(glows[i]);
+    }
+
+    /** How much is left of a bolt's light so many metres from the eye. */
+    private static double faint(double metres) {
+        return Math.clamp((metres - 0.5) / 2.5, 0.0, 1.0);
     }
 
     private void spark(double x, double y, double z, double wide, double[] colour, double strong, double lasts, double[] age) {
@@ -389,10 +405,40 @@ final class ShooterCast {
             s.age[0] += dt;
             if (s.age[0] >= s.lasts) sparks.remove(i);
         }
+        for (int i = flames.size() - 1; i >= 0; i--) {
+            Flame f = flames.get(i);
+            if (f.age[0] < f.lasts()) flame(f);
+            f.age[0] += dt;
+            if (f.age[0] >= f.lasts()) flames.remove(i);
+        }
         for (Flash f : flashes) {
             if (f.left <= 0) continue;
             f.left -= dt;
             if (f.left <= 0) scene.lamps.remove(f.lamp);
+        }
+    }
+
+    /** A small bright heart, a glow round it and a few tongues of fire ahead, no two alike. */
+    private void flame(Flame f) {
+        double[] m = f.by.muzzle(), c = f.heavy ? HEAVY : LIGHT;
+        // (one's own is at the end of one's arm: smaller, so as not to hide what one shoots at)
+        double k = 1 - 0.6 * f.age[0] / f.lasts(), size = (f.heavy ? 1.6 : 1) * (f.own ? 0.62 : 1);
+        scene.streaks.ball(m[0], m[1], m[2], 0.060 * size, c[0] * 5 * k, c[1] * 5 * k, c[2] * 5 * k);
+        scene.streaks.ball(m[0], m[1], m[2], 0.17 * size, c[0] * 0.40 * k, c[1] * 0.40 * k, c[2] * 0.40 * k);
+        // two ways square to the barrel
+        double l = Math.hypot(f.dx, f.dz), ux = l < 1e-6 ? 1 : f.dz / l, uz = l < 1e-6 ? 0 : -f.dx / l;
+        double vx = -uz * f.dy, vy = uz * f.dx - ux * f.dz, vz = ux * f.dy;
+        Random r = new Random(f.shape);
+        int n = f.heavy ? 7 : 5;
+        double first = r.nextDouble();
+        for (int i = 0; i < n; i++) {
+            double a = (first + (i + 0.5 * r.nextDouble()) / n) * 2 * Math.PI, out = 0.25 + 0.65 * r.nextDouble(), far = (0.12 + 0.15 * r.nextDouble()) * size;
+            double x = f.dx + (ux * Math.cos(a) + vx * Math.sin(a)) * out, y = f.dy + vy * Math.sin(a) * out, z = f.dz + (uz * Math.cos(a) + vz * Math.sin(a)) * out;
+            // (thick at the barrel and thin at the end)
+            for (double t = 1; t > 0.3; t -= 0.3) {
+                double w = (0.004 + 0.016 * (1 - t)) * size, b = (0.9 + 0.8 * (1 - t)) * k;
+                scene.streaks.line(m[0], m[1], m[2], m[0] + x * far * t, m[1] + y * far * t, m[2] + z * far * t, w, c[0] * b, c[1] * b, c[2] * b);
+            }
         }
     }
 
@@ -431,13 +477,8 @@ final class ShooterCast {
             if (flights.size() < 120) flights.add(new Flight(from[0], from[1], from[2], dx / l, dy / l, dz / l, Math.min(l, 260), heavy, new double[1]));
         }
         double[] c = heavy ? HEAVY : LIGHT;
-        // (one's own flash is at the end of one's arm: smaller, so as not to hide what one shoots at)
         boolean own = f == me;
-        double big = (heavy ? 1.7 : 1) * (own ? 0.5 : 1);
-        if (!own || !scoped) {
-            spark(from[0], from[1], from[2], 0.10 * big, c, 6, 0.035, new double[1]);
-            spark(from[0], from[1], from[2], 0.22 * big, c, 0.5, 0.05, new double[1]);
-        }
+        if ((!own || !scoped) && flames.size() < 40) flames.add(new Flame(f, e.dx(), e.dy(), e.dz(), heavy, own, (long) (Math.random() * 1e9), new double[1]));
         if (far(from[0], from[1], from[2]) < LIT) light(from[0] + e.dx() * 0.25, from[1] + 0.06, from[2] + e.dz() * 0.25, c, (heavy ? 110 : 60) * (own ? scoped ? 0.1 : 0.45 : 1));
         if (e.monster() >= 0) {
             for (int i = 0; i < 4; i++) spark(tx + (Math.random() - 0.5) * 0.18, ty + (Math.random() - 0.5) * 0.18, tz + (Math.random() - 0.5) * 0.18, 0.05 + 0.05 * Math.random(), CHIPS, 3, 0.12, new double[1]);
