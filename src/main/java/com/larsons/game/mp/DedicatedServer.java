@@ -136,7 +136,7 @@ public final class DedicatedServer {
                                                   or when they next join (give Ann 100 0)
                               giveall <tokens> <tickets>
                                                   the same to everyone in the lobby
-                              looter on|off       open the looter-shooter's plain room at cabinet 3 (it is
+                              looter on|off       open the looter-shooter at cabinet 3 (it is
                                                   still being made), or close it again
                               stop                close the lobby (quit, exit too)""");
                     case "players", "who", "list" -> {

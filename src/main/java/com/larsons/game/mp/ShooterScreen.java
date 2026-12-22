@@ -208,7 +208,7 @@ final class ShooterScreen extends Screen {
         try {
             if (making == null) making = paint(ShooterProps::new);
             Site here = play.place.site();
-            Set<Site> wanted = new HashSet<>(Set.of(here, Site.GATEHOUSE));
+            Set<Site> wanted = new HashSet<>(List.of(here, Site.GATEHOUSE));
             see(here);
             for (Door d : play.doors()) {
                 wanted.add(d.to());
@@ -606,6 +606,7 @@ final class ShooterScreen extends Screen {
         }
         if (b.gun != was.gun) cast.hear("change", b.x, y, b.z, 0.6);
         if (b.reload > 0 && was.reload == 0) cast.hear("reload", b.x, y + 0.6, b.z, 0.6);
+        if (b.reload == 0 && was.reload > 0 && b.gun == was.gun && b.loaded[b.gun] > was.loaded[b.gun]) cast.hear("loaded", b.x, y + 0.6, b.z, 0.6);
         if (!b.ground && was.ground && b.vy > 2 && b.climb == 0) Sounds.play(SoundKeys.player(body, "jump"), 0.35);
         if (b.ground && !was.ground && was.vy < -3 && was.climb == 0) {
             double hard = Math.min(1, -was.vy / 11);

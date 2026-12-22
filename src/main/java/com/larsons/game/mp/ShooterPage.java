@@ -24,15 +24,15 @@ import java.util.concurrent.CompletableFuture;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
 
 /**
- * Everything there is of the looter-shooter so far, on one page, while it is still being made: its plain room, opened with
- * the host's switch and with as many bots in it as wanted, the first two rooms of its pictures to walk round in, the speed
- * test, and how well all of it is drawn. The launch screen, the lobby's pause menu, the host's screen and the settings lead
- * here.
+ * Everything there is of the looter-shooter so far, on one page, while it is still being made: the game itself in gray
+ * shapes, opened with the host's switch and with as many bots in it as wanted, the first two rooms of its pictures to walk
+ * round in, the speed test, and how well all of it is drawn. The launch screen, the lobby's pause menu, the host's screen
+ * and the settings lead here.
  */
 final class ShooterPage extends Screen {
 
     /** The pictures on its cards, by file name. */
-    private static final List<String> PICTURES = List.of("plain", "tomb", "graveyard");
+    private static final List<String> PICTURES = List.of("run", "tomb", "graveyard");
     private static final float[] PLAIN = {1, 1, 1, 1}, DIM = {0.86f, 0.86f, 0.86f, 1}, OFF = {0.32f, 0.32f, 0.34f, 1};
 
     private final Screen back;
@@ -40,7 +40,7 @@ final class ShooterPage extends Screen {
     private final boolean rooms;
     private final Map<String, Texture> pictures = new HashMap<>();
     private CompletableFuture<Map<String, BufferedImage>> coming;
-    /** This page opened the lobby, only to go into the room: it closes again if the player does not. */
+    /** This page opened the lobby, only to go into the game: it closes again if the player does not. */
     private boolean opened;
     private String problem;
 
@@ -90,7 +90,7 @@ final class ShooterPage extends Screen {
 
     // ------------------------------------------------------------------ going in
 
-    /** Into the plain room: from a lobby straight away, else into one opened here for it. */
+    /** Into the game: from a lobby straight away, else into one opened here for it. */
     private void goIn() {
         Server s = arcade.server();
         if (s != null) s.arena(true);
@@ -142,7 +142,7 @@ final class ShooterPage extends Screen {
         float cx = x + 26, cw = w - 52, cy = y + 16;
         cy += Neon.heading(ui, "The looter-shooter", "The new game for cabinet 3, still being made. This is what there is of it to try so far.", cx, cy, cw) + 6;
         float foot = y + h - 62, gap = 16, lw = (cw - gap) * 0.60f, rw = cw - gap - lw, rx = cx + lw + gap, high = foot - 14 - cy;
-        plainRoom(cx, cy, lw, high);
+        game(cx, cy, lw, high);
 
         float speed = 44, each = (high - speed - 2 * gap) / 2;
         String none = "Not in this copy of the game";
@@ -164,8 +164,8 @@ final class ShooterPage extends Screen {
         ui.end();
     }
 
-    /** The plain room: what it is, whether it is open, the way in, the host's switch and the bots. */
-    private void plainRoom(float x, float y, float w, float h) {
+    /** The game: what it is, whether it is open, the way in, the host's switch and the bots. */
+    private void game(float x, float y, float w, float h) {
         Session s = arcade.session();
         Server server = arcade.server();
         boolean in = inLobby(), host = server != null;
@@ -174,13 +174,13 @@ final class ShooterPage extends Screen {
         int inside = a == null ? 0 : a.count();
 
         float below = host || !in ? 158 : 112, ph = h - below;
-        String state = !in && !host ? "" : opening ? "Opening..." : open ? "Open" + (inside > 0 ? "  \u00b7  " + inside + " in it" : "  \u00b7  nobody in it yet")
+        String state = !in && !host ? "" : opening ? "Opening..." : open ? inside == 0 ? "Open  \u00b7  nobody in it yet" : inside + " in it" + (a.playing() > 0 ? "  \u00b7  room " + a.room() : "  \u00b7  in the gatehouse")
                 : host ? "Closed: cabinet 3 plays Lucky Draw" : "Closed: only the host can open it";
         ui.rect(x, y, w, h, Theme.withAlpha(Theme.SOOT, 0.55f));
-        picture("plain", x, y, w, ph, PLAIN);
+        picture("run", x, y, w, ph, PLAIN);
         shade(x, y, w, ph, 96);
-        ui.textShadowed(ui.large, "The plain room", x + 16, y + ph - 62, Theme.TITLE);
-        ui.text(ui.small, Neon.fit(ui, "Run, jump, dash, slide, climb and shoot gray monsters, up to 16 of you", w - 32), x + 17, y + ph - 28, Theme.HINT);
+        ui.textShadowed(ui.large, "A first run, in gray shapes", x + 16, y + ph - 62, Theme.TITLE);
+        ui.text(ui.small, Neon.fit(ui, "Clear a room, choose a door, and send home what you want to keep. Alone, or up to 16 of you", w - 32), x + 17, y + ph - 28, Theme.HINT);
         if (!state.isEmpty()) {
             float sw = ui.small.width(state) + 34;
             ui.rounded(x + w - sw - 12, y + 12, sw, 26, 13, Theme.withAlpha(Theme.SOOT, 0.78f));
@@ -210,7 +210,7 @@ final class ShooterPage extends Screen {
             by += 38;
         }
         String note = problem != null ? problem : !in && !host ? "This opens a lobby on your computer, as Host and play does, and you sign in to it. Friends can join you there."
-                : host ? "The switch is yours alone. Friends go in at cabinet 3, or from this page." : open ? "Or play at cabinet 3 in the arcade: it leads in there while this is open." : "Ask your host: the switch is on their own page like this one.";
+                : host ? "The switch is yours alone. Friends go in at cabinet 3, or from this page." : open ? "Or play at cabinet 3 in the arcade: it leads in there while this is open. In the middle of a run you join at the next door." : "Ask your host: the switch is on their own page like this one.";
         ui.paragraph(ui.small, note, bx, by, bw, problem != null ? Theme.WARNING : Theme.ITEM_DISABLED);
     }
 

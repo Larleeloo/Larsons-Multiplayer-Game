@@ -166,7 +166,7 @@ final class Bot implements AutoCloseable {
     /** The table as its own inputs since the host's word have moved it (as a player's own game has it). */
     private final Pinball pinSeen = new Pinball();
     /**
-     * In the looter-shooter's room: how it plays there, and when it was last moved on (by the true time: 0, not yet);
+     * In the looter-shooter: how it plays there, and when it was last moved on (by the true time: 0, not yet);
      * when it goes in after a real player, and when it leaves after the last of them.
      */
     private Wits wits;
@@ -259,23 +259,23 @@ final class Bot implements AutoCloseable {
         return session != null && session.ended() != null;
     }
 
-    // ------------------------------------------------------------------ the looter-shooter's room
+    // ------------------------------------------------------------------ the looter-shooter
 
-    /** Whether somebody real is in it. */
-    private boolean realInArena() {
+    /** The place in it of the first who is real; -1: there is nobody. */
+    private int realInArena() {
         Protocol.ArenaState a = session.arena();
-        if (a == null || !a.open()) return false;
-        for (int id : a.in()) {
-            Session.Person p = id == 0 ? null : session.person(id);
-            if (p != null && !BOTS.contains(p.name)) return true;
+        if (a == null || !a.open()) return -1;
+        for (int i = 0; i < a.in().length; i++) {
+            Session.Person p = a.in()[i] == 0 ? null : session.person(a.in()[i]);
+            if (p != null && !BOTS.contains(p.name)) return i;
         }
-        return false;
+        return -1;
     }
 
     /** With somebody real in there, and nothing else to do: in after them, a moment later. True as it goes. */
     private boolean goesIn(double dt) {
         if (cabinet != null || pokerTable != null || wheelTable != null || blackjackTable != null || slotMachine != null || hockeyTable != null
-                || claw != null || pinTable != null || !realInArena()) {
+                || claw != null || pinTable != null || realInArena() < 0) {
             goesIn = -1;
             return false;
         }
@@ -288,9 +288,10 @@ final class Bot implements AutoCloseable {
         return true;
     }
 
-    /** Play in there. */
+    /** Play in there, room after room: with whoever is real, and to the door they choose. */
     private void shooter(double dt) {
-        goesOut = realInArena() ? 2 + random.nextDouble() * 3 : goesOut - dt;
+        int real = realInArena();
+        goesOut = real >= 0 ? 2 + random.nextDouble() * 3 : goesOut - dt;
         if (goesOut <= 0) {
             session.getUp();
             goesOut = 3;
@@ -302,6 +303,7 @@ final class Bot implements AutoCloseable {
             return;
         }
         if (wits == null) wits = new Wits(number + 1);
+        wits.follow(real);
         long t = System.nanoTime();
         double gone = moved == 0 ? dt : Math.min(0.25, (t - moved) / 1e9);
         moved = t;

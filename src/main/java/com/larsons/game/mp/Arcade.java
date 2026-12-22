@@ -113,7 +113,7 @@ public final class Arcade implements AutoCloseable, Host {
     /**
      * What the command line asks for (mostly for trying things out and taking
      * the README's pictures): {@code --screen=launch|host|join|lobby|wardrobe|shooter|tomb|graveyard|speedtest}
-     * (shooter: a lobby with the looter-shooter's plain room open, and straight into it; the last three: its test
+     * (shooter: a lobby with the looter-shooter open, and straight into it; the last three: its test
      * rooms, and their speed test begun at once),
      * {@code --port=7777}, {@code --look=<appearance>}, {@code --name=...},
      * {@code --view=first|third}, {@code --camera=x,y,z,yaw,pitch} (degrees:

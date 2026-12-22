@@ -36,7 +36,7 @@ public final class Run {
     public static final int SEND_GUN = 0, SEND_AMMO = 1, SEND_COINS = 2, SEND_ALL = 3, TAKE_GUN = 4, TAKE_AMMO = 5;
     /** So much ammo goes at a time; and from how far away one can ask, metres. */
     public static final int AMMO_STEP = 100;
-    public static final double CHEST_REACH = 3;
+    public static final double CHEST_REACH = 3.5;
 
     /** The way to a player: the packets of the room they are in, and what must not get lost. Called on the run's thread. */
     public interface Guest extends Arena.Line {

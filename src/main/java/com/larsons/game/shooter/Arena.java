@@ -224,6 +224,8 @@ public final class Arena {
         double[] at = room.starts.get(came++ % room.starts.size());
         s.body.hands(h.hands).stand(at[0], at[1], at[2], at[3]);
         s.before.set(s.body);
+        // (until something comes from them they look the way they were put)
+        s.last.yaw = s.body.yaw;
         s.seen = tick * Trail.TICK;
         s.gunsChanged = tick + EVERY;
         s.statChanged = tick;

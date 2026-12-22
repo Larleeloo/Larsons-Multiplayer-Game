@@ -135,6 +135,7 @@ public final class Play {
      * only for a moment is to be asked for until there was one.
      */
     public int update(double dt, double clockNow, Keys want) {
+        boolean knew = started;
         for (Arrived a; (a = arrived.poll()) != null; ) {
             try {
                 take(new Wire.Reader(a.data), a.at * Motion.RATE);
@@ -152,6 +153,8 @@ public final class Play {
             }
             return 0;
         }
+        // (whoever asks for something is first shown where they stand and which way they look)
+        if (!knew) return 0;
         part += dt * Motion.RATE * pace;
         int n = 0;
         while (part >= 1 && n < AT_ONCE) {

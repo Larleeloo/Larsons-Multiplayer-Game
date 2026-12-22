@@ -400,7 +400,7 @@ public final class WorldRenderer implements AutoCloseable {
         float[] planes = planes(matrix);
         begin();
         for (Shapes.Part p : s.parts) {
-            if (p.surface.clear() || overhead && p.surface.sways) continue;
+            if (p.surface.clear() || !p.surface.casts || overhead && p.surface.sways) continue;
             for (Shapes.Chunk c : p.chunks) if (near(c, at, reach) && sees(planes, c)) add(c, 0);
         }
         flush();

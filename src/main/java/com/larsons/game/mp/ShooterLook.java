@@ -29,7 +29,7 @@ final class ShooterLook {
     private static final List<Double> MOON = List.of(0.50, 0.66, -0.56), MOONLIGHT = List.of(0.56, 0.72, 1.0);
     /** A lamp's colour, and how many watts one of middling brightness has, under a roof and under the sky. */
     static final double[] WARM = {1.0, 0.60, 0.28}, COOL = {0.42, 0.72, 1.0};
-    private static final double INSIDE = 105, OUTSIDE = 125;
+    private static final double INSIDE = 105, OUTSIDE = 115;
     /** So much fog a metre in a foul room that 24 metres off next to nothing is left to see: as far as the monsters see in it, too. */
     private static final double FOUL = 0.105;
 
@@ -45,7 +45,7 @@ final class ShooterLook {
                 "wood", map("colour", List.of(0.31, 0.205, 0.12), "rough", 0.65, "ruled", 0.35, "hit", "wood"),
                 "rubble", map("colour", List.of(0.24, 0.24, 0.245), "rough", 0.9, "ruled", 0.12),
                 "roof", map("colour", List.of(0.21, 0.215, 0.225), "rough", 0.9, "ruled", 0.25),
-                "frame", map("colour", List.of(0.05, 0.05, 0.055), "rough", 0.5),
+                "frame", map("colour", List.of(0.05, 0.05, 0.055), "rough", 0.5, "casts", false),
                 "warm", bulb(WARM), "cool", bulb(COOL));
         List<Object> lamps = new ArrayList<>();
         for (Layout.Lamp l : room.lamps) {
@@ -79,7 +79,7 @@ final class ShooterLook {
     }
 
     private static Map<String, Object> bulb(double[] c) {
-        return map("colour", List.of(0.0, 0.0, 0.0), "rough", 1.0, "glow", List.of(c[0], c[1], c[2], 9.0));
+        return map("colour", List.of(0.0, 0.0, 0.0), "rough", 1.0, "glow", List.of(c[0], c[1], c[2], 9.0), "casts", false);
     }
 
     /** A map of these: a name and what belongs to it, one after the other. */
