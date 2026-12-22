@@ -41,6 +41,21 @@ public abstract class Screen {
         return false;
     }
 
+    /** Whether it shows what it is there for: while it is still loading, {@code --frames} does not count. */
+    public boolean ready() {
+        return true;
+    }
+
+    /** Whether the arcade's own songs and the jukebox are silent here. */
+    public boolean quiet() {
+        return false;
+    }
+
+    /** What the performance numbers say of its 3D, a line each; null: it is the arcade's own, drawn by the {@link Stage}. */
+    public java.util.List<String> perf() {
+        return null;
+    }
+
     /** How far above the window's foot the toasts sit. */
     public float toastLift() {
         return 84;

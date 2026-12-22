@@ -28,8 +28,7 @@ final class Shadows implements AutoCloseable {
     final int size;
     final int texture;
     private final int fbo;
-    /** What is still free: x, y, width, height. */
-    private final List<int[]> free = new ArrayList<>();
+    private final Tiles free;
     /** Each block given out: x, y of its first tile and a tile's width, in texture units; how many texels that is (below 0: it is one tile). */
     private final List<float[]> boxes = new ArrayList<>();
     /** The blocks given back. */
@@ -37,6 +36,7 @@ final class Shadows implements AutoCloseable {
 
     Shadows(int size) {
         this.size = size;
+        free = new Tiles(size);
         texture = glGenTextures();
         glBindTexture(GL_TEXTURE_2D, texture);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, size, size, 0, GL_DEPTH_COMPONENT, GL_FLOAT, 0L);
@@ -61,39 +61,13 @@ final class Shadows implements AutoCloseable {
     /** Give everything back: another room. */
     void clear() {
         free.clear();
-        free.add(new int[]{0, 0, size, size});
         boxes.clear();
         spare.clear();
     }
 
     /** A free corner {@code w} by {@code h}: its place, or null when there is no room left. */
     int[] take(int w, int h) {
-        int best = -1;
-        long least = Long.MAX_VALUE;
-        for (int i = 0; i < free.size(); i++) {
-            int[] f = free.get(i);
-            if (f[2] < w || f[3] < h) continue;
-            long waste = Math.min(f[2] - w, f[3] - h) * 65536L + Math.max(f[2] - w, f[3] - h);
-            if (waste < least) {
-                least = waste;
-                best = i;
-            }
-        }
-        if (best < 0) return null;
-        int[] f = free.remove(best);
-        // what is left of it, cut so that the larger piece stays whole
-        if (f[2] - w > f[3] - h) {
-            put(f[0] + w, f[1], f[2] - w, f[3]);
-            put(f[0], f[1] + h, w, f[3] - h);
-        } else {
-            put(f[0], f[1] + h, f[2], f[3] - h);
-            put(f[0] + w, f[1], f[2] - w, h);
-        }
-        return new int[]{f[0], f[1]};
-    }
-
-    private void put(int x, int y, int w, int h) {
-        if (w > 0 && h > 0) free.add(new int[]{x, y, w, h});
+        return free.take(w, h);
     }
 
     /** A block of six tiles for a lamp, each {@code tile} texels wide (smaller if that is all there is): its number, or -1. */

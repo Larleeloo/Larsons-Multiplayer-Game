@@ -318,6 +318,18 @@ tasks.register<Zip>("shareZip") {
     }
 }
 
+// The looter-shooter's rooms carry their soft light in a file beside them; after a room has changed:
+//   ./gradlew roomLight [-Proom=tomb]
+tasks.register<JavaExec>("roomLight") {
+    group = "application"
+    description = "Works out the soft light of the looter-shooter's rooms (assets/shooter/rooms/*.light)."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass = "com.larsons.game.tools.RoomLightTool"
+    workingDir = projectDir
+    args = listOf("assets/shooter") + ((project.findProperty("room") as String?) ?: "").split(" ").filter { it.isNotBlank() }
+    jvmArgs("-Djava.awt.headless=true", "-Xmx6g")
+}
+
 // Look at a model (a check on what Blender exported): ./gradlew modelView -Pglb=<file.glb> [-Pargs="clip=... shot=..."]
 tasks.register<JavaExec>("modelView") {
     group = "application"

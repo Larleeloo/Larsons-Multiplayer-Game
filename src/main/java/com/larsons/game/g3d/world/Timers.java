@@ -18,7 +18,8 @@ final class Timers implements AutoCloseable {
     private static final class Part {
         final int[] query = new int[LATE];
         final boolean[] asked = new boolean[LATE];
-        double ms = -1;
+        double ms = -1, sum;
+        int counted;
     }
 
     private final Map<String, Part> parts = new LinkedHashMap<>();
@@ -37,6 +38,8 @@ final class Timers implements AutoCloseable {
         if (p.asked[i] && glGetQueryObjecti(p.query[i], GL_QUERY_RESULT_AVAILABLE) != 0) {
             double ms = glGetQueryObjecti64(p.query[i], GL_QUERY_RESULT) / 1e6;
             p.ms = p.ms < 0 ? ms : p.ms * 0.9 + ms * 0.1;
+            p.sum += ms;
+            p.counted++;
         }
         glBeginQuery(GL_TIME_ELAPSED, p.query[i]);
         p.asked[i] = true;
@@ -58,6 +61,23 @@ final class Timers implements AutoCloseable {
         List<Map.Entry<String, Double>> out = new ArrayList<>();
         parts.forEach((k, p) -> {
             if (p.ms >= 0) out.add(Map.entry(k, p.ms));
+        });
+        return out;
+    }
+
+    /** Forget what has been counted for {@link #means}. */
+    void restart() {
+        for (Part p : parts.values()) {
+            p.sum = 0;
+            p.counted = 0;
+        }
+    }
+
+    /** Each part and the mean of its milliseconds since {@link #restart}. */
+    List<Map.Entry<String, Double>> means() {
+        List<Map.Entry<String, Double>> out = new ArrayList<>();
+        parts.forEach((k, p) -> {
+            if (p.counted > 0) out.add(Map.entry(k, p.sum / p.counted));
         });
         return out;
     }

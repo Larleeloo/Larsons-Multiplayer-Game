@@ -108,6 +108,10 @@ public final class RoomFile {
     /** Where the target picture was taken from, what it looks at, and how wide it sees (degrees, side to side). */
     public final float[] stand, look;
     public final float across;
+    /** The floor that can be walked on lies between these: least x and z, most x and z (null: wherever there is any). */
+    public final float[] walk;
+    /** A way through the room for the camera ({@link Tour}): where it is and what it looks at, six numbers a stop. */
+    public final List<float[]> tour = new ArrayList<>();
     /** Everything else that was written, for who wants it. */
     public final Map<String, Object> json;
 
@@ -133,6 +137,13 @@ public final class RoomFile {
         stand = Surface.three(s == null ? null : s.get("at"), 0, 1.65f, 0);
         look = Surface.three(s == null ? null : s.get("look"), 0, 1.65f, 5);
         across = s == null ? 80 : Surface.num(s, "across", 80);
+        walk = numbers(j.get("walk"), 4);
+        if (j.get("tour") instanceof List<?> l) {
+            for (Object o : l) {
+                float[] stop = numbers(o, 6);
+                if (stop != null) tour.add(stop);
+            }
+        }
         Map<String, Object> f = Json.obj(j, "fog");
         fog = f == null ? new Fog(0, 0, 1, new float[3], 0, 0, 0, 1e9f, 1, 40) : new Fog(Surface.num(f, "thick", 0),
                 Surface.num(f, "low", 0), Surface.num(f, "top", 1), Surface.three(f.get("colour"), 0, 0, 0),
@@ -154,12 +165,7 @@ public final class RoomFile {
         rain = Surface.num(j, "rain", 0);
         for (Map<String, Object> l : list(j, "lamps")) lamps.add(lamp(l));
         for (Map<String, Object> l : list(j, "things")) {
-            float[] turn = null;
-            if (l.get("turn") instanceof List<?> t && t.size() == 9) {
-                turn = new float[9];
-                for (int i = 0; i < 9; i++) turn[i] = ((Number) t.get(i)).floatValue();
-            }
-            things.add(new Stands(Json.str(l, "thing", ""), Surface.three(l.get("at"), 0, 0, 0), turn, Json.bool(l, "floats", false),
+            things.add(new Stands(Json.str(l, "thing", ""), Surface.three(l.get("at"), 0, 0, 0), numbers(l.get("turn"), 9), Json.bool(l, "floats", false),
                     Json.bool(l, "drifts", false), Json.obj(l, "lamp") == null ? null : lamp(Json.obj(l, "lamp"))));
         }
         for (Map<String, Object> l : list(j, "flames")) {
@@ -176,6 +182,17 @@ public final class RoomFile {
         float[] at = Surface.three(l.get("at"), 0, 0, 0);
         return new Lamp(at[0], at[1], at[2], Surface.three(l.get("colour"), 1, 1, 1), Surface.num(l, "watts", 0),
                 Json.str(l, "kind", "lamp"), Surface.num(l, "size", 0), l.get("to") == null ? null : Surface.three(l.get("to"), 0, 0, 0));
+    }
+
+    /** {@code o} as {@code n} numbers, or null when that is not what it is. */
+    private static float[] numbers(Object o, int n) {
+        if (!(o instanceof List<?> l) || l.size() != n) return null;
+        float[] out = new float[n];
+        for (int i = 0; i < n; i++) {
+            if (!(l.get(i) instanceof Number a)) return null;
+            out[i] = a.floatValue();
+        }
+        return out;
     }
 
     @SuppressWarnings("unchecked")

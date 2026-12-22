@@ -18,6 +18,7 @@ public final class Textures implements AutoCloseable {
     final Quality quality;
     private final boolean pack;
     private final Map<String, CompletableFuture<Pictures>> all = new LinkedHashMap<>();
+    private boolean closed;
 
     /** Out of {@code folder}, as finely as {@code q} has them (the window's thread: it asks the card what it can read). */
     public Textures(Path folder, Quality q) {
@@ -32,6 +33,7 @@ public final class Textures implements AutoCloseable {
 
     /** Start reading {@code key} unless it is here already (any thread). */
     synchronized CompletableFuture<Pictures> want(String key) {
+        if (closed) throw new IllegalStateException("the textures have been put away");
         return all.computeIfAbsent(key, k -> CompletableFuture.supplyAsync(() -> {
             try {
                 return Pictures.read(folder, k, quality.halvings, pack);
@@ -67,6 +69,11 @@ public final class Textures implements AutoCloseable {
         }
     }
 
+    /** How much of what is wanted has been read, 0 to 1. */
+    public synchronized double progress() {
+        return all.isEmpty() ? 0 : all.values().stream().filter(CompletableFuture::isDone).count() / (double) all.size();
+    }
+
     /** Whether all that is wanted has been read, so that {@link #upload} need not wait. */
     public synchronized boolean ready() {
         return all.values().stream().allMatch(CompletableFuture::isDone);
@@ -77,6 +84,16 @@ public final class Textures implements AutoCloseable {
         for (CompletableFuture<Pictures> p : all.values()) if (p.isDone() && !p.isCompletedExceptionally()) p.join().upload(quality.slant);
     }
 
+    /** Whether what was read is fine enough for {@code q}. */
+    public boolean serves(Quality q) {
+        return quality.halvings <= q.halvings;
+    }
+
+    /** From now on show what is on the card as finely as {@code q} does ({@link #serves} it, that is; the window's thread). */
+    public synchronized void show(Quality q) {
+        for (CompletableFuture<Pictures> p : all.values()) if (p.isDone() && !p.isCompletedExceptionally()) p.join().show(q.halvings - quality.halvings, q.slant);
+    }
+
     /** What it all takes on the card, bytes. */
     public synchronized long bytes() {
         long n = 0;
@@ -84,14 +101,14 @@ public final class Textures implements AutoCloseable {
         return n;
     }
 
+    /** Off the card with it all (the window's thread); what is still being read is let go of as soon as it has been. */
     @Override
     public synchronized void close() {
+        closed = true;
         for (CompletableFuture<Pictures> p : all.values()) {
-            try {
-                p.join().close();
-            } catch (CompletionException e) {
-                // it never was
-            }
+            p.whenComplete((read, e) -> {
+                if (read != null) read.close();
+            });
         }
         all.clear();
     }

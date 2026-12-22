@@ -5,6 +5,7 @@ import com.larsons.game.audio.SoundKeys;
 import com.larsons.game.audio.Sounds;
 import com.larsons.game.core.FramePacer;
 import com.larsons.game.core.Settings;
+import com.larsons.game.g3d.world.Quality;
 import com.larsons.game.gfx.Window;
 import com.larsons.game.input.Action;
 import com.larsons.game.scene.ControlsPanel;
@@ -232,6 +233,26 @@ public final class ArcadeSettings {
         }
         y += 42;
         y += Neon.note(ui, "The glow round the neon signs, the screens and the lamps.", x, y, w) + 14;
+
+        Neon.label(ui, "Looter-shooter", x, y, 34);
+        Quality[] qs = Quality.values();
+        String[] names = new String[qs.length];
+        for (int i = 0; i < qs.length; i++) names[i] = qs[i].label;
+        int q = choices(ui, names, arcade.worldQuality().ordinal(), c, y, 100);
+        if (q >= 0) ls.worldQuality = qs[q].name().toLowerCase(Locale.ROOT);
+        y += 42;
+        y += Neon.note(ui, "How well the new game's rooms are drawn; it is still being made. High is what they are made"
+                + " for, Low is for graphics built into the processor.", x, y, w) + 14;
+        Neon.label(ui, "Its test rooms", x, y, 34);
+        int go = choices(ui, new String[]{"The tomb", "The graveyard", "Speed test"}, -1, c, y, 150);
+        if (go >= 0) {
+            close();
+            TestRoomScreen.open(arcade, TestRoomScreen.Place.values()[go % 2], go == 2);
+            return;
+        }
+        y += 42;
+        y += Neon.note(ui, "Walk round the first two rooms, or measure how fast this computer draws them. The lobby"
+                + " carries on meanwhile.", x, y, w) + 14;
 
         var gpu = window.gpu();
         Neon.label(ui, "Graphics", x, y, 34);

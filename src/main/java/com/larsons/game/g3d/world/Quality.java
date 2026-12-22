@@ -57,6 +57,22 @@ public enum Quality {
         this.far = far;
     }
 
+    /**
+     * What a card is likely to manage, by the name it goes by ({@code renderer}, as OpenGL has it; {@code software}: there is
+     * no card at work): a first guess, until the player picks one or the speed test has measured it.
+     */
+    public static Quality suits(String renderer, boolean software) {
+        String n = renderer == null ? "" : renderer.toLowerCase(java.util.Locale.ROOT);
+        if (software) return LOW;
+        if (n.contains("geforce") || n.contains("nvidia") || n.contains("quadro") || n.contains("rtx")) {
+            return n.matches(".*\\b(mx ?\\d{3}|gts? ?\\d{3,4}m?|[3-9]\\d{2}m)\\b.*") ? MEDIUM : HIGH;
+        }
+        if (n.contains("radeon")) return n.matches(".*radeon(\\(tm\\))? (rx|pro|vii|r9).*") ? HIGH : LOW;
+        if (n.contains("arc")) return n.matches(".*\\b[ab]\\d{3}\\b.*") ? HIGH : MEDIUM;
+        if (n.contains("intel") || n.contains("iris") || n.contains("uhd")) return LOW;
+        return MEDIUM;
+    }
+
     /** The one called {@code name} (its {@link #label} or its Java name, in any case), or {@code fallback}. */
     public static Quality of(String name, Quality fallback) {
         for (Quality q : values()) if (q.name().equalsIgnoreCase(name) || q.label.equalsIgnoreCase(name)) return q;

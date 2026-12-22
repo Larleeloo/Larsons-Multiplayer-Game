@@ -349,6 +349,7 @@ final class WorldShaders {
                 in vec2 vScreen;
                 uniform sampler2D uPicture, uLast;
                 uniform vec4 uFinish;       // exposure, how much glow, saturation, how dark the corners
+                uniform vec4 uLook;         // the player's own: brightness, contrast, one over gamma, help for colour vision
                 uniform vec3 uSharp;        // a pixel's step in the picture; how much crisper than it came to rest (0: not at all)
                 out vec4 oColour;
                 float speckle(vec2 p) {
@@ -369,8 +370,16 @@ final class WorldShaders {
                         c = clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
                     }
                     c *= c;
+                    if (uLook.w > 0.0) {
+                        // the colours told apart less easily are pushed apart, as the arcade's own picture has it (Daltonisation)
+                        mat3 seen = uLook.w < 1.5 ? mat3(0.567, 0.558, 0.0, 0.433, 0.442, 0.242, 0.0, 0.0, 0.758)
+                                : uLook.w < 2.5 ? mat3(0.625, 0.70, 0.0, 0.375, 0.30, 0.30, 0.0, 0.0, 0.70)
+                                : mat3(0.95, 0.0, 0.0, 0.05, 0.433, 0.475, 0.0, 0.567, 0.525);
+                        c = clamp(c + mat3(0.0, 0.7, 0.7, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0) * (c - seen * c), 0.0, 1.0);
+                    }
                     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-                    c = pow(clamp(mix(vec3(l), c, uFinish.z), 0.0, 1.0), vec3(1.0 / 2.2));
+                    c = (mix(vec3(l), c, uFinish.z) - 0.5) * uLook.y + 0.5 + uLook.x;
+                    c = pow(clamp(c, 0.0, 1.0), vec3(uLook.z));
                     vec2 q = vScreen * 2.0 - 1.0;
                     c *= 1.0 - uFinish.w * pow(clamp(dot(q, q) * 0.5, 0.0, 1.0), 1.4);
                     oColour = vec4(c + (speckle(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);

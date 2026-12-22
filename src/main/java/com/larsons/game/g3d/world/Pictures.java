@@ -131,11 +131,26 @@ public final class Pictures implements AutoCloseable {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-        if (slant > 1 && GL.getCapabilities().GL_EXT_texture_filter_anisotropic) {
-            glTexParameterf(GL_TEXTURE_2D, 0x84FE, Math.min(slant, glGetFloat(0x84FF)));
-        }
+        slant(slant);
         glBindTexture(GL_TEXTURE_2D, 0);
         return id;
+    }
+
+    /** Smooth the texture bound at a slant, up to so many times. */
+    private static void slant(int times) {
+        if (!GL.getCapabilities().GL_EXT_texture_filter_anisotropic) return;
+        glTexParameterf(GL_TEXTURE_2D, 0x84FE, Math.min(Math.max(1, times), glGetFloat(0x84FF)));
+    }
+
+    /** Use only what is left of it halved {@code halvings} times, smoothed at a slant up to {@code slant} times (the window's thread). */
+    void show(int halvings, int slant) {
+        for (int t : new int[]{colour, bumps, rough}) {
+            if (t == 0) continue;
+            glBindTexture(GL_TEXTURE_2D, t);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, Math.max(0, halvings));
+            slant(t == rough ? 1 : slant);
+        }
+        glBindTexture(GL_TEXTURE_2D, 0);
     }
 
     @Override

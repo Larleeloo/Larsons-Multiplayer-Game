@@ -63,6 +63,19 @@ public final class WorldRenderer implements AutoCloseable {
     private Scene scene;
     /** How hard it rains: as the room says, unless told otherwise. */
     public float rain;
+    /** The picture's size to what {@link #quality} says (the settings' Resolution). */
+    public float scale = 1;
+    /** What the player has the picture's colour made. */
+    public Look look = Look.PLAIN;
+
+    /**
+     * The player's own colour settings, over the room's: brightness added, contrast and saturation (1: as it is), gamma (2.2 is
+     * a screen's), how much of the glow there is (1: all), help for colour vision (0 none, 1 red-weak, 2 green-weak, 3 blue-weak).
+     */
+    public record Look(float brightness, float contrast, float saturation, float gamma, float glow, int vision) {
+        public static final Look PLAIN = new Look(0, 1, 1, 2.2f, 1, 0);
+    }
+
     private final List<Lamp> lit = new ArrayList<>();
     private final Set<Lamp> placed = new HashSet<>();
     private final List<Integer> moving = new ArrayList<>();       // blocks for the lamps things move in
@@ -457,7 +470,7 @@ public final class WorldRenderer implements AutoCloseable {
 
     /** One frame of {@code s} from {@code camera} at {@code time} (seconds), {@code width} by {@code height}, into {@code target}. */
     public void draw(Scene s, Camera camera, double time, int width, int height, int target) {
-        int w = Math.max(16, Math.round(width * quality.scale)), h = Math.max(16, Math.round(height * quality.scale));
+        int w = Math.max(16, Math.round(width * quality.scale * scale)), h = Math.max(16, Math.round(height * quality.scale * scale));
         if (targets == null || targets.width != w || targets.height != h) {
             if (targets != null) targets.close();
             targets = new Targets(w, h, quality.samples);
@@ -581,7 +594,8 @@ public final class WorldRenderer implements AutoCloseable {
         glBindFramebuffer(GL_FRAMEBUFFER, target);
         glViewport(0, 0, width, height);
         finish.use();
-        finish.set("uFinish", room.file.exposure, 0.07f, room.file.saturation, 0.12f);
+        finish.set("uFinish", room.file.exposure, 0.07f * look.glow, room.file.saturation * look.saturation, 0.12f);
+        finish.set("uLook", look.brightness, look.contrast, 1 / look.gamma, look.vision);
         finish.set("uSharp", 1f / w, 1f / h, SHARP);
         Glsl.bind(Glsl.PICTURE, GL_TEXTURE_2D, targets.light);
         Glsl.bind(Glsl.LAST, GL_TEXTURE_2D, targets.glow[0]);
@@ -868,6 +882,30 @@ public final class WorldRenderer implements AutoCloseable {
     /** How long the card takes over each part of a frame, milliseconds, in the order they are drawn. */
     public List<Map.Entry<String, Double>> times() {
         return timers.read();
+    }
+
+    /** From now on count for {@link #measured}. */
+    public void measure() {
+        timers.restart();
+    }
+
+    /** {@link #times} as they were on average since {@link #measure}. */
+    public List<Map.Entry<String, Double>> measured() {
+        return timers.means();
+    }
+
+    /** How wide and how high the last frame was drawn, before it was fitted to the window. */
+    public int width() {
+        return targets == null ? 0 : targets.width;
+    }
+
+    public int height() {
+        return targets == null ? 0 : targets.height;
+    }
+
+    /** How many lamps shone in the last frame. */
+    public int lamps() {
+        return lit.size();
     }
 
     /** How many triangles the last frame drew, all passes together. */
