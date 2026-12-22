@@ -108,7 +108,7 @@ class MotionTest {
         // sprint and jump; sprint, jump, dash at the end
         Course c = new Course(0, 15, 0).run(90, t -> keys(0, 1, 0, Keys.SPRINT | (t == 34 ? Keys.JUMP : 0)));
         assertTrue(c.body.y > 2.6 && c.body.z > 22.5, "the first gap: " + c.body);
-        c = new Course(0, 23, 0).run(110, t -> keys(0, 1, 0, Keys.SPRINT | (t == 40 || t == 60 ? Keys.JUMP : 0)));
+        c = new Course(0, 23, 0).run(100, t -> keys(0, 1, 0, Keys.SPRINT | (t == 40 || t == 60 ? Keys.JUMP : 0)));
         assertTrue(c.body.y > 2.6 && c.body.z > 33.5, "the second gap: " + c.body);
         c = new Course(0, 34, 0).run(125, t -> keys(0, 1, 0, Keys.SPRINT | (t == 42 || t == 66 ? Keys.JUMP : 0)));
         assertTrue(c.body.y > 2.6 && c.body.z > 46.5, "the third gap: " + c.body);
@@ -230,8 +230,10 @@ class MotionTest {
         c.run(60, 0, 0, 0, 0);
         assertEquals(5, c.body.ammo, "five a second");
         c.run(60 * 40, 0, 0, 0, 0);
-        assertEquals(Gun.BASIC.magazine, c.body.loaded[0]);
+        assertEquals(1, c.body.loaded[0], "in the gun as soon as it was enough for a shot");
         assertEquals(Hands.CREEPS_UNDER, c.body.ammo, "and no more than that");
+        c.run(1, 0, 0, 0, Keys.RELOAD).run(Gun.BASIC.reloads(), 0, 0, 0, 0);
+        assertEquals(Gun.BASIC.magazine, c.body.loaded[0]);
     }
 
     @Test

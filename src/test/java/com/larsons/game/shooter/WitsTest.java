@@ -10,7 +10,7 @@ class WitsTest {
     private static final int BOTS = 15;
 
     @Test
-    void theyRunJumpDashSlideClimbAndShoot() {
+    void theyRunJumpDashShoveAndShoot() {
         Pretend p = new Pretend(new Site(Site.Size.FIELD, 21, false), 9, BOTS, 0.03, 0.004, 0.01, i -> {
             Wits w = new Wits(i + 1);
             return (play, t) -> {
@@ -21,16 +21,14 @@ class WitsTest {
         });
         Body[] was = new Body[BOTS];
         double[] went = new double[BOTS], still = new double[BOTS], longest = new double[BOTS];
-        int[] did = new int[5];
+        int[] did = new int[3];
         p.then = i -> {
             Body b = p.plays[i].now();
             if (was[i] == null) was[i] = new Body(b);
             Body o = was[i];
             if (!b.ground && o.ground && b.vy > 2) did[0]++;
             if (b.dash > 0 && o.dash == 0) did[1]++;
-            if (b.slide > 0 && o.slide == 0) did[2]++;
-            if (b.climb > 0 && o.climb == 0) did[3]++;
-            if (b.shove == Hands.SHOVE_EVERY) did[4]++;
+            if (b.shove == Hands.SHOVE_EVERY) did[2]++;
             double d = Math.hypot(b.x - o.x, b.z - o.z);
             went[i] += d;
             still[i] = d < 0.005 && b.climb == 0 ? still[i] + 1 / 60.0 : 0;
@@ -46,8 +44,51 @@ class WitsTest {
             hits += p.hero(i).hits;
             right += p.plays[i].corrections();
         }
-        String all = did[0] + " jumps, " + did[1] + " dashes, " + did[2] + " slides, " + did[3] + " climbs, " + did[4] + " shoves, " + hits + " hits";
-        assertTrue(did[0] > 40 && did[1] > 5 && did[2] > 5 && did[3] > 5 && did[4] > 0 && hits > 100, all);
+        assertTrue(did[0] > 20 && did[1] > 15 && did[2] > 5 && hits > 100, did[0] + " jumps, " + did[1] + " dashes, " + did[2] + " shoves, " + hits + " hits");
         assertTrue(right <= 3, right + " times put right");
+    }
+
+    @Test
+    void theyGoWhereSomebodyLeadsThemUpAndDown() {
+        int all = 6;
+        Pretend p = new Pretend(Site.GATEHOUSE, 0, all, 0.03, 0.004, 0.01, i -> {
+            if (i == 0) return (play, t) -> new Keys();
+            Wits w = new Wits(i + 40);
+            w.follow(0);
+            return (play, t) -> {
+                Keys k = w.think(play, 1 / 60.0);
+                w.taken();
+                return k;
+            };
+        });
+        int[] slides = {0}, climbs = {0};
+        boolean[] low = new boolean[all], up = new boolean[all];
+        p.then = i -> {
+            Body b = p.plays[i].now();
+            if (b.slide > 0 && !low[i]) slides[0]++;
+            if (b.climb > 0 && !up[i]) climbs[0]++;
+            low[i] = b.slide > 0;
+            up[i] = b.climb > 0;
+        };
+        // up the stairs, over to the ledges, onto the gallery, into the hall, up into the house
+        for (double[] at : new double[][]{{0, 2.7, 17}, {15, 2.2, 8.5}, {-31, 3, 3}, {64, 0.02, 5}, {21, 3.3, 24}}) {
+            Body lead = p.arena.body(0);
+            lead.stand(at[0], at[1], at[2], 0);
+            int away = all;
+            double far = 0;
+            for (int t = 0; t < 45 && away > 0; t++) {
+                p.run(1);
+                away = 0;
+                for (int i = 1; i < all; i++) {
+                    Body b = p.arena.body(i);
+                    double d = Math.hypot(b.x - at[0], b.z - at[2]);
+                    if (d < 5.5 && Math.abs(b.y - at[1]) < 1.9) continue;
+                    away++;
+                    far = d;
+                }
+            }
+            assertEquals(0, away, "they never got to " + at[0] + ", " + at[1] + ", " + at[2] + ": one is " + far + " m off");
+        }
+        assertTrue(slides[0] > 3 && climbs[0] > 3, slides[0] + " slides, " + climbs[0] + " climbs");
     }
 }

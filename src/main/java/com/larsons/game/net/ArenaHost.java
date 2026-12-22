@@ -8,8 +8,8 @@ import com.larsons.game.shooter.Stash;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.locks.LockSupport;
 
 /**
@@ -23,13 +23,13 @@ final class ArenaHost {
 
     private final Run run;
     private final Thread thread;
-    /** Builds the rooms behind the next doors, while the party is still busy in this one. */
-    private final ExecutorService maker = Executors.newFixedThreadPool(2, r -> {
-        Thread t = new Thread(r, "arena-rooms");
-        t.setDaemon(true);
+    /** Builds the rooms behind the next doors while the party is busy in this one: all of it on two threads that wait for everything else. */
+    private final ForkJoinPool maker = new ForkJoinPool(2, p -> {
+        ForkJoinWorkerThread t = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(p);
+        t.setName("arena-rooms");
         t.setPriority(Thread.MIN_PRIORITY);
         return t;
-    });
+    }, null, true);
     private final Map<Integer, Seat> seats = new ConcurrentHashMap<>();
     /** Whose each place is (0: nobody's). The lobby's thread alone changes it. */
     private final int[] in = new int[Arena.SEATS];

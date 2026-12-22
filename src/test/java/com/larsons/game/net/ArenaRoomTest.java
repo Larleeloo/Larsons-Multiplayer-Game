@@ -67,7 +67,7 @@ class ArenaRoomTest {
     private void play(double seconds, BooleanSupplier done, Session... all) {
         last = System.nanoTime();
         double from = last / 1e9;
-        run(seconds, () -> {
+        run(done == null ? seconds + 10 : seconds, () -> {
             long now = System.nanoTime();
             double dt = (now - last) / 1e9;
             last = now;
@@ -75,7 +75,7 @@ class ArenaRoomTest {
             k.ahead = 1;
             k.yaw = (float) ((now / 1e9 - from) * 0.7);
             for (Session s : all) if (s.play() != null) s.play().update(dt, now / 1e9, k);
-            return done == null ? now / 1e9 - from > seconds - 0.1 : done.getAsBoolean();
+            return done == null ? now / 1e9 - from > seconds : done.getAsBoolean();
         }, all);
     }
 

@@ -18,10 +18,12 @@ public final class Wits {
     private static final int NOTHING = 0, FRIEND = 1, GUN = 2, DOOR = 3, FOLLOW = 4, HUNT = 5;
     /** From how far they take on a monster, metres. */
     private static final double SEES = 45;
+    /** What is so much higher or lower is on another floor, metres. */
+    private static final double FLOOR = 1.8;
 
     private final Random random;
-    /** How far off they aim at worst, radians; how quick they are to turn; and how often they go for the head. */
-    private final double poor, quick, heads;
+    /** How far off they aim at worst, radians; how quick they are to turn; how often they go for the head; how much of what is thrown they see come. */
+    private final double poor, quick, heads, alert;
     private final Keys keys = new Keys();
     private final Trail.Spot spot = new Trail.Spot(), other = new Trail.Spot();
     private final Bvh.Hit hit = new Bvh.Hit();
@@ -42,6 +44,12 @@ public final class Wits {
     private double wayX, wayZ, ways;
     /** For how long they have got no farther; until they jump at it again; which way they go round it, and for how long. */
     private double stuck, stuckX, stuckZ, again, round, aside;
+    /** How far straight ahead of them the way goes, metres; until they slide again, and for how long they do now. */
+    private double ahead, slides = 4, low;
+    /** Out of the way of what is thrown at them: which way, and for how long; and until they jump again in the air (-1: they do not). */
+    private double dodgeX, dodgeZ, dodges, dash = -1;
+    /** How many monsters are within three metres of them. */
+    private int crowd;
 
     private double yaw, pitch;
     /** Buttons pressed since the last tick took them, and the gun they want in hand. */
@@ -67,6 +75,7 @@ public final class Wits {
         poor = Math.toRadians(4.2 - 3.0 * skill);
         quick = 5 + 7 * skill;
         heads = 0.05 + 0.45 * skill;
+        alert = 0.25 + 0.6 * skill;
         patience = 2 + random.nextDouble() * 3;
     }
 
@@ -99,7 +108,7 @@ public final class Wits {
         double mx = 0, mz = 0;
         if (goal != NOTHING) {
             double dx = goalX - b.x, dz = goalZ - b.z;
-            if (dx * dx + dz * dz > near * near || Math.abs(goalY - b.y) > 1.8) {
+            if (dx * dx + dz * dz > near * near || Math.abs(goalY - b.y) > FLOOR) {
                 walk(p, b, dt);
                 mx = wayX2;
                 mz = wayZ2;
@@ -129,6 +138,10 @@ public final class Wits {
             double x = mx * 0.3 - mz * round, z = mz * 0.3 + mx * round;
             mx = x;
             mz = z;
+        }
+        if (dodge(p, b, dt)) {
+            mx = dodgeX;
+            mz = dodgeZ;
         }
         feet(p, b, mx, mz, dt);
         double l = Math.hypot(mx, mz);
@@ -162,6 +175,7 @@ public final class Wits {
         pitch = 0;
         goal = NOTHING;
         way = null;
+        ways = 0;
         foe = -1;
         time = since = saw = 0;
         phase = -1;
@@ -201,6 +215,7 @@ public final class Wits {
         if (goal != NOTHING) return;
         boolean led = leader >= 0 && leader != p.number && p.player(leader, spot);
         double away = led ? Math.hypot(spot.x - b.x, spot.z - b.z) : 0;
+        boolean floors = led && Math.abs(spot.y - b.y) > FLOOR;
         if (over || phase == Arena.GATE) {
             int d = door(p, led);
             if (d >= 0) {
@@ -208,13 +223,13 @@ public final class Wits {
                 double side = ((p.number * 5 + 2) % 7 - 3) * 0.45;
                 double fx = Math.sin(g.yaw()), fz = Math.cos(g.yaw());
                 to(DOOR, g.x() + fx * 1.7 - fz * side, g.y(), g.z() + fz * 1.7 + fx * side, 0.7);
-            } else if (led && away > 5) {
+            } else if (led && (away > 5 || floors)) {
                 to(FOLLOW, spot.x, spot.y, spot.z, 4);
             }
             return;
         }
         if (phase != Arena.FIGHT || foe >= 0) return;
-        if (led && away > 13) {
+        if (led && (away > 13 || floors)) {
             to(FOLLOW, spot.x, spot.y, spot.z, 7);
         } else if (p.left() > 0 && (p.left() <= 4 && time - saw > 1 || time - saw > 6)) {
             // nobody comes: go and look for them
@@ -302,13 +317,18 @@ public final class Wits {
         double tx = goalX, tz = goalZ;
         if (at != null) {
             ways -= dt;
-            if (way == null || Math.hypot(goalX - wayX, goalZ - wayZ) > 1.3 || ways <= 0) {
+            if (ways <= 0 || Math.hypot(goalX - wayX, goalZ - wayZ) > 1.3) {
                 ways = 1.5 + random.nextDouble();
                 int a = at.at(b.x, b.y, b.z), g = at.at(goalX, goalY, goalZ);
                 way = a < 0 || g < 0 ? null : at.route(a, g, 60_000);
                 leg = 0;
                 wayX = goalX;
                 wayZ = goalZ;
+            }
+            if (way == null && Math.hypot(goalX - b.x, goalZ - b.z) < near) {
+                // right above or below, and no way there: wait
+                wayX2 = wayZ2 = stuck = 0;
+                return;
             }
             if (way != null) {
                 int here = at.at(b.x, b.y, b.z), n = way.places().length;
@@ -337,6 +357,7 @@ public final class Wits {
             }
         }
         double dx = tx - b.x, dz = tz - b.z, l = Math.max(0.05, Math.hypot(dx, dz));
+        ahead = at == null ? 0 : l;
         wayX2 = dx / l;
         wayZ2 = dz / l;
         if ((stuck += dt) > 1.1) {
@@ -344,7 +365,7 @@ public final class Wits {
                 press(Keys.JUMP);
                 aside = 0.35 + random.nextDouble() * 0.6;
                 round = random.nextBoolean() ? 1 : -1;
-                way = null;
+                ways = 0;
             }
             stuck = 0;
             stuckX = b.x;
@@ -357,11 +378,54 @@ public final class Wits {
     private void feet(Play p, Body b, double mx, double mz, double dt) {
         double speed = b.speed(), pushes = Math.hypot(mx, mz);
         again -= dt;
+        if (dash >= 0 && (dash -= dt) < 0 && !b.ground && b.dashes > 0) press(Keys.JUMP);
         if (b.climb > 0 || pushes < 0.1) return;
         if (b.ground && speed < 1.1 && pushes > 0.5 && again <= 0 && wall(p, b, mx / pushes, mz / pushes, 0.6, 0.6) < 0.6) {
             press(Keys.JUMP);
             again = 0.8;
         }
+        // a slide, when there is nothing else to do and room for it
+        if (foe < 0 && b.ground && speed > 6 && b.slide == 0 && ahead > 6.5 && (slides -= dt) <= 0) {
+            low = 0.8;
+            slides = 5 + random.nextDouble() * 9;
+        }
+        if (low > 0) {
+            low = foe < 0 && speed > 2.5 ? low - dt : 0;
+            keys.buttons |= Keys.CROUCH;
+        }
+    }
+
+    /** Up, and in the air the way they push: farther than anybody can follow at once. */
+    private void dash(Body b) {
+        if (!b.ground || b.dashes == 0 || dash >= 0) return;
+        press(Keys.JUMP);
+        dash = 0.1 + random.nextDouble() * 0.12;
+    }
+
+    /** Whether something is about to hit them, and they saw it come: then they step to where it does not. */
+    private boolean dodge(Play p, Body b, double dt) {
+        if (dodges > 0) {
+            dodges -= dt;
+            return true;
+        }
+        double now = p.moment() / Trail.TICK;
+        for (Bolt o : p.bolts()) {
+            // (each is seen, or it is not)
+            if (!o.flies(now) || (o.number * 0x9E3779B1 + p.number * 0x5bd1e995 >>> 16) / 65536.0 > alert) continue;
+            double x = b.x - o.x(now), z = b.z - o.z(now), fast = Math.max(1e-6, Math.hypot(o.vx, o.vz)), in = (x * o.vx + z * o.vz) / (fast * fast);
+            if (in < 0 || in > 0.8 || Math.abs(o.y(now) + o.vy * in - b.y - 0.9) > 1.3) continue;
+            // (how far to its right it passes them)
+            double off = (x * o.vz - z * o.vx) / fast;
+            if (Math.abs(off) > 0.8) continue;
+            double side = off >= 0 ? 1 : -1, sx = o.vz / fast, sz = -o.vx / fast;
+            if (wall(p, b, sx * side, sz * side, 0.7, 1.3) < 1.3) side = -side;
+            dodgeX = sx * side;
+            dodgeZ = sz * side;
+            dodges = in + 0.05;
+            if (in < 0.35) dash(b);
+            return true;
+        }
+        return false;
     }
 
     /** How far it is to a wall from {@code high} above their feet, along (dx, dz); at most {@code far}. */
@@ -387,26 +451,28 @@ public final class Wits {
             double v = x * wx + z * wz + 0.35 * (x * wayFX + z * wayFZ);
             double w = wall(p, b, x, z, 0.7, 2.6);
             v -= (2.6 - w) * 0.9;
-            crowd[i] = v;
+            sides[i] = v;
         }
+        crowd = 0;
         for (int m = 0; m < Arena.MONSTERS; m++) {
             if (!p.monster(m, spot) || Monster.state(spot.is) == Monster.DOWN) continue;
             double x = spot.x - b.x, z = spot.z - b.z, d = Math.hypot(x, z);
             if (d > 6 || d < 0.01) continue;
+            if (d < 3) crowd++;
             for (int i = 0; i < 16; i++) {
                 double a = i * Math.PI / 8, on = (Math.sin(a) * x + Math.cos(a) * z) / d;
-                if (on > 0.2) crowd[i] -= on * 5 / Math.max(1, d);
+                if (on > 0.2) sides[i] -= on * 5 / Math.max(1, d);
             }
         }
         for (int i = 0; i < 16; i++) {
-            if (crowd[i] <= most) continue;
-            most = crowd[i];
+            if (sides[i] <= most) continue;
+            most = sides[i];
             wayFX = Math.sin(i * Math.PI / 8);
             wayFZ = Math.cos(i * Math.PI / 8);
         }
     }
 
-    private final double[] crowd = new double[16];
+    private final double[] sides = new double[16];
 
     // ---- the hands
 
@@ -472,7 +538,7 @@ public final class Wits {
         // (with nothing left in it, it is reloaded by itself; before that only when there is time)
         if (b.loaded[b.gun] < g.magazine * 0.25 && flat > 9) keys.buttons |= Keys.RELOAD;
         if (flat < 2.5 && b.shove == 0 && Math.abs(wrap(to - yaw)) < 0.9 && Monster.state(spot.is) != Monster.FLOWN) press(Keys.SHOVE);
-        else if (flat < 1.9 && b.dashes > 0 && random.nextDouble() < dt * 1.2) press(Keys.JUMP);
+        else if ((flat < 1.9 || crowd > 2) && b.shove > 0 && random.nextDouble() < dt * 2) dash(b);
     }
 
     /** Help up, take. */

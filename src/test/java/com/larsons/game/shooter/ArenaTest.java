@@ -153,14 +153,15 @@ class ArenaTest {
         Body b = p.arena.body(0);
         p.arena.loot()[3] = null;
         p.whole = false;
-        p.hero(1).health = 37;
+        // (more than what mends by itself)
+        p.hero(1).health = 72;
         p.hero(1).score = 1234;
         p.hero(1).coins = 77;
         p.arena.body(2).guns[0] = guns[1];
         for (int i = 0; i < 2; i++) p.arena.put(new Loot(b.x + i, b.y, b.z, guns[i], 3 + i));
         p.run(1);
         for (Play a : p.plays) {
-            assertEquals(37, a.stat(1).health);
+            assertEquals(72, a.stat(1).health);
             assertEquals(1234, a.stat(1).score);
             assertEquals(77, a.stat(1).coins);
             assertEquals(guns[1].rgb(), a.stat(2).rgb);
