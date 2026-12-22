@@ -60,7 +60,7 @@ final class SpeedTest {
 
     /** How far along the whole test is, 0 to 1. */
     double share() {
-        return Math.min(1, (results.size() + (settling + walked) / (SETTLE + WALK)) / LEGS.size());
+        return Math.min(1, (results.size() + Math.min(1, (settling + walked) / (SETTLE + WALK))) / LEGS.size());
     }
 
     /** Begin the walk (again). */

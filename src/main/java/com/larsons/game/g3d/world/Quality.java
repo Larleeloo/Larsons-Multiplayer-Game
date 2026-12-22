@@ -67,7 +67,7 @@ public enum Quality {
         if (n.contains("geforce") || n.contains("nvidia") || n.contains("quadro") || n.contains("rtx")) {
             return n.matches(".*\\b(mx ?\\d{3}|gts? ?\\d{3,4}m?|[3-9]\\d{2}m)\\b.*") ? MEDIUM : HIGH;
         }
-        if (n.contains("radeon")) return n.matches(".*radeon(\\(tm\\))? (rx|pro|vii|r9).*") ? HIGH : LOW;
+        if (n.contains("radeon")) return n.matches(".*radeon *(\\(tm\\))? *(rx|pro|vii|r9).*") ? HIGH : n.matches(".*\\b[78]\\d0m\\b.*") ? MEDIUM : LOW;
         if (n.contains("arc")) return n.matches(".*\\b[ab]\\d{3}\\b.*") ? HIGH : MEDIUM;
         if (n.contains("intel") || n.contains("iris") || n.contains("uhd")) return LOW;
         return MEDIUM;

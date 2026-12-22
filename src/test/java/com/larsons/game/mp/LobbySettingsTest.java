@@ -28,6 +28,7 @@ class LobbySettingsTest {
         s.view = "third";
         s.fov = 100;
         s.invertY = true;
+        s.worldQuality = "ultra";
         s.renderScale = 0.75;
         s.use(LobbySettings.PRESETS.get(2));
         s.joined("203.0.113.7", 7777);
@@ -43,6 +44,7 @@ class LobbySettingsTest {
         assertEquals(100, t.fov);
         assertTrue(t.invertY);
         assertEquals(0.75, t.renderScale);
+        assertEquals("ultra", t.worldQuality);
         assertEquals(LobbySettings.PRESETS.get(2).name(), t.colorPreset);
         assertEquals(LobbySettings.PRESETS.get(2).saturation(), t.saturation);
         assertEquals("203.0.113.7", t.lastAddress);

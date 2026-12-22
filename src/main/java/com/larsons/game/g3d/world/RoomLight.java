@@ -37,7 +37,7 @@ public final class RoomLight {
         public static final Care FULL = new Care(96, 1024, 0.75f, 2);
     }
 
-    private static final int FORMAT = 4;
+    private static final int FORMAT = 5;
     /** How near things make a corner dirty, and how near they keep light away. */
     private static final float NEAR_BY = 0.5f, ALL_TOLD = 1.6f;
 
@@ -161,6 +161,37 @@ public final class RoomLight {
         return one;
     }
 
+    /**
+     * A few millimetres from each corner into the faces it belongs to. A floor that ends exactly where a wall stands has its
+     * last corners in the wall's own plane, where a ray that starts would never meet it.
+     */
+    private static float[] inward(RoomFile.Shape s, int[] same, int corners) {
+        float[] in = new float[corners * 3];
+        float[] shortest = new float[corners];
+        java.util.Arrays.fill(shortest, Float.MAX_VALUE);
+        for (int t = 0; t < s.triangles.length; t += 3) {
+            for (int k = 0; k < 3; k++) {
+                int i = s.triangles[t + k], j = same[i];
+                double l = 0;
+                float[] d = new float[3];
+                for (int a = 0; a < 3; a++) {
+                    d[a] = (s.places[s.triangles[t] * 3 + a] + s.places[s.triangles[t + 1] * 3 + a] + s.places[s.triangles[t + 2] * 3 + a]) / 3 - s.places[i * 3 + a];
+                    l += d[a] * d[a];
+                }
+                l = Math.sqrt(l);
+                if (l < 1e-6) continue;
+                for (int a = 0; a < 3; a++) in[j * 3 + a] += (float) (d[a] / l);
+                shortest[j] = (float) Math.min(shortest[j], l);
+            }
+        }
+        for (int j = 0; j < corners; j++) {
+            double l = Math.sqrt(in[j * 3] * in[j * 3] + in[j * 3 + 1] * in[j * 3 + 1] + in[j * 3 + 2] * in[j * 3 + 2]);
+            float by = l < 0.2 ? 0 : (float) (Math.min(0.004, shortest[j] * 0.3) / l);
+            for (int a = 0; a < 3; a++) in[j * 3 + a] *= by;
+        }
+        return in;
+    }
+
     private static byte[] open(RoomFile.Shape s, Bvh rays, int count) {
         int n = s.corners();
         // corners that lie in the same place and face the same way have the same answer
@@ -175,6 +206,7 @@ public final class RoomLight {
             if (was == null) first[m++] = i;
             same[i] = was == null ? m - 1 : was;
         }
+        float[] in = inward(s, same, m);
         float[] near = new float[m], far = new float[m];
         int blocks = Math.max(1, m / 256);
         int most = m;
@@ -192,7 +224,7 @@ public final class RoomLight {
                 nx /= l;
                 ny /= l;
                 nz /= l;
-                float ox = s.places[i * 3] + nx * 0.004f, oy = s.places[i * 3 + 1] + ny * 0.004f, oz = s.places[i * 3 + 2] + nz * 0.004f;
+                float ox = s.places[i * 3] + nx * 0.004f + in[j * 3], oy = s.places[i * 3 + 1] + ny * 0.004f + in[j * 3 + 1], oz = s.places[i * 3 + 2] + nz * 0.004f + in[j * 3 + 2];
                 // two directions across
                 float tx = Math.abs(nx) > 0.6f ? 0 : 1, ty = 1 - tx, ux = -nz * ty, uy = nz * tx, uz = nx * ty - ny * tx;
                 float ul = (float) (1 / Math.sqrt(ux * ux + uy * uy + uz * uz));
