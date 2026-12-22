@@ -24,8 +24,9 @@ import java.util.stream.IntStream;
  *
  * The simulation has no map: a monster is a distance from the player it is after, which it closes at its speed less
  * what the player keeps away. A player aims with an error in degrees that the gun's spread and kick add to, picks
- * the gun that does most at that distance, reloads, throws grenades, uses powerups, goes down and is picked up. It
- * answers how the numbers fit together (time to kill, ammo, how far a run goes), not how the game feels.
+ * the gun that does most at that distance, reloads, shoves back what crowds in, throws grenades, uses powerups, goes
+ * down and is picked up. It answers how the numbers fit together (time to kill, ammo, how far a run goes), not how
+ * the game feels.
  */
 public class Balance {
 
@@ -159,8 +160,18 @@ public class Balance {
     static final double BURNS = 1.0, BURN_TIME = 3;
     /** Ice slows walking and striking to this, for this long; electric does this to an overshield. */
     static final double CHILLED = 0.6, CHILL_TIME = 3, ELECTRIC = 2.5;
-    /** A kinetic hit shoves a zombie this many metres for each hundredth of its health. */
-    static final double SHOVE = 0.03;
+    /** A kinetic hit knocks a zombie back this many metres for each hundredth of its health. */
+    static final double KNOCK = 0.03;
+
+    /**
+     * The shove (the right stick's click): everything in front of the player within this many metres goes back this far,
+     * the heavy ones half of it and a boss not at all, and cannot strike for this many seconds. It does this damage at
+     * room 1, which grows as the monsters' health does; it takes this long, a reload going on after it; and it is ready
+     * again after this long.
+     */
+    static final double SHOVE_REACH = 3, SHOVE_BACK = 4, SHOVE_STUNS = 1, SHOVE_DAMAGE = 10, SHOVE_TAKES = 0.4, SHOVE_EVERY = 3;
+    /** How much of what crowds round a player is in front of them, for the simulation only. */
+    static final double IN_FRONT = 0.7;
 
     /** The most of each ammo a player carries, and what everyone starts with. */
     static final int POUCH = 600, START_AMMO = 300;
@@ -223,6 +234,11 @@ public class Balance {
 
         boolean melee() {
             return reach < 6;
+        }
+
+        /** Too heavy for a shove to throw as far as the others. */
+        boolean heavy() {
+            return this == MUMMY || this == BLOATED || this == GRAVEDIGGER || this == GUARD;
         }
     }
 
@@ -430,7 +446,7 @@ public class Balance {
         final List<Gun> guns = new ArrayList<>(), spare = new ArrayList<>();
         final double[] ammo = new double[4], until = new double[13];
         final int[] items = new int[13];
-        double health = HEALTH, shield, hurt = -9, busy, shot, held, swapped, down, coins, score;
+        double health = HEALTH, shield, hurt = -9, busy, shot, held, swapped, shoved = -9, down, coins, score;
         int hand;
         boolean isDown, out, second = true, reloading;
         Player helping;
@@ -719,6 +735,7 @@ public class Balance {
                     }
                 }
             }
+            shove(p, alive);
             useItems(p, alive);
             if (p.busy > 0) {
                 p.busy -= DT;
@@ -913,11 +930,32 @@ public class Balance {
             } else if (holds && e == Element.ICE) {
                 m.chill = CHILL_TIME;
             } else if (e == Element.KINETIC && !m.foe.boss()) {
-                m.metres += SHOVE * 100 * damage / Math.max(60, m.foe.health) / Math.pow(1 + TOUGHER, room - 1)
+                m.metres += KNOCK * 100 * damage / Math.max(60, m.foe.health) / Math.pow(1 + TOUGHER, room - 1)
                     * (charged ? 2 : 1) * 0.6;
             }
             if (m.health <= 0) {
                 killed(p, m);
+            }
+        }
+
+        /** Throws back what crowds in: two or more within reach, or only one during a reload or when badly hurt. */
+        private void shove(Player p, List<Monster> alive) {
+            if (clock - p.shoved < SHOVE_EVERY) {
+                return;
+            }
+            List<Monster> near = alive.stream()
+                .filter(m -> m.after == p && m.health > 0 && m.metres <= SHOVE_REACH && !m.foe.boss()).toList();
+            if (near.size() < (p.reloading || p.health < 45 ? 1 : 2) || random.nextDouble() > p.skill.wits * DT * 5) {
+                return;
+            }
+            p.shoved = clock;
+            p.busy = Math.max(0, p.busy) + SHOVE_TAKES;
+            for (Monster m : near) {
+                if (random.nextDouble() < IN_FRONT) {
+                    m.metres += SHOVE_BACK * (m.foe.heavy() ? 0.5 : 1);
+                    m.next = Math.max(m.next, 0) + SHOVE_STUNS;
+                    hurt(p, null, m, SHOVE_DAMAGE * Math.pow(1 + TOUGHER, room - 1), false, false);
+                }
             }
         }
 
