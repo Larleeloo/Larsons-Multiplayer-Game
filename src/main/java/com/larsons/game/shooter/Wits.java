@@ -108,7 +108,9 @@ public final class Wits {
         double mx = 0, mz = 0;
         if (goal != NOTHING) {
             double dx = goalX - b.x, dz = goalZ - b.z;
-            if (dx * dx + dz * dz > near * near || Math.abs(goalY - b.y) > FLOOR) {
+            // (what is to be taken or helped up has to be within a hand's reach, and before their eyes)
+            boolean reach = goal == GUN || goal == FRIEND;
+            if (dx * dx + dz * dz > near * near || Math.abs(goalY - b.y) > (reach ? 1.2 : FLOOR)) {
                 walk(p, b, dt);
                 mx = wayX2;
                 mz = wayZ2;
@@ -125,6 +127,8 @@ public final class Wits {
             if (mx * mx + mz * mz > 0.01) {
                 turn(Math.atan2(mx, mz), -0.03, dt);
                 if (goal != NOTHING) keys.buttons |= Keys.SPRINT;
+            } else if (goal == GUN || goal == FRIEND) {
+                turn(Math.atan2(goalX - b.x, goalZ - b.z), -0.6, dt);
             } else {
                 turn(yaw + turns * dt * 40, -0.02, dt);
                 if (random.nextDouble() < dt * 0.4) turns = (random.nextDouble() - 0.5) * 0.12;

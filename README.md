@@ -23,9 +23,9 @@ lines and the **blackjack** tables deal to seven, all bet in tokens - its
 craps tables and big wheels still waiting for their games. The cabinets' own
 mini-games come later; for now each runs the same stand-in, Lucky Draw, so
 the wagers can be played for real. The first of them is being made: a
-**looter-shooter**. You can already run, dash, slide, climb and shoot in a
-plain gray room of it, up to sixteen together, and walk round its tomb and its
-graveyard.
+**looter-shooter**. A first run of it can already be played from start to end
+in plain gray shapes, alone or up to sixteen together: clear a room, choose a
+door, and send home what you want to keep before you all go down.
 
 Built in Java on OpenGL 3.3, from the engine of
 [Larson's Game](https://github.com/Larleeloo/Larsons-Game), with its own
@@ -222,10 +222,10 @@ networking, characters and room. The models come from the
 - **Settings** like Larson's Game's: Display, Gameplay, Sound, Colour and
   Controls, from any screen (**F10**).
 - **The looter-shooter so far.** It is being made for cabinet 3, and what
-  there is of it can be tried from its own page: a plain gray room to run,
-  dash, slide, climb and shoot in with up to sixteen players (or bots) and
-  sixty gray monsters, its first two rooms to walk round in, and a speed test
-  of how well this computer draws them.
+  there is of it can be tried from its own page: a first run from start to
+  end in plain gray shapes, for up to sixteen players (or bots), through room
+  after room with no last one; the first two rooms of its real pictures to
+  walk round in; and a speed test of how well this computer draws them.
 - **As close to real time as it gets.** The host runs the lobby 60 times a
   second; your own moves show the moment you make them (the game predicts
   them and corrects quietly if the host disagrees), and everyone else is
@@ -1126,31 +1126,63 @@ looter-shooter** in the lobby's menu (**Esc**), on the host's screen and under
 **Settings > Display**. The lobby carries on meanwhile.
 
 <p align="center">
-  <img src="docs/arcade/looter-shooter-page.jpg" width="80%" alt="The looter-shooter's page: on the left the plain room, with Go in and a slider for the bots under its picture; on the right the tomb, the graveyard and the speed test; along the foot Low, Medium, High and Ultra">
+  <img src="docs/arcade/looter-shooter-page.jpg" width="80%" alt="The looter-shooter's page: on the left the first run, with Go in and a slider for the bots under its picture; on the right the tomb, the graveyard and the speed test; along the foot Low, Medium, High and Ultra">
 </p>
 
-#### The plain room
+#### The first run
 
-A gray room half a kilometre across, to find out how it is to move and shoot
-in: a course of stairs, slopes, ledges, gaps, beams, rubble and mud, a house
-and a tower, and round it hills with ruins and sixty gray monsters. They come
-at you and strike, but nobody is ever out and there is nothing to win: that
-comes with the game itself.
+The whole game from start to end, in plain gray shapes, to find out whether it
+is fun before it is made to look good. You meet in a gatehouse, choose a door,
+and go through room after room, each one laid out anew by the game and a
+little harder than the last. There is no last room: it goes on until
+everybody is down at once.
 
 <p align="center">
-  <img src="docs/arcade/looter-shooter-plain-room.jpg" width="80%" alt="The plain room by moonlight, over a gun as it fires: gray monsters ahead, one of them falling over backwards, another player behind the flash, a house and tall blocks behind them and broad stairs on the right">
+  <img src="docs/arcade/looter-shooter-run.jpg" width="80%" alt="In the middle of a run by moonlight, everything in plain gray: monsters coming between walls and steps, a gun firing, how many of them are left in the corner">
 </p>
 
+- **A room** sends its monsters in waves. Once the last one has fallen, two to
+  four doors rise round its edge. Each says what room it leads to and what
+  there is twice as much of in there: guns, ammo or coins. When half of you
+  stand at one door it takes everybody along after ten seconds, or after three
+  once all of you stand there, and there is no way back. A house, a hall and a
+  field are there for everyone, a stadium for three or more, and five stadiums
+  for six or more. From the fourth room on, some have fog and mud.
+- **Zombies** come on foot by the shortest way there is, up stairs and over
+  whatever you could climb yourself, and bite; where they cannot get to you
+  they throw stones. **Ghosts** float, keep their distance and throw cold
+  fire, slow enough to step out of its way. Each of them shows what it is
+  about to do before it does it. A **shove** throws back whatever is in front
+  of you.
+- **Guns**: a pistol and a shotgun so far, no two alike. A gun's color says
+  what it does: red is damage and fire rate, green is accuracy and kick, blue
+  is handling, reload and magazine, and the brighter the better. You carry
+  three. Ammo and coins go to everyone in the room the moment a monster falls;
+  a gun lies there until somebody takes it, and every cleared room leaves one
+  for each of you. With next to no ammo left you slowly find a little more.
+- **Down is not out.** You have 100 health, and it mends by itself up to 60
+  after five quiet seconds. At none you are down for thirty seconds, and a
+  friend who holds **E** beside you for three gets you up. If nobody comes you
+  watch the others until the next room. Alone, you get up by yourself once in
+  a run.
+- **What is home is safe.** After every fifth room a shrine rises that sends
+  guns, ammo and coins home. When a run ends, half of the coins you have on
+  you come home too, and everything else on you is lost. What is home waits in
+  the chest in the gatehouse, to be taken along on the next run; it is kept
+  with your account on that host. (There is nothing to buy with the coins yet:
+  the shop comes later.)
+- **The score** counts what you beat, the friends you got up and the rooms you
+  cleared, each worth more the farther you are. **Tab** shows everybody's.
+- **Friends** who come in the middle of a run wait in the gatehouse and join
+  you at the next door. Behind it is a yard to practice in, with straw men,
+  stairs, ledges, gaps, beams and mud. **Bots** come along too: the page and
+  the game's own menu have a slider for them. They go to the door you choose,
+  fight, and help you up; one leaves again when a friend finds the lobby full.
 - **It is behind a switch of the host's**: **Open it** on the page (or on the
   host's screen). While it is open, sitting down at **cabinet 3** leads into it
   and **Go in** on the page does too, for everyone in the lobby; while it is
   closed that cabinet plays Lucky Draw as before. **Go in** on the front
   screen opens a lobby on this computer just for it (as Host and play does).
-- **Up to sixteen** at once. The page, and the room's own menu, have a slider
-  for **bots**: they come in after you, go round the course and fight, and one
-  leaves again when a friend finds the lobby full.
-- **Two guns** to try: a light one that fires as long as you hold it, and a
-  heavy one with a scope. They never run out.
 
 | | Keyboard and mouse | Xbox controller |
 |---|---|---|
@@ -1162,14 +1194,18 @@ comes with the game itself.
 | Crouch | C or Ctrl (hold) | B (hold) |
 | Slide | C or Ctrl in a sprint | B in a sprint |
 | Shoot, aim | Left mouse, right mouse (hold) | RT, LT (hold) |
-| Shove them all away, every three seconds | V | Click the right stick |
-| The other gun | 1, 2 | Y |
+| Reload | R | X (tap) |
+| Take a gun, open the chest or the shrine | E | X (hold) |
+| Help a friend up | E (hold) | X (hold) |
+| Shove what is in front of you, every three seconds | V | Click the right stick |
+| Change guns | 1, 2, 3 | Y |
+| Everybody's score (hold) | Tab | View |
 | Look at yourself (hold) | O or middle mouse | D-pad down |
-| Chat, who is here, the menu | Enter or T, Tab (hold), Esc | RB, View, Menu |
+| Chat, the menu | Enter or T, Esc | RB, Menu |
 
 All of them can be changed, under **Settings > Controls > In the
 looter-shooter**. A sprint leaves no hand for aiming, and what you carry slows
-you: the heavy gun more than the light one. Mud slows everyone.
+you: a shotgun more than a pistol. Mud slows everyone.
 
 #### Its tomb and graveyard
 
@@ -1200,8 +1236,8 @@ in both rooms). Run it in full screen, with nothing else busy. It writes all
 of it to `logs/speed-test.txt`.
 
 The zip made to share leaves the tomb and the graveyard out while the game is
-being made (`./gradlew shareZip -Pshooter` puts them in, 65 MB more). The plain
-room needs no files, so friends can come into it all the same.
+being made (`./gradlew shareZip -Pshooter` puts them in, 65 MB more). The first
+run needs no such files, so friends can come along all the same.
 
 ---
 
@@ -1333,7 +1369,7 @@ the accounts are, and keeps a log on the console. Its commands:
 | `resetpin <name>` | Clear an account's PIN, for a player who forgot it: their next sign-in sets a new one. |
 | `give <name> <tokens> <tickets>` | Give an account tokens and tickets (`give Ann 100 0`; a minus takes them back, never below none): they are told at once if they are in the lobby, or when they next join. |
 | `giveall <tokens> <tickets>` | The same to everyone in the lobby. |
-| `looter on`, `looter off` | Open [the looter-shooter's plain room](#the-looter-shooter-so-far) at cabinet 3, or close it. |
+| `looter on`, `looter off` | Open [the looter-shooter](#the-looter-shooter-so-far) at cabinet 3, or close it (whoever is in it goes home as if they had left). |
 | `stop` | Close the lobby. |
 
 ---
@@ -1346,8 +1382,8 @@ one after another), signing in to accounts of their own (with PINs only that
 host can make), in a look picked at random, then wander the arcade - walking
 to a spot, standing a while, now and then waving, dancing, hopping or saying
 something. When you sit down at a cabinet, some come over, wager a few tokens
-and play. When you go into the looter-shooter's room they come in after you and
-play there. The host sets how many there are on the looter-shooter's page too,
+and play. When you go into the looter-shooter they come in after you, follow you
+from door to door and play along. The host sets how many there are on the looter-shooter's page too,
 and a bot leaves when a friend finds the lobby full.
 
 The command line's options (after `--args=` with Gradle, or after the jar):
@@ -1356,7 +1392,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 |---|---|
 | `--screen=launch\|host\|join\|server\|lobby\|wardrobe` | The screen to start on: `lobby` hosts and joins at once, `server` hosts and shows the host's screen. |
 | `--screen=looter` | The looter-shooter's page. |
-| `--screen=shooter` | Hosts a lobby, opens the looter-shooter's plain room and goes in at once (`--open=pause` with its menu up, `--open=around` seen from outside). |
+| `--screen=shooter` | Hosts a lobby, opens the looter-shooter and goes into its gatehouse at once (`--open=pause` with its menu up, `--open=around` seen from outside). |
 | `--screen=tomb\|graveyard\|speedtest` | One of the looter-shooter's test rooms, or their speed test begun at once. |
 | `--bots=N` | With `lobby`, `server` or `shooter`: N players run by the game (up to 15). |
 | `--port=7777` | The port to host on. |
@@ -1620,9 +1656,12 @@ versions are kept in `larsons unfinished game/`.
   snapshot (and the rest now and then). The player at the table plays their
   own buttons on from the newest snapshot, so the flippers answer at once;
   everyone else sees the host's table a moment late (`mp/PinballView`).
-- **The looter-shooter has a world of its own** on the host (`shooter/Arena`,
-  on a thread of its own, so the lobby never waits for it; `net/ArenaHost`
-  joins it to the lobby), 60 ticks a second like the lobby. Each player's
+- **The looter-shooter has a world of its own** on the host (`shooter/Run`,
+  the run from the gatehouse on, and an `Arena` for each room of it, on a
+  thread of its own, so the lobby never waits for it; `net/ArenaHost` joins it
+  to the lobby), 60 ticks a second like the lobby. A room is never sent: each
+  computer makes the same one out of a size and a number, and those behind the
+  next doors are made while you are still busy in this one. Each player's
   moves are worked out twice, by their own game at once and by the host a
   moment later, from the same keys through the same sums (`shooter/Motion`,
   `shooter/Hands`), which come out the same to the last bit on every
@@ -1682,16 +1721,23 @@ The tests run a host and players on real sockets on the test machine.
   come after (`Particles`, `Rain`), then bloom and the tone curve. Each frame
   looks from a hair to the side of the last and is laid over it (`Settle`),
   which is what keeps twigs and wet stones still.
-- **The looter-shooter's plain room** is made by the program, out of a size
-  and a number (`shooter/PlainRoom`), the same to the last bit on every
-  computer: no file of it is sent or kept. What is stood on, run into, climbed
-  and shot at is its triangles themselves (`shooter/Ground`, a tree of them in
-  `g3d/world/Bvh`), so slopes, stairs and rubble need nothing made for them.
-  Its screen is `ShooterScreen` (`ShooterLook`: the room and its lamps for the
-  renderer; `ShooterCast`: everyone in it, their guns, shots and sounds;
-  `ShooterHud`: what is written over it), and the players' own characters are
-  drawn in the new light with their arms worked out to hold a gun
-  (`Fighter`, `Limbs`). Its bots play with the keys a player has
+- **The looter-shooter's gray rooms** are made by the program, out of a size
+  and a number (`shooter/Layout`: `Gatehouse`, `Indoors`, `Outdoors`), the same
+  to the last bit on every computer: no file of them is sent or kept. What is
+  stood on, run into, climbed and shot at is their triangles themselves
+  (`shooter/Ground`, a tree of them in `g3d/world/Bvh`), so slopes, stairs and
+  rubble need nothing made for them. The host feels its way all over a new
+  room once, half a metre at a time, for where one can stand and how one gets
+  from there to the next spot, on foot, down over an edge or climbing
+  (`shooter/Paths`); while a room is played it works out again and again how
+  far it is to the nearest player from everywhere, and each monster goes
+  downhill on that. A gun is a single number, and its color is worked out from
+  that (`shooter/Gun`). The screen is `ShooterScreen` (`ShooterLook`: a room
+  and its lamps for the renderer; `ShooterCast`: everyone in it, their guns,
+  shots and sounds; `ShooterHud`: what is written over it; `ShooterPanels`: the
+  chest, the shrine, the scores and the end of a run), and the players' own
+  characters are drawn in the new light with their arms worked out to hold a
+  gun (`Fighter`, `Limbs`). Its bots play with the keys a player has
   (`shooter/Wits`).
 - **Speed.** Models load on two threads behind the loading screen and go to
   the graphics card one a frame. The frame pacer holds the chosen frame rate
@@ -1809,12 +1855,19 @@ The tests run a host and players on real sockets on the test machine.
   light adding up to all of it, which lamps light which part of the picture,
   marks cut to what was hit, the speed test's sums), its movement measured
   against its rules (running, stairs, slopes, jumps, the dash, climbing,
-  slides, mud, aiming; players who wander its plain room at random and never
+  slides, mud, aiming; players who wander its rooms at random and never
   fall out or stay stuck; the same keys leading to the same place on every
-  computer), sixteen players and sixty monsters over a bad line (nobody put
-  right on a good one, hits judged as they were seen, packets of nonsense
-  dropped), the room opened, played in and closed in a lobby over real
-  sockets, its bots, an Xbox controller's shaking,
+  computer), its gray rooms (the same ones on every computer, every door
+  reached on foot), its monsters finding their way (up stairs to platforms far
+  too tall to climb, along narrow edges, through ten rooms picked at random,
+  and stones for whoever stands where nobody can walk to), its guns and what
+  their color says, the rules of a run (who goes through a door and when,
+  going down and being helped up, what a room pays, who gets the gun, the
+  shrine, the chest, what is lost at the end), sixteen players and sixty
+  monsters over a bad line (nobody put right on a good one, hits judged as
+  they were seen, packets of nonsense dropped), bots playing room after room
+  over such a line, a party setting out in a lobby over real sockets and what
+  it brings home kept in its accounts, an Xbox controller's shaking,
   the camera's collision with the walls (and through the doorway), bots
   joining a real lobby, and every
   sound the arcade plays having its file.
@@ -1823,10 +1876,12 @@ The tests run a host and players on real sockets on the test machine.
 
 ## What comes next
 
-- **The looter-shooter**, the first of the cabinets' own games: how it plays,
-  how its first two rooms look and how its players move are settled; a first
-  run of it from start to end, with real guns, monsters and loot in plain gray
-  shapes, comes next.
+- **The looter-shooter**, the first of the cabinets' own games: it can be
+  played from start to end in plain gray shapes. Next one piece of it is
+  finished as it is meant to look (the tomb, the graveyard, two guns, the
+  zombie and the ghost); then come the rest of the guns, items and a shop for
+  the coins, more rooms, more monsters and bosses, and its own sounds. It moves
+  into cabinet 3 for good, with wagers, once it is done.
 - **The other mini-games**: walk up to a cabinet, press E, and play - alone or
   against the others in the lobby.
 - **The rest of the casino's games**: craps and the big wheels, at their

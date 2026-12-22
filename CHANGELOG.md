@@ -9,6 +9,53 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.19.0
+
+**The looter-shooter's first run: play it from start to end, alone or up to
+sixteen together, in plain gray shapes.**
+
+- **A run** starts in a gatehouse and goes through room after room, with no
+  last one. Monsters come in waves; when the last one has fallen, doors rise
+  round the edge of the room, and each says what it leads to: how large the
+  room is, whether there is fog and mud in it, and what there is twice as much
+  of (guns, ammo or coins). Once half of you stand at one door it takes
+  everybody along, and there is no way back. Every room is laid out anew by
+  the game, in five sizes from a house to half a kilometre, and each is a
+  little harder than the last.
+- **Two monsters.** Zombies come on foot, up stairs, over ledges and round
+  walls, and bite; where they cannot get to you they throw stones. Ghosts
+  float, keep their distance and throw cold fire that can be stepped out of
+  the way of.
+- **They find their way now**, to platforms far too tall to climb as well. In
+  the last version they walked straight at you and got stuck below.
+- **Two guns**, a pistol and a shotgun, in place of the two stand-ins: no two
+  of them alike, and the color says what each one does. They run out, are
+  reloaded (**R**, X), and three can be carried. Each cleared room leaves a
+  gun for each of you.
+- **Health, and getting each other up.** At none you are down; a friend who
+  holds **E** (X) beside you for three seconds gets you up again. Alone, you
+  get up once by yourself. When everybody is down at once the run is over.
+- **A shrine after every fifth room** sends guns, ammo and coins home, where
+  they are safe: in the chest in the gatehouse, kept with your account on that
+  host, to be taken along on the next run. What you have on you when a run
+  ends is lost, but for half of the coins.
+- **A score** for what you beat, for friends you got up and for rooms you
+  cleared; **Tab** (View) shows everybody's.
+- **A yard behind the gatehouse** to practice in while you wait: straw men,
+  stairs, ledges, gaps, beams, slopes and mud. Friends who come in the middle
+  of a run wait there and join at the next door.
+- **Bots play a run with you**: they go to the door you choose, fight, step
+  out of the way of what is thrown at them, take better guns and help you up.
+- **On the screen**: your health and your guns, how many monsters are left and
+  where the last five are, who is down and how far away, what a gun on the
+  floor does beside the one in your hand.
+- **New stand-in sounds** for all of it, 29 of them, still made in code.
+- **Whoever leaves is gone for everyone.** On a home network somebody who had
+  left could stay standing there for some of the others.
+- The plain room of the last version is gone; its course is the gatehouse's
+  yard now. As before, the host's switch opens the game at cabinet 3, which
+  plays Lucky Draw while it is off, and there is nothing to wager in it yet.
+
 ## 0.18.0
 
 **The looter-shooter moves: a plain gray room to run, dash, slide, climb and

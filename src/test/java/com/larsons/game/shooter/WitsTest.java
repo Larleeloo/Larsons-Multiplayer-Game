@@ -2,6 +2,8 @@ package com.larsons.game.shooter;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Random;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /** The players the program runs: they get about a room as a player can, and take part. */
@@ -46,6 +48,30 @@ class WitsTest {
         }
         assertTrue(did[0] > 20 && did[1] > 15 && did[2] > 5 && hits > 100, did[0] + " jumps, " + did[1] + " dashes, " + did[2] + " shoves, " + hits + " hits");
         assertTrue(right <= 3, right + " times put right");
+    }
+
+    @Test
+    void aGunThatLiesRightBehindThemIsTakenToo() {
+        // (one stood in a cleared room for ever once: near enough to it to stop, with their back to it)
+        int all = 8;
+        Pretend p = new Pretend(Site.GATEHOUSE, 0, all, 0.03, 0.004, 0.01, i -> {
+            Wits w = new Wits(i + 70);
+            return (play, t) -> {
+                Keys k = w.think(play, 1 / 60.0);
+                w.taken();
+                return k;
+            };
+        });
+        // (too far from each other to take each other's)
+        for (int i = 0; i < all; i++) p.arena.body(i).stand(53 + i % 4 * 6, 0.02, i / 4 * 7 - 2, 0);
+        p.run(2);
+        Random random = new Random(4);
+        for (int i = 0; i < all; i++) {
+            Body b = p.arena.body(i);
+            p.arena.put(new Loot(b.x - 0.75 * Math.sin(b.yaw), b.y, b.z - 0.75 * Math.cos(b.yaw), Gun.find(random, 5), 3));
+        }
+        p.run(2.5);
+        for (int i = 0; i < all; i++) assertNotNull(p.arena.body(i).guns[2], "bot " + i + " left the gun at their feet");
     }
 
     @Test
