@@ -937,7 +937,7 @@ public final class Server implements AutoCloseable {
                     + GameVersion.NUMBER);
             return;
         }
-        if (players.size() >= config.maxPlayers()) {
+        if (players.size() >= config.maxPlayers() && bot() == null) {
             refuse(link, "The lobby is full (" + players.size() + " of " + config.maxPlayers() + " players).",
                     "found the lobby full");
             return;
@@ -1130,6 +1130,13 @@ public final class Server implements AutoCloseable {
         return left + 1;
     }
 
+    /** One of the arcade's own bots in the lobby, the last that came, or null. */
+    private Player bot() {
+        Player last = null;
+        for (Player p : players.values()) if (botAccounts.contains(p.account.key())) last = p;
+        return last;
+    }
+
     private boolean inLobby(Account a) {
         for (Player p : players.values()) if (p.account == a) return true;
         return false;
@@ -1138,6 +1145,12 @@ public final class Server implements AutoCloseable {
     /** Signed in: into the lobby, with what the account has (and today's tokens, the first time today). */
     private void admit(Link link, Guest g, Account account, String note) {
         guests.remove(link);
+        // (a bot makes room for anyone but another bot)
+        Player bot = players.size() < config.maxPlayers() || botAccounts.contains(account.key()) ? null : bot();
+        if (bot != null) {
+            bot.link.closeAfterSending("left");
+            closed(bot.link, "left");
+        }
         if (players.size() >= config.maxPlayers()) {
             refuse(link, "The lobby is full (" + players.size() + " of " + config.maxPlayers() + " players).",
                     "found the lobby full");

@@ -26,6 +26,9 @@ import com.larsons.game.net.Session;
 import com.larsons.game.pinball.Autoplay;
 import com.larsons.game.pinball.Pinball;
 import com.larsons.game.pinball.PinballTable;
+import com.larsons.game.shooter.Keys;
+import com.larsons.game.shooter.Play;
+import com.larsons.game.shooter.Wits;
 import com.larsons.game.tokens.Match;
 import com.larsons.game.tokens.Unlockables;
 
@@ -63,7 +66,9 @@ import java.util.function.UnaryOperator;
  * same at the pinball tables: a bot or two watches a real player's game over
  * their shoulder (a cheer for a jackpot or multiball, a groan for a ball gone
  * down), and with nobody real near one, a bot plays a game or two there itself
- * ({@link Autoplay}), stepping back between games for a real player who comes up.
+ * ({@link Autoplay}), stepping back between games for a real player who comes up. And when a real player is in the
+ * looter-shooter's room, the bots who are not at any of these come in after them and play there ({@link Wits}), until
+ * nobody real is left in it.
  */
 final class Bot implements AutoCloseable {
 
@@ -159,8 +164,17 @@ final class Bot implements AutoCloseable {
     private double nextPinball = 12, pinWait, pinWatch;
     /** The table as its own inputs since the host's word have moved it (as a player's own game has it). */
     private final Pinball pinSeen = new Pinball();
+    /**
+     * In the looter-shooter's room: how it plays there, and when it was last moved on (by the true time: 0, not yet);
+     * when it goes in after a real player, and when it leaves after the last of them.
+     */
+    private Wits wits;
+    private long moved;
+    private double goesIn = -1, goesOut;
     /** Whether the host's override is on for it ({@code --open=override}: everything it asks to wear shown). */
     boolean overridden;
+    /** Which of the bots it is: its name and its look go by it. */
+    final int number;
 
     /**
      * Player number {@code n}, joining {@code host}:{@code port} once {@code
@@ -170,6 +184,7 @@ final class Bot implements AutoCloseable {
     Bot(String host, int port, int n, World world, double delay, UnaryOperator<String> pinFor) {
         this.host = host;
         this.port = port;
+        number = n;
         this.world = world;
         this.delay = delay;
         this.pinFor = pinFor;
@@ -225,8 +240,66 @@ final class Bot implements AutoCloseable {
             session.signInAs(new Session.Credentials(name, pinFor.apply(name)));
         }
         PlayerState me = session.meNow();
-        if (me != null) think(dt, me);
+        if (session.inArena()) shooter(dt);
+        else if (me != null) think(dt, me);
         session.update(dt, want);
+    }
+
+    /** Whether it is not in the lobby any more: it has made room for somebody, or the host has closed. */
+    boolean over() {
+        return session != null && session.ended() != null;
+    }
+
+    // ------------------------------------------------------------------ the looter-shooter's room
+
+    /** Whether somebody real is in it. */
+    private boolean realInArena() {
+        Protocol.ArenaState a = session.arena();
+        if (a == null || !a.open()) return false;
+        for (int id : a.in()) {
+            Session.Person p = id == 0 ? null : session.person(id);
+            if (p != null && !BOTS.contains(p.name)) return true;
+        }
+        return false;
+    }
+
+    /** With somebody real in there, and nothing else to do: in after them, a moment later. True as it goes. */
+    private boolean goesIn(double dt) {
+        if (cabinet != null || pokerTable != null || wheelTable != null || blackjackTable != null || slotMachine != null || hockeyTable != null
+                || claw != null || pinTable != null || !realInArena()) {
+            goesIn = -1;
+            return false;
+        }
+        if (goesIn < 0) goesIn = 0.3 + random.nextDouble() * 4;
+        if ((goesIn -= dt) > 0) return false;
+        goesIn = 3;                                      // (asked again if the host has not let it in by then)
+        walking = false;
+        want.moveX = want.moveZ = 0;
+        session.sitDown(session.arena().cabinet());
+        return true;
+    }
+
+    /** Play in there. */
+    private void shooter(double dt) {
+        goesOut = realInArena() ? 2 + random.nextDouble() * 3 : goesOut - dt;
+        if (goesOut <= 0) {
+            session.getUp();
+            goesOut = 3;
+        }
+        Play p = session.play();
+        if (p == null) {
+            wits = null;
+            moved = 0;
+            return;
+        }
+        if (wits == null) wits = new Wits(number + 1);
+        long t = System.nanoTime();
+        double gone = moved == 0 ? dt : Math.min(0.25, (t - moved) / 1e9);
+        moved = t;
+        Keys keys = p.started() ? wits.think(p, gone) : new Keys();
+        if (p.update(gone, t / 1e9, keys) > 0) wits.taken();
+        // (what they see and hear there is nothing to them)
+        while (p.event() != null) continue;
     }
 
     private void think(double dt, PlayerState me) {
@@ -236,6 +309,7 @@ final class Bot implements AutoCloseable {
         }
         if (hello > 0 && (hello -= dt) <= 0) session.say(HELLOS[random.nextInt(HELLOS.length)]);
         want.buttons = 0;
+        if (goesIn(dt)) return;
         if (hockey(dt, me)) {
             want.yaw = (float) yaw;
             want.pitch = (float) (hockeyPlays ? -0.45 : -0.3);

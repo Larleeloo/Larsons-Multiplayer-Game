@@ -20,6 +20,7 @@ import com.larsons.game.net.Session;
 import com.larsons.game.pinball.Pinball;
 import com.larsons.game.pinball.PinballTable;
 import com.larsons.game.pinball.Playfield;
+import com.larsons.game.shooter.Keys;
 import com.larsons.game.tokens.Match;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -131,6 +132,60 @@ class BotTest {
                 Thread.sleep(8);
             }
             assertEquals(expected, me.wallet().tokens());
+        } finally {
+            for (Bot b : bots) b.close();
+        }
+    }
+
+    /** With a real player in the looter-shooter's room the bots come in after them and play; they do not stay on alone. */
+    @Test
+    void botsPlayTheShooterWithARealPlayer() throws Exception {
+        World room = RoomLayout.readOrFallback(Path.of("assets", "models", Assets.ROOM)).world;
+        int port = freePort();
+        List<Bot> bots = new ArrayList<>();
+        try (Server server = Server.start(new Server.Config(port, "Bot Test", "Hi", 16, 60), room);
+             Session me = Session.join("127.0.0.1", port, Appearance.defaults(), new Session.Credentials("Larson", "418293"))) {
+            server.arena(true);
+            for (int i = 0; i < 3; i++) bots.add(new Bot("127.0.0.1", port, i, room, 0.2 + i * 0.3, server::botPin));
+            double[][] first = new double[3][];
+            boolean asked = false, alone = false, left = false;
+            double went = 0;
+            long end = System.nanoTime() + 50_000_000_000L, last = System.nanoTime(), out = 0;
+            while (System.nanoTime() < end && !left) {
+                long now = System.nanoTime();
+                double dt = (now - last) / 1e9;
+                last = now;
+                for (Bot b : bots) b.update(dt);
+                me.update(dt, new PlayerInput());
+                boolean here = bots.stream().allMatch(b -> b.session() != null && b.session().joined());
+                if (!asked && here && me.joined() && me.arena() != null && me.arena().open()) {
+                    // (nobody goes in as long as nobody real is there)
+                    assertEquals(0, me.arena().count());
+                    me.sitDown(Server.ARENA_CABINET);
+                    asked = true;
+                }
+                if (me.play() != null) me.play().update(dt, now / 1e9, new Keys());
+                for (int i = 0; i < 3 && asked && out == 0; i++) {
+                    var play = bots.get(i).session().play();
+                    if (play == null || !play.started()) continue;
+                    if (first[i] == null) first[i] = new double[]{play.now().x, play.now().z};
+                    went = 100;
+                    for (int j = 0; j < 3; j++) {
+                        var p = bots.get(j).session().play();
+                        went = Math.min(went, first[j] == null || p == null ? 0 : Math.hypot(p.now().x - first[j][0], p.now().z - first[j][1]));
+                    }
+                }
+                if (out == 0 && went > 3) {
+                    assertEquals(4, me.arena().count());
+                    me.getUp();
+                    out = now;
+                }
+                if (out != 0 && !me.inArena() && me.arena().count() > 0) alone = true;
+                left = alone && me.arena().count() == 0;
+                Thread.sleep(8);
+            }
+            assertTrue(out != 0, "the bots went " + went + " m in it, " + (me.arena() == null ? "?" : me.arena().count()) + " in there");
+            assertTrue(left, "the bots stay in there with nobody real");
         } finally {
             for (Bot b : bots) b.close();
         }

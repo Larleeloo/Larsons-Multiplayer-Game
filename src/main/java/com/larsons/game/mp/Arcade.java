@@ -303,7 +303,7 @@ public final class Arcade implements AutoCloseable, Host {
                 String err = host(serverConfig(), false);
                 if (err != null) toast(err, Theme.WARNING);
                 show(err == null ? new ServerScreen(this) : new HostScreen(this, false));
-                if (err == null) addBots();
+                if (err == null) bots(options.bots());
             }
             case "join" -> show(new JoinScreen(this));
             case "wardrobe" -> show(new WardrobeScreen(this, new LaunchScreen(this)));
@@ -326,7 +326,7 @@ public final class Arcade implements AutoCloseable, Host {
                 } else {
                     if ("shooter".equals(options.screen())) server.arena(true);
                     join("127.0.0.1", server.port());
-                    addBots();
+                    bots(options.bots());
                 }
                 show(new ConnectingScreen(this, new LaunchScreen(this)));
             }
@@ -334,11 +334,24 @@ public final class Arcade implements AutoCloseable, Host {
         }
     }
 
-    /** {@code --bots=N}: players the program runs, into the lobby hosted here. */
-    private void addBots() {
+    /** So many players the program can run at most. */
+    static final int MOST_BOTS = 15;
+
+    /** How many of them there are in the lobby hosted here, or on their way into it. */
+    int bots() {
+        return bots.size();
+    }
+
+    /** Have {@code n} of them there: more come in, or the last ones go. */
+    void bots(int n) {
+        if (server == null) return;
+        int wanted = Math.max(0, Math.min(MOST_BOTS, n)), coming = 0;
+        while (bots.size() > wanted) bots.remove(bots.size() - 1).close();
         // (one after another: a lobby lets only a few in at once from one address)
-        for (int i = 0; i < options.bots(); i++) {
-            bots.add(new Bot("127.0.0.1", server.port(), i, stage.world(), 0.6 + i * 0.5, server::botPin));
+        for (int i = 0; bots.size() < wanted; i++) {
+            int number = i;
+            if (bots.stream().anyMatch(b -> b.number == number)) continue;
+            bots.add(new Bot("127.0.0.1", server.port(), i, stage.world(), 0.6 + coming++ * 0.5, server::botPin));
         }
     }
 
@@ -392,6 +405,11 @@ public final class Arcade implements AutoCloseable, Host {
             screen.update(dt);
             in.setMuted(false);
             network(dt);
+            // (one that has made room for a friend is gone for good)
+            bots.removeIf(b -> {
+                if (b.over()) b.close();
+                return b.over();
+            });
             for (Bot b : bots) {
                 b.update(dt);
                 if (server != null && b.id() > 0 && b.overridden != botsOverride) {

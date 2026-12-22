@@ -37,18 +37,26 @@ class ArenaRoomTest {
     }
 
     private Server host(int port) throws IOException {
+        return host(port, 16);
+    }
+
+    private Server host(int port, int most) throws IOException {
         World f = World.fallback();
         List<World.Usable> use = new ArrayList<>(f.usables());
         use.removeIf(u -> CABINET.equals(u.id()));
         use.add(new World.Usable("cabinet", CABINET, "Arcade cabinet 3", 0, 0, 2, 5, 0));
-        Server s = Server.start(new Server.Config(port, "Arena Test", "", 16, 60),
+        Server s = Server.start(new Server.Config(port, "Arena Test", "", most, 60),
                 new World(f.boxes(), f.spawns(), use, f.rooms(), List.of()), Vault.inMemory());
         open.add(s);
         return s;
     }
 
     private Session join(Server s, String name) {
-        Session j = Session.join("127.0.0.1", s.port(), Appearance.defaults(), new Session.Credentials(name, "418293"));
+        return join(s, name, "418293");
+    }
+
+    private Session join(Server s, String name, String pin) {
+        Session j = Session.join("127.0.0.1", s.port(), Appearance.defaults(), new Session.Credentials(name, pin));
         open.add(j);
         return j;
     }
@@ -131,6 +139,33 @@ class ArenaRoomTest {
     @Test
     void theHostOpensTheRoomAndPlayersComeAndGo() throws IOException {
         visit(host(LoopbackTest.freePort()), true);
+    }
+
+    @Test
+    void aBotMakesRoomForAFriendInAFullLobby() throws IOException {
+        Server s = host(LoopbackTest.freePort(), 3);
+        Session ann = join(s, "Ann"), one = join(s, "Bot One", s.botPin("Bot One")), two = join(s, "Bot Two", s.botPin("Bot Two"));
+        run(15, () -> ann.joined() && one.joined() && two.joined(), ann, one, two);
+        assertEquals(3, s.players().size());
+        // another bot finds it full
+        Session three = join(s, "Bot Three", s.botPin("Bot Three"));
+        run(10, () -> three.ended() != null, ann, one, two, three);
+        assertNotNull(three.ended(), "a bot pushed somebody out");
+        // a friend does not
+        Session bob = join(s, "Bob");
+        run(15, () -> bob.joined() && one.ended() != null | two.ended() != null, ann, one, two, bob);
+        assertTrue(bob.joined(), "no room for Bob: " + bob.ended());
+        assertTrue(ann.joined() && ann.ended() == null, "Ann had to go");
+        assertTrue(one.ended() == null ^ two.ended() == null, "one bot makes room, not both");
+        assertEquals(3, s.players().size());
+        // and with nobody but people in it, it is full
+        Session cat = join(s, "Cat");
+        run(15, () -> cat.joined(), ann, one, two, bob, cat);
+        assertTrue(cat.joined());
+        Session dan = join(s, "Dan");
+        run(10, () -> dan.ended() != null, ann, bob, cat, dan);
+        assertNotNull(dan.ended());
+        assertFalse(dan.joined());
     }
 
     @Test

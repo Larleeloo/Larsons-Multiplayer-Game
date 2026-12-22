@@ -368,7 +368,7 @@ final class ShooterCast {
         // a shot is too fast to follow: a line that is gone at once, and behind a heavy one what it leaves in the air
         for (int i = flights.size() - 1; i >= 0; i--) {
             Flight f = flights.get(i);
-            double t = f.age[0], head = Math.min(f.far, 4 + t * 520), tail = Math.max(0, head - (f.heavy ? 26 : 15));
+            double t = f.age[0], flown = 4 + t * 520, head = Math.min(f.far, flown), tail = Math.max(0, flown - (f.heavy ? 26 : 15));
             double[] c = f.heavy ? HEAVY : LIGHT;
             if (tail < f.far - 0.01) {
                 double k = f.heavy ? 9 : 6;
