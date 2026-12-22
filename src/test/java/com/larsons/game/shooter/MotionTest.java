@@ -56,7 +56,7 @@ class MotionTest {
         double run = 3 / Math.tan(Math.toRadians(55)), z = -11 + 4 * 4.4 + 1.7;
         Course c = new Course(-28 + run + 0.4, z, WEST);
         for (int i = 0; i < 300; i++) {
-            Motion.step(c.ground, c.feel, c.body, keys(0, 0.3, WEST, 0));
+            Motion.step(c.ground, c.feel, c.body, keys(0, 0.3, WEST, 0), null);
             assertTrue(c.body.y < 0.3 || c.body.climb > 0, "crept up to " + c.body);
         }
     }
@@ -264,8 +264,8 @@ class MotionTest {
         }
         Body copy = b.body;
         for (Keys k : all) {
-            Motion.step(a.ground, a.feel, a.body, k);
-            Motion.step(b.ground, b.feel, copy, k);
+            Motion.step(a.ground, a.feel, a.body, k, null);
+            Motion.step(b.ground, b.feel, copy, k, null);
             Wire.Writer w = new Wire.Writer();
             copy.write(w);
             Body read = Body.read(new Wire.Reader(w.toBytes()));
@@ -303,7 +303,7 @@ class MotionTest {
                 ahead = n.nextInt(6) == 0 ? -1 : 1;
                 buttons = n.nextInt(2) * Keys.SPRINT | (n.nextInt(4) == 0 ? Keys.CROUCH : 0);
             }
-            Motion.step(g, c.feel, b, keys(side, ahead, yaw, buttons | (n.nextInt(25) == 0 ? Keys.JUMP : 0)));
+            Motion.step(g, c.feel, b, keys(side, ahead, yaw, buttons | (n.nextInt(25) == 0 ? Keys.JUMP : 0)), null);
             assertTrue(b.y > g.lowest && b.x > g.minX && b.x < g.maxX && b.z > g.minZ && b.z < g.maxZ, () -> "out of the room: " + b);
             // whatever is overhead is seen from below: one is inside of nothing
             if (b.climb == 0 && g.rays.hit((float) b.x, (float) b.y + 0.6f, (float) b.z, 0, 1, 0, 100, h)) assertFalse(h.back, () -> "inside something: " + b);

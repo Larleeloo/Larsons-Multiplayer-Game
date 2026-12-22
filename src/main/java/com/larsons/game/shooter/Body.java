@@ -29,6 +29,12 @@ public final class Body {
     public double fromX, fromY, fromZ, toX, toY, toZ;
     /** The buttons of the last input. */
     public int buttons;
+    /**
+     * The eyes: how high above the feet, how far the feet they go by are from the true ones, and how fast those rise.
+     * Stairs and rubble lift the feet at once and the eyes smoothly; a shot leaves from where the eyes are, so they are
+     * worked out here rather than by whoever draws.
+     */
+    public double high = Motion.EYE, lift, rise;
 
     // the hands ({@link Hands})
     /** The gun in hand; ticks until it is up after a change; how far it is raised to the eye (0 to 255); ticks until it can fire again. */
@@ -71,6 +77,9 @@ public final class Body {
         toY = o.toY;
         toZ = o.toZ;
         buttons = o.buttons;
+        high = o.high;
+        lift = o.lift;
+        rise = o.rise;
         gun = o.gun;
         change = o.change;
         raised = o.raised;
@@ -92,16 +101,19 @@ public final class Body {
         crouching = sprinting = false;
         air = slide = dash = leap = duck = stuck = climb = climbs = 0;
         dashes = 1;
+        high = Motion.EYE;
+        lift = rise = 0;
         return round();
     }
 
-    /** How tall they are just now, and how high their eyes are, metres above the feet. */
+    /** How tall they are just now, metres. */
     public double tall() {
         return crouching ? Motion.LOW : Motion.TALL;
     }
 
-    public double eye() {
-        return slide > 0 ? Motion.SLIDE_EYE : crouching ? Motion.LOW_EYE : Motion.EYE;
+    /** The height of their eyes in the room. */
+    public double eyes() {
+        return y + lift + high;
     }
 
     /** Speed over the ground, metres a second. */
@@ -130,6 +142,9 @@ public final class Body {
         vy = (float) vy;
         vz = (float) vz;
         stood = (float) stood;
+        high = (float) high;
+        lift = (float) lift;
+        rise = (float) rise;
         fromX = (float) fromX;
         fromY = (float) fromY;
         fromZ = (float) fromZ;
@@ -143,6 +158,7 @@ public final class Body {
 
     public void write(Wire.Writer w) {
         w.f32((float) x).f32((float) y).f32((float) z).f32((float) vx).f32((float) vy).f32((float) vz).f32((float) stood);
+        w.f32((float) high).f32((float) lift).f32((float) rise);
         w.i16(Wire.packAngle(yaw)).i16(Wire.packPitch(pitch));
         w.u8((ground ? GROUND : 0) | (crouching ? CROUCHING : 0) | (sprinting ? SPRINTING : 0) | (climb > 0 ? CLIMBING : 0));
         w.u8(air).u8(slide).u8(dash).u8(dashes).u8(leap).u8(duck).u8(stuck);
@@ -162,6 +178,9 @@ public final class Body {
         b.vy = r.f32();
         b.vz = r.f32();
         b.stood = r.f32();
+        b.high = r.f32();
+        b.lift = r.f32();
+        b.rise = r.f32();
         b.yaw = (float) Wire.unpackAngle(r.u16());
         b.pitch = (float) Wire.unpackPitch(r.i16());
         int is = r.u8();
@@ -198,7 +217,7 @@ public final class Body {
     /** Whether going on from {@code o} comes to the same as going on from here. */
     public boolean same(Body o) {
         return near(x, o.x) && near(y, o.y) && near(z, o.z) && near(vx, o.vx) && near(vy, o.vy) && near(vz, o.vz) && near(stood, o.stood)
-                && ground == o.ground && crouching == o.crouching && sprinting == o.sprinting && air == o.air && slide == o.slide
+                && near(high, o.high) && near(lift, o.lift) && near(rise, o.rise) && ground == o.ground && crouching == o.crouching && sprinting == o.sprinting && air == o.air && slide == o.slide
                 && dash == o.dash && dashes == o.dashes && leap == o.leap && duck == o.duck && stuck == o.stuck && buttons == o.buttons
                 && climb == o.climb && (climb == 0 || climbs == o.climbs && near(toX, o.toX) && near(toY, o.toY) && near(toZ, o.toZ))
                 && gun == o.gun && change == o.change && raised == o.raised && wait == o.wait && shots == o.shots && shove == o.shove;

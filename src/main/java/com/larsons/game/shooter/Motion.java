@@ -57,8 +57,12 @@ public final class Motion {
     /** In the air and going nowhere for so long, one stands. */
     private static final int STUCK = 6;
 
-    /** Play {@code in} on {@code s} for one tick on {@code g}. */
-    public static void step(Ground g, Ground.Feel f, Body s, Keys in) {
+    /** The eyes go up and down after the body by this share of the way in a tick, and never lag farther than this. */
+    private static final double EYES = 0.22, LAG = 0.5;
+
+    /** Play {@code in} on {@code s} for one tick on {@code g}, with {@code others} in the way (null: nobody). */
+    public static void step(Ground g, Ground.Feel f, Body s, Keys in, Posts others) {
+        double y = s.y;
         s.yaw = in.yaw;
         s.pitch = (float) Math.max(-1.5, Math.min(1.5, in.pitch));
         int pressed = in.buttons & ~s.buttons;
@@ -66,13 +70,31 @@ public final class Motion {
         if (s.climb > 0) {
             climb(s, in);
         } else {
-            move(g, f, s, in, pressed);
+            move(g, f, s, in, pressed, others);
         }
+        eyes(s, s.y - y);
         Hands.step(s, in, pressed, s.climb > 0);
         s.round();
     }
 
-    private static void move(Ground g, Ground.Feel f, Body s, Keys in, int pressed) {
+    /** The eyes after a tick that took the feet up by {@code dy}. */
+    private static void eyes(Body s, double dy) {
+        double to = s.slide > 0 ? SLIDE_EYE : s.crouching ? LOW_EYE : EYE, gap = to - s.high;
+        s.high = Math.abs(gap) < 0.004 ? to : s.high + gap * EYES;
+        if (s.ground || s.climb > 0) {
+            // on along the rise so far, a fifth nearer to the feet: a slope is followed without falling behind
+            double off = s.lift + s.rise * TICK - dy;
+            s.lift = off * 0.8;
+            s.rise -= off * 0.02 * RATE;
+            if (Math.abs(s.lift) < 1e-4 && Math.abs(s.rise) < 1e-3) s.lift = s.rise = 0;
+        } else {
+            s.lift *= 0.85;
+            s.rise = 0;
+        }
+        s.lift = Math.max(-LAG, Math.min(LAG, s.lift));
+    }
+
+    private static void move(Ground g, Ground.Feel f, Body s, Keys in, int pressed, Posts others) {
         double side = in.side, ahead = in.ahead, len = Math.sqrt(side * side + ahead * ahead);
         if (len > 1) {
             side /= len;
@@ -161,7 +183,7 @@ public final class Motion {
         }
         if (!s.ground && s.dash == 0) s.vy = Math.max(-MOST_FALL, s.vy - GRAVITY * TICK);
 
-        go(g, f, s);
+        go(g, f, s, others);
 
         if (s.dash > 0) {
             s.dash--;
@@ -227,9 +249,40 @@ public final class Motion {
         s.vz = z * v;
     }
 
+    /** How far into another one may press before going no farther, metres; and how fast one is eased out of them again, metres a tick. */
+    private static final double GIVES = 0.12, EASES = 0.035;
+
     /** A tick's way through the room, a piece at a time. */
-    private static void go(Ground g, Ground.Feel f, Body s) {
-        double tall = s.tall(), x0 = s.x, y0 = s.y, z0 = s.z, wantX = s.vx * TICK, wantZ = s.vz * TICK;
+    private static void go(Ground g, Ground.Feel f, Body s, Posts others) {
+        double tall = s.tall(), x0 = s.x, y0 = s.y, z0 = s.z, outX = 0, outZ = 0;
+        // (a dash goes between them)
+        if (others != null && s.dash == 0) {
+            for (int i = 0; i < others.count; i++) {
+                double dx = s.x - others.x[i], dz = s.z - others.z[i], room = WIDE + others.wide[i], d = dx * dx + dz * dz;
+                if (d >= room * room || s.y >= others.y[i] + others.tall[i] || s.y + tall <= others.y[i]) continue;
+                d = Math.sqrt(d);
+                if (d < 1e-6) {
+                    dx = 1;
+                    dz = 0;
+                } else {
+                    dx /= d;
+                    dz /= d;
+                }
+                double deep = Math.min(1, (room - d) / GIVES), into = s.vx * dx + s.vz * dz;
+                if (into < 0) {
+                    s.vx -= dx * into * deep;
+                    s.vz -= dz * into * deep;
+                }
+                outX += dx * EASES * deep;
+                outZ += dz * EASES * deep;
+            }
+            double out = Math.sqrt(outX * outX + outZ * outZ);
+            if (out > EASES) {
+                outX *= EASES / out;
+                outZ *= EASES / out;
+            }
+        }
+        double wantX = s.vx * TICK + outX, wantZ = s.vz * TICK + outZ;
         double far = Math.max(Math.sqrt(wantX * wantX + wantZ * wantZ), Math.abs(s.vy * TICK));
         int n = Math.max(1, (int) Math.ceil(far / AT_ONCE));
         boolean stopped = false;
@@ -250,8 +303,8 @@ public final class Motion {
             // against something: what is left of the speed is what one really went
             double went = mx * mx + mz * mz, meant = wantX * wantX + wantZ * wantZ;
             double k = went > meant ? Math.sqrt(meant / went) : 1;
-            s.vx = mx / TICK * k;
-            s.vz = mz / TICK * k;
+            s.vx = (mx - outX) / TICK * k;
+            s.vz = (mz - outZ) / TICK * k;
         }
         if (s.ground) {
             if (mx * mx + mz * mz > 1e-4) s.stuck = 0;

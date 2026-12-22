@@ -38,6 +38,18 @@ public final class PlainRoom {
     private final Maker stone = new Maker(), wood = new Maker(), rubble = new Maker();
     private final double half;
 
+    private static java.lang.ref.SoftReference<PlainRoom> made = new java.lang.ref.SoftReference<>(null);
+
+    /**
+     * The room of this size and number: the one made last if it is that one, so that a host, their own game and its bots
+     * share it. Making one takes a second or so on a slow computer: not for a thread that must not wait.
+     */
+    public static synchronized PlainRoom of(int size, int seed) {
+        PlainRoom r = made.get();
+        if (r == null || r.size != size || r.seed != seed) made = new java.lang.ref.SoftReference<>(r = new PlainRoom(size, seed));
+        return r;
+    }
+
     public PlainRoom(int size, int seed) {
         if (size < 100 || size > LARGEST) throw new IllegalArgumentException("a room of " + size + " m");
         this.size = size;

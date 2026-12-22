@@ -1,0 +1,147 @@
+package com.larsons.game.net;
+
+import com.larsons.game.account.Vault;
+import com.larsons.game.lobby.Appearance;
+import com.larsons.game.lobby.World;
+import com.larsons.game.shooter.Keys;
+import com.larsons.game.shooter.Play;
+import com.larsons.game.shooter.Trail;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import java.io.IOException;
+import java.net.DatagramSocket;
+import java.net.InetSocketAddress;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+import static com.larsons.game.net.LoopbackTest.run;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The looter-shooter's room on a real host over real sockets: opened by the host's switch, at cabinet 3 (which plays its old
+ * game while the switch is off), gone into and out of, everyone in it seen by the others, over UDP and without it.
+ */
+@Timeout(150)
+class ArenaRoomTest {
+
+    private static final String CABINET = Server.ARENA_CABINET;
+
+    private final List<AutoCloseable> open = new ArrayList<>();
+
+    @AfterEach
+    void closeAll() throws Exception {
+        for (int i = open.size() - 1; i >= 0; i--) open.get(i).close();
+    }
+
+    private Server host(int port) throws IOException {
+        World f = World.fallback();
+        List<World.Usable> use = new ArrayList<>(f.usables());
+        use.removeIf(u -> CABINET.equals(u.id()));
+        use.add(new World.Usable("cabinet", CABINET, "Arcade cabinet 3", 0, 0, 2, 5, 0));
+        Server s = Server.start(new Server.Config(port, "Arena Test", "", 16, 60),
+                new World(f.boxes(), f.spawns(), use, f.rooms(), List.of()), Vault.inMemory());
+        open.add(s);
+        return s;
+    }
+
+    private Session join(Server s, String name) {
+        Session j = Session.join("127.0.0.1", s.port(), Appearance.defaults(), new Session.Credentials(name, "418293"));
+        open.add(j);
+        return j;
+    }
+
+    private long last = System.nanoTime();
+
+    /** Play on for {@code seconds} (or until {@code done}): each in the room runs on ahead, turning slowly. */
+    private void play(double seconds, BooleanSupplier done, Session... all) {
+        last = System.nanoTime();
+        double from = last / 1e9;
+        run(seconds, () -> {
+            long now = System.nanoTime();
+            double dt = (now - last) / 1e9;
+            last = now;
+            Keys k = new Keys();
+            k.ahead = 1;
+            k.yaw = (float) ((now / 1e9 - from) * 0.7);
+            for (Session s : all) if (s.play() != null) s.play().update(dt, now / 1e9, k);
+            return done == null ? now / 1e9 - from > seconds - 0.1 : done.getAsBoolean();
+        }, all);
+    }
+
+    private void visit(Server server, boolean udp) {
+        Session ann = join(server, "Ann"), bob = join(server, "Bob"), cat = join(server, "Cat");
+        Session[] all = {ann, bob, cat};
+        run(15, () -> ann.joined() && bob.joined() && cat.joined() && ann.arena() != null, all);
+        assertFalse(ann.arena().open(), "the room is open before the host opened it");
+        // while the switch is off the cabinet plays its old game
+        ann.sitDown(CABINET);
+        run(5, () -> ann.myCabinet() != null, all);
+        assertNotNull(ann.myCabinet());
+
+        server.arena(true);
+        run(30, () -> ann.arena().open() && cat.arena().open(), all);
+        assertTrue(ann.arena().open(), "it did not open");
+        run(3, () -> ann.myCabinet() == null, all);
+        assertNull(ann.myCabinet(), "still at the cabinet's old game");
+        assertFalse(ann.inArena());
+
+        ann.sitDown(CABINET);
+        bob.sitDown(CABINET);
+        play(30, () -> ann.play() != null && ann.play().started() && bob.play() != null && bob.play().started(), all);
+        assertTrue(ann.inArena() && bob.inArena() && !cat.inArena());
+        assertEquals(2, cat.arena().count());
+        Play a = ann.play(), b = bob.play();
+        assertNotNull(a);
+        assertEquals("Bob", ann.inPlace(b.number).name);
+        double x = a.now().x, z = a.now().z;
+        play(3, null, all);
+        assertTrue(Math.hypot(a.now().x - x, a.now().z - z) > 2, "Ann did not get anywhere");
+        assertTrue(a.packets() > 60, a.packets() + " packets");
+        if (udp) assertTrue(server.udpBytesOut() > 40_000);
+        Trail.Spot spot = new Trail.Spot();
+        assertTrue(b.player(a.number, spot), "Bob does not see Ann");
+        assertEquals(a.now().x, spot.x, 1.5);
+        assertEquals(a.now().z, spot.z, 1.5);
+        assertTrue(a.worst() < 0.3, "Ann was put right by " + a.worst() + " m");
+        double[] load = server.arenaLoad();
+        assertTrue(load[0] < 8 && load[2] == 2, load[0] + " ms a tick");
+
+        // out again, and about in the lobby as before
+        ann.getUp();
+        play(5, () -> !ann.inArena() && ann.play() == null && !b.player(a.number, spot), all);
+        assertNull(ann.play());
+        assertFalse(b.player(a.number, spot), "Bob still sees Ann");
+        int before = ann.meNow() == null ? 0 : ann.predictor().nextSeq();
+        run(1, null, all);
+        assertTrue(ann.predictor().nextSeq() - before > 30, "Ann stands frozen in the lobby");
+
+        // the host closes it: everyone is out
+        server.arena(false);
+        play(5, () -> !bob.arena().open() && bob.play() == null, all);
+        assertNull(bob.play());
+        assertNull(server.arenaLoad());
+        bob.sitDown(CABINET);
+        run(5, () -> bob.myCabinet() != null, all);
+        assertNotNull(bob.myCabinet(), "the cabinet's old game does not come back");
+    }
+
+    @Test
+    void theHostOpensTheRoomAndPlayersComeAndGo() throws IOException {
+        visit(host(LoopbackTest.freePort()), true);
+    }
+
+    @Test
+    void itWorksWithoutUdpToo() throws Exception {
+        int port = LoopbackTest.freePort();
+        DatagramSocket taken = new DatagramSocket(null);
+        taken.setReuseAddress(false);
+        taken.bind(new InetSocketAddress(port));
+        open.add(taken);
+        Server s = host(port);
+        assertFalse(s.udpOpen());
+        visit(s, false);
+    }
+}

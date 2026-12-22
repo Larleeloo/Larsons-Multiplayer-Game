@@ -38,7 +38,7 @@ final class Course {
     Course run(int ticks, IntFunction<Keys> keys) {
         for (int t = 0; t < ticks; t++) {
             double was = body.y;
-            Motion.step(ground, feel, body, keys.apply(t));
+            Motion.step(ground, feel, body, keys.apply(t), null);
             highest = Math.max(highest, body.y);
             leap = Math.max(leap, body.y - was);
         }

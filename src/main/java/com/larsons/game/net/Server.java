@@ -22,6 +22,7 @@ import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
 import com.larsons.game.pinball.Pinball;
 import com.larsons.game.pinball.PinballTable;
+import com.larsons.game.shooter.PlainRoom;
 import com.larsons.game.tokens.LuckyDraw;
 import com.larsons.game.hockey.AirHockey;
 import com.larsons.game.hockey.Rink;
@@ -218,8 +219,8 @@ public final class Server implements AutoCloseable {
         int budget = BUDGET;
         int idle;
         /** Where its UDP packets come from, once it has said hello there; whether it gets ours. */
-        InetSocketAddress udp;
-        boolean udpOk;
+        volatile InetSocketAddress udp;
+        volatile boolean udpOk;
         int pingMs;
         /** Chat lines that may be sent now (one more every couple of seconds); pets petted, jukebox asks likewise. */
         double chatAllowance = 4, petAllowance = 4, jukeboxAllowance = 4;
@@ -478,6 +479,10 @@ public final class Server implements AutoCloseable {
     private final java.util.Set<Integer> pinballRooms = new java.util.HashSet<>();
 
     private record PinballAt(PinballTable table, Pinball pinball) {}
+    /** The looter-shooter while its switch is on (null: off); whether its room is being made. The UDP thread reads it too. */
+    private volatile ArenaHost arena;
+    private boolean arenaMaking;
+    private volatile boolean arenaWanted;
     /** The accounts signed in as the arcade's own bots (with their PIN, {@link Vault#botPin}): no high scores for them. */
     private final java.util.Set<String> botAccounts = new java.util.HashSet<>();
     private final Jukebox jukebox = new Jukebox();
@@ -660,6 +665,10 @@ public final class Server implements AutoCloseable {
                 int n = packet.getLength();
                 udpIn.addAndGet(n + 28);
                 if (n < 5 || n > Protocol.MAX_DATAGRAM) continue;
+                if ((buf[4] & 0xFF) == Protocol.U_ARENA_KEYS) {
+                    arenaKeys(buf, n);
+                    continue;
+                }
                 if (packet.getSocketAddress() instanceof InetSocketAddress from) {
                     events.add(new Datagram(from, Arrays.copyOf(buf, n)));
                 }
@@ -669,6 +678,17 @@ public final class Server implements AutoCloseable {
                 if (++errors > 100) LockSupport.parkNanos(1_000_000);
             }
         }
+    }
+
+    /** A player's input in the looter-shooter's room: straight to its own thread, not by way of the lobby's. */
+    private void arenaKeys(byte[] buf, int n) {
+        ArenaHost a = arena;
+        if (a == null || n < 11) return;
+        Wire.Reader r = new Wire.Reader(buf, 0, n);
+        if (r.i32() != Protocol.MAGIC) return;
+        r.u8();
+        int id = r.u8(), token = r.i32();
+        a.received(id, token, Arrays.copyOfRange(buf, 10, n));
     }
 
     // ------------------------------------------------------------------ the tick thread
@@ -746,6 +766,101 @@ public final class Server implements AutoCloseable {
         if (tick % Move.TICK_RATE == 0) housekeeping();
         if (tick % 15 == 0) updateRoster();
         if (vaultDirty && tick % 30 == 0) saveVault(false);
+        if (arenaWanted != (arena != null)) arenaSwitch();
+    }
+
+    // ------------------------------------------------------------------ the looter-shooter
+
+    /** The cabinet that opens the looter-shooter's room while its switch is on. */
+    public static final String ARENA_CABINET = "cabinet_03";
+
+    /** The switch was turned: its room is made (on another thread: it takes a moment) and opened, or everybody is let out and it goes. */
+    private void arenaSwitch() {
+        if (!arenaWanted) {
+            ArenaHost a = arena;
+            for (Player p : players.values()) if (a.has(p.id)) getUp(p);
+            arena = null;
+            a.close();
+            broadcast(arenaState().encode(), null);
+            log("The looter-shooter's room is closed.");
+            return;
+        }
+        if (arenaMaking) return;
+        arenaMaking = true;
+        Thread.ofPlatform().daemon().name("arena-making").start(() -> {
+            PlainRoom room = PlainRoom.of(ArenaHost.SIZE, ArenaHost.SEED);
+            events.add(new Command(() -> {
+                arenaMaking = false;
+                if (!arenaWanted || arena != null) return;
+                // (whoever is at its old game there gets up from it first)
+                for (Player p : players.values()) if (ARENA_CABINET.equals(p.cabinet)) getUp(p);
+                arena = new ArenaHost(room);
+                broadcast(arenaState().encode(), null);
+                log("The looter-shooter's room is open at " + cabinetLabel() + ".");
+            }));
+        });
+    }
+
+    private String cabinetLabel() {
+        World.Usable u = cabinets.get(ARENA_CABINET);
+        return u == null ? ARENA_CABINET : u.label();
+    }
+
+    private Protocol.ArenaState arenaState() {
+        ArenaHost a = arena;
+        return a == null ? new Protocol.ArenaState(false, ARENA_CABINET, 0, 0, 0, new int[0])
+                : new Protocol.ArenaState(true, ARENA_CABINET, a.room.size, a.room.seed, arenaSum(a), a.in());
+    }
+
+    private PlainRoom summed;
+    private int sum;
+
+    private int arenaSum(ArenaHost a) {
+        if (summed != a.room) {
+            summed = a.room;
+            sum = a.room.ground.sum();
+        }
+        return sum;
+    }
+
+    /** {@code p} goes into the looter-shooter's room. */
+    private void enterArena(Player p) {
+        ArenaHost a = arena;
+        boolean in = a.join(p.id, p.token, w -> {
+            InetSocketAddress to = p.udp;
+            if (p.udpOk && to != null && udp != null) {
+                sendUdp(new Wire.Writer(w.length() + 8).i32(Protocol.MAGIC).u8(Protocol.U_ARENA_WORLD).bytes(w.array(), 0, w.length()), to);
+            } else if (p.link.queued() < 6) {        // a slow line gets fewer, rather than a growing backlog
+                p.link.send(Protocol.frame(Protocol.S_ARENA_WORLD, w));
+            }
+        });
+        if (!in) {
+            p.link.send(Protocol.chat(Protocol.FROM_HOST, "The room is full."));
+            return;
+        }
+        p.cabinet = ARENA_CABINET;
+        broadcast(arenaState().encode(), null);
+    }
+
+    /** Turn the looter-shooter's switch on or off: while it is on, {@link #ARENA_CABINET} opens its room. */
+    public void arena(boolean open) {
+        arenaWanted = open;
+    }
+
+    /** Whether the looter-shooter's room is open. */
+    public boolean arenaOpen() {
+        return arena != null;
+    }
+
+    /** Whether it is meant to be (it takes a moment to open). */
+    public boolean arenaWanted() {
+        return arenaWanted;
+    }
+
+    /** Milliseconds a tick of the looter-shooter's world takes, on average and at worst lately, and who is in it; null: it is closed. */
+    public double[] arenaLoad() {
+        ArenaHost a = arena;
+        return a == null ? null : new double[]{a.tickMs(), a.worstMs(), a.count()};
     }
 
     private void handle(Event e) {
@@ -1069,6 +1184,7 @@ public final class Server implements AutoCloseable {
         if (!pinballs.isEmpty()) link.send(pinballScores().encode());
         for (byte[] page : jukeboxPages()) link.send(page);
         link.send(jukeboxState().encode());
+        link.send(arenaState().encode());
         broadcast(Protocol.joined(new Protocol.Member(id, p.name, p.look.toLine())), p);
         hostSays(p.name + " joined the lobby.");
         log(p.name + " signed in and joined (" + players.size() + " of " + config.maxPlayers() + ").");
@@ -1178,6 +1294,10 @@ public final class Server implements AutoCloseable {
                 long amount = r.i64();
                 int hand = r.u8(), cards = r.u8();
                 blackjackAsk(p, id, action, amount, hand, cards, r.u16());
+            }
+            case Protocol.C_ARENA_KEYS -> {
+                ArenaHost a = arena;
+                if (a != null) a.received(p.id, p.token, r.rest());
             }
             case Protocol.C_SIGN_IN -> { /* signed in already */ }
             default -> { /* a newer player's message: not for this host */ }
@@ -1459,6 +1579,10 @@ public final class Server implements AutoCloseable {
             takeEnd(p, h);
             return;
         }
+        if (arena != null && ARENA_CABINET.equals(id)) {
+            enterArena(p);
+            return;
+        }
         Match m = matches.computeIfAbsent(id, k -> new Match(k, u.label(), new LuckyDraw(), random));
         String why = m.join(p.id);
         if (why != null) {
@@ -1485,6 +1609,13 @@ public final class Server implements AutoCloseable {
         Hockey h = hockey.get(p.cabinet);
         if (h != null) {
             leaveEnd(p, h);
+            return;
+        }
+        ArenaHost a = arena;
+        if (a != null && a.has(p.id)) {
+            a.leave(p.id);
+            p.cabinet = null;
+            broadcast(arenaState().encode(), null);
             return;
         }
         Match m = matches.get(p.cabinet);
@@ -2484,7 +2615,10 @@ public final class Server implements AutoCloseable {
         List<Protocol.Pin> pins = pinballEntries(snapshotsSent);
         byte[] entries = Protocol.snapshotEntries(everyone, rinks, claws, pins), without = null;
         Map<Integer, byte[]> trimmed = null;
+        ArenaHost a = arena;
         for (Player p : players.values()) {
+            // (in the looter-shooter's room they see nothing of the lobby: six a second keep them in touch)
+            if (a != null && snapshotsSent % 10 != 0 && a.has(p.id)) continue;
             // (in another room than the claw machines and the pinball tables - the casino - a few a second carry them)
             int room = world.roomAt(p.state.x, p.state.z);
             boolean near = claws.isEmpty() && pins.isEmpty() || snapshotsSent % 6 == 0 || craneRooms.contains(room)
@@ -2930,6 +3064,7 @@ public final class Server implements AutoCloseable {
 
     /** Tell everyone, close every connection and let the ports go (on the tick thread, as it ends). */
     private void shutDown() {
+        if (arena != null) arena.close();
         byte[] bye = Protocol.reject("The host closed the lobby.");
         // a round cut short by the lobby closing: everyone's stake back
         for (Match m : matches.values()) {

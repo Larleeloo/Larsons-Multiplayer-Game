@@ -13,8 +13,8 @@ public final class Hands {
 
     /** A gun of the plain room. */
     public enum Gun {
-        LIGHT("Light test gun", 2, 6, true, 1.4, 1.1, 0.35),
-        SCOPED("Heavy test gun, with a scope", 4, 54, false, 5, 3.0, 2.4);
+        LIGHT("Light test gun", 2, 6, true, 1, 1.4, 1.1, 0.35),
+        SCOPED("Heavy test gun, with a scope", 4, 54, false, 4, 5, 3.0, 2.4);
 
         public final String label;
         /** Each point of it makes one 2% slower and the gun a tenth of a second longer to raise. */
@@ -22,14 +22,17 @@ public final class Hands {
         /** Ticks from one shot to the next, and whether it goes on by itself while the trigger is held. */
         public final int every;
         public final boolean itself;
+        /** What a hit of it does to a stand-in monster ({@link Monster.Kind#health}); twice that to the head. */
+        final int harm;
         /** How many times larger things look over its sights; how far a shot from the hip may stray, and how far each kicks it up, degrees. */
         public final double zoom, stray, kick;
 
-        Gun(String label, double weight, int every, boolean itself, double zoom, double stray, double kick) {
+        Gun(String label, double weight, int every, boolean itself, int harm, double zoom, double stray, double kick) {
             this.label = label;
             this.weight = weight;
             this.every = every;
             this.itself = itself;
+            this.harm = harm;
             this.zoom = zoom;
             this.stray = stray;
             this.kick = kick;

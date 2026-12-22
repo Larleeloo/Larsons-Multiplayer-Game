@@ -210,6 +210,13 @@ public final class Wire {
         public int remaining() {
             return end - at;
         }
+
+        /** All that is left. */
+        public byte[] rest() {
+            byte[] b = Arrays.copyOfRange(buf, at, end);
+            at = end;
+            return b;
+        }
     }
 
     /** {@code s} as UTF-8, cut to at most {@code max} bytes without splitting a character. */

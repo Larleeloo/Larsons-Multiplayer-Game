@@ -76,6 +76,14 @@ import java.util.Map;
  * how far in, so every game plays the same moment of it from its own copy
  * ({@code net/Jukebox}).
  *
+ * <p><b>The looter-shooter's room.</b> While the host's switch for it is on, one
+ * cabinet opens it ({@link #S_ARENA} says which, what room it is and who is in
+ * it; every game makes the room itself, out of two numbers). Whoever is in it
+ * has a second pair of packets going beside the lobby's: their input there
+ * ({@link #U_ARENA_KEYS}) and the host's word on that world ({@link
+ * #U_ARENA_WORLD}), whose insides are {@code shooter/Play}'s and {@code
+ * shooter/Arena}'s own.
+ *
  * <p><b>Who decides.</b> The host simulates every player ({@code lobby/Move})
  * from their inputs and is the only word on where anyone is. A client plays
  * its own inputs at once on its own copy (so moving and looking never wait
@@ -95,7 +103,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 13;
+    public static final int VERSION = 14;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -128,6 +136,9 @@ public final class Protocol {
     // --- TCP, past the UDP ones (20 to 39 are all taken): host to player, player to host, host to player
     public static final int S_SLOT = 44, C_BLACKJACK = 45, S_BLACKJACK = 46, C_CRANE = 47, C_PINBALL = 48,
             S_PINBALL_SCORES = 49;
+    // --- the looter-shooter's room ({@code shooter/Arena}): which it is and who is in it (TCP, host to players); then the
+    // player's input and the host's word on its world, by TCP where UDP does not get through, and by UDP
+    public static final int S_ARENA = 50, C_ARENA_KEYS = 51, S_ARENA_WORLD = 52, U_ARENA_KEYS = 53, U_ARENA_WORLD = 54;
     /** What a player asks a claw machine ({@link #C_CRANE}): a play (the tokens taken as it starts). */
     public static final int CRANE_PLAY = 1;
     /** What a player asks a pinball table ({@link #C_PINBALL}): a game (the tokens taken as it starts). */
@@ -135,6 +146,44 @@ public final class Protocol {
 
     /** Who sent a chat line: a player's id, or the host itself. */
     public static final int FROM_HOST = 0;
+
+    // ------------------------------------------------------------------ the looter-shooter's room
+
+    /**
+     * The looter-shooter's room as the host keeps it: whether its switch is on, the cabinet that opens it, how large it is
+     * and the number it is made out of ({@code shooter/PlainRoom}), what the host's copy comes to ({@code Ground.sum}),
+     * and who is in it: for each place the player's id (0: nobody).
+     */
+    public record ArenaState(boolean open, String cabinet, int size, int seed, int sum, int[] in) {
+        public byte[] encode() {
+            Wire.Writer w = new Wire.Writer(64).bool(open).str(cabinet, 64).i16(size).i32(seed).i32(sum).u8(in.length);
+            for (int id : in) w.u8(id);
+            return frame(S_ARENA, w);
+        }
+
+        public static ArenaState decode(Wire.Reader r) {
+            boolean open = r.bool();
+            String cabinet = r.str(64);
+            int size = r.u16(), seed = r.i32(), sum = r.i32();
+            int[] in = new int[r.u8()];
+            if (in.length > MAX_PLAYERS) throw new Wire.Malformed("a room of " + in.length + " places");
+            for (int i = 0; i < in.length; i++) in[i] = r.u8();
+            return new ArenaState(open, cabinet, size, seed, sum, in);
+        }
+
+        /** The place of player {@code id} in it; -1: they are not in it. */
+        public int place(int id) {
+            for (int i = 0; i < in.length; i++) if (in[i] == id && id != 0) return i;
+            return -1;
+        }
+
+        /** How many are in it. */
+        public int count() {
+            int n = 0;
+            for (int id : in) if (id != 0) n++;
+            return n;
+        }
+    }
 
     // ------------------------------------------------------------------ messages
 
