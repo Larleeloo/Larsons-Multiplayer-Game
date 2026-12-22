@@ -323,6 +323,24 @@ class RunTest {
     }
 
     @Test
+    void twoWhoBiteAtOnceBringOneDownOnlyOnce() {
+        Party p = new Party(7, 2);
+        p.go(0);
+        Arena a = p.arena(0);
+        Body b = a.body(0);
+        p.hero(0).health = 0.5;
+        p.seat(0).hurtAt = a.now();             // (so that it does not mend meanwhile)
+        for (int side = -1; side <= 1; side += 2) {
+            Monster m = a.add(Monster.Kind.ZOMBIE, b.x + side * 0.5, b.y, b.z);
+            m.wait = 0;
+            p.ours.add(m);
+        }
+        p.until(() -> !p.seat(0).stands(), 5 * RATE);
+        assertEquals(1, p.hero(0).downs);
+        assertEquals(1, p.hero(0).hurts, "whoever lies there is not bitten again");
+    }
+
+    @Test
     void whoIsLeftLyingInAClearedRoomGetsUp() {
         Party p = new Party(8, 2);
         p.go(0);

@@ -481,6 +481,8 @@ public final class Arena {
     // ---- what is done to a player
 
     private void hurt(Seat s, double much, int by, int bolt) {
+        // (two may strike at the same moment, and the first was enough)
+        if (!s.stands()) return;
         Hero h = s.hero;
         h.hurts++;
         h.taken += (int) Math.round(much);
