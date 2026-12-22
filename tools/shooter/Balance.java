@@ -13,7 +13,7 @@ import java.util.stream.IntStream;
  * numbers from here when phase 4 of the plan starts it. Nothing in the game uses it yet.
  *
  * <pre>
- *   java tools/shooter/Balance.java                 # everything below, about two minutes
+ *   java tools/shooter/Balance.java                 # everything below, about three minutes
  *   java tools/shooter/Balance.java guns            # each gun type: middling, dullest, brightest, and by distance
  *   java tools/shooter/Balance.java monsters        # the monsters and bosses, by room
  *   java tools/shooter/Balance.java loot            # what the guns found in each room look like, and how rare white is
@@ -279,19 +279,21 @@ public class Balance {
     }
 
     static final int SAVE_EVERY = 5, BOSS_EVERY = 10;
-    /** Mud and fog: from this room on, this often. Mud slows you to {@link #MUD}; fog hides monsters past 15 m. */
+    /** Mud and fog: from this room on, this often. Mud slows you to {@link #MUD}; fog hides monsters past {@link #FOG} m. */
     static final int FOUL_FROM = 4;
-    static final double FOUL = 0.35, MUD = 0.65;
+    static final double FOUL = 0.35, MUD = 0.65, FOG = 24;
 
     // ------------------------------------------------------------------------------------------------ the loot
 
     /** Each player's ammo and coins from a monster, for each point of threat; both go to the whole party. */
     static final double AMMO = 26, AMMO_MORE = 0.05, COINS = 4, COINS_MORE = 0.06;
     /** Chances for each point of threat: a powerup or a grenade, and a gun. Clearing a room gives each player one. */
-    static final double ITEM = 0.10, GUN = 0.035, ROOM_GUN = 1.0;
+    static final double ITEM = 0.10, GUN = 0.035;
     /** One gun in this many is white, at room 1; each room makes it likelier by this much of that. */
     static final double WHITE = 1500, WHITE_MORE = 0.12;
     static final int SLOTS = 10, STACK = 3;
+    /** How much of the coins still on you comes home when a run ends; everything else not sent back is gone. */
+    static final double COINS_HOME = 0.5;
     /** Guns kept for later runs at most; guns in the shop each time; coins for a hundred ammo. */
     static final int STASH = 10, SHOP = 6, AMMO_PRICE = 20;
 
@@ -437,7 +439,7 @@ public class Balance {
         /** Sent back at save points. */
         final List<Gun> sent = new ArrayList<>();
         double saved;
-        int downs, found;
+        int downs;
         final Map<Kind, Double> by = new EnumMap<>(Kind.class);
 
         Player(Skill skill) {
@@ -765,7 +767,7 @@ public class Balance {
             double most = -1;
             for (Monster m : alive) {
                 double d = m.from(p);
-                if (m.health <= 0 || foul && d > 24) {
+                if (m.health <= 0 || foul && d > FOG) {
                     continue;
                 }
                 double soon = m.after == p ? 1.3 : 1;
@@ -1015,7 +1017,7 @@ public class Balance {
                 m.chill -= DT;
                 if (m.metres > m.foe.reach) {
                     double away = p.skill.back * size.open * (foul ? MUD : 1) * (p.helping != null ? 0 : 1)
-                        * (p.until[Item.SPEED.ordinal()] > clock ? 1.6 : 1) * (p.until[Item.JUMP.ordinal()] > clock ? 1.2 : 1);
+                        * (p.until[Item.SPEED.ordinal()] > clock ? 2 * FAST - 1 : 1) * (p.until[Item.JUMP.ordinal()] > clock ? 1.2 : 1);
                     double speed = m.foe.speed * slow;
                     m.metres -= Math.max(speed * 0.3, speed - (m.metres < 12 ? away : 0)) * DT;
                     continue;
@@ -1159,7 +1161,6 @@ public class Balance {
                 }
                 return;
             }
-            best.found++;
             if (best.guns.size() < 3) {
                 best.guns.add(gun);
                 return;
@@ -1357,7 +1358,7 @@ public class Balance {
         return new double[]{run.fighting / (rooms + 0.5), p.taken / (rooms + 0.5), run.room};
     }
 
-    record Outcome(int room, double minutes, double coins, double ammo, double downs, double bright, double[] by, double seconds, double score, double best, int met, int beaten, int seen, boolean white) {}
+    record Outcome(int room, double minutes, double coins, double ammo, double downs, double bright, double[] by, double seconds, double score, int met, int beaten, int seen, boolean white) {}
 
     static Outcome outcome(Run run) {
         double all = 0;
@@ -1372,11 +1373,11 @@ public class Balance {
             by[i] /= Math.max(1, all);
         }
         int n = run.party.size();
-        return new Outcome(run.room, run.clock / 60, run.coinsSent, run.rooms.stream().mapToDouble(r -> r[2]).average().orElse(0),
+        return new Outcome(run.room, run.clock / 60, run.coinsSent + run.party.stream().mapToDouble(p -> p.coins).sum() / n * COINS_HOME, run.rooms.stream().mapToDouble(r -> r[2]).average().orElse(0),
             run.party.stream().mapToInt(p -> p.downs).sum() / (double) n,
             run.party.stream().flatMap(p -> p.guns.stream()).mapToDouble(Gun::bright).average().orElse(0), by,
             run.rooms.stream().mapToDouble(r -> r[0]).average().orElse(0), run.party.stream().mapToDouble(p -> p.score).sum() / n,
-            run.party.stream().flatMap(p -> p.guns.stream()).mapToDouble(Gun::bright).max().orElse(0), run.met, run.beaten, run.seen, run.white);
+            run.met, run.beaten, run.seen, run.white);
     }
 
     static void runs(int n) {
@@ -1419,7 +1420,8 @@ public class Balance {
     /**
      * Runs in a row by the same people. Each takes their two best saved guns along (gone, unless they send guns back
      * again), buys a gun from the shop if one beats what they have and they can pay, and ammo with a third of the
-     * rest. At a save point they send their spare guns and all their coins.
+     * rest. At a save point they send their spare guns and all their coins; half the coins on them at the end come
+     * home too.
      */
     static void careers() {
         System.out.println("CAREERS  100 of each, 40 runs in a row: middle of rooms cleared in runs 1, 2-5, 6-10, 11-20, 21-40; then saved guns, their middle brightness, coins held, at the end");
@@ -1476,7 +1478,7 @@ public class Balance {
                 Account a = accounts.get(i);
                 Player p = run.party.get(i);
                 a.best = Math.max(a.best, run.room);
-                a.coins += p.saved;
+                a.coins += p.saved + p.coins * COINS_HOME;
                 a.stash.addAll(p.sent);
                 a.stash.sort((x, y) -> Double.compare(y.bright(), x.bright()));
                 while (a.stash.size() > STASH) {
