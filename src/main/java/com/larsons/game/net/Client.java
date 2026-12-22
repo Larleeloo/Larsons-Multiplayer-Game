@@ -4,6 +4,9 @@ import com.larsons.game.GameVersion;
 import com.larsons.game.account.SignInSeal;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.World;
+import com.larsons.game.shooter.Over;
+import com.larsons.game.shooter.Place;
+import com.larsons.game.shooter.Stash;
 
 import java.io.IOException;
 import java.net.ConnectException;
@@ -48,10 +51,23 @@ public final class Client implements AutoCloseable {
     /** Something that happened, for the game's thread. */
     public sealed interface Event permits Welcomed, Joined, Left, Look, Chat, Pings, Snap, Ended, SignInAsked,
             SignInFailed, WalletChanged, MatchChanged, UnlocksChanged, PetActed, JukeboxChanged, JukeboxListed,
-            TableChanged, WheelChanged, SlotChanged, BlackjackChanged, PinballScoresChanged, ArenaChanged {}
+            TableChanged, WheelChanged, SlotChanged, BlackjackChanged, PinballScoresChanged, ArenaChanged, ArenaPlaced,
+            ArenaDoorsTold, ArenaStashTold, ArenaEnded {}
 
-    /** The looter-shooter's room opened or closed, or somebody came into it or left. */
+    /** The looter-shooter opened or closed, somebody came into it or left, or its party is in another room. */
     public record ArenaChanged(Protocol.ArenaState state) implements Event {}
+
+    /** In the looter-shooter the player is somewhere else now. */
+    public record ArenaPlaced(Place place) implements Event {}
+
+    /** What is behind the doors of the room they are in. */
+    public record ArenaDoorsTold(Protocol.ArenaDoors doors) implements Event {}
+
+    /** What they have at home there. */
+    public record ArenaStashTold(Stash stash) implements Event {}
+
+    /** Their party's run is over. */
+    public record ArenaEnded(Over over) implements Event {}
 
     /** Whoever takes the host's packets about the looter-shooter's world: the bytes, and when they came ({@link System#nanoTime}). */
     public interface ArenaPackets {
@@ -307,6 +323,10 @@ public final class Client implements AutoCloseable {
                 }
                 case Protocol.S_SNAPSHOT -> snapshot(Protocol.Snapshot.read(r), false);
                 case Protocol.S_ARENA -> events.add(new ArenaChanged(Protocol.ArenaState.decode(r)));
+                case Protocol.S_ARENA_PLACE -> events.add(new ArenaPlaced(Place.read(r)));
+                case Protocol.S_ARENA_DOORS -> events.add(new ArenaDoorsTold(Protocol.ArenaDoors.decode(r)));
+                case Protocol.S_ARENA_STASH -> events.add(new ArenaStashTold(Stash.read(r)));
+                case Protocol.S_ARENA_OVER -> events.add(new ArenaEnded(Over.read(r)));
                 case Protocol.S_ARENA_WORLD -> {
                     ArenaPackets to = arena;
                     if (to != null) to.received(body, System.nanoTime());
@@ -474,6 +494,12 @@ public final class Client implements AutoCloseable {
     /** Hand the host's packets about the looter-shooter's world to {@code to} from now on, as they come (null: to nobody). */
     public void arena(ArenaPackets to) {
         arena = to;
+    }
+
+    /** Ask something of the player's chest at home in the looter-shooter ({@code shooter/Run}: {@code SEND_GUN} and so on), and which. */
+    public void askArena(int what, int which) {
+        Link l = link;
+        if (status == Status.IN && l != null) l.send(Protocol.arenaAsk(what, which));
     }
 
     /** Send the player's input in the looter-shooter's room ({@code shooter/Play} wrote it). */

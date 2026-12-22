@@ -107,8 +107,12 @@ public enum Action {
     SHOOTER_FIRE("Shoot", Group.SHOOTER, List.of(Bind.mouse(GLFW_MOUSE_BUTTON_LEFT)), pads(Pad.RT)),
     SHOOTER_AIM("Aim (hold)", Group.SHOOTER, List.of(Bind.mouse(GLFW_MOUSE_BUTTON_RIGHT)), pads(Pad.LT)),
     SHOOTER_SHOVE("Shove them away", Group.SHOOTER, keys(GLFW_KEY_V), pads(Pad.RS)),
+    // (a controller has too few buttons for these two: the one that reloads is held for the other)
+    SHOOTER_RELOAD("Reload (controller: hold to take)", Group.SHOOTER, keys(GLFW_KEY_R), pads(Pad.X)),
+    SHOOTER_USE("Take, open, help up (hold)", Group.SHOOTER, keys(GLFW_KEY_E), pads()),
     SHOOTER_GUN_1("First gun", Group.SHOOTER, keys(GLFW_KEY_1), pads()),
     SHOOTER_GUN_2("Second gun", Group.SHOOTER, keys(GLFW_KEY_2), pads()),
+    SHOOTER_GUN_3("Third gun", Group.SHOOTER, keys(GLFW_KEY_3), pads()),
     SHOOTER_NEXT("Next gun", Group.SHOOTER, keys(), pads(Pad.Y)),
     SHOOTER_ORBIT("Look at yourself (hold)", Group.SHOOTER,
             List.of(Bind.key(GLFW_KEY_O), Bind.mouse(GLFW_MOUSE_BUTTON_MIDDLE)), pads(Pad.DPAD_DOWN));
@@ -122,7 +126,8 @@ public enum Action {
             VIEW_TOGGLE, LOBBY_ORBIT, PLAY, EMOTE_WHEEL, WAVE, DANCE, CHEER, LAUGH, CRY, SURPRISE, ANGER, TALK);
     /** What the looter-shooter uses. */
     public static final java.util.Set<Action> SHOOTER = with(BOTH, SHOOTER_SPRINT, SHOOTER_JUMP, SHOOTER_CROUCH,
-            SHOOTER_FIRE, SHOOTER_AIM, SHOOTER_SHOVE, SHOOTER_GUN_1, SHOOTER_GUN_2, SHOOTER_NEXT, SHOOTER_ORBIT);
+            SHOOTER_FIRE, SHOOTER_AIM, SHOOTER_SHOVE, SHOOTER_RELOAD, SHOOTER_USE, SHOOTER_GUN_1, SHOOTER_GUN_2, SHOOTER_GUN_3,
+            SHOOTER_NEXT, SHOOTER_ORBIT);
     /** What the arcade uses, all in all (its Controls page lists these alone, and binding one takes a key from these alone). */
     public static final java.util.Set<Action> ARCADE = with(LOBBY, SHOOTER.toArray(new Action[0]));
 

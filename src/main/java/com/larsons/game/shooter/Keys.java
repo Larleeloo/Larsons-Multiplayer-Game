@@ -20,8 +20,10 @@ public final class Keys {
     /** Where they look: yaw (0: toward +z) and pitch (+ up), radians. */
     public float yaw, pitch;
     public int buttons;
-    /** Which gun they want in hand ({@link Hands.Gun}'s place in the list). */
+    /** Which of their three guns they want in hand. */
     public int gun;
+    /** What {@link #USE} is meant for ({@link Arena#LOOT}, {@link Arena#FRIEND}): 0 for nothing. */
+    public int on;
     /** The moment of the host's world that was on their screen, in sixteenths of a tick: what they shot at was there then. */
     public int seen;
 
@@ -39,6 +41,7 @@ public final class Keys {
         pitch = o.pitch;
         buttons = o.buttons;
         gun = o.gun;
+        on = o.on;
         seen = o.seen;
         return this;
     }
@@ -55,6 +58,7 @@ public final class Keys {
         pitch = (float) Wire.unpackPitch((short) Wire.packPitch(pitch));
         buttons &= 0xFFFF;
         gun = Math.max(0, Math.min(255, gun));
+        on = Math.max(0, Math.min(255, on));
         return this;
     }
 
@@ -67,13 +71,13 @@ public final class Keys {
     }
 
     /** Bytes {@link #write} takes. */
-    public static final int BYTES = 1 + 1 + 2 + 2 + 2 + 1 + 2;
+    public static final int BYTES = 1 + 1 + 2 + 2 + 2 + 1 + 1 + 2;
 
     /** Everything but its number, which a packet says once for all it carries. */
     public void write(Wire.Writer w) {
         w.u8(pack(side)).u8(pack(ahead));
         w.i16(Wire.packAngle(yaw)).i16(Wire.packPitch(pitch));
-        w.i16(buttons).u8(gun).i16(seen);
+        w.i16(buttons).u8(gun).u8(on).i16(seen);
     }
 
     /** Input {@code number} out of a packet; {@code now}: the host's tick, near which the moment they saw must be. */
@@ -86,6 +90,7 @@ public final class Keys {
         k.pitch = (float) Wire.unpackPitch(r.i16());
         k.buttons = r.u16();
         k.gun = r.u8();
+        k.on = r.u8();
         k.seen = now * 16 + (short) (r.i16() - now * 16);
         return k;
     }

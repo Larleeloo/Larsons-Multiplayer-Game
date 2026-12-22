@@ -43,6 +43,8 @@ public final class Surface {
     public final float metresOver, bumpOver;
     /** Standing water; grass that sways in the wind; a ghost, and how strongly it shows. */
     public final boolean ripples, sways, ghost;
+    /** It takes the colour of the {@link Thing} it is on, what it glows with too: a gun's inlays. */
+    public final boolean dyed;
     /** How brightly the texture shines of itself: a window with a light behind it. */
     public final float shine, strength;
     /** How strong the lines are that rule a plain one into metres (0: there are none). */
@@ -85,6 +87,7 @@ public final class Surface {
         ripples = Json.bool(j, "ripples", false);
         sways = Json.bool(j, "sways", false);
         ghost = Json.bool(j, "ghost", false);
+        dyed = Json.bool(j, "dyed", false);
         shine = num(j, "shine", 0);
         strength = num(j, "strength", 1);
         ruled = num(j, "ruled", 0);

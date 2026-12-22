@@ -1,5 +1,6 @@
 package com.larsons.game.account;
 
+import com.larsons.game.shooter.Stash;
 import com.larsons.game.util.Json;
 
 import java.util.ArrayList;
@@ -41,6 +42,8 @@ public final class Account {
     long giftTokens, giftTickets;
     /** The cosmetics unlocked, by id ({@code hat_tophat}, a pet's breed {@code pet_puppy:3}), in the order they came. */
     final Set<String> unlocks = new LinkedHashSet<>();
+    /** What they sent home in the looter-shooter, and how far they got in it. */
+    private Stash stash = new Stash();
     /** What a newer version of the game wrote here that this one does not know: kept as it was. */
     final Map<String, Object> unknown = new LinkedHashMap<>();
 
@@ -247,6 +250,7 @@ public final class Account {
         j.put("unlocks", new ArrayList<>(unlocks));
         if (giftTokens != 0) j.put("giftTokens", giftTokens);
         if (giftTickets != 0) j.put("giftTickets", giftTickets);
+        if (!stash.untouched()) j.put("looterShooter", stash.json());
         return j;
     }
 
@@ -273,10 +277,21 @@ public final class Account {
         if (j.get("unlocks") instanceof List<?> list) {
             for (Object o : list) if (o instanceof String s && !s.isBlank()) a.unlocks.add(s.strip());
         }
+        a.stash = Stash.of(j.get("looterShooter"));
         for (var e : j.entrySet()) if (!KNOWN.contains(e.getKey())) a.unknown.put(e.getKey(), e.getValue());
         return a;
     }
 
+    /** What they sent home in the looter-shooter, and how far they got in it: a copy. */
+    public Stash stash() {
+        return new Stash(stash);
+    }
+
+    public void stash(Stash s) {
+        stash = new Stash(s);
+    }
+
     private static final java.util.Set<String> KNOWN = java.util.Set.of("name", "pin", "created", "lastSeen", "tokens",
-            "tickets", "prizes", "dailyDay", "games", "wins", "wagered", "firsts", "seconds", "unlocks", "giftTokens", "giftTickets");
+            "tickets", "prizes", "dailyDay", "games", "wins", "wagered", "firsts", "seconds", "unlocks", "giftTokens", "giftTickets",
+            "looterShooter");
 }

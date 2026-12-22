@@ -1,50 +1,58 @@
 package com.larsons.game.net;
 
 import com.larsons.game.shooter.Arena;
-import com.larsons.game.shooter.PlainRoom;
+import com.larsons.game.shooter.Layout;
+import com.larsons.game.shooter.Motion;
+import com.larsons.game.shooter.Run;
+import com.larsons.game.shooter.Stash;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.locks.LockSupport;
 
 /**
- * The looter-shooter on the host while its switch is on: its world ({@link Arena}) on a thread of its own, so that the
- * lobby and it do not hold each other up, and which of the lobby's players is in which of its places.
+ * The looter-shooter on the host while its switch is on: its party and their run ({@link Run}) on a thread of its own, so
+ * that the lobby and it do not hold each other up, and which of the lobby's players is in which of its places.
  */
 final class ArenaHost {
-
-    /** The monsters that keep the players company; the size of the room, metres; and the number it is made out of. */
-    static final int MONSTERS = 60, SIZE = PlainRoom.LARGEST, SEED = 1;
 
     /** A player's place, and the secret their packets carry. */
     record Seat(int place, int token) {}
 
-    final PlainRoom room;
-    private final Arena arena;
+    private final Run run;
     private final Thread thread;
+    /** Builds the rooms behind the next doors, while the party is still busy in this one. */
+    private final ExecutorService maker = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "arena-rooms");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
     private final Map<Integer, Seat> seats = new ConcurrentHashMap<>();
     /** Whose each place is (0: nobody's). The lobby's thread alone changes it. */
     private final int[] in = new int[Arena.SEATS];
     private volatile boolean running = true;
     private volatile double tickMs, worstMs;
 
-    ArenaHost(PlainRoom room) {
-        this.room = room;
-        arena = new Arena(room, MONSTERS, System.nanoTime());
+    /** {@code gatehouse}: where the parties meet, built already. */
+    ArenaHost(Layout gatehouse) {
+        run = new Run(gatehouse, maker, System.nanoTime());
         thread = new Thread(this::run, "arena");
         thread.setDaemon(true);
         thread.setPriority(Thread.MAX_PRIORITY);
         thread.start();
     }
 
-    /** Player {@code id} comes in. False: it is full. */
-    boolean join(int id, int token, Arena.Line line) {
+    /** Player {@code id} comes in, with {@code stash} waiting for them at home. False: it is full. */
+    boolean join(int id, int token, String name, Stash stash, Run.Guest guest) {
         if (seats.containsKey(id)) return true;
         for (int i = 0; i < in.length; i++) {
             if (in[i] != 0) continue;
             in[i] = id;
             seats.put(id, new Seat(i, token));
-            arena.join(i, line);
+            run.join(i, name, stash, guest);
             return true;
         }
         return false;
@@ -54,7 +62,7 @@ final class ArenaHost {
         Seat s = seats.remove(id);
         if (s == null) return;
         in[s.place] = 0;
-        arena.leave(s.place);
+        run.leave(s.place);
     }
 
     boolean has(int id) {
@@ -65,8 +73,14 @@ final class ArenaHost {
     boolean received(int id, int token, byte[] data) {
         Seat s = seats.get(id);
         if (s == null || s.token != token) return false;
-        arena.received(s.place, data);
+        run.received(s.place, data);
         return true;
+    }
+
+    /** Player {@code id} asks something of their chest at home. */
+    void ask(int id, int what, int which) {
+        Seat s = seats.get(id);
+        if (s != null) run.ask(s.place, what, which);
     }
 
     int[] in() {
@@ -77,9 +91,19 @@ final class ArenaHost {
         return seats.size();
     }
 
+    /** The room the party is in (0: none is on its way), and how many are in it. */
+    int room() {
+        return run.number();
+    }
+
+    int playing() {
+        return run.playing();
+    }
+
     void close() {
         running = false;
         LockSupport.unpark(thread);
+        maker.shutdown();
     }
 
     double tickMs() {
@@ -91,19 +115,19 @@ final class ArenaHost {
     }
 
     private void run() {
-        long period = 1_000_000_000L / com.larsons.game.shooter.Motion.RATE, next = System.nanoTime();
+        long period = 1_000_000_000L / Motion.RATE, next = System.nanoTime();
         double nap = 1.2e6;
         while (running) {
             if (seats.isEmpty()) {
                 // nobody in it: it waits as it is
                 LockSupport.parkNanos(50_000_000L);
                 next = System.nanoTime();
-                arena.idle();
+                run.idle();
                 continue;
             }
             long t0 = System.nanoTime();
             try {
-                arena.tick();
+                run.tick();
             } catch (RuntimeException e) {
                 // (one bad tick is not the end of it)
                 System.err.println("[shooter] a tick went wrong: " + e);

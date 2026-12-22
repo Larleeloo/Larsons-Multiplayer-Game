@@ -17,10 +17,10 @@ public final class Motion {
     public static final double TICK = 1.0 / RATE;
 
     /** Half as wide as the shoulders; how tall one is, upright and crouched; and the eyes, upright, crouched and sliding. */
-    public static final double WIDE = 0.30, TALL = 1.78, LOW = 1.20, EYE = 1.62, LOW_EYE = 1.08, SLIDE_EYE = 0.72;
+    public static final double WIDE = 0.30, TALL = 1.78, LOW = 1.20, EYE = 1.62, LOW_EYE = 1.08, SLIDE_EYE = 0.72, DOWN_EYE = 0.45;
 
-    /** Metres a second. */
-    public static final double RUN = 4.2, SPRINT = 7, CREEP = 2.1;
+    /** Metres a second: running, sprinting, crouched, and crawling when one is down. */
+    public static final double RUN = 4.2, SPRINT = 7, CREEP = 2.1, CRAWL = 0.9;
     /** Backwards is slower. */
     static final double BACK = 0.8;
     private static final double GAINS = 48, LOSES = 40, AIR_GAINS = 12;
@@ -79,7 +79,7 @@ public final class Motion {
 
     /** The eyes after a tick that took the feet up by {@code dy}. */
     private static void eyes(Body s, double dy) {
-        double to = s.slide > 0 ? SLIDE_EYE : s.crouching ? LOW_EYE : EYE, gap = to - s.high;
+        double to = s.down ? DOWN_EYE : s.slide > 0 ? SLIDE_EYE : s.crouching ? LOW_EYE : EYE, gap = to - s.high;
         s.high = Math.abs(gap) < 0.004 ? to : s.high + gap * EYES;
         if (s.ground || s.climb > 0) {
             // on along the rise so far, a fifth nearer to the feet: a slope is followed without falling behind
@@ -107,16 +107,16 @@ public final class Motion {
             dx = (fx * ahead - fz * side) / len;
             dz = (fz * ahead + fx * side) / len;
         }
-        boolean jump = (pressed & Keys.JUMP) != 0;
+        boolean jump = (pressed & Keys.JUMP) != 0 && !s.down;
         if (jump) s.leap = EARLY;
-        else if (s.leap > 0) s.leap--;
-        boolean low = in.has(Keys.CROUCH);
+        else if (s.leap > 0) s.leap = s.down ? 0 : s.leap - 1;
+        boolean low = in.has(Keys.CROUCH) || s.down;
         if ((pressed & Keys.CROUCH) != 0) s.duck = DUCK;
         else if (s.duck > 0) s.duck--;
 
         // what may matter this tick
         double speed = s.speed(), most = Math.max(speed + 1, !s.ground && jump ? DASH_SPEED : 0) * TICK;
-        boolean grabs = moving && (jump || !s.ground);
+        boolean grabs = moving && (jump || !s.ground) && !s.down;
         double wide = Math.max(most + WIDE + 0.65, grabs ? IN[IN.length - 1] + FOOT + 0.1 : 0);
         g.near(f, s.x - wide, s.y - 0.7 - Math.max(0, -s.vy * TICK * 1.1), s.z - wide,
                 s.x + wide, s.y + (grabs ? CLIMB + LOW + 0.3 : TALL + 0.5) + Math.max(0, s.vy * TICK), s.z + wide);
@@ -135,8 +135,8 @@ public final class Motion {
         } else if (s.crouching && g.free(f, s.x, s.z, s.y + (s.ground ? STEP : AIR_STEP), s.y + TALL, WIDE, SLACK)) {
             s.crouching = false;
         }
-        Hands.Gun gun = Hands.Gun.of(s.gun);
-        if (!low) {
+        Gun gun = s.held();
+        if (!low || s.down) {
             s.slide = 0;
         } else if (s.ground && s.slide == 0 && s.duck > 0 && speed >= SLIDE_FROM && kind != Ground.Kind.MUD) {
             s.slide = SLIDE;
@@ -148,7 +148,7 @@ public final class Motion {
         s.sprinting = moving && !s.crouching && in.has(Keys.SPRINT) && ahead > 0.5 * len && !in.has(Keys.AIM) && !in.has(Keys.FIRE) && !Hands.shoving(s);
 
         double back = ahead < 0 ? 1 - (1 - BACK) * (-ahead / Math.max(len, 1e-9)) : 1;
-        double want = !moving ? 0 : (s.crouching ? CREEP : s.sprinting ? SPRINT : RUN) * len * back * gun.speed() * (1 - (1 - Hands.AIMING) * s.aim());
+        double want = !moving ? 0 : (s.down ? CRAWL : s.crouching ? CREEP : s.sprinting ? SPRINT : RUN) * len * back * gun.speed() * (1 - (1 - Hands.AIMING) * s.aim());
         if (s.dash > 0) {
             // (nothing else moves one meanwhile)
         } else if (s.slide > 0 && s.ground) {

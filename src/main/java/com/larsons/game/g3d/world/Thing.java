@@ -12,6 +12,8 @@ public final class Thing {
     public Lamp lamp;
     /** Where its light is, seen from its middle. */
     public final float[] lampAt = new float[3];
+    /** Its own colour, for what of it is {@link Surface#dyed}. */
+    public final float[] dye = {1, 1, 1};
     /** Where it stands in this frame, and where it stood in the last one ({@link #look}). */
     private final float[] is = new float[16];
     final float[] was = new float[16];
@@ -23,6 +25,14 @@ public final class Thing {
     public Thing(Prop prop) {
         this.prop = prop;
         casts = prop.casts;
+    }
+
+    /** Give it its own colour, as light. */
+    public Thing dye(double red, double green, double blue) {
+        dye[0] = (float) red;
+        dye[1] = (float) green;
+        dye[2] = (float) blue;
+        return this;
     }
 
     /** Stand it at (x, y, z), turned as the nine numbers {@code turn} say (row after row; null: not at all), then {@code yaw} about its middle. */
