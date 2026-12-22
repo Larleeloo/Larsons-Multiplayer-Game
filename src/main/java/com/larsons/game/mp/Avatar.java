@@ -105,15 +105,15 @@ public final class Avatar {
     private final Map<String, float[]> tints = new HashMap<>();
     /** How the face's morph targets that are on start ({@link Cosmetics#morphs}). */
     private List<String> morphs = List.of();
-    private final float[] pose, target, a, b, from, world, skin;
+    private final float[] pose, target, from, world, skin;
     private final float[] matrix = new float[16];
     /** Where in the sitting loop this one is (so a table of them does not breathe as one). */
     private final double sitOffset = Math.random() * 4;
 
     private Mode mode = Mode.MOVE;
     private double fade;
-    /** The walk cycle's place, 0..1: the same for every gait, so the feet stay in step as they blend. */
-    private double phase;
+    /** Walking, running and sprinting, the feet kept in step as they blend. */
+    private final Gait gait;
     private double idleTime, crouchTime, airTime, emoteTime, groundTime, sitTime;
     private Emote emote;
     private int emoteSeq = -1;
@@ -149,8 +149,7 @@ public final class Avatar {
         int n = sk == null ? 0 : sk.size();
         pose = sk == null ? null : sk.newPose();
         target = sk == null ? null : sk.newPose();
-        a = sk == null ? null : sk.newPose();
-        b = sk == null ? null : sk.newPose();
+        gait = sk == null ? null : new Gait(sk);
         from = sk == null ? null : sk.newPose();
         world = new float[n * 16];
         skin = new float[n * 16];
@@ -307,11 +306,11 @@ public final class Avatar {
         boolean backward = speed > 0.3 && Math.abs(wrap(moveYaw - s.yaw)) > Math.toRadians(100);
         sk.rest(target);
         switch (mode) {
-            case MOVE -> gait(dt, backward, body.idle, idleTime, new Clip[]{body.walk, body.run, body.sprint},
-                    new double[]{Move.WALK_SPEED, Move.RUN_SPEED, Move.SPRINT_SPEED});
-            case CROUCH -> gait(dt, backward, body.crouchIdle != null ? body.crouchIdle : body.idle, crouchTime,
+            case MOVE -> gait.play(dt, speed, backward, body.idle, idleTime, new Clip[]{body.walk, body.run, body.sprint},
+                    new double[]{Move.WALK_SPEED, Move.RUN_SPEED, Move.SPRINT_SPEED}, target);
+            case CROUCH -> gait.play(dt, speed, backward, body.crouchIdle != null ? body.crouchIdle : body.idle, crouchTime,
                     new Clip[]{body.crouchWalk != null ? body.crouchWalk : body.walk},
-                    new double[]{Move.CROUCH_SPEED});
+                    new double[]{Move.CROUCH_SPEED}, target);
             case AIR -> air();
             case SIT -> {
                 // in a chair: sitting, each player at their own point in the loop (no table of them breathing as one)
@@ -414,44 +413,6 @@ public final class Avatar {
     /** How bright foot {@code k}'s light-up sole is now, 0..1 (0: off, or no light-up sneakers). */
     public double lights(int k) {
         return lightUp ? lights[k] : 0;
-    }
-
-    /**
-     * Standing at {@code speed} 0, then each gait in turn, blended between
-     * the two either side of the speed; all of them at one place in the
-     * cycle ({@link #phase}), which moves on at the speed the feet must.
-     */
-    private void gait(double dt, boolean backward, Clip rest, double restTime, Clip[] gaits, double[] speeds) {
-        double v = speed;
-        int i = 0;
-        while (i < gaits.length - 1 && v > speeds[i]) i++;
-        // the gaits either side: (rest, gait 0) below the first speed, else (gait i-1, gait i)
-        Clip lo = i == 0 ? null : gaits[i - 1], hi = gaits[i];
-        double vLo = i == 0 ? 0 : speeds[i - 1], vHi = speeds[i];
-        double t = Math.max(0, Math.min(1, (v - vLo) / Math.max(1e-6, vHi - vLo)));
-        if (hi == null) {
-            if (rest != null) rest.sample((float) restTime, true, target);
-            return;
-        }
-        // the cycle's pace: the gaits' own, scaled to the speed they are played at
-        double durLo = lo == null ? hi.duration : lo.duration;
-        double cycle = durLo + (hi.duration - durLo) * t;
-        double natural = lo == null ? vHi : vLo + (vHi - vLo) * t;
-        double pace = (lo == null ? Math.max(0.35, Math.min(1, v / vHi)) : Math.max(0.6, Math.min(1.6, v / natural)));
-        phase += (backward ? -1 : 1) * dt / Math.max(0.1, cycle) * pace;
-        phase -= Math.floor(phase);
-        hi.sample((float) (phase * hi.duration), true, b);
-        if (lo == null) {
-            if (rest != null) {
-                rest.sample((float) restTime, true, a);
-                Skeleton.blend(a, b, (float) smooth(t), target);
-            } else {
-                System.arraycopy(b, 0, target, 0, b.length);
-            }
-        } else {
-            lo.sample((float) (phase * lo.duration), true, a);
-            Skeleton.blend(a, b, (float) t, target);
-        }
     }
 
     /** Off the ground: the jump's take-off, then falling - the hips kept where they stand (the physics lifts it). */
