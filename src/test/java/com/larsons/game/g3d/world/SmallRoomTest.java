@@ -26,8 +26,12 @@ class SmallRoomTest {
 
     /** Four metres every way, one lamp in the middle. */
     private void closed(String more) throws IOException {
+        closed(100, more);
+    }
+
+    private void closed(int watts, String more) throws IOException {
         new SmallRoom().box("plaster", -2, 0, -2, 2, 4, 2, true, 6).write(folder, "closed",
-                GREY + ", \"inside\": true, \"lamps\": [{\"at\": [0, 2, 0], \"colour\": [1, 0.5, 0.25], \"watts\": 100, \"kind\": \"lamp\"}]" + more);
+                GREY + ", \"inside\": true, \"lamps\": [{\"at\": [0, 2, 0], \"colour\": [1, 0.5, 0.25], \"watts\": " + watts + ", \"kind\": \"lamp\"}]" + more);
     }
 
     @Test
@@ -73,7 +77,7 @@ class SmallRoomTest {
     @Test
     void theSoftLightIsWhatBouncesOffTheWalls() throws IOException {
         closed("");
-        Room r = Room.forLight(folder, "closed", folder, new RoomLight.Care(24, 1024, 0.5f, 2));
+        Room r = Room.forLight(folder, "closed", folder, new RoomLight.Care(24, 1024, 8, 0.5f, 2));
         RoomLight l = r.light;
         // the lamp's 100 W fall on 96 square metres, and half of it goes on, twice: that much from every side, on the whole
         double e = 100 / 96.0, all = e * (0.5 + 0.25) / Math.PI;
@@ -89,15 +93,44 @@ class SmallRoomTest {
         if (Math.abs(x) < 0.1 && Math.abs(y - 2) < 0.1) for (int k = 1; k < 4; k++) assertEquals(0, l.grid[i + k], all * 0.08);
     }
 
+    /** Whatever the quality: what a lamp lights there and then, and what of its light is kept in the grid, are all its light. */
+    @Test
+    void whatALampSendsPastItsReachIsInTheSoftLight() throws IOException {
+        closed(5, "");
+        Room r = Room.forLight(folder, "closed", folder, new RoomLight.Care(8, 64, 32, 0.5f, 1));
+        RoomLight l = r.light;
+        Lamp lamp = r.lamps.get(0);
+        float before = 100;
+        for (Quality q : Quality.values()) {
+            lamp.nearer(q.nearer);
+            float[] all = l.all(q.nearer);
+            int past = 0;
+            for (int i = 0; i < l.nx * l.ny * l.nz; i++) {
+                double x = l.from[0] + i % l.nx * l.step[0], y = l.from[1] + i / l.nx % l.ny * l.step[1], z = l.from[2] + i / (l.nx * l.ny) * l.step[2];
+                float d2 = (float) (x * x + (y - 2) * (y - 2) + z * z);
+                if (d2 < 0.6) continue;                         // (so near it, half a step to the side is another light)
+                double whole = 5 * Lamp.WATTS / d2, here = 5 * Lamp.WATTS * Lamp.fade(d2, lamp.reach), kept = (all[i * 12] - l.grid[i * 12]) * 4 * Math.PI;
+                assertEquals(whole, here + kept, whole * 0.2, q + " at " + Math.sqrt(d2) + " m");
+                assertEquals((all[i * 12 + 4] - l.grid[i * 12 + 4]) * 2, all[i * 12] - l.grid[i * 12], 1e-4, "green is half as strong as red");
+                if (here == 0) past++;
+            }
+            assertTrue(q.ordinal() == 0 || lamp.reach > before, q + ": a lamp reaches farther the better the picture");
+            assertTrue(q != Quality.LOW || past > 50, "at Low most of the room is past its reach");
+            before = lamp.reach;
+        }
+        assertSame(l.grid, l.all(3), "nobody asks for that");
+    }
+
     @Test
     void theSoftLightIsKeptAndKnowsWhenItIsOutOfDate() throws IOException {
         closed("");
-        Room r = Room.forLight(folder, "closed", folder, new RoomLight.Care(8, 64, 1, 2));
+        Room r = Room.forLight(folder, "closed", folder, new RoomLight.Care(8, 64, 2, 1, 2));
         r.keepLight(folder);
         RoomLight back = RoomLight.read(folder, RoomFile.read(folder, "closed"));
         assertNotNull(back);
         assertArrayEquals(r.light.open, back.open);
         for (int i = 0; i < back.grid.length; i++) assertEquals(r.light.grid[i], back.grid[i], 1e-3 + Math.abs(back.grid[i]) * 2e-3);
+        for (int k = 0; k < back.far.length; k++) assertArrayEquals(r.light.far[k], back.far[k], 1e-3f);
         closed(", \"faint\": 0.02");
         assertNull(RoomLight.read(folder, RoomFile.read(folder, "closed")), "the lamps reach less far now");
     }
@@ -105,7 +138,7 @@ class SmallRoomTest {
     @Test
     void cornersAreDarkerThanTheOpen() throws IOException {
         closed("");
-        Room r = Room.forLight(folder, "closed", folder, new RoomLight.Care(64, 64, 1, 1));
+        Room r = Room.forLight(folder, "closed", folder, new RoomLight.Care(64, 64, 2, 1, 1));
         int middle = -1, edge = -1, corner = -1;
         for (int v = 0; v < r.places.length / 3; v++) {
             float x = r.places[v * 3], y = r.places[v * 3 + 1], z = r.places[v * 3 + 2];

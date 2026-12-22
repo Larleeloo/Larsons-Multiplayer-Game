@@ -138,6 +138,7 @@ public final class WorldRenderer implements AutoCloseable {
     public void enter(Scene s) {
         scene = s;
         Room r = s.room;
+        r.light(quality);
         rain = r.file.rain;
         shadows.clear();
         moving.clear();
@@ -501,7 +502,7 @@ public final class WorldRenderer implements AutoCloseable {
         Glsl.bind(Glsl.SHADOWS, GL_TEXTURE_2D, shadows.texture);
         Glsl.bind(Glsl.PROBES, GL_TEXTURE_3D, room.grid == 0 ? noProbes : room.grid);
         timers.begin("fog");
-        fog.draw(empty);
+        fog.draw(empty, room.air == 0 ? noProbes : room.air);
         Glsl.bind(Glsl.FOG_UNIT, GL_TEXTURE_3D, fog.sum);
 
         // the depth alone first, so that each pixel is lit once, and what lies beside it is known before it is

@@ -44,10 +44,11 @@ final class Fog implements AutoCloseable {
             outs.append("layout(location = ").append(i).append(") out vec4 o").append(i).append(";\n");
             all.append("    o").append(i).append(" = made[").append(i).append("];\n");
         }
-        light = Glsl.link("world fog", defines, WorldShaders.FULL_VS, Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + Glsl.NOISE_FN + """
+        light = Glsl.link("world fog", defines, WorldShaders.FULL_VS, Glsl.FRAME + Glsl.LIGHT + Glsl.NOISE_FN + """
                 in vec2 vScreen;
                 uniform int uFirst;
                 uniform sampler3D uFog;         // (here: what the cells saw a frame ago)
+                uniform sampler3D uAir;         // the light in the air that no lamp sends there and then
                 """ + outs + """
                 // a shaft's edge is as soft as the moon is wide: each cell looks once, a little to the side, elsewhere every frame
                 float beam(vec3 p, vec2 aside, mat4 map, vec4 box) {
@@ -67,10 +68,13 @@ final class Fog implements AutoCloseable {
                     float swirl = (texture(uNoise, p).r * 0.7 + texture(uNoise, p.zxy * 3.1 + 0.37).r * 0.3 - 0.5) * 3.6;
                     thick *= clamp(1.0 + uFogThick.w * swirl, 0.12, 3.0);
 
-                    // (light that has been round the room lights it as much as light straight from a lamp; out of doors that is
-                    // the sky's, and the fog's own colour has it already)
+                    // (light that has been round the room lights it as much as light straight from a lamp; past the grid's end it
+                    // dies away)
                     vec3 gain = uFogColour.rgb;
-                    if (uSky.w == 0.0) gain += softAll(at) * (uFogColour.w * 4.0 * PI);
+                    if (uProbeGrid.w > 0.0) {
+                        vec3 q = (at - uProbeFrom.xyz) * uProbeStep.xyz, near = clamp(q, vec3(0.0), uProbeGrid.xyz - 1.0), past = (q - near) / uProbeStep.xyz;
+                        gain += textureLod(uAir, (near + 0.5) / uProbeGrid.xyz, 0.0).rgb * (uProbeStep.w * uFogColour.w * 4.0 * PI / (1.0 + 0.1 * dot(past, past)));
+                    }
                     ivec2 c = cellAt(pixel, z);
                     for (int i = 0; i < c.y + uNoUnroll; i++) {
                         int l = int(texelFetch(uCells, c.x + i).r) * 5;
@@ -120,6 +124,8 @@ final class Fog implements AutoCloseable {
                     vec4 made[8];
                     for (int i = 0; i < 8 + uNoUnroll; i++) made[i] = cell(uFirst + i, ray);
                 """ + all + "}\n");
+        light.use();
+        light.set("uAir", Glsl.COLOUR);
         add = Glsl.link("world fog sum", defines, WorldShaders.FULL_VS, Glsl.FRAME + """
                 in vec2 vScreen;
                 uniform int uFirst;
@@ -157,13 +163,14 @@ final class Fog implements AutoCloseable {
         return id;
     }
 
-    /** This frame's fog, into {@link #sum}: with the frame's numbers sent, the lamps sorted and the shadows bound. */
-    void draw(int empty) {
+    /** This frame's fog, into {@link #sum}: with the frame's numbers sent, the lamps sorted and the shadows bound. {@code air}: {@link Room#air}. */
+    void draw(int empty, int air) {
         now ^= 1;
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
         glViewport(0, 0, w, h);
         glBindVertexArray(empty);
+        Glsl.bind(Glsl.COLOUR, GL_TEXTURE_3D, air);
         fill(light, litFbo[now], lit[now], lit[now ^ 1]);
         fill(add, sumFbo, sum, lit[now]);
     }

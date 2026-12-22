@@ -33,8 +33,11 @@ public final class Room implements AutoCloseable {
     /** The soft light, and the shapes with how open their corners lie. */
     final RoomLight light;
     final Shapes shapes;
-    /** The soft light's grid on the card. */
+    /** The soft light's grid on the card, and how much of the lamps' own light is in it ({@link Quality#nearer}; 0: not on the card). */
     int grid;
+    /** The light in the air ({@link RoomLight#air}), for the fog. */
+    int air;
+    private int nearer;
     /** Where each of the file's shapes begins among all corners and triangles, and each surface's colour as light. */
     private final int[] firstCorner, firstTriangle;
     private final Map<Surface, float[]> colours = new LinkedHashMap<>();
@@ -91,6 +94,7 @@ public final class Room implements AutoCloseable {
                 a.set(l.x(), l.y(), l.z(), l.colour(), l.watts() * 4).faint(f.faint);
                 a.toward(l.to()[0], l.to()[1], l.to()[2], Lamp.AHEAD);
             }
+            a.inSoft = true;
             lamps.add(a);
         }
         if (kept != null) {
@@ -140,33 +144,43 @@ public final class Room implements AutoCloseable {
     /** Put it on the card (the window's thread); its textures go with {@link Textures#upload}. */
     public void upload() {
         shapes.upload();
-        grid = grid(light);
         sky.upload();
     }
 
-    /** The soft light's grid as the shader reads it ({@link Glsl#SOFT}): red's, green's and blue's on top of each other. */
-    private static int grid(RoomLight l) {
-        FloatBuffer b = MemoryUtil.memAllocFloat(l.grid.length);
-        int points = l.nx * l.ny * l.nz;
-        for (int c = 0; c < 3; c++) for (int p = 0; p < points; p++) b.put(l.grid, p * 12 + c * 4, 4);
-        b.flip();
+    /** Put the soft light on the card, with what the lamps send farther than {@code q} lets them reach in it. */
+    void light(Quality q) {
+        if (nearer == q.nearer) return;
+        nearer = q.nearer;
+        for (Lamp l : lamps) l.nearer(nearer);
+        if (grid != 0) glDeleteTextures(new int[]{grid, air});
+        // (the shader reads red's grid, green's and blue's on top of each other: Glsl.SOFT)
+        float[] all = light.all(nearer);
+        int points = light.nx * light.ny * light.nz;
+        FloatBuffer b = MemoryUtil.memAllocFloat(all.length);
+        for (int c = 0; c < 3; c++) for (int p = 0; p < points; p++) b.put(all, p * 12 + c * 4, 4);
+        grid = grid(light.nx, light.ny, light.nz * 3, GL_RGBA16F, GL_RGBA, b.flip());
+        b.clear();
+        air = grid(light.nx, light.ny, light.nz, GL_RGB16F, GL_RGB, b.put(light.air(nearer, file.moon == null)).flip());
+        MemoryUtil.memFree(b);
+    }
+
+    private static int grid(int across, int up, int deep, int as, int of, FloatBuffer b) {
         int id = glGenTextures();
         glBindTexture(GL_TEXTURE_3D, id);
-        glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA16F, l.nx, l.ny, l.nz * 3, 0, GL_RGBA, GL_FLOAT, b);
+        glTexImage3D(GL_TEXTURE_3D, 0, as, across, up, deep, 0, of, GL_FLOAT, b);
         glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
         glBindTexture(GL_TEXTURE_3D, 0);
-        MemoryUtil.memFree(b);
         return id;
     }
 
     @Override
     public void close() {
-        if (grid != 0) glDeleteTextures(grid);
-        grid = 0;
+        if (grid != 0) glDeleteTextures(new int[]{grid, air});
+        grid = air = nearer = 0;
         sky.close();
         shapes.close();
     }

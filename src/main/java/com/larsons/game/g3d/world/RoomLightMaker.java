@@ -29,7 +29,6 @@ final class RoomLightMaker {
 
     private final float[] from = new float[3], step = new float[3];
     private final int[] n = new int[3];
-    private float[] grid;
     private boolean[] good;
 
     RoomLightMaker(RoomFile room, Sky sky, Bvh rays, float[] places, int[] triangles, List<Lamp> lamps, Map<String, float[]> colour,
@@ -90,7 +89,6 @@ final class RoomLightMaker {
             from[a] = lo;
         }
         int points = n[0] * n[1] * n[2], count = care.gridRays();
-        grid = new float[points * 12];
         good = new boolean[points];
         // where every ray ends, kept so that the second bounce needs no new ones: the light it met there, where, facing what
         float[] met = new float[points * count * 3], at = new float[points * count * 6];
@@ -162,8 +160,57 @@ final class RoomLightMaker {
             fill(next);
             first = next;
         }
-        grid = first;
-        return RoomLight.made(open, from, step, n, grid, mark);
+        return RoomLight.made(open, from, step, n, first, far(points), mark);
+    }
+
+    /**
+     * What the lamps themselves send past where each of {@link RoomLight#NEARER} lets them reach, however far, at every point of
+     * the grid: seen from a few places round it, so that a shadow's edge lies across the grid's steps instead of jumping from
+     * one to the next.
+     */
+    private float[][] far(int points) {
+        int levels = RoomLight.NEARER.length, looks = care.lampRays();
+        float[][] out = new float[levels][points * 12];
+        double[][] aside = sphere(looks);
+        IntStream.range(0, points).parallel().forEach(p -> {
+            if (!good[p]) return;
+            Bvh.Hit h = new Bvh.Hit();
+            float ox = from[0] + p % n[0] * step[0], oy = from[1] + p / n[0] % n[1] * step[1], oz = from[2] + p / (n[0] * n[1]) * step[2];
+            float[] turn = turn(p);
+            // (no farther to the side than there is room)
+            float[] at = new float[looks * 3];
+            for (int i = 0; i < looks; i++) {
+                float[] d = way(aside[i], turn);
+                float wide = 0.6f * Math.max(step[0], step[2]) * (float) Math.cbrt((i * 0.618034 + 0.5) % 1), room = rays.hit(ox, oy, oz, d[0], d[1], d[2], wide + 0.05f, h) ? h.t - 0.05f : wide;
+                for (int a = 0; a < 3; a++) at[i * 3 + a] = (a == 0 ? ox : a == 1 ? oy : oz) + d[a] * Math.max(0, Math.min(wide, room));
+            }
+            for (Lamp l : lamps) {
+                for (int i = 0; i < looks; i++) {
+                    float x = at[i * 3], y = at[i * 3 + 1], z = at[i * 3 + 2], dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz;
+                    float d = (float) Math.sqrt(d2);
+                    dx /= d;
+                    dy /= d;
+                    dz /= d;
+                    float all = 1 / Math.max(d2, 0.01f), most = all - Lamp.fade(d2, l.reach / (float) Math.sqrt(RoomLight.NEARER[levels - 1]));
+                    float v = (float) (l.watts * Lamp.WATTS * l.toward(dx, dy, dz) / Math.PI / looks);
+                    if (v * most < 1e-7f || rays.blocked(x, y, z, dx, dy, dz, d - (l.cone == Lamp.LANTERN ? l.near() : 0.02f), h)) continue;
+                    for (int k = 0; k < levels; k++) {
+                        float w = v * (all - Lamp.fade(d2, l.reach / (float) Math.sqrt(RoomLight.NEARER[k])));
+                        // (light from one side as nearly as four numbers can say it: a quarter all round, half as it is faced)
+                        for (int c = 0; c < 3; c++) {
+                            float e = w * (c == 0 ? l.r : c == 1 ? l.g : l.b);
+                            int o = p * 12 + c * 4;
+                            out[k][o] += e * 0.25f;
+                            out[k][o + 1] += e * 0.5f * dx;
+                            out[k][o + 2] += e * 0.5f * dy;
+                            out[k][o + 3] += e * 0.5f * dz;
+                        }
+                    }
+                }
+            }
+        });
+        for (float[] g : out) fill(g);
+        return out;
     }
 
     private static void add(double[] sum, int o, float v, float[] d) {
@@ -207,7 +254,6 @@ final class RoomLightMaker {
         out[0] = out[1] = out[2] = 0;
         for (Lamp l : lamps) {
             float dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz;
-            if (d2 > l.reach * l.reach) continue;
             float d = (float) Math.sqrt(d2);
             dx /= d;
             dy /= d;
@@ -215,8 +261,7 @@ final class RoomLightMaker {
             float cos = nx * dx + ny * dy + nz * dz;
             if (cos <= 0) continue;
             cos *= l.toward(dx, dy, dz);
-            float q = d2 / (l.reach * l.reach), k = Math.max(0, 1 - q * q);
-            float v = (float) (l.watts * Lamp.WATTS * cos * k * k / Math.max(d2, 0.01f) / Math.PI);
+            float v = (float) (l.watts * Lamp.WATTS * cos / Math.max(d2, 0.01f) / Math.PI);
             if (v < 1e-5f || rays.blocked(x, y, z, dx, dy, dz, d - (l.cone == Lamp.LANTERN ? l.near() : 0.02f), h)) continue;
             out[0] += l.r * v;
             out[1] += l.g * v;

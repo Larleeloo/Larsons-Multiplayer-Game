@@ -18,8 +18,14 @@ public final class Lamp {
     public float x, y, z;
     /** Its colour, and its power in watts. */
     public float r = 1, g = 1, b = 1, watts = 10;
-    /** How far it reaches, metres. */
+    /**
+     * How far it reaches, metres: what is lit by it is lit there and then, with the shadows of everything between. And how far
+     * all its light goes: a lamp of the room's own whose faint light is in the soft light ({@link #inSoft}) reaches less far.
+     */
     public float reach;
+    private float whole;
+    /** Whether the light it sends farther than {@link #reach} is kept in the room's soft light ({@link RoomLight#far}). */
+    boolean inSoft;
     /** How it wavers: 0 steady, 1 a candle, 2 an open fire. */
     public int flicker;
     /** Whether things stand in its light; a flash that lasts a moment need not. */
@@ -54,8 +60,19 @@ public final class Lamp {
     /** Let it reach as far as its light is stronger than {@code least}. */
     Lamp faint(float least) {
         float most = Math.max(r, Math.max(g, b)) * watts * WATTS;
-        reach = (float) Math.max(0.5, Math.min(90, Math.sqrt(most / least)));
+        reach = whole = (float) Math.max(0.5, Math.min(90, Math.sqrt(most / least)));
         return this;
+    }
+
+    /** Let it reach only as far as its light is {@code times} stronger than the faintest that counts: the soft light has the rest. */
+    void nearer(float times) {
+        if (inSoft) reach = whole / (float) Math.sqrt(times);
+    }
+
+    /** How its light fades over a distance whose square is {@code d2}, down to nothing at {@code reach} ({@code fade} in {@link Glsl#LIGHT}). */
+    static float fade(float d2, float reach) {
+        float q = d2 / (reach * reach), k = Math.max(0, 1 - q * q);
+        return k * k / Math.max(d2, 0.01f);
     }
 
     /** Make it shine toward (x, y, z), as {@code cone} says. */

@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,21 +24,26 @@ import java.util.zip.GZIPOutputStream;
  * up by the shader for a thousandth of what the rays cost. With it, for every corner of every shape, how open it
  * lies: the dirt gathers in what is hemmed in, and little light gets there.
  *
+ * <p>The faint light of lamps far off can be kept here too ({@link #far}), so that a surface needs to look only at the few lamps
+ * that matter most to it: for a card that is most of the work in a room full of candles.
+ *
  * <p>Working it out takes seconds, so it is done when the room is made ({@link com.larsons.game.tools.RoomLightTool})
  * and kept in {@code <room>.light} beside it. A room without one, or changed since, is worked out as it loads, with fewer
  * rays.
  */
 public final class RoomLight {
 
-    /** How carefully to work it out: rays from each corner and each grid point, the grid's step (at least), how often light bounces. */
-    public record Care(int cornerRays, int gridRays, float step, int bounces) {
+    /** How carefully to work it out: rays from each corner and each grid point, from there to each lamp, the grid's step (at least), how often light bounces. */
+    public record Care(int cornerRays, int gridRays, int lampRays, float step, int bounces) {
         /** Good enough to load with. */
-        public static final Care QUICK = new Care(12, 96, 1.0f, 2);
+        public static final Care QUICK = new Care(12, 96, 4, 1.0f, 2);
         /** For the file that is kept. */
-        public static final Care FULL = new Care(96, 1024, 0.75f, 2);
+        public static final Care FULL = new Care(96, 1024, 24, 0.75f, 2);
     }
 
-    private static final int FORMAT = 5;
+    private static final int FORMAT = 7;
+    /** How much stronger than the faintest that counts a lamp's light may be and still be kept here: a grid for each ({@link Quality#nearer}). */
+    static final int[] NEARER = {1, 4, 8, 16};
     /** How near things make a corner dirty, and how near they keep light away. */
     private static final float NEAR_BY = 0.5f, ALL_TOLD = 1.6f;
 
@@ -51,10 +57,12 @@ public final class RoomLight {
      * more of it comes from +x, +y and +z.
      */
     final float[] grid;
+    /** The same for the lamps' own light: all that is missing where they reach only as far as each of {@link #NEARER} says. */
+    final float[][] far;
     /** What it was worked out from ({@link #mark}). */
     final long made;
 
-    private RoomLight(byte[] open, float[] from, float[] step, int nx, int ny, int nz, float[] grid, long made) {
+    private RoomLight(byte[] open, float[] from, float[] step, int nx, int ny, int nz, float[] grid, float[][] far, long made) {
         this.open = open;
         this.from = from;
         this.step = step;
@@ -62,7 +70,30 @@ public final class RoomLight {
         this.ny = ny;
         this.nz = nz;
         this.grid = grid;
+        this.far = far;
         this.made = made;
+    }
+
+    /** All that a surface asks for in one: with the light of lamps that reach only as far as {@code nearer} lets them ({@link Lamp#nearer}). */
+    float[] all(int nearer) {
+        for (int i = 0; i < NEARER.length; i++) {
+            if (NEARER[i] != nearer) continue;
+            float[] sum = grid.clone();
+            for (int k = 0; k < sum.length; k++) sum[k] += far[i][k];
+            return sum;
+        }
+        return grid;
+    }
+
+    /**
+     * What lights the air at each point, from all sides at once (three numbers a point): for the fog, which has no side. Under a
+     * roof all there is; out of doors only what the lamps send there, for the fog's own colour has the sky's light already.
+     */
+    float[] air(int nearer, boolean inside) {
+        float[] all = inside ? all(nearer) : null, out = new float[nx * ny * nz * 3];
+        for (int i = 0; i < NEARER.length && !inside; i++) if (NEARER[i] == nearer) all = far[i];
+        for (int k = 0; k < out.length && all != null; k++) out[k] = Math.max(0, all[k * 4]);
+        return out;
     }
 
     // ------------------------------------------------------------------------------------------------ on disk
@@ -81,9 +112,9 @@ public final class RoomLight {
             for (int i = 0; i < 3; i++) from[i] = in.readFloat();
             for (int i = 0; i < 3; i++) step[i] = in.readFloat();
             int nx = in.readInt(), ny = in.readInt(), nz = in.readInt();
-            float[] grid = new float[nx * ny * nz * 12];
-            for (int i = 0; i < grid.length; i++) grid[i] = Float.float16ToFloat(in.readShort());
-            return new RoomLight(open, from, step, nx, ny, nz, grid, made);
+            float[][] grids = new float[1 + NEARER.length][nx * ny * nz * 12];
+            for (float[] g : grids) for (int i = 0; i < g.length; i++) g[i] = Float.float16ToFloat(in.readShort());
+            return new RoomLight(open, from, step, nx, ny, nz, grids[0], Arrays.copyOfRange(grids, 1, grids.length), made);
         } catch (IOException e) {
             System.out.println("[world] " + p + " cannot be read (" + e.getMessage() + "): working the light out again");
             return null;
@@ -102,6 +133,7 @@ public final class RoomLight {
             out.writeInt(ny);
             out.writeInt(nz);
             for (float v : grid) out.writeShort(Float.floatToFloat16(v));
+            for (float[] g : far) for (float v : g) out.writeShort(Float.floatToFloat16(v));
         }
     }
 
@@ -139,8 +171,8 @@ public final class RoomLight {
     }
 
     /** What {@link RoomLightMaker} comes to. */
-    static RoomLight made(byte[] open, float[] from, float[] step, int[] n, float[] grid, long mark) {
-        return new RoomLight(open, from, step, n[0], n[1], n[2], grid, mark);
+    static RoomLight made(byte[] open, float[] from, float[] step, int[] n, float[] grid, float[][] far, long mark) {
+        return new RoomLight(open, from, step, n[0], n[1], n[2], grid, far, mark);
     }
 
     /** How open every corner lies ({@link #open}). */
@@ -168,7 +200,7 @@ public final class RoomLight {
     private static float[] inward(RoomFile.Shape s, int[] same, int corners) {
         float[] in = new float[corners * 3];
         float[] shortest = new float[corners];
-        java.util.Arrays.fill(shortest, Float.MAX_VALUE);
+        Arrays.fill(shortest, Float.MAX_VALUE);
         for (int t = 0; t < s.triangles.length; t += 3) {
             for (int k = 0; k < 3; k++) {
                 int i = s.triangles[t + k], j = same[i];

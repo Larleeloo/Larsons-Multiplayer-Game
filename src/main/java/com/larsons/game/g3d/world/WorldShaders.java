@@ -315,7 +315,7 @@ final class WorldShaders {
                 uniform vec2 uTexel;
                 uniform float uMost;
                 out vec4 oLight;
-                vec3 at(vec2 o) { return min(texture(uPicture, vScreen + o * uTexel).rgb, vec3(uMost)); }
+                vec3 at(vec2 o) { return min(textureLod(uPicture, vScreen + o * uTexel, 0.0).rgb, vec3(uMost)); }
                 void main() {
                     // thirteen looks that together cover 36 pixels (Jimenez)
                     vec3 c = at(vec2(0.0)) * 0.125;
@@ -357,7 +357,7 @@ final class WorldShaders {
                 }
                 // the light there on the game's tone curve, its root
                 vec3 toned(vec2 o, vec3 glow) {
-                    vec3 c = (texture(uPicture, vScreen + o * uSharp.xy).rgb + glow) * uFinish.x;
+                    vec3 c = (textureLod(uPicture, vScreen + o * uSharp.xy, 0.0).rgb + glow) * uFinish.x;
                     return sqrt(clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0));
                 }
                 void main() {
