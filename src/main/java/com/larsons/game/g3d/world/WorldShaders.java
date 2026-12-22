@@ -46,6 +46,27 @@ final class WorldShaders {
                 """, "void main() {}\n");
     }
 
+    /** The same for cloth with torn rims: what is torn away is not there. */
+    static Shader seenTorn() {
+        return Glsl.link("world seen torn", "", CORNERS + Glsl.FRAME + """
+                invariant gl_Position;
+                out vec2 vUv;
+                out vec4 vMarks;
+                void main() {
+                    vec4 at = uModel * vec4(aPlace, 1.0);
+                    vUv = aUv;
+                    vMarks = aMarks;
+                    gl_Position = uViewProj * at;
+                }
+                """, Glsl.FRAME + Glsl.NOISE_FN + Glsl.SURFACE + """
+                in vec2 vUv;
+                in vec4 vMarks;
+                void main() {
+                    if (torn(vUv, vMarks)) discard;
+                }
+                """);
+    }
+
     static String defines(Quality q) {
         return "#define SHADE " + q.shade + "\n#define MIRROR_STEPS " + q.mirror + "\n#define CONTACT " + q.contact
                 + "\n#define FOG_POWER 1.6\n";
@@ -77,6 +98,7 @@ final class WorldShaders {
                 """ + (q.mirror > 0 ? Glsl.MIRRORS : "") + """
 
                 void main() {
+                    if (uStrip.x > 0.0 && torn(vUv, vMarks)) discard;
                     vec3 V = uEye.xyz - vAt;
                     float far = length(V);
                     V /= far;
@@ -84,6 +106,10 @@ final class WorldShaders {
                     vec3 way = normalize(vWay) * side;
                     Made m = surface(vOwn, normalize(vOwnWay), vAt, way, vUv, vMarks, vOpen.x);
                     vec3 N = m.way;
+                    // where the bumps are finer than a pixel their shine spreads instead of glittering (Tokuyoshi and Kaplanyan)
+                    vec3 nx = dFdx(N), ny = dFdy(N);
+                    float bumps = m.bumps + min(dot(nx, nx) + dot(ny, ny), 0.36) * 0.5, a2 = max(sq(m.rough * m.rough), 1e-6);
+                    float blurred = sqrt(sqrt(min(a2 + bumps, 1.0)));       // how rough it is, bumps and all
                     vec2 screen = gl_FragCoord.xy * uScreen.zw;
                     float z = metres(gl_FragCoord.z);
                     float NoV = clamp(dot(N, V), 0.02, 1.0);
@@ -103,19 +129,21 @@ final class WorldShaders {
                         if (d2 > p.w * p.w) continue;
                         float d = sqrt(d2);
                         vec3 L = to / d;
-                        if (dot(N, L) <= 0.0) continue;
-                        float on = aimed(texelFetch(uLamps, l + 2), L);
+                        float over = dot(way, L);
+                        if (over <= 0.0) continue;
+                        vec4 aim = texelFetch(uLamps, l + 2);
+                        float on = aimed(aim, L);
                         if (on <= 0.0) continue;
                         vec4 c = texelFetch(uLamps, l + 1);
                         vec4 b = texelFetch(uLamps, l + 3);
-                        if (b.w > 0.0) {
-                            float s = lampShade(b, vAt + way * (0.012 + 2.2 * d / b.w) - p.xyz, p.w);
+                        if (b.w != 0.0) {
+                            float s = lampShade(b, vAt + way * (0.01 + 0.6 * d / abs(b.w)) - p.xyz, way, p.w, aim);
                             vec4 e = texelFetch(uLamps, l + 4);
-                            if (e.w > 0.0 && s > 0.0) s = min(s, lampShade(e, vAt + way * (0.012 + 2.2 * d / e.w) - p.xyz, p.w));
+                            if (e.w != 0.0 && s > 0.0) s = min(s, lampShade(e, vAt + way * (0.01 + 0.6 * d / abs(e.w)) - p.xyz, way, p.w, aim));
                             on *= s;
                             if (on <= 0.0) continue;
                         }
-                        light += lit(L, N, V, NoV, body, f0, m.rough, c.w / d) * c.rgb * (fade(d2, p.w) * on);
+                        light += lit(L, N, V, NoV, body, f0, a2, bumps, c.w / d, over) * c.rgb * (fade(d2, p.w) * on);
                     }
                     if (uMoonWay.w > 0.0) {
                         vec3 L = uMoonWay.xyz;
@@ -126,9 +154,10 @@ final class WorldShaders {
                             L /= sqrt(d2);
                             k = smoothstep(0.0, 1.0, (dot(-L, uMoonCone.xyz) - uMoonCone.w) / ((1.0 - uMoonCone.w) * 0.5)) / d2;
                         }
-                        if (k > 0.0 && dot(N, L) > 0.0) {
+                        float over = dot(way, L);
+                        if (k > 0.0 && over > 0.0) {
                             float on = moonShade(vAt + way * 0.03, gl_FragCoord.xy);
-                            if (on > 0.0) light += lit(L, N, V, NoV, body, f0, m.rough, 0.01) * uMoonColour.rgb * (k * on);
+                            if (on > 0.0) light += lit(L, N, V, NoV, body, f0, a2, bumps, 0.01, over) * uMoonColour.rgb * (k * on);
                         }
                     }
                     // the soft light of everything round about, and its mirror image
@@ -136,18 +165,24 @@ final class WorldShaders {
                     light += softLight(ask, N) * m.colour * ((1.0 - m.metal) * open);
                     vec3 R = reflect(-V, N);
                     R = normalize(R - way * min(dot(R, way) - 0.02, 0.0) * 1.05);
-                    float shut = clamp(pow(NoV + open, exp2(-16.0 * m.rough - 1.0)) - 1.0 + open, 0.0, 1.0);
+                    float shut = clamp(pow(NoV + open, exp2(-16.0 * blurred - 1.0)) - 1.0 + open, 0.0, 1.0);
                     vec3 shown = mirrored(f0, m.rough, NoV), seen = softLight(ask, R) * shut;
                 #if MIRROR_STEPS > 0
-                    float sharp = 1.0 - smoothstep(0.35, 0.6, m.rough);
+                    float sharp = 1.0 - smoothstep(0.35, 0.6, blurred);
                     if (sharp > 0.0 && uFogMore.y > 0.5) {
-                        vec4 r = mirror(vAt + way * 0.01, R, m.rough, z);
+                        vec4 r = mirror(vAt + way * 0.01, R, blurred, z);
                         seen = mix(seen, r.rgb, r.a * sharp);
                     }
                 #endif
                     light += seen * shown;
 
                     vec4 fog = fogTo(screen, z);
+                    if (uStrip.w > 1.5) {
+                        // glass: only what it mirrors, and it hides as much of what is behind it
+                        float hides = clamp(0.06 + 0.94 * pow(1.0 - NoV, 5.0), 0.0, 1.0);
+                        oLight = vec4(light * fog.a, hides);
+                        return;
+                    }
                     oLight = vec4(light * fog.a + fog.rgb, 1.0);
                 }
                 """);

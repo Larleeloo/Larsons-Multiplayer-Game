@@ -8,11 +8,11 @@ package com.larsons.game.g3d.world;
 public enum Quality {
 
     /** Built-in graphics: a smaller picture, single-tap shadows, no mirrored floors. */
-    LOW("Low", 0.75f, 0, 1, 2, 2048, 128, 1024, 1, 80, 45, 32, 0, 0, 24, 0.25f, 0.6f, 0.45f),
-    MEDIUM("Medium", 1f, 2, 0, 4, 4096, 192, 1536, 2, 112, 63, 48, 1, 16, 40, 0.5f, 0.8f, 0.7f),
+    LOW("Low", 0.75f, 0, 1, 2, 2048, 128, 1024, 0, 1, 80, 45, 32, 0, 0, 24, 0.25f, 0.6f, 0.45f),
+    MEDIUM("Medium", 1f, 2, 0, 4, 4096, 192, 1536, 2, 2, 112, 63, 48, 1, 16, 40, 0.5f, 0.8f, 0.7f),
     /** What the target pictures look like. */
-    HIGH("High", 1f, 4, 0, 8, 4096, 256, 2048, 3, 160, 90, 64, 2, 28, 64, 1f, 1f, 1f),
-    ULTRA("Ultra", 1f, 4, 0, 16, 8192, 512, 4096, 3, 192, 108, 96, 3, 48, 96, 1.5f, 1.25f, 1.6f);
+    HIGH("High", 1f, 4, 0, 8, 4096, 256, 2048, 4, 3, 160, 90, 64, 2, 28, 64, 1f, 1f, 1f),
+    ULTRA("Ultra", 1f, 4, 0, 16, 8192, 512, 4096, 8, 3, 192, 108, 96, 3, 48, 96, 1.5f, 1.25f, 1.6f);
 
     /** Its name in the settings. */
     public final String label;
@@ -21,8 +21,8 @@ public enum Quality {
     public final int samples;
     /** How often textures are halved, and how many times smoothed at a slant. */
     public final int halvings, slant;
-    /** The shadow map's width; each lamp's six faces in it; the moon's part; how soft a shadow's edge (1 to 3). */
-    public final int shadowMap, lampShadow, moonShadow, shade;
+    /** The shadow map's width; each lamp's six faces in it; the moon's part; for how many lamps what moves throws shadows; how soft a shadow's edge (1 to 3). */
+    public final int shadowMap, lampShadow, moonShadow, moving, shade;
     /** The fog's cells: across, down, deep. */
     public final int fogAcross, fogDown, fogDeep;
     /** Dark corners worked out from the picture (0 none, to 3); steps a mirrored ray may take (0: none is sent). */
@@ -33,7 +33,7 @@ public enum Quality {
     public final float particles, detail, far;
 
     Quality(String label, float scale, int samples, int halvings, int slant, int shadowMap, int lampShadow,
-            int moonShadow, int shade, int fogAcross, int fogDown, int fogDeep, int contact, int mirror, int lamps,
+            int moonShadow, int moving, int shade, int fogAcross, int fogDown, int fogDeep, int contact, int mirror, int lamps,
             float particles, float detail, float far) {
         this.label = label;
         this.scale = scale;
@@ -43,6 +43,7 @@ public enum Quality {
         this.shadowMap = shadowMap;
         this.lampShadow = lampShadow;
         this.moonShadow = moonShadow;
+        this.moving = moving;
         this.shade = shade;
         this.fogAcross = fogAcross;
         this.fogDown = fogDown;

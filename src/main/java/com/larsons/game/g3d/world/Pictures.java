@@ -25,7 +25,7 @@ import static org.lwjgl.opengl.GL33C.*;
  * <p>In two halves, as a {@link com.larsons.game.g3d.Model} is: {@link #read} decodes and packs, the slow part, on any
  * thread and as many as there are; {@link #upload} puts it on the card, on the window's thread. The smaller copies are
  * made with care for what they stand for: colours are averaged as light, and where bumps are averaged away the
- * surface is made rougher instead, so that far stone does not glitter.
+ * surface keeps in mind how bumpy it was, so that far stone neither glitters nor loses its sheen.
  */
 public final class Pictures implements AutoCloseable {
 
@@ -44,7 +44,7 @@ public final class Pictures implements AutoCloseable {
     /** Its colour on the whole, as light: what it gives back of the light that falls on it. */
     public final float[] mean;
     private Packed[] read;
-    /** On the card: the colour, the bumps (x and y), and metal, height and (alpha) roughness. */
+    /** On the card: the colour, the bumps (x and y), and metal, height, unevenness and (alpha) roughness. */
     int colour, bumps, rough;
     private final long bytes;
 
@@ -71,14 +71,15 @@ public final class Pictures implements AutoCloseable {
         int cw = c.w, ch = c.h, nw = n.w, nh = n.h;
         float[] mean;
         while (true) {
-            cs.add(pack ? blocks(c, 0) : plain(c, 0));
+            cs.add(pack ? blocks(c, 0) : plain(c));
             if (c.w == 1 && c.h == 1) break;
             c = halfColour(c);
         }
         mean = new float[]{LIGHT[c.p[0] & 255], LIGHT[c.p[1] & 255], LIGHT[c.p[2] & 255]};
         while (true) {
-            ns.add(pack ? blocks(n, 1) : plain(n, 1));
-            rs.add(pack ? blocks(r, 2) : plain(r, 2));
+            ns.add(pack ? blocks(n, 1) : plain(n));
+            Px m = made(n, r);
+            rs.add(pack ? blocks(m, 2) : plain(m));
             if (n.w == 1 && n.h == 1) break;
             Px[] h = halfShape(n, r);
             n = h[0];
@@ -108,7 +109,7 @@ public final class Pictures implements AutoCloseable {
         if (read == null) return;
         colour = upload(read[0], slant);
         bumps = upload(read[1], slant);
-        rough = upload(read[2], slant);
+        rough = upload(read[2], 1);             // (whole: how uneven the bumps are over all of a slanting pixel)
         read = null;
     }
 
@@ -201,7 +202,10 @@ public final class Pictures implements AutoCloseable {
         return new Px(w, h, out);
     }
 
-    /** Half the size: the ways the bumps face averaged, and as much rougher as the averaging has smoothed them. */
+    /**
+     * Half the size: the ways the bumps face averaged. How long that mean is, in blue, says how unlike each other they
+     * were, all the way down: what {@link #bumpy} makes of it spreads the shine that they would have scattered.
+     */
     private static Px[] halfShape(Px n, Px r) {
         int w = Math.max(1, n.w / 2), h = Math.max(1, n.h / 2);
         byte[] on = new byte[w * h * 4], or = new byte[w * h * 4];
@@ -212,21 +216,21 @@ public final class Pictures implements AutoCloseable {
                 int o = (Math.min(y * 2, n.h - 1) * n.w + Math.min(x * 2, n.w - 1)) * 4, q = (y * w + x) * 4;
                 float vx = 0, vy = 0, vz = 0, high = 0, metal = 0, a2 = 0;
                 for (int k : at) {
-                    float ax = (n.p[o + k] & 255) / 127.5f - 1, ay = (n.p[o + k + 1] & 255) / 127.5f - 1;
-                    vx += ax;
-                    vy += ay;
-                    vz += (float) Math.sqrt(Math.max(0, 1 - ax * ax - ay * ay));
+                    float ax = (n.p[o + k] & 255) / 127.5f - 1, ay = (n.p[o + k + 1] & 255) / 127.5f - 1, l = (n.p[o + k + 2] & 255) / 255f;
+                    vx += ax * l;
+                    vy += ay * l;
+                    vz += (float) Math.sqrt(Math.max(0, 1 - ax * ax - ay * ay)) * l;
                     float ro = (r.p[o + k] & 255) / 255f;
                     a2 += ro * ro * ro * ro;
                     high += r.p[o + k + 1] & 255;
                     metal += r.p[o + k + 2] & 255;
                 }
-                float l = (float) Math.sqrt(vx * vx + vy * vy + vz * vz);
-                a2 = Math.min(1, a2 / 4 + Math.min(0.25f, 1 - l / 4));
+                float l = Math.max(1e-6f, (float) Math.sqrt(vx * vx + vy * vy + vz * vz));
                 on[q] = (byte) Math.round((vx / l + 1) * 127.5f);
                 on[q + 1] = (byte) Math.round((vy / l + 1) * 127.5f);
-                on[q + 2] = on[q + 3] = -1;
-                or[q] = (byte) Math.round(Math.sqrt(Math.sqrt(a2)) * 255);
+                on[q + 2] = (byte) Math.round(Math.min(1, l / 4) * 255);
+                on[q + 3] = -1;
+                or[q] = (byte) Math.round(Math.sqrt(Math.sqrt(a2 / 4)) * 255);
                 or[q + 1] = (byte) Math.round(high / 4);
                 or[q + 2] = (byte) Math.round(metal / 4);
                 or[q + 3] = -1;
@@ -235,12 +239,39 @@ public final class Pictures implements AutoCloseable {
         return new Px[]{new Px(w, h, on), new Px(w, h, or)};
     }
 
+    /**
+     * Metal, height, how bumpy a pixel is within itself, and roughness, as the shaders read them; the last two alike:
+     * the fourth root of the width of the shine, squared.
+     */
+    private static Px made(Px n, Px r) {
+        byte[] out = new byte[n.p.length];
+        rows(n.h, y -> {
+            for (int o = y * n.w * 4; o < (y + 1) * n.w * 4; o += 4) {
+                out[o] = r.p[o + 2];
+                out[o + 1] = r.p[o + 1];
+                out[o + 2] = BUMPY[n.p[o + 2] & 255];
+                out[o + 3] = r.p[o];
+            }
+        });
+        return new Px(n.w, n.h, out);
+    }
+
+    /** How bumpy, out of how long the mean way is. */
+    private static final byte[] BUMPY = new byte[256];
+
+    static {
+        for (int i = 0; i < 256; i++) {
+            double l = Math.max(0.3, i / 255.0);
+            BUMPY[i] = (byte) Math.round(255 * Math.pow(Math.min(1, 2 * (1 - l) / l), 0.25));
+        }
+    }
+
     private static void rows(int n, java.util.function.IntConsumer each) {
         if (n < 64) for (int i = 0; i < n; i++) each.accept(i);
         else IntStream.range(0, n).parallel().forEach(each);
     }
 
-    /** Packed in blocks of 4 x 4: {@code kind} 0 colour (DXT1), 1 two channels (BC5), 2 metal, height, alpha roughness (DXT5). */
+    /** Packed in blocks of 4 x 4: {@code kind} 0 colour (DXT1), 1 two channels (BC5), 2 what {@link #made} makes (DXT5). */
     private static ByteBuffer blocks(Px a, int kind) {
         int bw = Math.max(1, (a.w + 3) / 4), bh = Math.max(1, (a.h + 3) / 4), size = kind == 0 ? 8 : 16;
         ByteBuffer out = MemoryUtil.memAlloc(bw * bh * size);
@@ -255,10 +286,8 @@ public final class Pictures implements AutoCloseable {
                         int o = (y * a.w + x) * 4;
                         if (kind == 1) {
                             in.put(k * 2, a.p[o]).put(k * 2 + 1, a.p[o + 1]);
-                        } else if (kind == 0) {
-                            in.put(k * 4, a.p[o]).put(k * 4 + 1, a.p[o + 1]).put(k * 4 + 2, a.p[o + 2]).put(k * 4 + 3, (byte) -1);
                         } else {
-                            in.put(k * 4, a.p[o + 2]).put(k * 4 + 1, a.p[o + 1]).put(k * 4 + 2, (byte) 0).put(k * 4 + 3, a.p[o]);
+                            in.put(k * 4, a.p[o]).put(k * 4 + 1, a.p[o + 1]).put(k * 4 + 2, a.p[o + 2]).put(k * 4 + 3, kind == 0 ? (byte) -1 : a.p[o + 3]);
                         }
                     }
                     long block = to + (long) (by * bw + bx) * size;
@@ -271,13 +300,9 @@ public final class Pictures implements AutoCloseable {
     }
 
     /** Not packed: the same channels in the same places, as plain pixels. */
-    private static ByteBuffer plain(Px a, int kind) {
-        ByteBuffer out = MemoryUtil.memAlloc(a.w * a.h * 4);
-        for (int i = 0; i < a.w * a.h; i++) {
-            int o = i * 4;
-            if (kind == 2) out.put(o, a.p[o + 2]).put(o + 1, a.p[o + 1]).put(o + 2, (byte) 0).put(o + 3, a.p[o]);
-            else for (int c = 0; c < 4; c++) out.put(o + c, a.p[o + c]);
-        }
+    private static ByteBuffer plain(Px a) {
+        ByteBuffer out = MemoryUtil.memAlloc(a.p.length);
+        out.put(a.p).flip();
         return out;
     }
 }

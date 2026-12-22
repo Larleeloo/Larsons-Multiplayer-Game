@@ -44,11 +44,18 @@ final class Fog implements AutoCloseable {
             outs.append("layout(location = ").append(i).append(") out vec4 o").append(i).append(";\n");
             all.append("    o").append(i).append(" = made[").append(i).append("];\n");
         }
-        light = Glsl.link("world fog", defines, WorldShaders.FULL_VS, Glsl.FRAME + Glsl.LIGHT + Glsl.NOISE_FN + """
+        light = Glsl.link("world fog", defines, WorldShaders.FULL_VS, Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + Glsl.NOISE_FN + """
                 in vec2 vScreen;
                 uniform int uFirst;
                 uniform sampler3D uFog;         // (here: what the cells saw a frame ago)
                 """ + outs + """
+                // a shaft's edge is as soft as the moon is wide: each cell looks once, a little to the side, elsewhere every frame
+                float beam(vec3 p, vec2 aside, mat4 map, vec4 box) {
+                    vec4 q = map * vec4(p, 1.0);
+                    q.xyz /= q.w;
+                    if (any(lessThan(q.xy, box.xy)) || any(greaterThan(q.xy, box.zw)) || q.z >= 1.0) return 1.0;
+                    return textureLod(uShadows, vec3(clamp(q.xy + aside, box.xy, box.zw), q.z), 0.0);
+                }
                 vec4 cell(int k, vec3 ray) {
                     vec2 pixel = vScreen * uScreen.xy;
                     float jitter = uFogMore.y < 0.5 ? 0.5 : fract(speckle(gl_FragCoord.xy + float(k) * 7.31) + uFogMore.y * 0.61803399);
@@ -57,10 +64,11 @@ final class Fog implements AutoCloseable {
                     float up = max(at.y, 0.0);
                     float thick = uFogThick.x * exp(-up / uFogMore.x) + uFogThick.y * exp(-1.6 * up / uFogThick.z);
                     vec3 p = at * vec3(0.30, 0.42, 0.30) / 16.0 + vec3(uEye.w * 0.0011, uEye.w * -0.0004, uEye.w * 0.0007);
-                    float swirl = (texture(uNoise, p).r * 0.7 + texture(uNoise, p.zxy * 3.1 + 0.37).r * 0.3 - 0.5) * 5.2;
+                    float swirl = (texture(uNoise, p).r * 0.7 + texture(uNoise, p.zxy * 3.1 + 0.37).r * 0.3 - 0.5) * 3.6;
                     thick *= clamp(1.0 + uFogThick.w * swirl, 0.12, 3.0);
 
-                    vec3 gain = uFogColour.rgb;
+                    // (light that has been round the room lights it as much as light straight from a lamp)
+                    vec3 gain = uFogColour.rgb + softAll(at) * (uFogColour.w * 4.0 * PI);
                     ivec2 c = cellAt(pixel, z);
                     for (int i = 0; i < c.y + uNoUnroll; i++) {
                         int l = int(texelFetch(uCells, c.x + i).r) * 5;
@@ -68,12 +76,13 @@ final class Fog implements AutoCloseable {
                         vec3 to = q.xyz - at;
                         float d2 = dot(to, to);
                         if (d2 > q.w * q.w) continue;
-                        float on = aimed(texelFetch(uLamps, l + 2), to / sqrt(d2 + 1e-6));
+                        vec4 aim = texelFetch(uLamps, l + 2);
+                        float on = aimed(aim, to / sqrt(d2 + 1e-6));
                         if (on <= 0.0) continue;
                         vec4 b = texelFetch(uLamps, l + 3);
-                        if (b.w > 0.0) on *= lampShade(b, -to, q.w);
+                        if (b.w != 0.0) on *= lampShade(b, -to, vec3(0.0), q.w, aim);
                         vec4 e = texelFetch(uLamps, l + 4);
-                        if (e.w > 0.0) on *= lampShade(e, -to, q.w);
+                        if (e.w != 0.0) on *= lampShade(e, -to, vec3(0.0), q.w, aim);
                         gain += texelFetch(uLamps, l + 1).rgb * (fade(d2 + 0.05, q.w) * uFogColour.w * on);
                     }
                     if (uMoonWay.w > 0.0 && uFogMore.w > 0.0) {
@@ -83,7 +92,13 @@ final class Fog implements AutoCloseable {
                             float d2 = dot(L, L);
                             k1 *= smoothstep(0.0, 1.0, (dot(-L, uMoonCone.xyz) / sqrt(d2) - uMoonCone.w) / ((1.0 - uMoonCone.w) * 0.5)) / d2;
                         }
-                        if (k1 > 0.0) gain += uMoonColour.rgb * (k1 * moonShade(at, pixel));
+                        if (k1 > 0.0) {
+                            float a = jitter * 6.0 * PI, r = sqrt(fract(jitter * 11.7 + 0.31));
+                            vec2 aside = vec2(cos(a), sin(a)) * (r * uMoonColour.w * 1.6 * uShadowMap.x);
+                            float on = beam(at, aside, uMoonMap, uMoonBox);
+                            if (uMovesBox.z > 0.0 && on > 0.0) on = min(on, beam(at, vec2(0.0), uMovesMap, uMovesBox));
+                            gain += uMoonColour.rgb * (k1 * on);
+                        }
                     }
                     vec4 now = vec4(gain * thick, thick);
                     if (uFogMore.z > 0.0) {

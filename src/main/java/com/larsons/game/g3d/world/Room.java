@@ -3,14 +3,12 @@ package com.larsons.game.g3d.world;
 import org.lwjgl.system.MemoryUtil;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.FloatBuffer;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 import static org.lwjgl.opengl.GL33C.*;
 
@@ -30,48 +28,25 @@ public final class Room implements AutoCloseable {
     public final int[] triangles;
     /** The lamps that belong to it. */
     public final List<Lamp> lamps = new ArrayList<>();
-    final Map<String, Pictures> pictures = new LinkedHashMap<>();
     /** The soft light, and the shapes with how open their corners lie. */
     final RoomLight light;
     final Shapes shapes;
     /** The soft light's grid on the card. */
     int grid;
 
-    /**
-     * Read room {@code name} from {@code folder}, its textures from {@code surfaces} beneath it. {@code pack}: whether
-     * the card reads packed textures ({@link WorldRenderer#packs}).
-     */
-    public static Room load(Path folder, String name, Quality q, boolean pack) throws IOException {
+    /** Read room {@code name} from {@code folder} (any thread), made of what {@code textures} has. */
+    public static Room load(Path folder, String name, Textures textures) throws IOException {
         RoomFile f = RoomFile.read(folder, name);
-        Map<String, CompletableFuture<Pictures>> read = new LinkedHashMap<>();
-        for (RoomFile.Shape s : f.shapes) {
-            if (s.surface.texture == null) continue;
-            read.computeIfAbsent(s.surface.texture, k -> CompletableFuture.supplyAsync(() -> {
-                try {
-                    return Pictures.read(folder.resolve("surfaces"), k, q.halvings, pack);
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            }));
-        }
-        Map<String, Pictures> pictures = new LinkedHashMap<>();
-        read.forEach((k, p) -> pictures.put(k, p.join()));
-        return new Room(folder, f, pictures, RoomLight.read(folder, f), null);
+        for (RoomFile.Shape s : f.shapes) if (s.surface.texture != null) textures.want(s.surface.texture);
+        return new Room(folder, f, textures, RoomLight.read(folder, f), null);
     }
 
     /**
      * Room {@code name} with its soft light worked out as carefully as {@code care} says, for {@link #keepLight} to put
      * beside it: nothing of it goes on a card.
      */
-    public static Room forLight(Path folder, String name, RoomLight.Care care) throws IOException {
-        RoomFile f = RoomFile.read(folder, name);
-        Map<String, Pictures> pictures = new LinkedHashMap<>();
-        for (Surface s : f.surfaces.values()) {
-            if (s.texture != null && !pictures.containsKey(s.texture)) {
-                pictures.put(s.texture, Pictures.read(folder.resolve("surfaces"), s.texture, 3, false));
-            }
-        }
-        return new Room(folder, f, pictures, null, care);
+    public static Room forLight(Path folder, String name, Path surfaces, RoomLight.Care care) throws IOException {
+        return new Room(folder, RoomFile.read(folder, name), new Textures(surfaces, Quality.LOW, false), null, care);
     }
 
     /** Write its soft light beside it. */
@@ -79,10 +54,9 @@ public final class Room implements AutoCloseable {
         light.write(folder.resolve(file.name + ".light"));
     }
 
-    private Room(Path folder, RoomFile f, Map<String, Pictures> pictures, RoomLight kept, RoomLight.Care care) {
+    private Room(Path folder, RoomFile f, Textures textures, RoomLight kept, RoomLight.Care care) throws IOException {
         this.folder = folder;
         file = f;
-        this.pictures.putAll(pictures);
         int nv = 0, nt = 0;
         for (RoomFile.Shape s : f.shapes) {
             nv += s.places.length;
@@ -101,7 +75,11 @@ public final class Room implements AutoCloseable {
             Lamp a = new Lamp().set(l.x(), l.y(), l.z(), l.colour(), l.watts());
             a.flicker = "fire".equals(l.kind()) ? 2 : "candle".equals(l.kind()) ? 1 : 0;
             a.size = l.size() > 0 ? l.size() : l.watts() < 50 ? 0.05f : 0.13f;
-            if (l.to() != null) a.toward(l.to()[0], l.to()[1], l.to()[2], Lamp.AHEAD);
+            if (l.to() != null) {
+                // (Blender's window lamp sends all it has to one side, four times as much straight ahead as a round one)
+                a.set(l.x(), l.y(), l.z(), l.colour(), l.watts() * 4);
+                a.toward(l.to()[0], l.to()[1], l.to()[2], Lamp.AHEAD);
+            }
             lamps.add(a);
         }
         if (kept != null) {
@@ -109,19 +87,18 @@ public final class Room implements AutoCloseable {
         } else {
             long t0 = System.nanoTime();
             Map<String, float[]> colours = new LinkedHashMap<>();
-            pictures.forEach((k, p) -> colours.put(k, p.mean));
+            for (Surface s : f.surfaces.values()) if (s.texture != null) colours.put(s.texture, textures.get(s.texture).mean);
             light = RoomLight.of(f, rays, places, triangles, lamps, colours, care == null ? RoomLight.Care.QUICK : care);
             System.out.printf("[world] %s: soft light worked out in %.1f s (%d x %d x %d points)%n", f.name,
                     (System.nanoTime() - t0) / 1e9, light.nx, light.ny, light.nz);
         }
         shapes = Shapes.of(f.shapes, 6, light.open);
-        for (Shapes.Part p : shapes.parts) p.pictures = this.pictures.get(p.surface.texture);
+        for (Shapes.Part p : shapes.parts) if (p.surface.texture != null) p.pictures = textures.get(p.surface.texture);
     }
 
-    /** Put it on the card (the window's thread). */
-    public void upload(Quality q) {
+    /** Put it on the card (the window's thread); its textures go with {@link Textures#upload}. */
+    public void upload() {
         shapes.upload();
-        for (Pictures p : pictures.values()) p.upload(q.slant);
         grid = grid(light);
     }
 
@@ -148,6 +125,5 @@ public final class Room implements AutoCloseable {
     public void close() {
         if (grid != 0) glDeleteTextures(grid);
         shapes.close();
-        for (Pictures p : pictures.values()) p.close();
     }
 }

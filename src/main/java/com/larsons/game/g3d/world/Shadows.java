@@ -9,7 +9,7 @@ import static org.lwjgl.opengl.GL33C.*;
 
 /**
  * The shadows of every lamp in a room, in one big picture of distances cut into tiles. A lamp has six, one for each way
- * it can shine; the moon has one. What does not move - the room - is drawn into them once, as the player walks in, and
+ * it can shine; one that is aimed has a single larger one, and so has the moon. What does not move - the room - is drawn into them once, as the player walks in, and
  * stays; what moves is drawn every frame into tiles of its own for the few lamps where it shows most, and a surface is
  * in shadow when either says so. So a room may have dozens of lamps with shadows for the price of the moving few.
  */
@@ -31,8 +31,10 @@ final class Shadows implements AutoCloseable {
     private final int fbo;
     /** What is still free: x, y, width, height. */
     private final List<int[]> free = new ArrayList<>();
-    /** Each block given out: x, y of its first tile and a tile's width, in texture units; how many texels that is. */
+    /** Each block given out: x, y of its first tile and a tile's width, in texture units; how many texels that is (below 0: it is one tile). */
     private final List<float[]> boxes = new ArrayList<>();
+    /** The blocks given back. */
+    private final List<Integer> spare = new ArrayList<>();
 
     Shadows(int size) {
         this.size = size;
@@ -62,6 +64,7 @@ final class Shadows implements AutoCloseable {
         free.clear();
         free.add(new int[]{0, 0, size, size});
         boxes.clear();
+        spare.clear();
     }
 
     /** A free corner {@code w} by {@code h}: its place, or null when there is no room left. */
@@ -97,6 +100,7 @@ final class Shadows implements AutoCloseable {
     /** A block of six tiles for a lamp, each {@code tile} texels wide (smaller if that is all there is): its number, or -1. */
     int lamp(int tile) {
         for (int n = tile; n >= 64; n = n * 3 / 4 / 32 * 32) {
+            for (int i = 0; i < spare.size(); i++) if (boxes.get(spare.get(i))[3] == n) return spare.remove(i);
             int[] at = take(n * 3, n * 2);
             if (at == null) continue;
             boxes.add(new float[]{at[0] / (float) size, at[1] / (float) size, n / (float) size, n});
@@ -105,9 +109,27 @@ final class Shadows implements AutoCloseable {
         return -1;
     }
 
-    /** A block's place, as the shader wants it. */
-    float[] box(int number) {
-        return boxes.get(number);
+    /** A single tile for an aimed lamp, {@code texels} wide or as wide as there is room for: its number, or -1. */
+    int aimed(int texels) {
+        for (int n = texels; n >= 128; n = n * 3 / 4 / 32 * 32) {
+            for (int i = 0; i < spare.size(); i++) if (boxes.get(spare.get(i))[3] == -n) return spare.remove(i);
+            int[] at = take(n, n);
+            if (at == null) continue;
+            boxes.add(new float[]{at[0] / (float) size, at[1] / (float) size, n / (float) size, -n});
+            return boxes.size() - 1;
+        }
+        return -1;
+    }
+
+    /** Give a block back: its lamp has gone out. */
+    void free(int number) {
+        spare.add(number);
+    }
+
+    /** A block's place, as the shader wants it. An aimed lamp in a block of six has a tile twice as wide in it. */
+    float[] box(int number, boolean aimed) {
+        float[] b = boxes.get(number);
+        return aimed && b[3] > 0 ? new float[]{b[0], b[1], b[2] * 2, -b[3] * 2} : b;
     }
 
     /** Ready to draw distances; {@link #end} when done. */
@@ -120,7 +142,7 @@ final class Shadows implements AutoCloseable {
         glDisable(GL_CULL_FACE);
         glDisable(GL_BLEND);
         glEnable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(1.5f, 3f);
+        glPolygonOffset(1.1f, 4f);
     }
 
     void end() {
@@ -129,11 +151,16 @@ final class Shadows implements AutoCloseable {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
 
-    /** All six tiles of a lamp at (x, y, z) into block {@code number}. */
-    void draw(int number, float x, float y, float z, float reach, Casters casters) {
-        float[] b = boxes.get(number);
-        int n = Math.round(b[3]), x0 = Math.round(b[0] * size), y0 = Math.round(b[1] * size);
-        float[] at = {x, y, z};
+    /** All that stands round lamp {@code l} into block {@code number}. */
+    void draw(int number, Lamp l, Casters casters) {
+        float[] b = box(number, l.aimed()), at = {l.x, l.y, l.z};
+        float x = l.x, y = l.y, z = l.z, reach = l.reach;
+        int n = Math.round(Math.abs(b[3])), x0 = Math.round(b[0] * size), y0 = Math.round(b[1] * size);
+        if (l.aimed()) {
+            tile(x0, y0, n, n);
+            casters.draw(aimed(l, n), at, reach);
+            return;
+        }
         for (int f = 0; f < 6; f++) {
             tile(x0 + f % 3 * n, y0 + f / 3 * n, n, n);
             casters.draw(face(f, x, y, z, reach, n), at, reach);
@@ -146,10 +173,26 @@ final class Shadows implements AutoCloseable {
         glClear(GL_DEPTH_BUFFER_BIT);
     }
 
+    /** What an aimed lamp sees. */
+    static float[] aimed(Lamp l, int texels) {
+        boolean steep = Math.abs(l.wayY) >= 0.99f;
+        // (right: across the way it shines and level; up: across both)
+        float rx = steep ? 0 : -l.wayZ, ry = steep ? l.wayZ : 0, rz = steep ? -l.wayY : l.wayX, d = (float) Math.sqrt(rx * rx + ry * ry + rz * rz);
+        rx /= d;
+        ry /= d;
+        rz /= d;
+        float[] a = {rx, ry, rz, ry * l.wayZ - rz * l.wayY, rz * l.wayX - rx * l.wayZ, rx * l.wayY - ry * l.wayX, l.wayX, l.wayY, l.wayZ};
+        return face(a, l.spread(), l.x, l.y, l.z, l.reach, texels);
+    }
+
     /** What face {@code f} of a lamp sees: a little more than its sixth of the world, for a soft edge to read. */
     static float[] face(int f, float x, float y, float z, float reach, int texels) {
-        float[] a = FACES[f], m = new float[16];
-        float k = 1 / (1 + 6f / texels), p = (reach + NEAR) / (reach - NEAR), q = -2 * reach * NEAR / (reach - NEAR);
+        return face(FACES[f], 1, x, y, z, reach, texels);
+    }
+
+    private static float[] face(float[] a, float spread, float x, float y, float z, float reach, int texels) {
+        float[] m = new float[16];
+        float k = 1 / (spread * (1 + 6f / texels)), p = (reach + NEAR) / (reach - NEAR), q = -2 * reach * NEAR / (reach - NEAR);
         for (int c = 0; c < 3; c++) {
             m[c * 4] = a[c] * k;
             m[c * 4 + 1] = a[3 + c] * k;

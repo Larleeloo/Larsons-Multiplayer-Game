@@ -63,9 +63,10 @@ final class Cards implements AutoCloseable {
                             float d2 = dot(to, to);
                             if (d2 > p.w * p.w) continue;
                             vec3 L = to / sqrt(d2);
-                            float on = aimed(texelFetch(uLamps, l + 2), L) * (abs(dot(L, vWay)) * 0.7 + 0.3) / PI;
+                            vec4 aim = texelFetch(uLamps, l + 2);
+                            float on = aimed(aim, L) * (abs(dot(L, vWay)) * 0.7 + 0.3) / PI;
                             vec4 b = texelFetch(uLamps, l + 3);
-                            if (b.w > 0.0) on *= lampShade(b, -to, p.w);
+                            if (b.w != 0.0) on *= lampShade(b, -to, vec3(0.0), p.w, aim);
                             e += texelFetch(uLamps, l + 1).rgb * (fade(d2, p.w) * on);
                         }
                         light = c.rgb * e;

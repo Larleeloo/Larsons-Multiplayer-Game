@@ -30,7 +30,9 @@ public final class Lamp {
     public float wayX, wayY = -1, wayZ, cone = ALL_ROUND;
     public static final float ALL_ROUND = -3, AHEAD = -2;
     /** Its place in the shadow map ({@link Shadows}), and that of what moves in its light; less than 0: none. */
-    int tile = -1, moving = -1;
+    int tile = NOT_YET, moving = -1;
+    /** No place yet ({@link WorldRenderer} finds it one, and draws what stands still into it). */
+    static final int NOT_YET = -2;
     /** How bright it burns just now (1: as given). */
     float now = 1;
 
@@ -63,6 +65,16 @@ public final class Lamp {
         if (cone == AHEAD) return Math.max(0, c);
         float t = Math.max(0, Math.min(1, (c - cone) / ((1 - cone) * 0.5f)));
         return t * t * (3 - 2 * t);
+    }
+
+    /** Whether it shines one way only. */
+    boolean aimed() {
+        return cone != ALL_ROUND;
+    }
+
+    /** Half the width of what an aimed lamp lights, a metre off ({@code lampShade} in {@link Glsl#LIGHT} has the same). */
+    float spread() {
+        return cone == AHEAD ? 2 : (float) Math.min(2, Math.sqrt(1 - cone * cone) / Math.max(cone, 0.01) * 1.06);
     }
 
     private float reach() {

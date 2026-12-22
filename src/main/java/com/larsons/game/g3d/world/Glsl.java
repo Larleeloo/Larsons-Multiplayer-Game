@@ -61,6 +61,8 @@ final class Glsl {
                 vec4 uSkyHigh;      // and overhead; w: how wet the weather makes things
                 mat4 uMoonMap;      // from the world to the moon's place in the shadow map
                 vec4 uMoonBox;      // the part of the shadow map that is the moon's
+                mat4 uMovesMap;     // the same for what moves in its light
+                vec4 uMovesBox;     // (all 0: nothing does)
                 vec4 uShadowMap;    // one over its width; w: how wide a shadow's edge, texels
             };
             const float PI = 3.14159265;
@@ -90,25 +92,27 @@ final class Glsl {
                 return ivec2(int(v >> 8u), int(v & 255u));
             }
 
-            // how much of the light reaches texture place p, d deep, inside a tile from lo to hi
-            float shade(vec2 p, float d, vec2 lo, vec2 hi, float wide) {
+            // how much of the light reaches texture place p, d deep, inside a tile from lo to hi; slope: how the depth of what
+            // is lit changes from place to place, so that it does not stand in its own shadow
+            float shade(vec2 p, float d, vec2 slope, vec2 lo, vec2 hi, float wide) {
                 float t = uShadowMap.x;
             #if SHADE == 1
                 return textureLod(uShadows, vec3(clamp(p, lo, hi), d), 0.0);
             #elif SHADE == 2
                 float s = 0.0;
                 vec2 o = vec2(wide * 0.5 * t, -wide * 0.5 * t);
-                s += textureLod(uShadows, vec3(clamp(p + o.xx, lo, hi), d), 0.0);
-                s += textureLod(uShadows, vec3(clamp(p + o.xy, lo, hi), d), 0.0);
-                s += textureLod(uShadows, vec3(clamp(p + o.yx, lo, hi), d), 0.0);
-                s += textureLod(uShadows, vec3(clamp(p + o.yy, lo, hi), d), 0.0);
+                s += textureLod(uShadows, vec3(clamp(p + o.xx, lo, hi), d + dot(slope, o.xx)), 0.0);
+                s += textureLod(uShadows, vec3(clamp(p + o.xy, lo, hi), d + dot(slope, o.xy)), 0.0);
+                s += textureLod(uShadows, vec3(clamp(p + o.yx, lo, hi), d + dot(slope, o.yx)), 0.0);
+                s += textureLod(uShadows, vec3(clamp(p + o.yy, lo, hi), d + dot(slope, o.yy)), 0.0);
                 return s * 0.25;
             #else
                 float s = 0.0, total = 0.0;
                 for (int y = -1; y <= 1 + uNoUnroll; y++) {
                     for (int x = -1; x <= 1; x++) {
                         float k = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);
-                        s += k * textureLod(uShadows, vec3(clamp(p + vec2(x, y) * wide * t, lo, hi), d), 0.0);
+                        vec2 o = vec2(x, y) * wide * t;
+                        s += k * textureLod(uShadows, vec3(clamp(p + o, lo, hi), d + dot(slope, o)), 0.0);
                         total += k;
                     }
                 }
@@ -116,50 +120,82 @@ final class Glsl {
             #endif
             }
 
-            // a lamp's shadow: six tiles side by side, three across and two down, one for each way it can shine
-            // box: the first tile's corner, a tile's size (texture units), how many texels it is; v: from the lamp to the place
-            float lampShade(vec4 box, vec3 v, float reach) {
-                vec3 a = abs(v);
-                float m;
-                vec2 p, tile;
-                if (a.x >= a.y && a.x >= a.z) {
-                    m = a.x;
-                    p = vec2(v.x > 0.0 ? -v.z : v.z, v.y);
-                    tile = vec2(v.x > 0.0 ? 0.0 : 1.0, 0.0);
-                } else if (a.y >= a.z) {
-                    m = a.y;
-                    p = vec2(v.x, v.y > 0.0 ? -v.z : v.z);
-                    tile = vec2(v.y > 0.0 ? 2.0 : 0.0, v.y > 0.0 ? 0.0 : 1.0);
+            // a lamp's shadow: six tiles side by side, three across and two down, one for each way it can shine; a lamp that is
+            // aimed has a single one that looks its way (box.w below 0)
+            // box: the first tile's corner, a tile's size (texture units), how many texels it is; v: from the lamp to the place;
+            // n: which way the place faces (0: it is fog); aim: which way the lamp shines, and how
+            float lampShade(vec4 box, vec3 v, vec3 n, float reach, vec4 aim) {
+                vec3 right, up, ahead;
+                vec2 tile = vec2(0.0);
+                float spread = 1.0, texels = abs(box.w);
+                if (box.w < 0.0) {
+                    ahead = aim.xyz;
+                    right = normalize(cross(ahead, abs(ahead.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+                    up = cross(right, ahead);
+                    spread = aim.w < -1.5 ? 2.0 : min(2.0, sqrt(1.0 - aim.w * aim.w) / max(aim.w, 0.01) * 1.06);
                 } else {
-                    m = a.z;
-                    p = vec2(v.z > 0.0 ? v.x : -v.x, v.y);
-                    tile = vec2(v.z > 0.0 ? 1.0 : 2.0, 1.0);
+                    vec3 a = abs(v);
+                    if (a.x >= a.y && a.x >= a.z) {
+                        float s = v.x > 0.0 ? 1.0 : -1.0;
+                        ahead = vec3(s, 0.0, 0.0);
+                        right = vec3(0.0, 0.0, -s);
+                        up = vec3(0.0, 1.0, 0.0);
+                        tile = vec2(v.x > 0.0 ? 0.0 : 1.0, 0.0);
+                    } else if (a.y >= a.z) {
+                        float s = v.y > 0.0 ? 1.0 : -1.0;
+                        ahead = vec3(0.0, s, 0.0);
+                        right = vec3(1.0, 0.0, 0.0);
+                        up = vec3(0.0, 0.0, -s);
+                        tile = vec2(v.y > 0.0 ? 2.0 : 0.0, v.y > 0.0 ? 0.0 : 1.0);
+                    } else {
+                        float s = v.z > 0.0 ? 1.0 : -1.0;
+                        ahead = vec3(0.0, 0.0, s);
+                        right = vec3(s, 0.0, 0.0);
+                        up = vec3(0.0, 1.0, 0.0);
+                        tile = vec2(v.z > 0.0 ? 1.0 : 2.0, 1.0);
+                    }
                 }
-                // each tile sees a little more than its share, for the softened edge to read
-                vec2 lo = box.xy + tile * box.z, uv = lo + (p / (m * (1.0 + 6.0 / box.w)) * 0.5 + 0.5) * box.z;
-                float n = 0.04, f = reach;
-                float d = (f / (f - n)) - (f * n / (f - n)) / m;
+                float m = dot(v, ahead);
+                vec2 p = vec2(dot(v, right), dot(v, up)) / m;
+                float fades = 1.0;
+                if (box.w < 0.0) {
+                    vec2 e = abs(p) / spread;
+                    fades = 1.0 - smoothstep(0.88, 1.0, max(e.x, e.y));
+                    if (m <= 0.0 || fades <= 0.0) return 0.0;
+                }
+                // (each tile sees a little more than its share, for the softened edge to read)
+                float k = 0.5 / (spread * (1.0 + 6.0 / texels)) * box.z;
+                vec2 lo = box.xy + tile * box.z, uv = lo + p * k + 0.5 * box.z;
+                const float NEAREST = 0.04;
+                float far = reach * NEAREST / (reach - NEAREST);
+                float d = reach / (reach - NEAREST) - far / m;
+                vec2 slope = vec2(dot(n, right), dot(n, up)) * (far / (max(-dot(n, v), 0.04 * m) * k));
                 float edge = uShadowMap.x * 0.6;
-                return shade(uv, d, lo + edge, lo + box.z - edge, uShadowMap.w);
+                return fades * shade(uv, d, slope, lo + edge, lo + box.z - edge, uShadowMap.w);
             }
 
             // the moon's, softened as wide as uMoonColour.w (texels), its few looks turned another way at every pixel
-            float moonShade(vec3 p, vec2 pixel) {
-                vec4 q = uMoonMap * vec4(p, 1.0);
+            float moonPart(vec3 p, vec2 pixel, mat4 map, vec4 box, float wide) {
+                vec4 q = map * vec4(p, 1.0);
                 q.xyz /= q.w;
-                if (any(lessThan(q.xy, uMoonBox.xy)) || any(greaterThan(q.xy, uMoonBox.zw)) || q.z >= 1.0) return 1.0;
+                if (any(lessThan(q.xy, box.xy)) || any(greaterThan(q.xy, box.zw)) || q.z >= 1.0) return 1.0;
             #if SHADE == 1
-                return shade(q.xy, q.z, uMoonBox.xy, uMoonBox.zw, 1.0);
+                return shade(q.xy, q.z, vec2(0.0), box.xy, box.zw, 1.0);
             #else
-                if (uMoonColour.w < 2.5) return shade(q.xy, q.z, uMoonBox.xy, uMoonBox.zw, uMoonColour.w);
+                if (wide < 2.5) return shade(q.xy, q.z, vec2(0.0), box.xy, box.zw, wide);
                 const int LOOKS = SHADE * 5;
                 float turn = speckle(pixel) * 2.0 * PI, s = 0.0;
                 for (int i = 0; i < LOOKS + uNoUnroll; i++) {
-                    float a = float(i) * 2.39996 + turn, r = sqrt((float(i) + 0.5) / float(LOOKS)) * uMoonColour.w * uShadowMap.x;
-                    s += textureLod(uShadows, vec3(clamp(q.xy + vec2(cos(a), sin(a)) * r, uMoonBox.xy, uMoonBox.zw), q.z), 0.0);
+                    float a = float(i) * 2.39996 + turn, r = sqrt((float(i) + 0.5) / float(LOOKS)) * wide * uShadowMap.x;
+                    s += textureLod(uShadows, vec3(clamp(q.xy + vec2(cos(a), sin(a)) * r, box.xy, box.zw), q.z), 0.0);
                 }
                 return s / float(LOOKS);
             #endif
+            }
+            float moonShade(vec3 p, vec2 pixel) {
+                float s = moonPart(p, pixel, uMoonMap, uMoonBox, uMoonColour.w);
+                if (uMovesBox.z > 0.0 && s > 0.0) s = min(s, moonPart(p, pixel, uMovesMap, uMovesBox, min(uMoonColour.w, 4.0)));
+                return s;
             }
 
             // how much of a lamp's light goes a way: L from the place to the lamp, w which way it shines and how (Lamp)
@@ -222,18 +258,21 @@ final class Glsl {
                 return a / (PI * d * d);
             }
             // light coming along L onto a surface facing N, seen along V; body: its own colour over pi, f0: what it mirrors
-            // head on; wide: how wide the lamp looks from here (its size over how far it is), which softens its shine
-            vec3 lit(vec3 L, vec3 N, vec3 V, float NoV, vec3 body, vec3 f0, float rough, float wide) {
-                float NoL = dot(N, L);
-                if (NoL <= 0.0) return vec3(0.0);
+            // head on; a2: how wide its shine is, squared; bumps: how much wider the bumps too fine to be seen make it (they
+            // do not hide each other, so a floor looked along keeps its sheen); wide: how wide the lamp looks from here;
+            // over: how high it stands over the surface itself, bumps or no
+            vec3 lit(vec3 L, vec3 N, vec3 V, float NoV, vec3 body, vec3 f0, float a2, float bumps, float wide, float over) {
+                float NoL = max(dot(N, L), 0.0);
                 vec3 H = L + V;
                 H *= inversesqrt(max(dot(H, H), 1e-8));
                 float NoH = clamp(dot(N, H), 0.0, 1.0), VoH = clamp(dot(V, H), 0.0, 1.0);
                 float f = 1.0 - VoH;
                 vec3 F = f0 + (1.0 - f0) * (f * f * f * f * f);
-                float a = rough * rough, b = min(a + wide * 0.5, 1.0), k = a * 0.5;
-                float s = ggx(NoH, b * b) * sq(a / b) * 0.25 / ((NoV * (1.0 - k) + k) * (NoL * (1.0 - k) + k));
-                return ((1.0 - F) * body + s * F) * NoL;
+                float k = sqrt(a2) * 0.5, all = a2 + bumps;
+                float even = NoL * 0.25 / ((NoV * (1.0 - k) + k) * (NoL * (1.0 - k) + k));
+                float uneven = 0.3 / max(VoH, 0.1) * smoothstep(0.0, 0.06, over);
+                float s = ggx(NoH, min(sq(sqrt(all) + wide * 0.5), 1.0)) * mix(even, uneven, bumps / all);
+                return (1.0 - F) * body * NoL + s * F;
             }
             // what of the light all round is mirrored toward the eye (Karis' fit, for want of a table)
             vec3 mirrored(vec3 f0, float rough, float NoV) {
@@ -312,12 +351,22 @@ final class Glsl {
             uniform vec4 uLay;          // turns a metre, vary, bump, rough
             uniform vec4 uAge;          // wet, moss, dust, grime
             uniform vec4 uMore;         // wear, low, where one axis' picture gives way to the next, metal (below 0: the texture's)
-            uniform vec4 uStrip;        // fray, crease, by its own coordinates, no texture at all
+            uniform vec4 uStrip;        // fray, crease, by its own coordinates, no texture at all (2: glass)
             uniform vec3 uTint;
             uniform vec4 uGlow;         // light of its own; w: threads of it, so fine
             uniform vec4 uGlowMore;     // how dark between the threads
 
-            struct Made { vec3 colour; float rough; float metal; vec3 way; vec3 glow; };
+            struct Made { vec3 colour; float rough; float bumps; float metal; vec3 way; vec3 glow; };
+
+            // threads along a strip of cloth: so many across it and along it
+            float threads(vec2 uv, float seed, float across, float along) {
+                return texture(uNoise, vec3((uv.x + seed * 17.31) * across, (uv.y + seed * 9.17) * along, seed * 23.73) / 16.0).r;
+            }
+            // whether the rim of a strip is torn away here
+            bool torn(vec2 uv, vec4 marks) {
+                float e = marks.z + (threads(uv, marks.x, 260.0, 420.0) - 0.5) * 0.75 * uStrip.x + (threads(uv, marks.x, 20.0, 45.0) - 0.5) * 0.9 * uStrip.x;
+                return e >= 1.0 - 0.18 * uStrip.x;
+            }
 
             // p, n: where and which way in the piece's own space; at: where in the world; way: its normal there
             Made surface(vec3 p, vec3 n, vec3 at, vec3 way, vec2 uv, vec4 marks, float corner) {
@@ -327,6 +376,7 @@ final class Glsl {
                 if (uStrip.w > 0.5) {
                     m.colour = uTint;
                     m.rough = uLay.w;
+                    m.bumps = 0.0;
                     m.metal = uMore.w;
                     m.way = way;
                     if (uGlow.w > 0.0) {
@@ -338,6 +388,7 @@ final class Glsl {
                 }
                 vec4 c, r = vec4(0.0);
                 vec3 slope = vec3(0.0);         // how the bumps climb, along the world's axes
+                float fold = 1.0;
                 c = vec4(0.0);
                 if (uStrip.z > 0.5) {
                     vec2 q = (uv + seed * vec2(17.31, 9.17)) * uLay.x;
@@ -351,6 +402,11 @@ final class Glsl {
                     vec3 a = cross(py, way), d = cross(way, px);
                     float det = dot(px, a);
                     float inv = abs(det) > 1e-12 ? 1.0 / det : 0.0;
+                    if (uStrip.y > 0.0) {
+                        fold = threads(uv, seed, 150.0, 16.0);
+                        b += vec2(threads(uv + vec2(0.001, 0.0), seed, 150.0, 16.0) - fold, threads(uv + vec2(0.0, 0.006), seed, 150.0, 16.0) - fold)
+                                * vec2(1000.0, 167.0) * (0.004 * uStrip.y);
+                    }
                     slope = ((a * ux.x + d * uy.x) * b.x + (a * ux.y + d * uy.y) * b.y) * inv;
                 } else {
                     vec3 q = (p + seed * vec3(17.31, 23.73, -9.17)) * uLay.x;
@@ -391,6 +447,7 @@ final class Glsl {
                 if (uMore.x + uAge.y > 0.0) fine = finely(at);
                 // each part a little lighter or darker than the next
                 vec3 col = c.rgb * uTint * (1.0 + (seed * 2.0 - 1.0) * uLay.y * vec3(1.0, 1.0, 0.8));
+                col *= 1.0 - (1.0 - smoothstep(0.30, 0.52, fold)) * uStrip.y * vec3(0.49, 0.525, 0.56);
                 float worn = marks.y * mix(0.2, 1.0, smoothstep(0.35, 0.65, fine)) * uMore.x;
                 col *= 1.0 + worn * vec3(1.3, 1.2, 1.05);
                 col *= 1.0 - (1.0 - smoothstep(0.25, 0.85, corner)) * uAge.w * vec3(0.76, 0.78, 0.81);
@@ -414,6 +471,7 @@ final class Glsl {
                 rough *= 1.0 - 0.70 * wet;
                 m.colour = col;
                 m.rough = clamp(rough * uLay.w, 0.03, 1.0);
+                m.bumps = min(sq(r.b * r.b) * uLay.z * uLay.z, 1.0);
                 m.way = normalize(way - uLay.z * (slope - way * dot(way, slope)));
                 return m;
             }
