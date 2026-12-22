@@ -39,7 +39,7 @@ public final class WorldRenderer implements AutoCloseable {
     private static final float SHARP = 0.14f;
 
     public final Quality quality;
-    private final Shader depth, seen, torn, surface, ground, marked, sky, ghost, resolve, shrink, grow, finish;
+    private final Shader depth, seen, torn, moved, surface, ground, marked, sky, ghost, resolve, shrink, grow, finish;
     private final Frame frame = new Frame();
     private final Lamps lamps = new Lamps();
     private final Shadows shadows;
@@ -106,6 +106,7 @@ public final class WorldRenderer implements AutoCloseable {
         depth = WorldShaders.depth();
         seen = WorldShaders.seen();
         torn = WorldShaders.seenTorn();
+        moved = WorldShaders.moved();
         surface = WorldShaders.surface(q);
         ground = WorldShaders.ground(q);
         marked = WorldShaders.marks(q);
@@ -597,6 +598,7 @@ public final class WorldRenderer implements AutoCloseable {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, targets.main);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targets.depthFbo);
         glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        moves(things, figures);
         int open = white;
         if (contact != null) {
             timers.begin("corners");
@@ -615,14 +617,11 @@ public final class WorldRenderer implements AutoCloseable {
         surfaces(room.shapes, null, false);
         for (Thing t : things) surfaces(t.prop.shapes, t, false);
         people.surfaces(figures, eye, shows, false);
-        // (from here on the picture's fourth number stays as it is: it says what moved)
-        glColorMask(true, true, true, false);
         if (marks.any()) {
             glEnable(GL_BLEND);
             glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
             marked.use();
             marked.setMatrix("uModel", still);
-            marked.set("uMoves", 0f);
             marks.draw();
             glDisable(GL_BLEND);
         }
@@ -644,12 +643,11 @@ public final class WorldRenderer implements AutoCloseable {
         glDepthMask(true);
         glDisable(GL_BLEND);
         flames.draw();
-        glColorMask(true, true, true, true);
         glDisable(GL_DEPTH_TEST);
 
         timers.begin("settle");
         resolve();
-        settle.draw(targets.samples > 0 ? targets.fresh : targets.mainLight, targets.kept[now ^ 1], targets.depth, targets.settleFbo[now], w, h, empty);
+        settle.draw(targets.samples > 0 ? targets.fresh : targets.mainLight, targets.kept[now ^ 1], targets.depth, targets.moved, targets.settleFbo[now], w, h, empty);
         // what is in the air is another every frame: it goes over the picture come to rest, and is not kept
         timers.begin("air");
         glBindFramebuffer(GL_FRAMEBUFFER, targets.lightFbo);
@@ -845,7 +843,6 @@ public final class WorldRenderer implements AutoCloseable {
         glBindVertexArray(s.vao);
         seen.use();
         seen.setMatrix("uModel", thing == null ? still : thing.matrix);
-        seen.set("uMoves", moves(thing));
         begin();
         for (Shapes.Part p : s.parts) if (!p.surface.clear() && p.surface.fray <= 0 && !p.surface.sways) addSeen(p, thing);
         flush();
@@ -860,12 +857,34 @@ public final class WorldRenderer implements AutoCloseable {
             if (p.surface.fray <= 0) continue;
             torn.use();
             torn.setMatrix("uModel", thing == null ? still : thing.matrix);
-            torn.set("uMoves", moves(thing));
             torn.set("uStrip", p.surface.fray, 0, 0, 0);
             addSeen(p, thing);
             flush();
         }
     }
+
+    /** How far on the screen what moves by itself has gone since the last frame, for {@link Settle}: into a picture of its own. */
+    private void moves(List<Thing> things, List<Figure> figures) {
+        glBindFramebuffer(GL_FRAMEBUFFER, targets.movedFbo);
+        glClearBufferfv(GL_COLOR, 0, STILL);
+        glDisable(GL_DEPTH_TEST);
+        Glsl.bind(Glsl.DEPTH, GL_TEXTURE_2D, targets.depth);
+        for (Thing t : things) {
+            if (t.rests()) continue;
+            glBindVertexArray(t.prop.shapes.vao);
+            moved.use();
+            moved.setMatrix("uModel", t.matrix);
+            moved.setMatrix("uWas", t.was);
+            begin();
+            for (Shapes.Part p : t.prop.shapes.parts) if (!p.surface.clear()) addSeen(p, t);
+            flush();
+        }
+        people.moves(figures, eye, shows);
+        glEnable(GL_DEPTH_TEST);
+    }
+
+    /** What that picture has where nothing moves by itself. */
+    private static final float[] STILL = {9, 9, 0, 0};
 
     /** The surfaces of {@code s} in their light, or what of it can be seen through. */
     private void surfaces(Shapes s, Thing thing, boolean clear) {
@@ -878,7 +897,6 @@ public final class WorldRenderer implements AutoCloseable {
                 with = need;
                 with.use();
                 with.setMatrix("uModel", thing == null ? still : thing.matrix);
-                if (!p.surface.ghost) with.set("uMoves", moves(thing));
             }
             if (p.surface.ghost) {
                 float[] c = p.surface.colour;
@@ -901,11 +919,6 @@ public final class WorldRenderer implements AutoCloseable {
                 flush();
             }
         }
-    }
-
-    /** 1 for what has moved since the last frame, else 0. */
-    private static float moves(Thing t) {
-        return t == null || t.rests() ? 0 : 1;
     }
 
     /** What {@code p} is made of, for the shader {@code to}. */
@@ -1030,7 +1043,7 @@ public final class WorldRenderer implements AutoCloseable {
 
     @Override
     public void close() {
-        for (Shader s : new Shader[]{depth, seen, torn, surface, ground, marked, sky, ghost, resolve, shrink, grow, finish}) if (s != null) s.close();
+        for (Shader s : new Shader[]{depth, seen, torn, moved, surface, ground, marked, sky, ghost, resolve, shrink, grow, finish}) if (s != null) s.close();
         if (targets != null) targets.close();
         frame.close();
         lamps.close();

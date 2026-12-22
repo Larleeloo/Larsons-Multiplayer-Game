@@ -10,8 +10,9 @@ import static org.lwjgl.opengl.GL33C.*;
  * if each pixel had been looked at dozens of times. What was seen is asked for where the place was a frame ago, and never
  * believed further than what is round it now allows: nothing trails behind.
  *
- * <p>Things that move by themselves take no part: they are drawn without the push aside, marked by the picture's
- * fourth number (0: this moves), and are as smooth as their samples make them.
+ * <p>For what moves by itself that place is where it was itself: every frame has a second picture of how far each such thing
+ * has gone since the last ({@link WorldShaders#moved}), so that people, monsters and the gun in the player's hands are as
+ * smooth as the walls behind them.
  */
 final class Settle implements AutoCloseable {
 
@@ -39,7 +40,7 @@ final class Settle implements AutoCloseable {
     Settle(Quality q) {
         shader = Glsl.link("world settle", q == Quality.LOW ? "#define FEW\n" : "", WorldShaders.FULL_VS, Glsl.FRAME + """
                 in vec2 vScreen;
-                uniform sampler2D uPicture, uLast, uDepth;
+                uniform sampler2D uPicture, uLast, uDepth, uMoved;
                 layout(location = 0) out vec4 oLight;
                 layout(location = 1) out vec4 oKept;
 
@@ -71,16 +72,15 @@ final class Settle implements AutoCloseable {
                 }
                 void main() {
                     ivec2 p = ivec2(gl_FragCoord.xy), most = ivec2(uScreen.xy) - 1, nearest = p;
-                    vec3 sum = vec3(0.0), mean = vec3(0.0), square = vec3(0.0), here = vec3(0.0);
-                    float total = 0.0, count = 0.0, still = 1.0, near = 1.0;
+                    vec3 sum = vec3(0.0), mean = vec3(0.0), square = vec3(0.0);
+                    float total = 0.0, count = 0.0, near = 1.0;
                     for (int y = -1; y <= 1 + uNoUnroll; y++) {
                         for (int x = -1; x <= 1; x++) {
                 #ifdef FEW
                             if (x * y != 0) continue;
                 #endif
                             ivec2 q = clamp(p + ivec2(x, y), ivec2(0), most);
-                            vec4 t = texelFetch(uPicture, q, 0);
-                            vec3 c = squeezed(t.rgb);
+                            vec3 c = squeezed(texelFetch(uPicture, q, 0).rgb);
                             // (what is in the middle of this pixel now lies a little to one side in the picture)
                             vec2 d = vec2(x, y) - uGrain.xy;
                             float w = exp(-2.29 * dot(d, d)), z = texelFetch(uDepth, q, 0).r;
@@ -89,25 +89,27 @@ final class Settle implements AutoCloseable {
                             mean += c;
                             square += c * c;
                             count += 1.0;
-                            if (x == 0 && y == 0) {
-                                here = c;
-                                still = t.a;
-                            }
                             if (z < near) {
                                 near = z;
                                 nearest = q;
                             }
                         }
                     }
-                    vec3 now = mix(here, sum / total, still);
+                    vec3 now = sum / total;
                     mean /= count;
-                    if (uFogMore.y > 0.5 && still > 0.0) {
-                        // where the nearest of it was a frame ago
-                        vec4 w = uInvViewProj * vec4(vec3((vec2(nearest) + 0.5) * uScreen.zw, near) * 2.0 - 1.0, 1.0);
-                        w /= w.w;
-                        vec4 a = uSteady * w, b = uLastViewProj * w;
-                        vec2 moved = (a.xy / a.w - b.xy / b.w) * 0.5, was = vScreen - moved;
-                        if (b.w > 0.0 && was == clamp(was, vec2(0.0), vec2(1.0))) {
+                    if (uFogMore.y > 0.5) {
+                        // how far the nearest of it has gone since the last frame: as it says itself, or as this pixel does (at a
+                        // rim the nearest may not), and what says nothing stands still, and only the eye has moved
+                        vec2 moved = texelFetch(uMoved, nearest, 0).rg;
+                        if (moved.x > 8.0) moved = texelFetch(uMoved, p, 0).rg;
+                        if (moved.x > 8.0) {
+                            vec4 w = uInvViewProj * vec4(vec3((vec2(nearest) + 0.5) * uScreen.zw, near) * 2.0 - 1.0, 1.0);
+                            w /= w.w;
+                            vec4 a = uSteady * w, b = uLastViewProj * w;
+                            moved = b.w > 0.0 ? (a.xy / a.w - b.xy / b.w) * 0.5 : vec2(4.0);
+                        }
+                        vec2 was = vScreen - moved;
+                        if (was == clamp(was, vec2(0.0), vec2(1.0))) {
                             vec3 h = kept(was), wide = sqrt(max(square / count - mean * mean, 0.0));
                             float far = length(moved * uScreen.xy);
                             // no brighter, darker or more coloured than what is round it now
@@ -115,14 +117,20 @@ final class Settle implements AutoCloseable {
                             h = mean + off / max(max(of.x, max(of.y, of.z)), 1.0);
                             float differs = abs(now.x - h.x) / max(max(now.x, h.x), 0.12);
                             float keep = min(mix(0.86, 0.95, sq(1.0 - differs)), uFogMore.y / (uFogMore.y + 1.0));
-                            now = mix(now, h, keep * still);
+                            now = mix(now, h, keep);
                         }
                     }
                     oKept = vec4(now, 1.0);
                     oLight = vec4(released(now), 1.0);
                 }
                 """);
+        shader.use();
+        shader.set("uMoved", MOVED);
+        glUseProgram(0);
     }
+
+    /** The unit of the picture of how far everything has gone. */
+    private static final int MOVED = Glsl.CONTACT;
 
     /** {@code viewProj} as frame {@code n} looks through it, pushed aside by a part of a pixel: into {@code out}; {@code grain}: by how much. */
     static void aside(float[] viewProj, long n, int width, int height, float[] out, float[] grain) {
@@ -138,8 +146,11 @@ final class Settle implements AutoCloseable {
         Frame.set(grain, a[0], a[1], 5.588238 * (n % 64), 0);
     }
 
-    /** {@code fresh}, this frame's picture, and what was kept, into the framebuffer {@code to} (the light, and what is kept for the next frame). */
-    void draw(int fresh, int last, int depth, int to, int width, int height, int empty) {
+    /**
+     * {@code fresh}, this frame's picture, and what was kept, into the framebuffer {@code to} (the light, and what is kept for the
+     * next frame). {@code moved}: how far what moves by itself has gone.
+     */
+    void draw(int fresh, int last, int depth, int moved, int to, int width, int height, int empty) {
         glBindFramebuffer(GL_FRAMEBUFFER, to);
         glViewport(0, 0, width, height);
         glDisable(GL_DEPTH_TEST);
@@ -148,6 +159,7 @@ final class Settle implements AutoCloseable {
         Glsl.bind(Glsl.PICTURE, GL_TEXTURE_2D, fresh);
         Glsl.bind(Glsl.LAST, GL_TEXTURE_2D, last);
         Glsl.bind(Glsl.DEPTH, GL_TEXTURE_2D, depth);
+        Glsl.bind(MOVED, GL_TEXTURE_2D, moved);
         glBindVertexArray(empty);
         glDrawArrays(GL_TRIANGLES, 0, 3);
     }

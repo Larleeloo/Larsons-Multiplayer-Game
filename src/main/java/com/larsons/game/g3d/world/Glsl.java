@@ -73,7 +73,7 @@ final class Glsl {
                 vec4 uFarMovesBox;
                 vec4 uMoonMore;     // the finer map: how wide its edge is, and how large its texels are (metres); the rougher one's texels
                 vec4 uShadowMap;    // one over its width; how far off a surface may be, a metre away; w: how wide a shadow's edge, texels
-                mat4 uSteady;       // uViewProj without this frame's push aside, for what moves by itself (Settle)
+                mat4 uSteady;       // uViewProj without this frame's push aside (Settle), for what is drawn over the picture come to rest
                 vec4 uGrain;        // that push, pixels; z: what makes this frame's noise another one than the last's
             };
             const float PI = 3.14159265;
@@ -235,7 +235,7 @@ final class Glsl {
                 if (uMoonWay.w > 1.5) {
                     p += n * (lift + 0.02);
                     s = moonPart(p, n, pixel, uMoonMap, uMoonBox, uMoonColour.w);
-                    if (uMovesBox.z > 0.0 && s > 0.0) s = min(s, moonPart(p, n, pixel, uMovesMap, uMovesBox, min(uMoonColour.w, 4.0)));
+                    if (uMovesBox.z > 0.0 && s > 0.0) s = min(s, moonPart(p, n, pixel, uMovesMap, uMovesBox, min(uMoonColour.w, 2.4)));
                     return s;
                 }
                 vec3 q = p + n * (lift + uMoonMore.y);
@@ -243,7 +243,7 @@ final class Glsl {
                 else s = moonPart(p + n * (lift + uMoonCone.w), n, pixel, uMoonMap, uMoonBox, uMoonColour.w);
                 if (s <= 0.0) return s;
                 q = p + n * (lift + 0.03);
-                if (mapped(q, uMovesMap, uMovesBox)) s = min(s, moonPart(q, n, pixel, uMovesMap, uMovesBox, min(uMoonColour.w, 4.0)));
+                if (mapped(q, uMovesMap, uMovesBox)) s = min(s, moonPart(q, n, pixel, uMovesMap, uMovesBox, min(uMoonColour.w, 2.4)));
                 else if (uFarMovesBox.z > 0.0) s = min(s, moonPart(p + n * (lift + uMoonMore.z), n, pixel, uFarMovesMap, uFarMovesBox, 1.5));
                 return s;
             }
@@ -813,7 +813,8 @@ final class Glsl {
             uniform ivec3 uWho;         // where their bones begin; how many shapes are blended in, and how many corners the part has
             uniform int uShape[8];
             uniform float uShapeBy[8];
-            void posed(out vec4 at, out vec3 way) {
+            // where a corner is, and which way it faces, as the bones from number first on have it
+            void posed(samplerBuffer bones, int first, out vec4 at, out vec3 way) {
                 vec4 p = vec4(aPlace, 1.0), a = vec4(0.0), b = vec4(0.0), c = vec4(0.0);
                 vec3 n = aWay;
                 for (int i = 0; i < uWho.y + uNoUnroll; i++) {
@@ -822,14 +823,15 @@ final class Glsl {
                     n += uShapeBy[i] * texelFetch(uMorphs, k + 1).xyz;
                 }
                 for (int i = 0; i < 4; i++) {
-                    int k = uWho.x + int(aBones[i]) * 3;
-                    a += aShare[i] * texelFetch(uBones, k);
-                    b += aShare[i] * texelFetch(uBones, k + 1);
-                    c += aShare[i] * texelFetch(uBones, k + 2);
+                    int k = first + int(aBones[i]) * 3;
+                    a += aShare[i] * texelFetch(bones, k);
+                    b += aShare[i] * texelFetch(bones, k + 1);
+                    c += aShare[i] * texelFetch(bones, k + 2);
                 }
                 at = vec4(dot(a, p), dot(b, p), dot(c, p), 1.0);
                 way = vec3(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n));
             }
+            void posed(out vec4 at, out vec3 way) { posed(uBones, uWho.x, at, way); }
             """;
 
     /** Grass in the wind: where a corner is just now ({@code marks.z}: how far up its blade it is). */

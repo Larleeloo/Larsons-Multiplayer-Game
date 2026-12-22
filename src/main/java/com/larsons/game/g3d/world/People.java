@@ -44,8 +44,10 @@ final class People implements AutoCloseable {
         }
     }
 
-    private final Shader depth, seen, cut, surface;
-    private final int buffer, texture;
+    private final Shader depth, seen, cut, surface, moved;
+    /** Everybody's bones, this frame's and the last one's in turn. */
+    private final int[] buffer = new int[2], texture = new int[2];
+    private long frame;
     /** What a material without a texture of its own is drawn with: white; no bumps; as rough as it says, without dye. */
     private final int white, flat, even;
     private final FloatBuffer data = MemoryUtil.memAllocFloat(MOST * 12);
@@ -60,12 +62,15 @@ final class People implements AutoCloseable {
         seen = WorldShaders.personSeen(false);
         cut = WorldShaders.personSeen(true);
         surface = WorldShaders.person(q);
-        buffer = glGenBuffers();
-        glBindBuffer(GL_TEXTURE_BUFFER, buffer);
-        glBufferData(GL_TEXTURE_BUFFER, 48L, GL_STREAM_DRAW);
-        texture = glGenTextures();
-        glBindTexture(GL_TEXTURE_BUFFER, texture);
-        glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, buffer);
+        moved = WorldShaders.personMoved();
+        for (int i = 0; i < 2; i++) {
+            buffer[i] = glGenBuffers();
+            glBindBuffer(GL_TEXTURE_BUFFER, buffer[i]);
+            glBufferData(GL_TEXTURE_BUFFER, 48L, GL_STREAM_DRAW);
+            texture[i] = glGenTextures();
+            glBindTexture(GL_TEXTURE_BUFFER, texture[i]);
+            glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, buffer[i]);
+        }
         glBindTexture(GL_TEXTURE_BUFFER, 0);
         glBindBuffer(GL_TEXTURE_BUFFER, 0);
         white = one(1, 1, 1);
@@ -84,13 +89,16 @@ final class People implements AutoCloseable {
     /** Once a frame, before any of them is drawn: all their bones to the card. */
     void send(List<Figure> all) {
         drawn = 0;
+        frame++;
         data.clear();
         int n = 0;
         for (Figure f : all) {
+            f.before = f.frame == frame - 1 ? f.first : -1;
             f.first = -1;
             int bones = f.bones.length / 16;
             if (!f.shown || n + bones > MOST) continue;
             f.first = n * 3;
+            f.frame = frame;
             n += bones;
             for (int b = 0; b < bones; b++) {
                 M4.mul(f.matrix, 0, f.bones, b * 16, matrix, 0);
@@ -100,9 +108,14 @@ final class People implements AutoCloseable {
         any = n > 0;
         if (!any) return;
         data.flip();
-        glBindBuffer(GL_TEXTURE_BUFFER, buffer);
+        glBindBuffer(GL_TEXTURE_BUFFER, buffer[(int) (frame & 1)]);
         glBufferData(GL_TEXTURE_BUFFER, data, GL_STREAM_DRAW);
         glBindBuffer(GL_TEXTURE_BUFFER, 0);
+    }
+
+    /** This frame's bones, for the shader that is in place. */
+    private void bones() {
+        Glsl.bind(Glsl.BONES, GL_TEXTURE_BUFFER, texture[(int) (frame & 1)]);
     }
 
     /** Whether anybody at all is there this frame. */
@@ -131,7 +144,7 @@ final class People implements AutoCloseable {
             if (!begun) {
                 depth.use();
                 depth.setMatrix("uMatrix", matrix);
-                Glsl.bind(Glsl.BONES, GL_TEXTURE_BUFFER, texture);
+                bones();
                 begun = true;
             }
             for (Figure.Worn w : f.worn) {
@@ -146,7 +159,7 @@ final class People implements AutoCloseable {
     /** The depth of those the camera sees. {@code eye}: where from; {@code shows}: how far off a shape may be a metre away. */
     void depths(List<Figure> some, float[] eye, float shows) {
         if (some.isEmpty()) return;
-        Glsl.bind(Glsl.BONES, GL_TEXTURE_BUFFER, texture);
+        bones();
         for (int pass = 0; pass < 2; pass++) {
             Shader s = pass == 0 ? seen : cut;
             boolean begun = false;
@@ -180,12 +193,33 @@ final class People implements AutoCloseable {
                 if (!begun) {
                     surface.use();
                     surface.set("uOff", 0f);
-                    surface.set("uMoves", 1f);
-                    Glsl.bind(Glsl.BONES, GL_TEXTURE_BUFFER, texture);
+                    bones();
                     begun = true;
                 }
                 made(m, w.tint());
                 who(surface, f, w);
+                draw(w.part(), most);
+            }
+        }
+    }
+
+    /** How far those the camera sees have gone on the screen since the last frame; who was not in that one is left out. */
+    void moves(List<Figure> some, float[] eye, float shows) {
+        boolean begun = false;
+        for (Figure f : some) {
+            if (f.before < 0) continue;
+            float most = off(f, eye) * shows;
+            for (Figure.Worn w : f.seen) {
+                Model.Material m = made(f, w);
+                if (m != null && m.blend) continue;
+                if (!begun) {
+                    moved.use();
+                    bones();
+                    Glsl.bind(WorldShaders.BEFORE, GL_TEXTURE_BUFFER, texture[(int) (frame & 1) ^ 1]);
+                    begun = true;
+                }
+                moved.set("uFirst", f.before);
+                who(moved, f, w);
                 draw(w.part(), most);
             }
         }
@@ -295,14 +329,14 @@ final class People implements AutoCloseable {
 
     @Override
     public void close() {
-        for (Shader s : new Shader[]{depth, seen, cut, surface}) s.close();
+        for (Shader s : new Shader[]{depth, seen, cut, surface, moved}) s.close();
         for (Copies c : copies.values()) {
             if (c.vao == 0) continue;
             glDeleteVertexArrays(c.vao);
             glDeleteBuffers(c.ebo);
         }
         copies.clear();
-        glDeleteTextures(new int[]{texture, white, flat, even});
+        glDeleteTextures(new int[]{texture[0], texture[1], white, flat, even});
         glDeleteBuffers(buffer);
         MemoryUtil.memFree(data);
     }

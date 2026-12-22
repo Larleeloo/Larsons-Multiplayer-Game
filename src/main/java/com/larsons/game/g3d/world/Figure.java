@@ -28,8 +28,10 @@ public final class Figure {
     public boolean shown = true, casts = true;
     /** A ball that everything of them is in: how high its middle is over where they stand, and how far it reaches, metres. */
     public float middle = 0.9f, reach = 1.5f;
-    /** Where their bones begin among this frame's (less than 0: they are not in it). */
-    int first = -1;
+    /** Where their bones begin among this frame's, and where they began among the last one's (less than 0: they are not in it). */
+    int first = -1, before = -1;
+    /** The last frame they were in ({@link People#send}). */
+    long frame = -1;
 
     /** Of {@code model}, in the pose it was made in. */
     public Figure(Model model) {
