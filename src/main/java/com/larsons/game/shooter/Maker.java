@@ -4,7 +4,7 @@ import java.util.Arrays;
 
 /**
  * Puts simple shapes together out of triangles: blocks, ramps, stairs. What it makes is the same to the last bit
- * wherever it runs, so a room made of it need not be sent to anybody ({@link PlainRoom}).
+ * wherever it runs, so a room made of it need not be sent to anybody ({@link Layout}).
  */
 final class Maker {
 

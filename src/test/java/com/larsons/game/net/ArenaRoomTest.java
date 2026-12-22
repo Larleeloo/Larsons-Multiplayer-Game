@@ -3,9 +3,12 @@ package com.larsons.game.net;
 import com.larsons.game.account.Vault;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.World;
+import com.larsons.game.shooter.Gun;
 import com.larsons.game.shooter.Keys;
 import com.larsons.game.shooter.Play;
+import com.larsons.game.shooter.Stash;
 import com.larsons.game.shooter.Trail;
+import com.larsons.game.shooter.Wits;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -37,16 +40,16 @@ class ArenaRoomTest {
     }
 
     private Server host(int port) throws IOException {
-        return host(port, 16);
+        return host(port, 16, Vault.inMemory());
     }
 
-    private Server host(int port, int most) throws IOException {
+    private Server host(int port, int most, Vault vault) throws IOException {
         World f = World.fallback();
         List<World.Usable> use = new ArrayList<>(f.usables());
         use.removeIf(u -> CABINET.equals(u.id()));
         use.add(new World.Usable("cabinet", CABINET, "Arcade cabinet 3", 0, 0, 2, 5, 0));
         Server s = Server.start(new Server.Config(port, "Arena Test", "", most, 60),
-                new World(f.boxes(), f.spawns(), use, f.rooms(), List.of()), Vault.inMemory());
+                new World(f.boxes(), f.spawns(), use, f.rooms(), List.of()), vault);
         open.add(s);
         return s;
     }
@@ -141,9 +144,60 @@ class ArenaRoomTest {
         visit(host(LoopbackTest.freePort()), true);
     }
 
+    /** Two players the program plays go through a door together and fight; what they have at home comes from their account, and goes back there. */
+    @Test
+    void aPartySetsOutAndWhatComesHomeStaysWithTheAccount() throws IOException {
+        Vault vault = Vault.inMemory();
+        Server server = host(LoopbackTest.freePort(), 16, vault);
+        Session ann = join(server, "Ann"), bob = join(server, "Bob"), cat = join(server, "Cat");
+        Session[] all = {ann, bob, cat};
+        server.arena(true);
+        run(30, () -> ann.joined() && bob.joined() && cat.joined() && ann.arena() != null && cat.arena() != null && cat.arena().open(), all);
+        Gun gun = Gun.even(Gun.Kind.SHOTGUN, 0.6);
+        Stash home = new Stash();
+        home.guns.add(gun);
+        home.coins = 1000;
+        vault.find("Ann").stash(home);
+        ann.sitDown(CABINET);
+        bob.sitDown(CABINET);
+        Wits[] wits = {new Wits(3, 1), new Wits(4, 1)};
+        long[] was = {System.nanoTime()};
+        BooleanSupplier on = () -> {
+            long now = System.nanoTime();
+            double dt = Math.min(0.05, (now - was[0]) / 1e9);
+            was[0] = now;
+            for (int i = 0; i < 2; i++) {
+                Play p = all[i].play();
+                if (p == null) continue;
+                Keys k = wits[i].think(p, dt);
+                p.update(dt, now / 1e9, k);
+                wits[i].taken();
+            }
+            return true;
+        };
+        run(20, () -> on.getAsBoolean() && ann.trip() != null && !ann.trip().stash().guns.isEmpty(), all);
+        assertEquals(List.of(gun), ann.trip().stash().guns);
+        assertEquals(1000, ann.trip().stash().coins);
+        // they go to a door together, by themselves
+        run(40, () -> on.getAsBoolean() && ann.play() != null && ann.play().place.number() == 1 && bob.play() != null && bob.play().place.number() == 1, all);
+        assertEquals(ann.play().place, bob.play().place);
+        assertNull(ann.trip().trouble());
+        // and beat something; the others in the lobby can see how far they are
+        run(60, () -> on.getAsBoolean() && ann.play().stat(ann.trip().number).coins >= 6 && cat.arena().room() == 1, all);
+        assertEquals(2, cat.arena().playing());
+        // the host closes the game in the middle of it
+        int coins = ann.play().stat(ann.trip().number).coins;
+        server.close();
+        Stash kept = vault.find("Ann").stash();
+        assertEquals(List.of(gun), kept.guns);
+        assertEquals(1, kept.runs);
+        assertTrue(kept.coins >= 1000 + coins / 2 && kept.coins < 1000 + coins, kept.coins + " coins at home, with " + coins + " on her");
+        assertTrue(kept.score > 0 && kept.kills + vault.find("Bob").stash().kills > 0);
+    }
+
     @Test
     void aBotMakesRoomForAFriendInAFullLobby() throws IOException {
-        Server s = host(LoopbackTest.freePort(), 3);
+        Server s = host(LoopbackTest.freePort(), 3, Vault.inMemory());
         Session ann = join(s, "Ann"), one = join(s, "Bot One", s.botPin("Bot One")), two = join(s, "Bot Two", s.botPin("Bot Two"));
         run(15, () -> ann.joined() && one.joined() && two.joined(), ann, one, two);
         assertEquals(3, s.players().size());

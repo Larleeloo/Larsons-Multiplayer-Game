@@ -856,11 +856,13 @@ public final class Server implements AutoCloseable {
             @Override
             public void stash(Stash stash) {
                 p.link.send(Protocol.arenaStash(stash));
-                // (the accounts are the lobby's thread's)
-                events.add(new Command(() -> {
+                Runnable keep = () -> {
                     account.stash(stash);
                     vaultChanged();
-                }));
+                };
+                // (the accounts are the lobby's thread's; that thread itself comes by here when the whole thing closes)
+                if (Thread.currentThread() == tickThread) keep.run();
+                else events.add(new Command(keep));
             }
 
             @Override
@@ -3116,6 +3118,7 @@ public final class Server implements AutoCloseable {
 
     /** Tell everyone, close every connection and let the ports go (on the tick thread, as it ends). */
     private void shutDown() {
+        // (a run cut short: half the coins come home, as when somebody leaves it)
         if (arena != null) arena.close();
         byte[] bye = Protocol.reject("The host closed the lobby.");
         // a round cut short by the lobby closing: everyone's stake back

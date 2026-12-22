@@ -100,10 +100,21 @@ final class ArenaHost {
         return run.playing();
     }
 
+    /** It ends, and everybody in it goes home as if they had left: what comes home with them has been told by the time this returns. */
     void close() {
         running = false;
         LockSupport.unpark(thread);
-        maker.shutdown();
+        try {
+            thread.join(2000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (!thread.isAlive()) {
+            for (Seat s : seats.values()) run.leave(s.place);
+            run.idle();
+        }
+        seats.clear();
+        maker.shutdownNow();
     }
 
     double tickMs() {
