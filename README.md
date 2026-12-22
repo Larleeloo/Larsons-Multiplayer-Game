@@ -1126,7 +1126,7 @@ looter-shooter** in the lobby's menu (**Esc**), on the host's screen and under
 **Settings > Display**. The lobby carries on meanwhile.
 
 <p align="center">
-  <img src="docs/arcade/looter-shooter-page.jpg" width="80%" alt="The looter-shooter's page: on the left the plain room, with Go in, Close it and a slider for the bots under its picture; on the right the tomb, the graveyard and the speed test; along the foot Low, Medium, High and Ultra">
+  <img src="docs/arcade/looter-shooter-page.jpg" width="80%" alt="The looter-shooter's page: on the left the plain room, with Go in and a slider for the bots under its picture; on the right the tomb, the graveyard and the speed test; along the foot Low, Medium, High and Ultra">
 </p>
 
 #### The plain room
@@ -1138,7 +1138,7 @@ at you and strike, but nobody is ever out and there is nothing to win: that
 comes with the game itself.
 
 <p align="center">
-  <img src="docs/arcade/looter-shooter-plain-room.jpg" width="80%" alt="PLAINALT">
+  <img src="docs/arcade/looter-shooter-plain-room.jpg" width="80%" alt="The plain room by moonlight, over a gun as it fires: gray monsters ahead, one of them falling over backwards, another player behind the flash, a house and tall blocks behind them and broad stairs on the right">
 </p>
 
 - **It is behind a switch of the host's**: **Open it** on the page (or on the
