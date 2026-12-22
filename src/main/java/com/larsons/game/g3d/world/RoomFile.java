@@ -44,14 +44,20 @@ public final class RoomFile {
         }
     }
 
-    /** A lamp: where, its colour, its power as Blender counts it, and what kind of flame it is ("candle", "fire" ...). */
-    public record Lamp(float x, float y, float z, float[] colour, float watts, String kind) {}
+    /**
+     * A lamp: where, its colour, its power as Blender counts it, what kind of flame it is ("candle", "fire" ...), how big
+     * (0: as its kind is), and what it shines toward (null: all round).
+     */
+    public record Lamp(float x, float y, float z, float[] colour, float watts, String kind, float size, float[] to) {}
 
     /** A flame to draw: its foot and how high it stands. */
     public record Flame(float x, float y, float z, float height, boolean fire) {}
 
-    /** A cobweb: where its corner hangs, how big, which way it is turned, which picture. */
-    public record Web(float x, float y, float z, float size, float turn, int picture) {}
+    /**
+     * A flat picture hung in the room: its first corner, the way along its foot and the way up it (as long as it is wide
+     * and high), its file, and how bright it is of itself (0: only what falls on it, and see-through where it says so).
+     */
+    public record Card(float[] from, float[] side, float[] up, String picture, float glow) {}
 
     /** The room's one far light: the moon through a hole, or over the whole sky. */
     public record Moon(float[] from, float[] to, float[] colour, float watts, float cone, float soft) {}
@@ -65,7 +71,7 @@ public final class RoomFile {
     public final Map<String, Surface> surfaces = new LinkedHashMap<>();
     public final List<Lamp> lamps = new ArrayList<>();
     public final List<Flame> flames = new ArrayList<>();
-    public final List<Web> webs = new ArrayList<>();
+    public final List<Card> cards = new ArrayList<>();
     public final Moon moon;
     public final Fog fog;
     public final float[] sky;
@@ -109,16 +115,16 @@ public final class RoomFile {
         for (Map<String, Object> l : list(j, "lamps")) {
             float[] at = Surface.three(l.get("at"), 0, 0, 0);
             lamps.add(new Lamp(at[0], at[1], at[2], Surface.three(l.get("colour"), 1, 1, 1), Surface.num(l, "watts", 0),
-                    Json.str(l, "kind", "lamp")));
+                    Json.str(l, "kind", "lamp"), Surface.num(l, "size", 0),
+                    l.get("to") == null ? null : Surface.three(l.get("to"), 0, 0, 0)));
         }
         for (Map<String, Object> l : list(j, "flames")) {
             float[] at = Surface.three(l.get("at"), 0, 0, 0);
             flames.add(new Flame(at[0], at[1], at[2], Surface.num(l, "height", 0.05), "fire".equals(l.get("kind"))));
         }
-        for (Map<String, Object> l : list(j, "webs")) {
-            float[] at = Surface.three(l.get("at"), 0, 0, 0);
-            webs.add(new Web(at[0], at[1], at[2], Surface.num(l, "size", 1), Surface.num(l, "turn", 0),
-                    (int) Surface.num(l, "picture", 0)));
+        for (Map<String, Object> l : list(j, "cards")) {
+            cards.add(new Card(Surface.three(l.get("from"), 0, 0, 0), Surface.three(l.get("side"), 1, 0, 0), Surface.three(l.get("up"), 0, 1, 0),
+                    Json.str(l, "picture", ""), Surface.num(l, "glow", 0)));
         }
         shapes(g);
     }

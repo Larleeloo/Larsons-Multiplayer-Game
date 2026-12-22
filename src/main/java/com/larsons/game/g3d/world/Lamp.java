@@ -1,0 +1,83 @@
+package com.larsons.game.g3d.world;
+
+/**
+ * A lamp in the world: a flame, a glowing gun, a muzzle's flash. Its power is in Blender's watts, as the rooms are lit
+ * there. A room may have hundreds: each surface is lit by those that reach it ({@link Lamps}), and the ones that matter
+ * most from where the player is throw shadows ({@link Shadows}).
+ */
+public final class Lamp {
+
+    /** Blender's watts to the shader's units: a lamp's power spread over a sphere. */
+    static final float WATTS = (float) (1 / (4 * Math.PI));
+    /** Light fainter than this (in the shader's units) is not worth drawing: it sets how far a lamp reaches. */
+    private static final float FAINT = 0.012f;
+
+    public float x, y, z;
+    /** Its colour, and its power in watts. */
+    public float r = 1, g = 1, b = 1, watts = 10;
+    /** How far it reaches, metres. */
+    public float reach;
+    /** How it wavers: 0 steady, 1 a candle, 2 an open fire. */
+    public int flicker;
+    /** Whether things stand in its light; a flash that lasts a moment need not. */
+    public boolean shadow = true;
+    /** How big it is, metres: a small one shines sharper on what is wet. */
+    public float size = 0.05f;
+    /**
+     * Which way it shines (unit length), and how: {@link #ALL_ROUND}, {@link #AHEAD} (most straight ahead, none to the
+     * side, as a window does), or only inside a cone (the cosine of half its width).
+     */
+    public float wayX, wayY = -1, wayZ, cone = ALL_ROUND;
+    public static final float ALL_ROUND = -3, AHEAD = -2;
+    /** Its place in the shadow map ({@link Shadows}), and that of what moves in its light; less than 0: none. */
+    int tile = -1, moving = -1;
+    /** How bright it burns just now (1: as given). */
+    float now = 1;
+
+    public Lamp set(double x, double y, double z, float[] colour, double watts) {
+        this.x = (float) x;
+        this.y = (float) y;
+        this.z = (float) z;
+        r = colour[0];
+        g = colour[1];
+        b = colour[2];
+        this.watts = (float) watts;
+        reach = reach();
+        return this;
+    }
+
+    /** Make it shine toward (x, y, z), as {@code cone} says. */
+    public Lamp toward(double x, double y, double z, float cone) {
+        double dx = x - this.x, dy = y - this.y, dz = z - this.z, l = Math.max(1e-9, Math.sqrt(dx * dx + dy * dy + dz * dz));
+        wayX = (float) (dx / l);
+        wayY = (float) (dy / l);
+        wayZ = (float) (dz / l);
+        this.cone = cone;
+        return this;
+    }
+
+    /** How much of its light goes a way: to what sees it along (dx, dy, dz) ({@code aimed} in {@link Glsl#LIGHT}). */
+    float toward(float dx, float dy, float dz) {
+        if (cone == ALL_ROUND) return 1;
+        float c = -(dx * wayX + dy * wayY + dz * wayZ);
+        if (cone == AHEAD) return Math.max(0, c);
+        float t = Math.max(0, Math.min(1, (c - cone) / ((1 - cone) * 0.5f)));
+        return t * t * (3 - 2 * t);
+    }
+
+    private float reach() {
+        float most = Math.max(r, Math.max(g, b)) * watts * WATTS;
+        return (float) Math.max(0.5, Math.min(40, Math.sqrt(most / FAINT)));
+    }
+
+    /** Burn for the moment {@code t}: a flame's few waves on top of each other, each lamp ({@code i}) out of step. */
+    void burn(double t, int i) {
+        if (flicker == 0) {
+            now = 1;
+            return;
+        }
+        double p = i * 1.7, k = flicker == 1 ? 0.6 : 1;
+        now = (float) (1 + k * (0.09 * Math.sin(t * 11.0 + p) + 0.05 * Math.sin(t * 23.7 + p * 2.3)
+                + 0.03 * Math.sin(t * 41.3 + p * 0.7)));
+    }
+}

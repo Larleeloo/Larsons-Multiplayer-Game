@@ -1,0 +1,255 @@
+package com.larsons.game.g3d.world;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.SplittableRandom;
+import java.util.stream.IntStream;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+
+/**
+ * The light in a room that comes from no lamp but from everything the lamps shine on: a candle's glow off the wall
+ * beside it, the cold light that spreads from where the moon falls. It is worked out once, by sending rays through the
+ * room - from a grid of points about a step apart, each keeping how bright it is there and from which side - and looked
+ * up by the shader for a thousandth of what the rays cost. With it, for every corner of every shape, how open it
+ * lies: the dirt gathers in what is hemmed in, and little light gets there.
+ *
+ * <p>Working it out takes seconds, so it is done when the room is made ({@link com.larsons.game.tools.RoomLightTool})
+ * and kept in {@code <room>.light} beside it. A room without one, or changed since, is worked out as it loads, with fewer
+ * rays.
+ */
+public final class RoomLight {
+
+    /** How carefully to work it out: rays from each corner and each grid point, the grid's step, how often light bounces. */
+    public record Care(int cornerRays, int gridRays, float step, int bounces) {
+        /** Good enough to load with. */
+        public static final Care QUICK = new Care(12, 96, 1.0f, 2);
+        /** For the file that is kept. */
+        public static final Care FULL = new Care(96, 1024, 0.75f, 2);
+    }
+
+    private static final int FORMAT = 3;
+    /** How near things make a corner dirty, and how near they keep light away. */
+    private static final float NEAR_BY = 0.5f, ALL_TOLD = 1.6f;
+
+    /** Two bytes a corner, shape after shape: how open within {@link #NEAR_BY}, and within {@link #ALL_TOLD}. */
+    final byte[] open;
+    /** The grid: its first point, its steps, how many points each way. */
+    final float[] from, step;
+    final int nx, ny, nz;
+    /**
+     * Twelve numbers a point (x fastest, then y, then z): for red, green and blue the light from all round, and how much
+     * more of it comes from +x, +y and +z.
+     */
+    final float[] grid;
+    /** What it was worked out from ({@link #mark}). */
+    final long made;
+
+    private RoomLight(byte[] open, float[] from, float[] step, int nx, int ny, int nz, float[] grid, long made) {
+        this.open = open;
+        this.from = from;
+        this.step = step;
+        this.nx = nx;
+        this.ny = ny;
+        this.nz = nz;
+        this.grid = grid;
+        this.made = made;
+    }
+
+    // ------------------------------------------------------------------------------------------------ on disk
+
+    /** The one kept for {@code f} in {@code folder}, or null when there is none that fits. */
+    static RoomLight read(Path folder, RoomFile f) {
+        Path p = folder.resolve(f.name + ".light");
+        if (!Files.isRegularFile(p)) return null;
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(p)), 1 << 16))) {
+            if (in.readInt() != FORMAT) return null;
+            long made = in.readLong();
+            if (made != mark(f)) return null;
+            byte[] open = new byte[in.readInt()];
+            in.readFully(open);
+            float[] from = new float[3], step = new float[3];
+            for (int i = 0; i < 3; i++) from[i] = in.readFloat();
+            for (int i = 0; i < 3; i++) step[i] = in.readFloat();
+            int nx = in.readInt(), ny = in.readInt(), nz = in.readInt();
+            float[] grid = new float[nx * ny * nz * 12];
+            for (int i = 0; i < grid.length; i++) grid[i] = Float.float16ToFloat(in.readShort());
+            return new RoomLight(open, from, step, nx, ny, nz, grid, made);
+        } catch (IOException e) {
+            System.out.println("[world] " + p + " cannot be read (" + e.getMessage() + "): working the light out again");
+            return null;
+        }
+    }
+
+    void write(Path file) throws IOException {
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(file)), 1 << 16))) {
+            out.writeInt(FORMAT);
+            out.writeLong(made);
+            out.writeInt(open.length);
+            out.write(open);
+            for (float v : from) out.writeFloat(v);
+            for (float v : step) out.writeFloat(v);
+            out.writeInt(nx);
+            out.writeInt(ny);
+            out.writeInt(nz);
+            for (float v : grid) out.writeShort(Float.floatToFloat16(v));
+        }
+    }
+
+    /** A number that changes when anything the light depends on does: the shapes, the surfaces, the lamps. */
+    static long mark(RoomFile f) {
+        long h = 1125899906842597L;
+        for (RoomFile.Shape s : f.shapes) {
+            h = h * 31 + s.surface.name.hashCode();
+            for (int i = 0; i < s.places.length; i += 7) h = h * 31 + Float.floatToIntBits(s.places[i]);
+            h = h * 31 + s.triangles.length;
+        }
+        for (RoomFile.Lamp l : f.lamps) {
+            h = h * 31 + Float.floatToIntBits(l.x()) * 7L + Float.floatToIntBits(l.y()) * 13L + Float.floatToIntBits(l.z());
+            h = h * 31 + Float.floatToIntBits(l.watts());
+            for (float c : l.colour()) h = h * 31 + Float.floatToIntBits(c);
+        }
+        for (float c : f.sky) h = h * 31 + Float.floatToIntBits(c);
+        if (f.moon != null) h = h * 31 + Float.floatToIntBits(f.moon.watts()) + Float.floatToIntBits(f.moon.from()[0]);
+        for (Surface s : f.surfaces.values()) h = h * 31 + Float.floatToIntBits(s.tint[0] + s.wet * 3 + s.grime * 7 + s.low * 11 + s.glow[0]);
+        return h;
+    }
+
+    // ------------------------------------------------------------------------------------------------ working it out
+
+    /**
+     * Work it out for {@code room}: {@code colour} gives each texture's own colour as light (linear), by name.
+     */
+    static RoomLight of(RoomFile room, Bvh rays, float[] places, int[] triangles, List<Lamp> lamps,
+                        Map<String, float[]> colour, Care care) {
+        byte[] open = open(room, rays, care.cornerRays);
+        return new RoomLightMaker(room, rays, places, triangles, lamps, colour, care, open).make(mark(room));
+    }
+
+    /** What {@link RoomLightMaker} comes to. */
+    static RoomLight made(byte[] open, float[] from, float[] step, int[] n, float[] grid, long mark) {
+        return new RoomLight(open, from, step, n[0], n[1], n[2], grid, mark);
+    }
+
+    /** How open every corner lies ({@link #open}). */
+    static byte[] open(RoomFile room, Bvh rays, int count) {
+        List<byte[]> out = new ArrayList<>();
+        int all = 0;
+        for (RoomFile.Shape s : room.shapes) {
+            byte[] o = open(s, rays, count);
+            out.add(o);
+            all += o.length;
+        }
+        byte[] one = new byte[all];
+        int at = 0;
+        for (byte[] o : out) {
+            System.arraycopy(o, 0, one, at, o.length);
+            at += o.length;
+        }
+        return one;
+    }
+
+    private static byte[] open(RoomFile.Shape s, Bvh rays, int count) {
+        int n = s.corners();
+        // corners that lie in the same place and face the same way have the same answer
+        Map<Long, Integer> seen = new HashMap<>(n * 2);
+        int[] same = new int[n], first = new int[n];
+        int m = 0;
+        for (int i = 0; i < n; i++) {
+            long k = 17;
+            for (int a = 0; a < 3; a++) k = k * 1_000_003 + Math.round(s.places[i * 3 + a] * 2000);
+            for (int a = 0; a < 3; a++) k = k * 1_000_003 + Math.round(s.ways[i * 3 + a] * 40);
+            Integer was = seen.putIfAbsent(k, m);
+            if (was == null) first[m++] = i;
+            same[i] = was == null ? m - 1 : was;
+        }
+        float[] near = new float[m], far = new float[m];
+        int blocks = Math.max(1, m / 256);
+        int most = m;
+        IntStream.range(0, blocks).parallel().forEach(b -> {
+            Bvh.Hit h = new Bvh.Hit();
+            SplittableRandom r = new SplittableRandom(b * 7919L + 5);
+            for (int j = (int) ((long) most * b / blocks); j < (int) ((long) most * (b + 1) / blocks); j++) {
+                int i = first[j];
+                float nx = s.ways[i * 3], ny = s.ways[i * 3 + 1], nz = s.ways[i * 3 + 2];
+                float l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+                if (l < 1e-6f) {
+                    near[j] = far[j] = 1;
+                    continue;
+                }
+                nx /= l;
+                ny /= l;
+                nz /= l;
+                float ox = s.places[i * 3] + nx * 0.004f, oy = s.places[i * 3 + 1] + ny * 0.004f, oz = s.places[i * 3 + 2] + nz * 0.004f;
+                // two directions across
+                float tx = Math.abs(nx) > 0.6f ? 0 : 1, ty = 1 - tx, ux = -nz * ty, uy = nz * tx, uz = nx * ty - ny * tx;
+                float ul = (float) (1 / Math.sqrt(ux * ux + uy * uy + uz * uz));
+                ux *= ul;
+                uy *= ul;
+                uz *= ul;
+                float vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+                double turn = r.nextDouble();
+                float sn = 0, sf = 0;
+                int inside = 0;
+                for (int k = 0; k < count; k++) {
+                    double q = (k + r.nextDouble()) / count, a = 2 * Math.PI * ((k * 0.61803398875 + turn) % 1), rad = Math.sqrt(q);
+                    float x = (float) (rad * Math.cos(a)), y = (float) (rad * Math.sin(a)), z = (float) Math.sqrt(Math.max(0, 1 - q));
+                    float dx = x * ux + y * vx + z * nx, dy = x * uy + y * vy + z * ny, dz = x * uz + y * vz + z * nz;
+                    if (!rays.hit(ox, oy, oz, dx, dy, dz, ALL_TOLD, h)) {
+                        sn++;
+                        sf++;
+                        continue;
+                    }
+                    if (h.back && h.t < NEAR_BY) inside++;
+                    if (h.t >= NEAR_BY) sn++;
+                    sf += h.t / ALL_TOLD;
+                }
+                boolean buried = inside * 2 > count;
+                near[j] = buried ? -1 : sn / count;
+                far[j] = buried ? -1 : sf / count;
+            }
+        });
+        // a corner buried in something else says nothing of the face that comes out of it: it takes its neighbours' answer
+        for (int pass = 0; pass < 6; pass++) {
+            float[] a = new float[m], b = new float[m];
+            int[] c = new int[m];
+            boolean any = false;
+            for (int t = 0; t < s.triangles.length; t += 3) {
+                for (int k = 0; k < 3; k++) {
+                    int i = same[s.triangles[t + k]];
+                    if (near[i] >= 0) continue;
+                    any = true;
+                    for (int q = 1; q < 3; q++) {
+                        int j = same[s.triangles[t + (k + q) % 3]];
+                        if (near[j] < 0) continue;
+                        a[i] += near[j];
+                        b[i] += far[j];
+                        c[i]++;
+                    }
+                }
+            }
+            if (!any) break;
+            for (int i = 0; i < m; i++) {
+                if (near[i] < 0 && c[i] > 0) {
+                    near[i] = a[i] / c[i] * 0.6f;
+                    far[i] = b[i] / c[i] * 0.6f;
+                }
+            }
+        }
+        byte[] out = new byte[n * 2];
+        for (int i = 0; i < n; i++) {
+            out[i * 2] = (byte) Math.round(Math.max(0, near[same[i]]) * 255);
+            out[i * 2 + 1] = (byte) Math.round(Math.max(0, far[same[i]]) * 255);
+        }
+        return out;
+    }
+}
