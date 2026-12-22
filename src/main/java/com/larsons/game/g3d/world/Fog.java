@@ -27,6 +27,8 @@ final class Fog implements AutoCloseable {
     private final int sumFbo;
     private final Shader light, add;
     private int now;
+    /** How wide the shaft of a beam from above looks: {@link RoomFile.Beam#shaft}. */
+    float shaft;
 
     Fog(Quality q) {
         w = q.fogAcross;
@@ -49,6 +51,7 @@ final class Fog implements AutoCloseable {
                 uniform int uFirst;
                 uniform sampler3D uFog;         // (here: what the cells saw a frame ago)
                 uniform sampler3D uAir;         // the light in the air that no lamp sends there and then
+                uniform float uShaft;           // how wide the moon's shaft looks a metre from its lamp (0: as wide as its light)
                 """ + outs + """
                 // a shaft's edge is as soft as the moon is wide: each cell looks once, a little to the side, elsewhere every frame
                 float beam(vec3 p, vec2 aside, mat4 map, vec4 box) {
@@ -96,7 +99,8 @@ final class Fog implements AutoCloseable {
                         if (uMoonWay.w > 1.5) {
                             vec3 L = uMoonWay.xyz - at;
                             float d2 = dot(L, L);
-                            k1 *= smoothstep(0.0, 1.0, (dot(-L, uMoonCone.xyz) / sqrt(d2) - uMoonCone.w) / ((1.0 - uMoonCone.w) * 0.5)) / d2;
+                            k1 *= smoothstep(0.0, 1.0, (dot(-L, uMoonCone.xyz) / sqrt(d2) - uMoonCone.w) / ((1.0 - uMoonCone.w) * 0.5));
+                            k1 *= uShaft > 0.0 ? shaft(at, uShaft) : 1.0 / d2;
                         }
                         if (k1 > 0.0) {
                             float a = jitter * 6.0 * PI, r = sqrt(fract(jitter * 11.7 + 0.31));
@@ -171,6 +175,8 @@ final class Fog implements AutoCloseable {
         glViewport(0, 0, w, h);
         glBindVertexArray(empty);
         Glsl.bind(Glsl.COLOUR, GL_TEXTURE_3D, air);
+        light.use();
+        light.set("uShaft", shaft);
         fill(light, litFbo[now], lit[now], lit[now ^ 1]);
         fill(add, sumFbo, sum, lit[now]);
     }

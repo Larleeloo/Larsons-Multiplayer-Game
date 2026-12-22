@@ -8,7 +8,7 @@ package com.larsons.game.g3d.world;
 public enum Quality {
 
     /** Built-in graphics: a smaller picture, single-tap shadows, no mirrored floors. */
-    LOW("Low", 0.75f, 0, 1, 2, 2048, 128, 1024, 0, 1, 0, 80, 45, 32, 0, 0, 24, 16, 0.25f, 0.6f, 0.45f),
+    LOW("Low", 0.667f, 0, 1, 2, 2048, 128, 1024, 0, 1, 0, 80, 45, 32, 0, 0, 24, 16, 0.25f, 0.6f, 0.45f),
     MEDIUM("Medium", 1f, 2, 0, 4, 4096, 192, 1536, 2, 2, 6, 112, 63, 48, 1, 16, 40, 8, 0.5f, 0.8f, 0.7f),
     /** What the target pictures look like. */
     HIGH("High", 1f, 4, 0, 8, 4096, 256, 2048, 4, 3, 10, 160, 90, 64, 2, 28, 64, 4, 1f, 1f, 1f),

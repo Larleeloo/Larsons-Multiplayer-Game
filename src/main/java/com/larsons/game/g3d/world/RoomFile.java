@@ -57,8 +57,11 @@ public final class RoomFile {
      */
     public record Card(float[] from, float[] side, float[] up, String picture, float glow) {}
 
-    /** The moon through a hole: a lamp far above ({@code from}), what it shines at, how wide it opens (degrees) and how large it is. */
-    public record Beam(float[] from, float[] to, float[] colour, float watts, float cone, float soft) {}
+    /**
+     * The moon through a hole: a lamp far above ({@code from}), what it shines at, how wide it opens (degrees), how large it
+     * is, and how wide its shaft looks in the haze a metre from the lamp (0: as wide as its light falls).
+     */
+    public record Beam(float[] from, float[] to, float[] colour, float watts, float cone, float soft, float shaft) {}
 
     /** The moon over a room without a roof: the way to it, its light on what faces it, how wide it looks (radians). */
     public record Moon(float[] toward, float[] colour, float power, float wide) {}
@@ -156,7 +159,7 @@ public final class RoomFile {
         Map<String, Object> b = Json.obj(j, "beam");
         beam = b == null ? null : new Beam(Surface.three(b.get("from"), 0, 10, 0), Surface.three(b.get("to"), 0, 0, 0),
                 Surface.three(b.get("colour"), 1, 1, 1), Surface.num(b, "watts", 0), Surface.num(b, "cone", 30),
-                Surface.num(b, "soft", 0.1));
+                Surface.num(b, "soft", 0.1), Surface.num(b, "shaft", 0));
         Map<String, Object> m = Json.obj(j, "moon");
         moon = m == null ? null : new Moon(Surface.unit(Surface.three(m.get("toward"), 0, 1, 0)), Surface.three(m.get("colour"), 1, 1, 1),
                 Surface.num(m, "power", 0), Surface.num(m, "wide", 0.01));

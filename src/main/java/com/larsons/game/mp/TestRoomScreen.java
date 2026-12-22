@@ -108,6 +108,11 @@ final class TestRoomScreen extends Screen {
     private double drawing;
     private String report;
 
+    /** Whether this copy of the game has the test rooms: one made to share goes without them ({@code shareZip}). */
+    static boolean there(Arcade arcade) {
+        return Files.isDirectory(arcade.settings().assets.resolve("shooter").resolve("rooms"));
+    }
+
     /** Go to {@code place}'s test room, or ({@code test}) to the speed test, from whatever screen is up. */
     static void open(Arcade arcade, Place place, boolean test) {
         TestRoomScreen s;
@@ -197,7 +202,8 @@ final class TestRoomScreen extends Screen {
                 if (r.picture != null && !pictures.containsKey(r.place)) pictures.put(r.place, Texture.of(r.picture, false));
                 if (world != null) textures.show(world.quality);
             } catch (CompletionException e) {
-                failed = "Could not read " + place.label.toLowerCase(Locale.ROOT) + ": " + (e.getCause() == null ? e : e.getCause()).getMessage();
+                failed = !there(arcade) ? "The looter-shooter's test rooms are not in this copy of the game."
+                        : "Could not read " + place.label.toLowerCase(Locale.ROOT) + ": " + (e.getCause() == null ? e : e.getCause()).getMessage();
                 System.err.println("[world] " + failed);
                 return;
             }
@@ -538,7 +544,8 @@ final class TestRoomScreen extends Screen {
         }
         Neon.centred(ui, ui.title, place.label, cx, h * 0.34f, Theme.TITLE);
         if (failed != null) {
-            ui.paragraphCentered(ui.body, failed, cx, h * 0.34f + 74, Math.min(700, w - 80), Theme.WARNING);
+            float wide = Math.min(700, w - 80);
+            ui.paragraphCentered(ui.body, failed, cx - wide / 2, h * 0.34f + 74, wide, Theme.WARNING);
             if (ui.button("Back", cx - 80, h * 0.34f + 150, 160, 42) || ui.input().pressed(GLFW_KEY_ESCAPE)) {
                 ui.input().consumeKey(GLFW_KEY_ESCAPE);
                 leaveRoom();
@@ -584,7 +591,8 @@ final class TestRoomScreen extends Screen {
 
     private void words() {
         Input in = ui.input();
-        tag(String.format(Locale.ROOT, "%s  \u00b7  %s  \u00b7  %.0f frames a second", place.label, quality().label, arcade.pacer().fps()), 20, 20);
+        double fps = arcade.pacer().fps();
+        tag(String.format(Locale.ROOT, "%s  \u00b7  %s  \u00b7  %." + (fps < 9.5 ? 1 : 0) + "f frames a second", place.label, quality().label, fps), 20, 20);
         boolean open = scenes.get(place).room.file.moon != null;
         List<String> lines = new ArrayList<>();
         if (in.usingPad()) {

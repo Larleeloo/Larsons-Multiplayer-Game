@@ -254,6 +254,10 @@ val gameJar = tasks.register<Jar>("gameJar") {
 // the casino's deck of cards (assets/casino) and its sounds - the jukebox's songs too, any MP3 dropped into
 // assets/sounds/jukebox (or straight into assets/sounds), so everyone who
 // unzips it hears them. Nobody needs an IDE, or anything but Java 21, to play it.
+// The looter-shooter's test rooms (assets/shooter, 65 MB more) stay out of it
+// while that game is being made; to send them along, for a friend's speed test:
+//
+//   ./gradlew shareZip -Pshooter
 
 tasks.register<Zip>("shareZip") {
     group = "distribution"
@@ -280,6 +284,7 @@ tasks.register<Zip>("shareZip") {
         from("assets") {
             into("assets")
             include("models/**", "casino/**", "sounds/**")
+            if (project.hasProperty("shooter")) include("shooter/**")
             exclude("**/.gitkeep", "**/.DS_Store", "**/Thumbs.db")
         }
     }

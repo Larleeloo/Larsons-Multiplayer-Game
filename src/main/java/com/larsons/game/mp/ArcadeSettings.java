@@ -43,9 +43,12 @@ public final class ArcadeSettings {
     private boolean open;
     private Tab tab = Tab.DISPLAY;
     private float scroll;
+    /** Whether the looter-shooter's test rooms are here to open. */
+    private final boolean testRooms;
 
     ArcadeSettings(Arcade arcade) {
         this.arcade = arcade;
+        this.testRooms = TestRoomScreen.there(arcade);
         this.controls = new ControlsPanel(arcade, Action::arcade);
     }
 
@@ -234,25 +237,27 @@ public final class ArcadeSettings {
         y += 42;
         y += Neon.note(ui, "The glow round the neon signs, the screens and the lamps.", x, y, w) + 14;
 
-        Neon.label(ui, "Looter-shooter", x, y, 34);
-        Quality[] qs = Quality.values();
-        String[] names = new String[qs.length];
-        for (int i = 0; i < qs.length; i++) names[i] = qs[i].label;
-        int q = choices(ui, names, arcade.worldQuality().ordinal(), c, y, 100);
-        if (q >= 0) ls.worldQuality = qs[q].name().toLowerCase(Locale.ROOT);
-        y += 42;
-        y += Neon.note(ui, "How well the new game's rooms are drawn; it is still being made. High is what they are made"
-                + " for, Low is for graphics built into the processor.", x, y, w) + 14;
-        Neon.label(ui, "Its test rooms", x, y, 34);
-        int go = choices(ui, new String[]{"The tomb", "The graveyard", "Speed test"}, -1, c, y, 150);
-        if (go >= 0) {
-            close();
-            TestRoomScreen.open(arcade, TestRoomScreen.Place.values()[go % 2], go == 2);
-            return;
+        if (testRooms) {
+            Neon.label(ui, "Looter-shooter", x, y, 34);
+            Quality[] qs = Quality.values();
+            String[] names = new String[qs.length];
+            for (int i = 0; i < qs.length; i++) names[i] = qs[i].label;
+            int q = choices(ui, names, arcade.worldQuality().ordinal(), c, y, 100);
+            if (q >= 0) ls.worldQuality = qs[q].name().toLowerCase(Locale.ROOT);
+            y += 42;
+            y += Neon.note(ui, "How well the new game's rooms are drawn; it is still being made. High is what they are made"
+                    + " for, Low is for graphics built into the processor.", x, y, w) + 14;
+            Neon.label(ui, "Its test rooms", x, y, 34);
+            int go = choices(ui, new String[]{"The tomb", "The graveyard", "Speed test"}, -1, c, y, 150);
+            if (go >= 0) {
+                close();
+                TestRoomScreen.open(arcade, TestRoomScreen.Place.values()[go % 2], go == 2);
+                return;
+            }
+            y += 42;
+            y += Neon.note(ui, "Walk round the first two rooms, or measure how fast this computer draws them. The lobby"
+                    + " carries on meanwhile.", x, y, w) + 14;
         }
-        y += 42;
-        y += Neon.note(ui, "Walk round the first two rooms, or measure how fast this computer draws them. The lobby"
-                + " carries on meanwhile.", x, y, w) + 14;
 
         var gpu = window.gpu();
         Neon.label(ui, "Graphics", x, y, 34);

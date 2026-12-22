@@ -229,8 +229,9 @@ public final class WorldRenderer implements AutoCloseable {
         double soft = m.soft() * 0.35, texel = 2 * Math.tan(half) * d / n;
         Frame.set(frame.moonColour, m.colour()[0] * k, m.colour()[1] * k, m.colour()[2] * k, Math.min(24, soft / texel));
         Frame.set(frame.moonCone, dx / d, dy / d, dz / d, Math.cos(half));
-        // (the kit says how bright the beam is where it is seen, about four fifths of the way down)
-        beam = (float) (strength * 0.45 * d * d / k);
+        // (how bright its shaft is, is said for where it is seen; without a width of its own that is about four fifths of the way down)
+        beam = (float) (m.shaft() > 0 ? strength / k : strength * 0.45 * d * d / k);
+        fog.shaft = m.shaft();
         System.arraycopy(shadows.map(moonMatrix, at[0], at[1], n, n), 0, frame.moonMap, 0, 16);
         box(frame.moonBox, at, n, n);
     }

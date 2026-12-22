@@ -224,6 +224,14 @@ final class Glsl {
                 return s;
             }
 
+            // how bright the shaft of a lamp far above is at p, seen in the haze: brightest in its middle, and as bright at the
+            // floor as up at the hole; wide: how far it goes to each side, a metre from the lamp
+            float shaft(vec3 p, float wide) {
+                vec3 L = p - uMoonWay.xyz;
+                float along = dot(L, uMoonCone.xyz);
+                return clamp((1.0 - length(L - uMoonCone.xyz * along) / (wide * along)) * 2.2, 0.0, 1.0);
+            }
+
             // how much of a lamp's light goes a way: L from the place to the lamp, w which way it shines and how (Lamp)
             float aimed(vec4 w, vec3 L) {
                 if (w.w < -3.5) return 1.0 - smoothstep(0.55, 0.9, abs(L.y));       // a lantern's foot and roof

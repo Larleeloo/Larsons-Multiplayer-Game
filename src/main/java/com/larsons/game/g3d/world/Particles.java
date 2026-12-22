@@ -57,7 +57,7 @@ final class Particles implements AutoCloseable {
     private int embers, puffs, motes, shot;
     private double lastShot = -1e9;
     private final float[] beamFrom = new float[3], beamTo = new float[3];
-    private float beamWide;
+    private float beamWide, shaft;
     private final FloatBuffer chipData = MemoryUtil.memAllocFloat(CHIPS * NUMBERS);
 
     Particles(Quality q) {
@@ -117,7 +117,7 @@ final class Particles implements AutoCloseable {
                 out float vDepth;
                 flat out vec3 vLight;
                 uniform vec3 uFrom, uTo;
-                uniform float uWide;
+                uniform float uWide, uShaft;
                 """ + streak + """
                 void main() {
                     // somewhere in the beam, drifting; one that leaves it is not seen
@@ -129,6 +129,7 @@ final class Particles implements AutoCloseable {
                             + 0.05 * vec3(sin(t * 0.7 + aFrom.w * 40.0), sin(t * 0.5 + aFrom.w * 70.0), sin(t * 0.6 + aFrom.w * 90.0));
                     vec3 L = uMoonWay.xyz - at;
                     float d2 = dot(L, L), k = smoothstep(0.0, 1.0, (dot(-L, uMoonCone.xyz) / sqrt(d2) - uMoonCone.w) / ((1.0 - uMoonCone.w) * 0.5)) / d2;
+                    if (uShaft > 0.0) k *= shaft(at, uShaft);
                     vec4 q = uMoonMap * vec4(at, 1.0);
                     q.xyz /= q.w;
                     if (k > 0.0) k *= any(lessThan(q.xy, uMoonBox.xy)) || any(greaterThan(q.xy, uMoonBox.zw)) ? 0.0 : textureLod(uShadows, q.xyz, 0.0);
@@ -265,7 +266,8 @@ final class Particles implements AutoCloseable {
                 beamFrom[i] = (float) (from[i] + (to[i] - from[i]) * k);
                 beamTo[i] = to[i];
             }
-            beamWide = (float) (d * Math.tan(Math.toRadians(beam.cone()) / 2) * 0.8);
+            shaft = beam.shaft();
+            beamWide = (float) (d * (shaft > 0 ? shaft : Math.tan(Math.toRadians(beam.cone()) / 2) * 0.8));
         }
         lastShot = -1e9;
     }
@@ -308,6 +310,7 @@ final class Particles implements AutoCloseable {
             dust.set("uFrom", beamFrom[0], beamFrom[1], beamFrom[2]);
             dust.set("uTo", beamTo[0], beamTo[1], beamTo[2]);
             dust.set("uWide", beamWide);
+            dust.set("uShaft", shaft);
             part(embers + puffs, motes);
         }
         if (flying) {

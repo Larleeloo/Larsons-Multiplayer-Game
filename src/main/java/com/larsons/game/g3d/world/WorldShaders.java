@@ -352,24 +352,29 @@ final class WorldShaders {
                 uniform vec4 uLook;         // the player's own: brightness, contrast, one over gamma, help for colour vision
                 uniform vec3 uSharp;        // a pixel's step in the picture; how much crisper than it came to rest (0: not at all)
                 out vec4 oColour;
+                float sq(float x) { return x * x; }
                 float speckle(vec2 p) {
                     return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
                 }
-                // the light there on the game's tone curve, its root
-                vec3 toned(vec2 o, vec3 glow) {
-                    vec3 c = (textureLod(uPicture, vScreen + o * uSharp.xy, 0.0).rgb + glow) * uFinish.x;
-                    return sqrt(clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0));
+                const vec3 BRIGHT = vec3(0.2126, 0.7152, 0.0722);
+                vec3 light(vec2 o) { return textureLod(uPicture, vScreen + o * uSharp.xy, 0.0).rgb; }
+                // the game's tone curve
+                vec3 toned(vec3 c) { return clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); }
+                // how bright a place is on it, its root
+                float bright(vec3 l) {
+                    float c = dot(l, BRIGHT) * uFinish.x;
+                    return sqrt(min(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), 1.0));
                 }
                 void main() {
-                    vec3 glow = texture(uLast, vScreen).rgb * uFinish.y, c = toned(vec2(0.0), glow);
+                    vec3 glow = texture(uLast, vScreen).rgb * uFinish.y, here = light(vec2(0.0)) + glow, c = toned(here * uFinish.x);
                     if (uSharp.z > 0.0) {
                         // crisper where there is room for it, not past white or black (AMD's contrast adaptive sharpening)
-                        vec3 n = toned(vec2(0.0, 1.0), glow), s = toned(vec2(0.0, -1.0), glow), e = toned(vec2(1.0, 0.0), glow), w = toned(vec2(-1.0, 0.0), glow);
-                        vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w)));
-                        vec3 k = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, 1e-3), 0.0, 1.0)) * -uSharp.z;
-                        c = clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
+                        float m = bright(here), n = bright(light(vec2(0.0, 1.0)) + glow), s = bright(light(vec2(0.0, -1.0)) + glow),
+                                e = bright(light(vec2(1.0, 0.0)) + glow), w = bright(light(vec2(-1.0, 0.0)) + glow);
+                        float lo = min(m, min(min(n, s), min(e, w))), hi = max(m, max(max(n, s), max(e, w)));
+                        float k = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, 1e-3), 0.0, 1.0)) * -uSharp.z;
+                        c = min(c * sq(max((m + (n + s + e + w) * k) / ((1.0 + 4.0 * k) * max(m, 1e-3)), 0.0)), 1.0);
                     }
-                    c *= c;
                     if (uLook.w > 0.0) {
                         // the colours told apart less easily are pushed apart, as the arcade's own picture has it (Daltonisation)
                         mat3 seen = uLook.w < 1.5 ? mat3(0.567, 0.558, 0.0, 0.433, 0.442, 0.242, 0.0, 0.0, 0.758)
@@ -377,7 +382,7 @@ final class WorldShaders {
                                 : mat3(0.95, 0.0, 0.0, 0.05, 0.433, 0.475, 0.0, 0.567, 0.525);
                         c = clamp(c + mat3(0.0, 0.7, 0.7, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0) * (c - seen * c), 0.0, 1.0);
                     }
-                    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+                    float l = dot(c, BRIGHT);
                     c = (mix(vec3(l), c, uFinish.z) - 0.5) * uLook.y + 0.5 + uLook.x;
                     c = pow(clamp(c, 0.0, 1.0), vec3(uLook.z));
                     vec2 q = vScreen * 2.0 - 1.0;
