@@ -13,10 +13,11 @@ public final class Thing {
     /** Where its light is, seen from its middle. */
     public final float[] lampAt = new float[3];
     /** Whether it is drawn, and whether it throws shadows. */
-    public boolean shown = true, casts = true;
+    public boolean shown = true, casts;
 
     public Thing(Prop prop) {
         this.prop = prop;
+        casts = prop.casts;
     }
 
     /** Stand it at (x, y, z), turned as the nine numbers {@code turn} say (row after row; null: not at all), then {@code yaw} about its middle. */

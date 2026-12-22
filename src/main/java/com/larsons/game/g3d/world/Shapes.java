@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.IntStream;
 
 import static org.lwjgl.opengl.GL33C.*;
 
@@ -22,13 +23,25 @@ import static org.lwjgl.opengl.GL33C.*;
  */
 final class Shapes implements AutoCloseable {
 
-    /** Triangles close together: where in the list they start and how many corners, and the box round them. */
-    record Chunk(int first, int count, float[] lo, float[] hi) {}
+    /**
+     * Triangles close together, and the box round them: where in the list they start and how many corners; and after them
+     * simpler copies ({@link Simpler}), each as {@code off[i]} metres off at most.
+     */
+    record Chunk(int[] first, int[] count, float[] off, float[] lo, float[] hi) {
+
+        /** The simplest copy that is no more than {@code most} metres off. */
+        int level(float most) {
+            int i = off.length - 1;
+            while (i > 0 && off[i] > most) i--;
+            return i;
+        }
+    }
 
     /** Everything made of one surface. */
     static final class Part {
         final Surface surface;
-        Pictures pictures;
+        /** Its texture, and the one that lies over it in places. */
+        Pictures pictures, over;
         final List<Chunk> chunks = new ArrayList<>();
 
         Part(Surface surface) {
@@ -59,7 +72,6 @@ final class Shapes implements AutoCloseable {
         }
         s.triangles = nt;
         s.corners = MemoryUtil.memAlloc(Math.max(1, nv) * CORNER);
-        s.order = MemoryUtil.memAllocInt(Math.max(1, nt) * 3);
         // corners one shape after the other, as they are
         int[] base = new int[from.size()];
         int at = 0;
@@ -94,15 +106,23 @@ final class Shapes implements AutoCloseable {
                 for (int k = 0; k < 3; k++) l[c[0]++] = base[i] + f.triangles[t * 3 + k];
             }
         }
-        by.forEach((surface, cells) -> {
-            Part p = new Part(surface);
-            cells.values().forEach(lists -> {
-                int first = s.order.position();
-                for (int[] l : lists) s.order.put(l);
-                p.chunks.add(s.chunk(first, s.order.position() - first));
-            });
-            s.parts.add(p);
-        });
+        // each chunk and its simpler copies, several at once
+        List<Surface> made = new ArrayList<>();
+        List<int[]> whole = new ArrayList<>();
+        by.forEach((surface, cells) -> cells.values().forEach(lists -> {
+            made.add(surface);
+            whole.add(lists.size() == 1 ? lists.get(0) : lists.stream().flatMapToInt(IntStream::of).toArray());
+        }));
+        Simpler.Level[][] levels = new Simpler.Level[whole.size()][];
+        IntStream.range(0, levels.length).parallel().forEach(i -> levels[i] = Simpler.of(s.corners, whole.get(i), made.get(i)));
+        int all = 0;
+        for (Simpler.Level[] l : levels) for (Simpler.Level one : l) all += one.triangles().length;
+        s.order = MemoryUtil.memAllocInt(Math.max(3, all));
+        Part p = null;
+        for (int i = 0; i < levels.length; i++) {
+            if (p == null || p.surface != made.get(i)) s.parts.add(p = new Part(made.get(i)));
+            p.chunks.add(s.chunk(levels[i]));
+        }
         s.order.flip();
         return s;
     }
@@ -117,12 +137,11 @@ final class Shapes implements AutoCloseable {
         return (long) Math.floor(z / cell) * 100_000 + (long) Math.floor(x / cell) + 50_000;
     }
 
-    private Chunk chunk(int first, int count) {
+    private Chunk chunk(Simpler.Level[] levels) {
         float[] a = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE}, b = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
-        for (int i = first; i < first + count; i++) {
-            int v = order.get(i) * CORNER;
+        for (int i : levels[0].triangles()) {
             for (int k = 0; k < 3; k++) {
-                float x = corners.getFloat(v + k * 4);
+                float x = corners.getFloat(i * CORNER + k * 4);
                 a[k] = Math.min(a[k], x);
                 b[k] = Math.max(b[k], x);
             }
@@ -131,7 +150,15 @@ final class Shapes implements AutoCloseable {
             lo[k] = Math.min(lo[k], a[k]);
             hi[k] = Math.max(hi[k], b[k]);
         }
-        return new Chunk(first, count, a, b);
+        int[] first = new int[levels.length], count = new int[levels.length];
+        float[] off = new float[levels.length];
+        for (int i = 0; i < levels.length; i++) {
+            first[i] = order.position();
+            count[i] = levels[i].triangles().length;
+            off[i] = levels[i].off();
+            order.put(levels[i].triangles());
+        }
+        return new Chunk(first, count, off, a, b);
     }
 
     private static void corner(ByteBuffer b, RoomFile.Shape f, int v, byte[] open, int o) {

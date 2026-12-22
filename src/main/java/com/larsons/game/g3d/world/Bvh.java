@@ -2,6 +2,7 @@ package com.larsons.game.g3d.world;
 
 import java.util.concurrent.RecursiveAction;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntConsumer;
 
 /**
  * Triangles sorted into boxes within boxes, so that a ray finds the first one it meets by looking at a few dozen of
@@ -262,6 +263,32 @@ public final class Bvh {
     /** Whether anything stands in the way within {@code max} metres of (ox, oy, oz) along the unit vector (dx, dy, dz). */
     public boolean blocked(float ox, float oy, float oz, float dx, float dy, float dz, float max, Hit h) {
         return walk(ox, oy, oz, dx, dy, dz, max, h, true);
+    }
+
+    /** Every triangle that may lie in the box from {@code lo} to {@code hi}, by its place in the list (none that does is left out). */
+    public void within(float[] lo, float[] hi, IntConsumer each) {
+        int[] stack = new int[96];
+        int top = 1;
+        while (top > 0) {
+            int o = stack[--top] * NODE;
+            for (int side = 0; side < 2; side++) {
+                int b = o + side * 6;
+                if (box[b] > hi[0] || box[b + 3] < lo[0] || box[b + 1] > hi[1] || box[b + 4] < lo[1] || box[b + 2] > hi[2] || box[b + 5] < lo[2]) continue;
+                int who = Float.floatToRawIntBits(box[o + 12 + side]);
+                if (who > 0) stack[top++] = who;
+                if (who >= 0) continue;
+                for (int i = ~who >> 4, n = i + (~who & 15); i < n; i++) if (in(i, lo, hi)) each.accept(from[i]);
+            }
+        }
+    }
+
+    /** Whether the box round triangle {@code i} meets another. */
+    private boolean in(int i, float[] lo, float[] hi) {
+        for (int a = 0; a < 3; a++) {
+            float x = shape[i * 9 + a], y = x + shape[i * 9 + 3 + a], z = x + shape[i * 9 + 6 + a];
+            if (Math.min(x, Math.min(y, z)) > hi[a] || Math.max(x, Math.max(y, z)) < lo[a]) return false;
+        }
+        return true;
     }
 
     /** The first triangle met within {@code max} metres of (ox, oy, oz) along the unit vector (dx, dy, dz), into {@code h}. */

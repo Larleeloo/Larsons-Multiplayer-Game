@@ -41,6 +41,22 @@ public final class Textures implements AutoCloseable {
         }));
     }
 
+    /** Start reading all that {@code f} is made of. */
+    void want(RoomFile f) {
+        for (RoomFile.Shape s : f.shapes) {
+            if (s.surface.texture != null) want(s.surface.texture);
+            if (s.surface.over != null) want(s.surface.over);
+        }
+    }
+
+    /** Give every part of {@code s} its own, waiting for them. */
+    void give(Shapes s) throws IOException {
+        for (Shapes.Part p : s.parts) {
+            if (p.surface.texture != null) p.pictures = get(p.surface.texture);
+            if (p.surface.over != null) p.over = get(p.surface.over);
+        }
+    }
+
     /** The one called {@code key}, waiting for it. */
     Pictures get(String key) throws IOException {
         try {

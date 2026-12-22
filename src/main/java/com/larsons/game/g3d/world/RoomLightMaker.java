@@ -12,6 +12,7 @@ final class RoomLightMaker {
     private static final float FAR = 80;
 
     private final RoomFile room;
+    private final Sky sky;
     private final Bvh rays;
     private final float[] places;
     private final int[] triangles;
@@ -22,15 +23,19 @@ final class RoomLightMaker {
     private final byte[] made;
     private final Surface[] surfaces;
     private final float[][] colours;
+    /** What lies over a surface in places (mud on the ground), and how much of it does at each corner; null: nothing. */
+    private final float[][] over;
+    private final byte[] share;
 
     private final float[] from = new float[3], step = new float[3];
     private final int[] n = new int[3];
     private float[] grid;
     private boolean[] good;
 
-    RoomLightMaker(RoomFile room, Bvh rays, float[] places, int[] triangles, List<Lamp> lamps, Map<String, float[]> colour,
+    RoomLightMaker(RoomFile room, Sky sky, Bvh rays, float[] places, int[] triangles, List<Lamp> lamps, Map<String, float[]> colour,
                    RoomLight.Care care, byte[] open) {
         this.room = room;
+        this.sky = sky;
         this.rays = rays;
         this.places = places;
         this.triangles = triangles;
@@ -39,6 +44,7 @@ final class RoomLightMaker {
         this.open = open;
         surfaces = room.surfaces.values().toArray(new Surface[0]);
         colours = new float[surfaces.length][];
+        over = new float[surfaces.length][];
         for (int i = 0; i < surfaces.length; i++) {
             Surface s = surfaces[i];
             float[] c = s.texture == null ? s.colour : colour.getOrDefault(s.texture, new float[]{0.2f, 0.2f, 0.2f});
@@ -46,6 +52,15 @@ final class RoomLightMaker {
             // what lies wet is darker, and dust and wear are a little paler: on the whole, as the shader has them in patches
             float wet = s.wet <= 0 ? 0 : s.wet >= 1 ? 1 : Math.max(0, Math.min(1, (0.5f - (0.85f - 0.6f * s.wet)) / 0.3f + 0.5f));
             for (int k = 0; k < 3; k++) colours[i][k] *= (s.texture == null ? 1 : s.tint[k]) * (1 - 0.45f * wet);
+            if (s.ground) {
+                // (its turf and its mud on the whole, as the shader has them)
+                float[] mud = colour.getOrDefault(s.over, c), a = {0.775f, 0.77f, 0.52f}, b = {0.54f, 0.525f, 0.51f};
+                over[i] = new float[3];
+                for (int k = 0; k < 3; k++) {
+                    colours[i][k] *= a[k];
+                    over[i][k] = mud[k] * b[k];
+                }
+            }
         }
         made = new byte[triangles.length / 3];
         int t = 0;
@@ -54,13 +69,23 @@ final class RoomLightMaker {
             while (surfaces[which] != s.surface) which++;
             for (int i = 0; i < s.triangles.length / 3; i++) made[t++] = (byte) which;
         }
+        byte[] on = null;
+        int at = 0;
+        for (RoomFile.Shape s : room.shapes) {
+            if (s.surface.ground) {
+                if (on == null) on = new byte[places.length / 3];
+                for (int i = 0; i < s.corners(); i++) on[at + i] = (byte) Math.round(s.marks[i * 4 + 2] * 255);
+            }
+            at += s.corners();
+        }
+        share = on;
     }
 
     RoomLight make(long mark) {
+        RoomFile.Area area = room.area;
         for (int a = 0; a < 3; a++) {
-            // the grid need not reach what lies far below or above where anyone can be, but the room has no such parts yet
-            float lo = rays.min[a] + 0.1f, hi = rays.max[a] - 0.1f;
-            n[a] = Math.max(2, Math.round((hi - lo) / care.step()) + 1);
+            float lo = area == null ? rays.min[a] + 0.1f : area.from()[a], hi = area == null ? rays.max[a] - 0.1f : area.to()[a];
+            n[a] = Math.max(2, Math.round((hi - lo) / (area == null ? care.step() : Math.max(area.step(), care.step()))) + 1);
             step[a] = (hi - lo) / (n[a] - 1);
             from[a] = lo;
         }
@@ -70,20 +95,21 @@ final class RoomLightMaker {
         // where every ray ends, kept so that the second bounce needs no new ones: the light it met there, where, facing what
         float[] met = new float[points * count * 3], at = new float[points * count * 6];
         int[] what = new int[points * count];
-        byte[] shade = new byte[points * count];
+        byte[] shade = new byte[points * count], mud = share == null ? null : new byte[points * count];
         double[][] ways = sphere(count);
         AtomicInteger dark = new AtomicInteger();
         IntStream.range(0, points).parallel().forEach(p -> {
             Bvh.Hit h = new Bvh.Hit(), s = new Bvh.Hit();
             float ox = from[0] + p % n[0] * step[0], oy = from[1] + p / n[0] % n[1] * step[1], oz = from[2] + p / (n[0] * n[1]) * step[2];
-            float[] turn = turn(p), light = new float[3];
+            float[] turn = turn(p), light = new float[3], c0 = new float[3];
             int inside = 0;
             for (int i = 0; i < count; i++) {
                 float[] d = way(ways[i], turn);
                 int k = p * count + i;
                 what[k] = -1;
                 if (!rays.hit(ox, oy, oz, d[0], d[1], d[2], FAR, h)) {
-                    for (int c = 0; c < 3; c++) met[k * 3 + c] = room.sky[c];
+                    sky.at(d[0], d[1], d[2], light);
+                    for (int c = 0; c < 3; c++) met[k * 3 + c] = light[c];
                     continue;
                 }
                 if (h.back) inside++;
@@ -97,8 +123,9 @@ final class RoomLightMaker {
                 at[k * 6 + 4] = ny;
                 at[k * 6 + 5] = nz;
                 shade[k] = corner(h, 1);
+                if (mud != null) mud[k] = (byte) Math.round(share(h) * 255);
                 direct(x, y, z, nx, ny, nz, s, light);
-                back(h, y, light);
+                back(h, y, colour(h, c0), light);
                 for (int c = 0; c < 3; c++) met[k * 3 + c] = light[c];
             }
             good[p] = inside * 5 < count;
@@ -109,7 +136,7 @@ final class RoomLightMaker {
             float[] seen = bounce == 1 ? null : first;
             float[] next = new float[points * 12];
             IntStream.range(0, points).parallel().forEach(p -> {
-                float[] turn = turn(p), e = new float[3];
+                float[] turn = turn(p), e = new float[3], own = new float[3];
                 double[] sum = new double[12];
                 Bvh.Hit h = new Bvh.Hit();
                 for (int i = 0; i < count; i++) {
@@ -119,11 +146,11 @@ final class RoomLightMaker {
                         // what that place itself is lit by, one bounce back
                         look(seen, at[k * 6] + at[k * 6 + 3] * 0.3f, at[k * 6 + 1] + at[k * 6 + 4] * 0.3f, at[k * 6 + 2] + at[k * 6 + 5] * 0.3f,
                                 at[k * 6 + 3], at[k * 6 + 4], at[k * 6 + 5], e);
-                        float[] c = colours[made[what[k]]];
+                        colour(what[k], mud == null ? 0 : (mud[k] & 255) / 255f, own);
                         float o = (shade[k] & 255) / 255f;
-                        r += e[0] * c[0] * o;
-                        g += e[1] * c[1] * o;
-                        b += e[2] * c[2] * o;
+                        r += e[0] * own[0] * o;
+                        g += e[1] * own[1] * o;
+                        b += e[2] * own[2] * o;
                     }
                     float[] d = way(ways[i], turn);
                     add(sum, 0, r, d);
@@ -154,6 +181,27 @@ final class RoomLightMaker {
         return (byte) Math.round(v);
     }
 
+    /** How much of a place is what lies over its surface. */
+    private float share(Bvh.Hit h) {
+        if (share == null) return 0;
+        int t = h.triangle * 3;
+        float v = (1 - h.u - h.v) * (share[triangles[t]] & 255) + h.u * (share[triangles[t + 1]] & 255) + h.v * (share[triangles[t + 2]] & 255);
+        // (mud wins where half of it is path, as the shader has it)
+        float k = Math.max(0, Math.min(1, (v / 255 - 0.32f) / 0.30f));
+        return k * k * (3 - 2 * k);
+    }
+
+    private float[] colour(Bvh.Hit h, float[] out) {
+        return colour(h.triangle, share(h), out);
+    }
+
+    /** The colour of a triangle, {@code mud} of it what lies over its surface. */
+    private float[] colour(int triangle, float mud, float[] out) {
+        int m = made[triangle];
+        for (int i = 0; i < 3; i++) out[i] = over[m] == null ? colours[m][i] : colours[m][i] * (1 - mud) + over[m][i] * mud;
+        return out;
+    }
+
     /** What lamps and moon shine onto a place, over pi. */
     private void direct(float x, float y, float z, float nx, float ny, float nz, Bvh.Hit h, float[] out) {
         out[0] = out[1] = out[2] = 0;
@@ -169,12 +217,20 @@ final class RoomLightMaker {
             cos *= l.toward(dx, dy, dz);
             float q = d2 / (l.reach * l.reach), k = Math.max(0, 1 - q * q);
             float v = (float) (l.watts * Lamp.WATTS * cos * k * k / Math.max(d2, 0.01f) / Math.PI);
-            if (v < 1e-5f || rays.blocked(x, y, z, dx, dy, dz, d - 0.02f, h)) continue;
+            if (v < 1e-5f || rays.blocked(x, y, z, dx, dy, dz, d - (l.cone == Lamp.LANTERN ? l.near() : 0.02f), h)) continue;
             out[0] += l.r * v;
             out[1] += l.g * v;
             out[2] += l.b * v;
         }
-        RoomFile.Moon m = room.moon;
+        RoomFile.Moon far = room.moon;
+        if (far != null) {
+            float[] w = far.toward();
+            float cos = nx * w[0] + ny * w[1] + nz * w[2];
+            if (cos > 0 && !rays.blocked(x, y, z, w[0], w[1], w[2], 200, h)) {
+                for (int i = 0; i < 3; i++) out[i] += far.colour()[i] * far.power() * cos / (float) Math.PI;
+            }
+        }
+        RoomFile.Beam m = room.beam;
         if (m == null || m.watts() <= 0) return;
         float[] a = m.from(), b = m.to();
         float dx = a[0] - x, dy = a[1] - y, dz = a[2] - z, d2 = dx * dx + dy * dy + dz * dz, d = (float) Math.sqrt(d2);
@@ -192,10 +248,12 @@ final class RoomLightMaker {
     }
 
     /** {@code light} on what a ray met made what it sends back: times its colour as it has aged there, and its own glow. */
-    private void back(Bvh.Hit h, float y, float[] light) {
-        int m = made[h.triangle];
-        Surface s = surfaces[m];
-        float[] c = colours[m];
+    private void back(Bvh.Hit h, float y, float[] c, float[] light) {
+        Surface s = surfaces[made[h.triangle]];
+        if (s.shine > 0) {
+            for (int i = 0; i < 3; i++) light[i] = c[i] * s.shine;
+            return;
+        }
         float o = (corner(h, 0) & 255) / 255f, t = Math.max(0, Math.min(1, (o - 0.25f) / 0.6f)), dirty = (1 - t * t * (3 - 2 * t)) * s.grime;
         float q = Math.max(0, Math.min(1, (y - 0.45f + 0.35f) / 0.8f)), damp = (1 - q * q * (3 - 2 * q)) * s.low;
         for (int i = 0; i < 3; i++) light[i] = light[i] * c[i] * (1 - 0.78f * dirty) * (1 - 0.65f * damp) + s.glow[i];

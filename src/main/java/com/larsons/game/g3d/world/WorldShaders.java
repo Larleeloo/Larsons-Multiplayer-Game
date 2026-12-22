@@ -37,10 +37,10 @@ final class WorldShaders {
 
     /** The room's depth as the camera has it, to the last bit as {@link #surface} works it out. */
     static Shader seen() {
-        return Glsl.link("world seen", "", CORNERS + Glsl.FRAME + """
+        return Glsl.link("world seen", "", CORNERS + Glsl.FRAME + Glsl.SWAYS + """
                 invariant gl_Position;
                 void main() {
-                    vec4 at = uModel * vec4(aPlace, 1.0);
+                    vec4 at = swayed(uModel * vec4(aPlace, 1.0), aMarks);
                     gl_Position = uViewProj * at;
                 }
                 """, "void main() {}\n");
@@ -68,18 +68,35 @@ final class WorldShaders {
     }
 
     static String defines(Quality q) {
-        return "#define SHADE " + q.shade + "\n#define MIRROR_STEPS " + q.mirror + "\n#define CONTACT " + q.contact
+        return "#define SHADE " + q.shade + "\n#define MIRROR_STEPS " + q.mirror + "\n#define CONTACT " + q.contact + "\n#define CLOSE_STEPS " + q.close
                 + "\n#define FOG_POWER 1.6\n";
     }
 
+    /** Surfaces in their light. */
     static Shader surface(Quality q) {
-        return Glsl.link("world surface", defines(q), CORNERS + Glsl.FRAME + """
+        return surface(q, "world surface", "");
+    }
+
+    /** The ground out of doors, made of two textures. */
+    static Shader ground(Quality q) {
+        return surface(q, "world ground", "#define GROUND\n");
+    }
+
+    /** The marks of shots ({@link Marks}), each laid over the surface it is in. */
+    static Shader marks(Quality q) {
+        StringBuilder size = new StringBuilder();
+        for (float s : Marks.SIZE) size.append(size.isEmpty() ? "" : ", ").append(s);
+        return surface(q, "world marks", "#define MARK\n#define MARK_SIZES " + size + "\n");
+    }
+
+    private static Shader surface(Quality q, String name, String what) {
+        return Glsl.link(name, defines(q) + what, CORNERS + Glsl.FRAME + Glsl.SWAYS + """
                 out vec3 vAt, vWay, vOwn, vOwnWay;
                 out vec2 vUv;
                 out vec4 vMarks, vOpen;
                 invariant gl_Position;
                 void main() {
-                    vec4 at = uModel * vec4(aPlace, 1.0);
+                    vec4 at = swayed(uModel * vec4(aPlace, 1.0), aMarks);
                     vAt = at.xyz;
                     vWay = mat3(uModel) * aWay.xyz;
                     vOwn = aPlace;
@@ -87,15 +104,20 @@ final class WorldShaders {
                     vUv = aUv;
                     vMarks = aMarks;
                     vOpen = aOpen;
+                #ifdef MARK
+                    // a little nearer than the wall it is in, though it is seen in the same place
+                    at.xyz += (uEye.xyz - at.xyz) * (0.0015 + 1.5 * uShadowMap.y) + aWay.xyz * 0.0008;
+                #endif
                     gl_Position = uViewProj * at;
                 }
-                """, Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + Glsl.FOG + Glsl.SHINE + Glsl.NOISE_FN + Glsl.SURFACE + """
+                """, Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + Glsl.FOG + Glsl.SHINE + Glsl.NOISE_FN + Sky.GLSL + Glsl.SURFACE + """
                 in vec3 vAt, vWay, vOwn, vOwnWay;
                 in vec2 vUv;
                 in vec4 vMarks, vOpen;
                 uniform sampler2D uContact, uLast, uDepth;
+                uniform float uSways, uOff;    // (uOff: how far off itself what is drawn may lie, for it is a simpler copy)
                 layout(location = 0) out vec4 oLight;
-                """ + (q.mirror > 0 ? Glsl.MIRRORS : "") + """
+                """ + (q.close > 0 ? Glsl.CLOSE : "") + (q.mirror > 0 ? Glsl.MIRRORS : "") + """
 
                 void main() {
                     if (uStrip.x > 0.0 && torn(vUv, vMarks)) discard;
@@ -104,17 +126,28 @@ final class WorldShaders {
                     V /= far;
                     float side = gl_FrontFacing ? 1.0 : -1.0;
                     vec3 way = normalize(vWay) * side;
-                    Made m = surface(vOwn, normalize(vOwnWay), vAt, way, vUv, vMarks, vOpen.x);
+                #ifdef MARK
+                    vec2 lies = vMarks.zw;
+                    own = sq(vOpen.rgb);
+                #else
+                    vec2 lies = vOpen.xy;
+                #endif
+                    Made m = surface(vOwn, normalize(vOwnWay), vAt, way, vUv, vMarks, lies.x);
+                #ifdef MARK
+                    if (covers < 0.004) discard;
+                #endif
                     vec3 N = m.way;
                     // where the bumps are finer than a pixel their shine spreads instead of glittering (Tokuyoshi and Kaplanyan)
                     vec3 nx = dFdx(N), ny = dFdy(N);
-                    float bumps = m.bumps + min(dot(nx, nx) + dot(ny, ny), 0.36) * 0.5, a2 = max(sq(m.rough * m.rough), 1e-6);
-                    float blurred = sqrt(sqrt(min(a2 + bumps, 1.0)));       // how rough it is, bumps and all
+                    float bumps = m.bumps + min((dot(nx, nx) + dot(ny, ny)) * 0.32, 0.18);
                     vec2 screen = gl_FragCoord.xy * uScreen.zw;
-                    float z = metres(gl_FragCoord.z);
-                    float NoV = clamp(dot(N, V), 0.02, 1.0);
-                    vec3 body = m.colour * (1.0 - m.metal) / PI, f0 = mix(vec3(0.04), m.colour, m.metal);
-                    float open = vOpen.y;
+                    float z = metres(gl_FragCoord.z), lift = 0.01 + uOff;        // (how far off itself it asks for its shadows)
+                    // (what is all bumps faces every way at once, and so its lamp less than a smooth thing would)
+                    float turned = 1.0 / (1.0 + 0.5 * m.bumps);
+                    vec3 f0 = mix(vec3(0.04), m.colour, m.metal);
+                    Face f = face(N, way, V, m.colour * ((1.0 - m.metal) * turned / PI), f0, m.rough, bumps);
+                    float NoV = f.NoV, blurred = sqrt(sqrt(min(f.a2 + bumps, 1.0)));       // (how rough it is, bumps and all)
+                    float open = lies.y;
                 #if CONTACT > 0
                     open = min(open, texture(uContact, screen).r);
                 #endif
@@ -137,13 +170,13 @@ final class WorldShaders {
                         vec4 c = texelFetch(uLamps, l + 1);
                         vec4 b = texelFetch(uLamps, l + 3);
                         if (b.w != 0.0) {
-                            float s = lampShade(b, vAt + way * (0.01 + 0.6 * d / abs(b.w)) - p.xyz, way, p.w, aim);
+                            float s = lampShade(b, vAt + way * (lift + 0.6 * d / abs(b.w)) - p.xyz, way, p.w, aim);
                             vec4 e = texelFetch(uLamps, l + 4);
-                            if (e.w != 0.0 && s > 0.0) s = min(s, lampShade(e, vAt + way * (0.01 + 0.6 * d / abs(e.w)) - p.xyz, way, p.w, aim));
+                            if (e.w != 0.0 && s > 0.0) s = min(s, lampShade(e, vAt + way * (lift + 0.6 * d / abs(e.w)) - p.xyz, way, p.w, aim));
                             on *= s;
                             if (on <= 0.0) continue;
                         }
-                        light += lit(L, N, V, NoV, body, f0, a2, bumps, c.w / d, over) * c.rgb * (fade(d2, p.w) * on);
+                        light += lit(f, L, c.w / d, over) * c.rgb * (fade(d2, p.w) * on);
                     }
                     if (uMoonWay.w > 0.0) {
                         vec3 L = uMoonWay.xyz;
@@ -156,17 +189,27 @@ final class WorldShaders {
                         }
                         float over = dot(way, L);
                         if (k > 0.0 && over > 0.0) {
-                            float on = moonShade(vAt + way * 0.03, gl_FragCoord.xy);
-                            if (on > 0.0) light += lit(L, N, V, NoV, body, f0, a2, bumps, 0.01, over) * uMoonColour.rgb * (k * on);
+                            float on = moonShade(vAt + way * (lift + (uMoonWay.w > 1.5 ? 0.02 : uMoonCone.w)), way, gl_FragCoord.xy);
+                #if CLOSE_STEPS > 0
+                            if (on > 0.0 && z < 30.0 && uSways == 0.0) on *= mix(close(vAt, way, L, z, 0.12 + 0.02 * z), 1.0, smoothstep(20.0, 30.0, z));
+                #endif
+                            if (on > 0.0) light += lit(f, L, 0.01, over) * uMoonColour.rgb * (k * on);
                         }
                     }
                     // the soft light of everything round about, and its mirror image
                     vec3 ask = vAt + way * uProbeFrom.w;
-                    light += softLight(ask, N) * m.colour * ((1.0 - m.metal) * open);
-                    vec3 R = reflect(-V, N);
-                    R = normalize(R - way * min(dot(R, way) - 0.02, 0.0) * 1.05);
+                    light += softLight(ask, N * turned) * m.colour * ((1.0 - m.metal) * open);
+                    vec3 R = reflect(-V, f.S);
                     float shut = clamp(pow(NoV + open, exp2(-16.0 * blurred - 1.0)) - 1.0 + open, 0.0, 1.0);
+                #if MIRROR_STEPS > 0
+                    // (what still water mirrors is looked for one by one, and need not be guessed at)
+                    shut = mix(1.0, shut, smoothstep(0.1, 0.35, blurred));
+                #endif
                     vec3 shown = mirrored(f0, m.rough, NoV), seen = softLight(ask, R) * shut;
+                    if (uSky.w > 0.0 && R.y > 0.0 && blurred < 0.35) {
+                        // still water has the sky itself in it
+                        seen = mix(sky(R, 0.001 + blurred * blurred, false) * shut, seen, smoothstep(0.2, 0.35, blurred));
+                    }
                 #if MIRROR_STEPS > 0
                     float sharp = 1.0 - smoothstep(0.35, 0.6, blurred);
                     if (sharp > 0.0 && uFogMore.y > 0.5) {
@@ -177,6 +220,10 @@ final class WorldShaders {
                     light += seen * shown;
 
                     vec4 fog = fogTo(screen, z);
+                #ifdef MARK
+                    oLight = vec4((light * fog.a + fog.rgb) * covers, covers);
+                    return;
+                #endif
                     if (uStrip.w > 1.5) {
                         // glass: only what it mirrors, and it hides as much of what is behind it
                         float hides = clamp(0.06 + 0.94 * pow(1.0 - NoV, 5.0), 0.0, 1.0);
@@ -184,6 +231,57 @@ final class WorldShaders {
                         return;
                     }
                     oLight = vec4(light * fog.a + fog.rgb, 1.0);
+                }
+                """);
+    }
+
+    /** Where nothing stands: the sky, and all the fog before it. */
+    static Shader sky(Quality q) {
+        return Glsl.link("world sky", defines(q), """
+                void main() {
+                    vec2 c = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+                    gl_Position = vec4(c * 2.0 - 1.0, 1.0, 1.0);
+                }
+                """, Glsl.FRAME + "uniform sampler3D uNoise;\n" + Glsl.FOG + Sky.GLSL + """
+                layout(location = 0) out vec4 oLight;
+                void main() {
+                    vec2 screen = gl_FragCoord.xy * uScreen.zw;
+                    vec4 far = uInvViewProj * vec4(screen * 2.0 - 1.0, 1.0, 1.0);
+                    vec3 d = far.xyz / far.w - uEye.xyz;
+                    // (how wide a pixel looks: between two rays side by side)
+                    vec3 a = normalize(d);
+                    float pixel = max(length(dFdx(a)), length(dFdy(a)));
+                    vec4 fog = fogTo(screen, 700.0);
+                    oLight = vec4(sky(a, pixel, true) * fog.a + fog.rgb, 1.0);
+                }
+                """);
+    }
+
+    /** A ghost: seen mostly at its edges, fading out toward its hem, wisps rising in it. Laid over what is behind it. */
+    static Shader ghost(Quality q) {
+        return Glsl.link("world ghost", defines(q), CORNERS + Glsl.FRAME + """
+                out vec3 vAt, vWay, vOwn;
+                void main() {
+                    vec4 at = uModel * vec4(aPlace, 1.0);
+                    vAt = at.xyz;
+                    vWay = mat3(uModel) * aWay.xyz;
+                    vOwn = aPlace;
+                    gl_Position = uViewProj * at;
+                }
+                """, Glsl.FRAME + Glsl.FOG + """
+                in vec3 vAt, vWay, vOwn;
+                uniform sampler3D uNoise;
+                uniform vec3 uTint;
+                uniform vec4 uGlow;         // x: how strong
+                layout(location = 0) out vec4 oLight;
+                void main() {
+                    float edge = 1.0 - pow(clamp(abs(dot(normalize(vWay), normalize(uEye.xyz - vAt))), 0.0, 1.0), 0.84);
+                    vec3 p = vec3(vOwn.x * 5.0, vOwn.y * 1.3 - uEye.w * 0.35, vOwn.z * 5.0) / 16.0;
+                    float wisps = texture(uNoise, p + (texture(uNoise, p.yzx * 1.3).r - 0.5) * 0.12).r;
+                    float k = clamp((0.80 * pow(edge, 1.9) + 0.06) * smoothstep(0.15, 1.25, vOwn.y) * mix(0.45, 1.25, smoothstep(0.25, 0.65, wisps)), 0.0, 1.0);
+                    vec4 fog = fogTo(gl_FragCoord.xy * uScreen.zw, metres(gl_FragCoord.z));
+                    vec3 light = mix(uTint, vec3(0.85, 0.96, 1.0), edge * edge * edge) * uGlow.x;
+                    oLight = vec4((light * fog.a + fog.rgb) * k, k);
                 }
                 """);
     }

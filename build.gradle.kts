@@ -40,11 +40,14 @@ dependencies {
     implementation("org.lwjgl:lwjgl-tinyfd")
     // Decoding the 3D models' textures (PNG and JPEG inside .glb files) quickly, off the render thread.
     implementation("org.lwjgl:lwjgl-stb")
+    // Simpler copies of the looter-shooter's rooms and monsters for when they are far away.
+    implementation("org.lwjgl:lwjgl-meshoptimizer")
     runtimeOnly("org.lwjgl:lwjgl::$lwjglNatives")
     runtimeOnly("org.lwjgl:lwjgl-opengl::$lwjglNatives")
     runtimeOnly("org.lwjgl:lwjgl-glfw::$lwjglNatives")
     runtimeOnly("org.lwjgl:lwjgl-tinyfd::$lwjglNatives")
     runtimeOnly("org.lwjgl:lwjgl-stb::$lwjglNatives")
+    runtimeOnly("org.lwjgl:lwjgl-meshoptimizer::$lwjglNatives")
 
     testImplementation(platform("org.junit:junit-bom:5.10.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -205,7 +208,7 @@ tasks.jar {
 val shareNatives: Configuration by configurations.creating
 dependencies {
     for (os in listOf("windows", "windows-arm64", "macos", "macos-arm64", "linux", "linux-arm64")) {
-        for (module in listOf("lwjgl", "lwjgl-opengl", "lwjgl-glfw", "lwjgl-tinyfd", "lwjgl-stb")) {
+        for (module in listOf("lwjgl", "lwjgl-opengl", "lwjgl-glfw", "lwjgl-tinyfd", "lwjgl-stb", "lwjgl-meshoptimizer")) {
             shareNatives("org.lwjgl:$module:$lwjglVersion:natives-$os")
         }
     }

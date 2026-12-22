@@ -20,7 +20,6 @@ final class Shadows implements AutoCloseable {
         void draw(float[] matrix, float[] at, float reach);
     }
 
-    static final float NEAR = 0.04f;
     /** Which way is right, up and ahead in each of a lamp's six tiles ({@link Glsl#LIGHT} reads them the same way). */
     private static final float[][] FACES = {
             {0, 0, -1, 0, 1, 0, 1, 0, 0}, {0, 0, 1, 0, 1, 0, -1, 0, 0}, {1, 0, 0, 0, 0, -1, 0, 1, 0},
@@ -163,7 +162,7 @@ final class Shadows implements AutoCloseable {
         }
         for (int f = 0; f < 6; f++) {
             tile(x0 + f % 3 * n, y0 + f / 3 * n, n, n);
-            casters.draw(face(f, x, y, z, reach, n), at, reach);
+            casters.draw(face(f, x, y, z, l.near(), reach, n), at, reach);
         }
     }
 
@@ -182,17 +181,17 @@ final class Shadows implements AutoCloseable {
         ry /= d;
         rz /= d;
         float[] a = {rx, ry, rz, ry * l.wayZ - rz * l.wayY, rz * l.wayX - rx * l.wayZ, rx * l.wayY - ry * l.wayX, l.wayX, l.wayY, l.wayZ};
-        return face(a, l.spread(), l.x, l.y, l.z, l.reach, texels);
+        return face(a, l.spread(), l.x, l.y, l.z, l.near(), l.reach, texels);
     }
 
     /** What face {@code f} of a lamp sees: a little more than its sixth of the world, for a soft edge to read. */
-    static float[] face(int f, float x, float y, float z, float reach, int texels) {
-        return face(FACES[f], 1, x, y, z, reach, texels);
+    static float[] face(int f, float x, float y, float z, float near, float reach, int texels) {
+        return face(FACES[f], 1, x, y, z, near, reach, texels);
     }
 
-    private static float[] face(float[] a, float spread, float x, float y, float z, float reach, int texels) {
+    private static float[] face(float[] a, float spread, float x, float y, float z, float near, float reach, int texels) {
         float[] m = new float[16];
-        float k = 1 / (spread * (1 + 6f / texels)), p = (reach + NEAR) / (reach - NEAR), q = -2 * reach * NEAR / (reach - NEAR);
+        float k = 1 / (spread * (1 + 6f / texels)), p = (reach + near) / (reach - near), q = -2 * reach * near / (reach - near);
         for (int c = 0; c < 3; c++) {
             m[c * 4] = a[c] * k;
             m[c * 4 + 1] = a[3 + c] * k;

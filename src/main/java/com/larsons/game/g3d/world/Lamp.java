@@ -9,8 +9,11 @@ public final class Lamp {
 
     /** Blender's watts to the shader's units: a lamp's power spread over a sphere. */
     static final float WATTS = (float) (1 / (4 * Math.PI));
-    /** Light fainter than this (in the shader's units) is not worth drawing: it sets how far a lamp reaches. */
-    private static final float FAINT = 0.012f;
+    /**
+     * Light fainter than this (in the shader's units) is not worth drawing: it sets how far a lamp reaches. A room where
+     * the eye is used to the dark, or that has much wet in it for lamps to shine on from afar, may say less.
+     */
+    static final float FAINT = 0.012f;
 
     public float x, y, z;
     /** Its colour, and its power in watts. */
@@ -25,10 +28,11 @@ public final class Lamp {
     public float size = 0.05f;
     /**
      * Which way it shines (unit length), and how: {@link #ALL_ROUND}, {@link #AHEAD} (most straight ahead, none to the
-     * side, as a window does), or only inside a cone (the cosine of half its width).
+     * side, as a window does), {@link #LANTERN} (round about, but its foot and its roof keep its light from what is under
+     * and over it), or only inside a cone (the cosine of half its width).
      */
     public float wayX, wayY = -1, wayZ, cone = ALL_ROUND;
-    public static final float ALL_ROUND = -3, AHEAD = -2;
+    public static final float ALL_ROUND = -3, AHEAD = -2, LANTERN = -4;
     /** Its place in the shadow map ({@link Shadows}), and that of what moves in its light; less than 0: none. */
     int tile = NOT_YET, moving = -1;
     /** No place yet ({@link WorldRenderer} finds it one, and draws what stands still into it). */
@@ -44,7 +48,13 @@ public final class Lamp {
         g = colour[1];
         b = colour[2];
         this.watts = (float) watts;
-        reach = reach();
+        return faint(FAINT);
+    }
+
+    /** Let it reach as far as its light is stronger than {@code least}. */
+    Lamp faint(float least) {
+        float most = Math.max(r, Math.max(g, b)) * watts * WATTS;
+        reach = (float) Math.max(0.5, Math.min(90, Math.sqrt(most / least)));
         return this;
     }
 
@@ -61,6 +71,10 @@ public final class Lamp {
     /** How much of its light goes a way: to what sees it along (dx, dy, dz) ({@code aimed} in {@link Glsl#LIGHT}). */
     float toward(float dx, float dy, float dz) {
         if (cone == ALL_ROUND) return 1;
+        if (cone == LANTERN) {
+            float t = Math.max(0, Math.min(1, (Math.abs(dy) - 0.55f) / 0.35f));
+            return 1 - t * t * (3 - 2 * t);
+        }
         float c = -(dx * wayX + dy * wayY + dz * wayZ);
         if (cone == AHEAD) return Math.max(0, c);
         float t = Math.max(0, Math.min(1, (c - cone) / ((1 - cone) * 0.5f)));
@@ -69,17 +83,17 @@ public final class Lamp {
 
     /** Whether it shines one way only. */
     boolean aimed() {
-        return cone != ALL_ROUND;
+        return cone > ALL_ROUND;
+    }
+
+    /** What is nearer to it than this throws no shadow: a lantern's own bars would, far too sharp. */
+    float near() {
+        return cone == LANTERN ? 0.16f : 0.04f;
     }
 
     /** Half the width of what an aimed lamp lights, a metre off ({@code lampShade} in {@link Glsl#LIGHT} has the same). */
     float spread() {
         return cone == AHEAD ? 2 : (float) Math.min(2, Math.sqrt(1 - cone * cone) / Math.max(cone, 0.01) * 1.06);
-    }
-
-    private float reach() {
-        float most = Math.max(r, Math.max(g, b)) * watts * WATTS;
-        return (float) Math.max(0.5, Math.min(40, Math.sqrt(most / FAINT)));
     }
 
     /** Burn for the moment {@code t}: a flame's few waves on top of each other, each lamp ({@code i}) out of step. */

@@ -30,16 +30,21 @@ import static org.lwjgl.opengl.GL33C.*;
 public final class WorldRenderer implements AutoCloseable {
 
     static final float NEAR = 0.05f;
+    /** How far the camera sees under a roof and out of doors, and how far off a lamp's cells are still told apart. */
+    private static final float FAR = 120, FAR_OUT = 1000;
     /** For how many lamps the room's shadows are drawn in one frame, once a room is on: a gun dropped lights up at once. */
     private static final int A_FRAME = 2;
 
     public final Quality quality;
-    private final Shader depth, seen, torn, surface, resolve, shrink, grow, finish;
+    private final Shader depth, seen, torn, surface, ground, marked, sky, ghost, resolve, shrink, grow, finish;
     private final Frame frame = new Frame();
     private final Lamps lamps = new Lamps();
     private final Shadows shadows;
     private final Fog fog;
     private final Flames flames;
+    private final Particles particles;
+    private final Rain drops;
+    private final Marks marks;
     private final Cards cards;
     private final Contact contact;
     private final Timers timers = new Timers();
@@ -52,6 +57,8 @@ public final class WorldRenderer implements AutoCloseable {
     private int now;                        // which of the two light pictures is this frame's
     private long frames;                    // since the last cut
     private Scene scene;
+    /** How hard it rains: as the room says, unless told otherwise. */
+    public float rain;
     private final List<Lamp> lit = new ArrayList<>();
     private final Set<Lamp> placed = new HashSet<>();
     private final List<Integer> moving = new ArrayList<>();       // blocks for the lamps things move in
@@ -59,6 +66,12 @@ public final class WorldRenderer implements AutoCloseable {
     private float[] moonMatrix;             // what the moon sees, and the tile things that move in it are drawn into
     private int[] moonMoves;
     private int moonTile;
+    private float[] moonWay;                // toward the moon over a room without a roof (null: it shines through a hole)
+    /** How far round the player what moves has shadows in that moon's light, metres. */
+    private static final float MOON_MOVES = 13;
+    private float[] above;                  // from the world to its picture from straight above (null: it has a roof)
+    private final float[] aboveBox = new float[4], aboveTop = new float[2];
+    private boolean overhead;               // that is what is being drawn: grass is not in the rain's way
     private int drawn;                      // triangles this frame
 
     public WorldRenderer(Quality q) {
@@ -67,6 +80,10 @@ public final class WorldRenderer implements AutoCloseable {
         seen = WorldShaders.seen();
         torn = WorldShaders.seenTorn();
         surface = WorldShaders.surface(q);
+        ground = WorldShaders.ground(q);
+        marked = WorldShaders.marks(q);
+        sky = WorldShaders.sky(q);
+        ghost = WorldShaders.ghost(q);
         resolve = q.samples > 1 ? WorldShaders.resolve(Math.min(q.samples, glGetInteger(GL_MAX_COLOR_TEXTURE_SAMPLES))) : null;
         shrink = WorldShaders.shrink();
         grow = WorldShaders.grow();
@@ -79,6 +96,9 @@ public final class WorldRenderer implements AutoCloseable {
         shadows = new Shadows(Math.min(q.shadowMap, glGetInteger(GL_MAX_TEXTURE_SIZE)));
         fog = new Fog(q);
         flames = new Flames();
+        particles = new Particles(q);
+        drops = new Rain(q);
+        marks = new Marks();
         cards = new Cards();
         contact = q.contact > 0 ? new Contact(q) : null;
         noise = Noise.texture();
@@ -100,6 +120,7 @@ public final class WorldRenderer implements AutoCloseable {
     public void enter(Scene s) {
         scene = s;
         Room r = s.room;
+        rain = r.file.rain;
         shadows.clear();
         moving.clear();
         placed.clear();
@@ -112,6 +133,7 @@ public final class WorldRenderer implements AutoCloseable {
         depth.use();
         depth.setMatrix("uModel", still);
         moon(r);
+        above(r);
         for (int i = 0; i < quality.moving; i++) {
             int b = shadows.lamp(quality.lampShadow);
             if (b >= 0) moving.add(b);
@@ -122,8 +144,23 @@ public final class WorldRenderer implements AutoCloseable {
         shadows.end();
         glUseProgram(0);
         flames.set(r.file.flames);
+        particles.set(r.file.flames, r.file.beam);
+        marks.clear();
         cards.set(r.folder, r.file.cards);
         cut();
+    }
+
+    /**
+     * A shot meets the room: from (x, y, z) along the unit vector (dx, dy, dz), {@code time} as {@link #draw} counts it. It
+     * leaves its mark there and sparks and chips fly; {@code h} is told where. False: it met nothing within {@code reach} metres.
+     */
+    public boolean shot(double x, double y, double z, double dx, double dy, double dz, float reach, Bvh.Hit h, double time) {
+        Room r = scene == null ? null : scene.room;
+        if (r == null || !r.rays.hit((float) x, (float) y, (float) z, (float) dx, (float) dy, (float) dz, reach, h)) return false;
+        float side = h.back ? -1 : 1;
+        float[] at = {(float) (x + dx * h.t), (float) (y + dy * h.t), (float) (z + dz * h.t)}, way = {h.nx * side, h.ny * side, h.nz * side};
+        if (marks.add(r, h, at, way)) particles.shot(at, way, time);
+        return true;
     }
 
     /** What was seen a frame ago says nothing of what is seen now: the camera has jumped. */
@@ -142,14 +179,22 @@ public final class WorldRenderer implements AutoCloseable {
         if (l.tile >= 0) shadows.draw(l.tile, l, this::casters);
     }
 
-    /** The room's moonlight: a lamp far above that shines through a hole, or out of the whole sky. */
+    /** The room's moonlight: a lamp far above that shines through a hole, or the moon over it all. */
     private void moon(Room r) {
         frame.moonWay[3] = 0;
         frame.movesBox[2] = 0;
         beam = 0;
         moonMatrix = null;
-        RoomFile.Moon m = r.file.moon;
-        if (m == null) return;
+        moonWay = null;
+        moonMoves = null;
+        if (r.file.beam != null) beam(r.file.beam, r.file.fog.beam());
+        else if (r.file.moon != null) moonOver(r);
+        if (moonMatrix == null || quality.moving == 0) return;
+        moonTile = moonWay == null ? Math.min(quality.moonShadow, 1024) / 2 : quality.moonShadow / 2;
+        moonMoves = shadows.take(moonTile, moonTile);
+    }
+
+    private void beam(RoomFile.Beam m, float strength) {
         float[] a = m.from(), b = m.to();
         double dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         double half = Math.toRadians(m.cone()) / 2;
@@ -166,16 +211,107 @@ public final class WorldRenderer implements AutoCloseable {
         Frame.set(frame.moonColour, m.colour()[0] * k, m.colour()[1] * k, m.colour()[2] * k, Math.min(24, soft / texel));
         Frame.set(frame.moonCone, dx / d, dy / d, dz / d, Math.cos(half));
         // (the kit says how bright the beam is where it is seen, about four fifths of the way down)
-        beam = (float) (r.file.fog.beam() * 0.45 * d * d / k);
+        beam = (float) (strength * 0.45 * d * d / k);
         System.arraycopy(shadows.map(moonMatrix, at[0], at[1], n, n), 0, frame.moonMap, 0, 16);
-        box(frame.moonBox, at, n);
-        moonTile = n / 2;
-        moonMoves = quality.moving > 0 ? shadows.take(moonTile, moonTile) : null;
+        box(frame.moonBox, at, n, n);
     }
 
-    private void box(float[] out, int[] at, int n) {
+    /** The moon over a room without a roof: the part of it people are in is drawn as the moon sees it, once. */
+    private void moonOver(Room r) {
+        RoomFile.Moon m = r.file.moon;
+        float[] w = moonWay = m.toward(), lo = r.file.area == null ? r.shapes.lo : r.file.area.from(), hi = r.file.area == null ? r.shapes.hi : r.file.area.to();
+        // turned about the way it shines so that as little of its picture as may be is wasted
+        float[] best = null;
+        double least = Double.MAX_VALUE;
+        for (int turn = 0; turn < 90; turn++) {
+            float[] a = across(w, Math.toRadians(turn)), e = extent(a, lo, hi);
+            double size = Math.max(e[1] - e[0], e[3] - e[2]);
+            if (size < least) {
+                least = size;
+                best = a;
+            }
+        }
+        float[] e = extent(best, lo, hi), all = extent(best, r.shapes.lo, r.shapes.hi);
+        int n = quality.moonShadow;
+        int[] at = shadows.take(n, n);
+        double half = Math.max(e[1] - e[0], e[3] - e[2]) / 2 * 1.01;
+        // (what stands outside but in between throws its shadow in as well)
+        moonMatrix = flat(best, (e[0] + e[1]) / 2, (e[2] + e[3]) / 2, half, all[4], Math.min(all[5], e[5] + 150));
+        shadows.tile(at[0], at[1], n, n);
+        casters(moonMatrix, new float[]{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}, 1e6f);
+        double texel = 2 * half / n;
+        Frame.set(frame.moonWay, w[0], w[1], w[2], 1);
+        float[] c = m.colour();
+        // as soft as it would be behind something three metres off
+        Frame.set(frame.moonColour, c[0] * m.power(), c[1] * m.power(), c[2] * m.power(), Math.max(1.5, Math.min(24, 3 * m.wide() / texel * 0.5)));
+        Frame.set(frame.moonCone, -w[0], -w[1], -w[2], texel);
+        System.arraycopy(shadows.map(moonMatrix, at[0], at[1], n, n), 0, frame.moonMap, 0, 16);
+        box(frame.moonBox, at, n, n);
+    }
+
+    /** The room from straight above, for the rain: where it comes down, and what it meets there. */
+    private void above(Room r) {
+        above = null;
+        if (r.file.moon == null) return;
+        float[] lo = r.file.area == null ? r.shapes.lo : r.file.area.from(), hi = r.file.area == null ? r.shapes.hi : r.file.area.to();
+        int n = quality.moonShadow / 2;
+        int[] at = shadows.take(n, n);
+        if (at == null) return;
+        float[] matrix = flat(across(new float[]{0, 1, 0}, 0), (lo[0] + hi[0]) / 2, -(lo[2] + hi[2]) / 2, Math.max(hi[0] - lo[0], hi[2] - lo[2]) / 2 * 1.01,
+                r.shapes.lo[1] - 1, r.shapes.hi[1] + 1);
+        shadows.tile(at[0], at[1], n, n);
+        overhead = true;
+        casters(matrix, new float[]{(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2}, 1e6f);
+        overhead = false;
+        above = shadows.map(matrix, at[0], at[1], n, n);
+        box(aboveBox, at, n, n);
+        aboveTop[0] = hi[1];
+        aboveTop[1] = lo[1];
+    }
+
+    /** Three ways at right angles: two across the way {@code to}, turned by so much about it, and that way itself. */
+    private static float[] across(float[] to, double turn) {
+        double x = to[0], y = to[1], z = to[2], c = Math.cos(turn), s = Math.sin(turn);
+        double rx = Math.abs(y) > 0.99 ? 1 : z, rz = Math.abs(y) > 0.99 ? 0 : -x, l = Math.sqrt(rx * rx + rz * rz);
+        rx /= l;
+        rz /= l;
+        double ux = y * rz, uy = z * rx - x * rz, uz = -y * rx;
+        return new float[]{(float) (c * rx + s * ux), (float) (s * uy), (float) (c * rz + s * uz), (float) (c * ux - s * rx), (float) (c * uy),
+                (float) (c * uz - s * rz), (float) x, (float) y, (float) z};
+    }
+
+    /** How far a box reaches along each of three ways: least and most. */
+    private static float[] extent(float[] ways, float[] lo, float[] hi) {
+        float[] out = new float[6];
+        for (int a = 0; a < 3; a++) {
+            for (int k = 0; k < 3; k++) {
+                float w = ways[a * 3 + k];
+                out[a * 2] += w * (w > 0 ? lo[k] : hi[k]);
+                out[a * 2 + 1] += w * (w > 0 ? hi[k] : lo[k]);
+            }
+        }
+        return out;
+    }
+
+    /** What is seen from far off along the third of {@code ways}: {@code half} metres to each side of (x, y), from {@code low} up to {@code high}. */
+    private static float[] flat(float[] ways, double x, double y, double half, double low, double high) {
+        float[] m = new float[16];
+        double k = 1 / half, d = 2 / (high - low);
+        for (int c = 0; c < 3; c++) {
+            m[c * 4] = (float) (ways[c] * k);
+            m[c * 4 + 1] = (float) (ways[3 + c] * k);
+            m[c * 4 + 2] = (float) (-ways[6 + c] * d);
+        }
+        m[12] = (float) (-x * k);
+        m[13] = (float) (-y * k);
+        m[14] = (float) ((high + low) / (high - low));
+        m[15] = 1;
+        return m;
+    }
+
+    private void box(float[] out, int[] at, int w, int h) {
         float s = 1f / shadows.size;
-        Frame.set(out, (at[0] + 1) * s, (at[1] + 1) * s, (at[0] + n - 1) * s, (at[1] + n - 1) * s);
+        Frame.set(out, (at[0] + 1) * s, (at[1] + 1) * s, (at[0] + w - 1) * s, (at[1] + h - 1) * s);
     }
 
     /** Everything of the room near {@code at} that {@code matrix} sees, as distances. */
@@ -186,8 +322,8 @@ public final class WorldRenderer implements AutoCloseable {
         float[] planes = planes(matrix);
         begin();
         for (Shapes.Part p : s.parts) {
-            if (p.surface.clear()) continue;
-            for (Shapes.Chunk c : p.chunks) if (near(c, at, reach) && sees(planes, c)) add(c);
+            if (p.surface.clear() || overhead && p.surface.sways) continue;
+            for (Shapes.Chunk c : p.chunks) if (near(c, at, reach) && sees(planes, c)) add(c, 0);
         }
         flush();
     }
@@ -202,7 +338,10 @@ public final class WorldRenderer implements AutoCloseable {
             float dx = m[0] - at[0], dy = m[1] - at[1], dz = m[2] - at[2], far = reach + t.prop.reach;
             if (dx * dx + dy * dy + dz * dz > far * far || !sees(planes, m, t.prop.reach)) continue;
             depth.setMatrix("uModel", t.matrix);
-            solid(t.prop.shapes, null);
+            glBindVertexArray(t.prop.shapes.vao);
+            begin();
+            for (Shapes.Part p : t.prop.shapes.parts) if (!p.surface.clear()) for (Shapes.Chunk c : p.chunks) add(c, c.level(0.01f));
+            flush();
         }
         depth.setMatrix("uModel", still);
     }
@@ -210,12 +349,57 @@ public final class WorldRenderer implements AutoCloseable {
     // ------------------------------------------------------------------------------------------------ what is seen
 
     private static boolean near(Shapes.Chunk c, float[] at, float reach) {
+        return off(c, at) < reach * reach;
+    }
+
+    /** How far {@code at} is from what {@code c} is in, squared. */
+    private static float off(Shapes.Chunk c, float[] at) {
         float d = 0;
         for (int i = 0; i < 3; i++) {
             float o = Math.max(0, Math.max(c.lo()[i] - at[i], at[i] - c.hi()[i]));
             d += o * o;
         }
-        return d < reach * reach;
+        return d;
+    }
+
+    /** What the camera sees this frame: its planes, where it is, and how far off a shape may be a metre away without its showing. */
+    private float[] planes;
+    private final float[] eye = new float[3];
+    private float shows;
+
+    /** What {@link #inSight} found, by which copy of it is to be drawn. */
+    private final List<List<Shapes.Chunk>> levels = new ArrayList<>();
+
+    /**
+     * Find every chunk of {@code p} that is in sight, each as simple as it may be from here; {@code thing}: whose it is
+     * (null: the room's). False: there is none.
+     */
+    private boolean inSight(Shapes.Part p, Thing thing) {
+        while (levels.size() < Simpler.MOST) levels.add(new ArrayList<>());
+        for (List<Shapes.Chunk> l : levels) l.clear();
+        float most = 0;
+        if (thing != null) {
+            float[] m = new float[3];
+            thing.middle(m);
+            float dx = m[0] - eye[0], dy = m[1] - eye[1], dz = m[2] - eye[2];
+            most = Math.max(0, (float) Math.sqrt(dx * dx + dy * dy + dz * dz) - thing.prop.reach) * shows;
+        }
+        boolean any = false;
+        for (Shapes.Chunk c : p.chunks) {
+            if (thing == null) {
+                if (!sees(planes, c)) continue;
+                most = (float) Math.sqrt(off(c, eye)) * shows;
+            }
+            levels.get(c.level(most)).add(c);
+            any = true;
+        }
+        return any;
+    }
+
+    /** Draw all of {@code p} that is in sight with the rest. */
+    private void addSeen(Shapes.Part p, Thing thing) {
+        if (!inSight(p, thing)) return;
+        for (int i = 0; i < levels.size(); i++) for (Shapes.Chunk c : levels.get(i)) add(c, i);
     }
 
     /** The six planes of what a matrix sees, each of unit length (as {@link Camera} has them). */
@@ -249,11 +433,12 @@ public final class WorldRenderer implements AutoCloseable {
         firsts.clear();
     }
 
-    private void add(Shapes.Chunk c) {
+    /** Draw copy {@code i} of {@code c} with the rest. */
+    private void add(Shapes.Chunk c, int i) {
         if (counts.remaining() == 0) flush();
-        counts.put(c.count());
-        firsts.put(c.first() * 4L);
-        drawn += c.count() / 3;
+        counts.put(c.count()[i]);
+        firsts.put(c.first()[i] * 4L);
+        drawn += c.count()[i] / 3;
     }
 
     private void flush() {
@@ -261,17 +446,6 @@ public final class WorldRenderer implements AutoCloseable {
         firsts.flip();
         if (counts.hasRemaining()) glMultiDrawElements(GL_TRIANGLES, counts, GL_UNSIGNED_INT, firsts);
         begin();
-    }
-
-    /** All of {@code s} that is not glass, as far as {@code planes} see it (null: whatever), with the shader in use. */
-    private void solid(Shapes s, float[] planes) {
-        glBindVertexArray(s.vao);
-        begin();
-        for (Shapes.Part p : s.parts) {
-            if (p.surface.clear()) continue;
-            for (Shapes.Chunk c : p.chunks) if (planes == null || sees(planes, c)) add(c);
-        }
-        flush();
     }
 
     // ------------------------------------------------------------------------------------------------ a frame
@@ -288,18 +462,21 @@ public final class WorldRenderer implements AutoCloseable {
         if (s != scene) enter(s);
         Room room = s.room;
         now ^= 1;
+        boolean out = room.sky.open();
         camera.near = NEAR;
-        camera.far = 120;
+        camera.far = out ? FAR_OUT : FAR;
         camera.update(width / (double) height);
         float tanY = (float) Math.tan(camera.fovY / 2), tanX = tanY * width / height;
         lit.clear();
         s.lamps(lit);
         for (int i = 0; i < lit.size(); i++) lit.get(i).burn(time, i);
 
+        shows = 2 * tanY / h * 0.8f / quality.detail;
+
         timers.begin("shadows");
         shadows(camera);
         fill(camera, time, w, h);
-        lamps.sort(lit, camera.view(), tanX, tanY, (float) camera.far, quality.lamps, shadows);
+        lamps.sort(lit, camera.view(), tanX, tanY, FAR, quality.lamps, shadows);
         frame.send();
         lamps.bind();
         Glsl.bind(Glsl.NOISE, GL_TEXTURE_3D, noise);
@@ -311,7 +488,10 @@ public final class WorldRenderer implements AutoCloseable {
 
         // the depth alone first, so that each pixel is lit once, and what lies beside it is known before it is
         timers.begin("depth");
-        float[] planes = planes(camera.viewProj());
+        planes = planes(camera.viewProj());
+        eye[0] = (float) camera.x;
+        eye[1] = (float) camera.y;
+        eye[2] = (float) camera.z;
         List<Thing> things = things(planes);
         glBindFramebuffer(GL_FRAMEBUFFER, targets.main);
         glViewport(0, 0, w, h);
@@ -320,10 +500,11 @@ public final class WorldRenderer implements AutoCloseable {
         glDepthMask(true);
         glDisable(GL_CULL_FACE);
         glDisable(GL_BLEND);
-        glClearColor(room.file.sky[0], room.file.sky[1], room.file.sky[2], 1);
+        float[] nothing = room.file.sky.colour();
+        glClearColor(nothing[0], nothing[1], nothing[2], 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        depths(room.shapes, planes, still);
-        for (Thing t : things) depths(t.prop.shapes, null, t.matrix);
+        depths(room.shapes, null);
+        for (Thing t : things) depths(t.prop.shapes, t);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, targets.main);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targets.depthFbo);
         glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
@@ -337,26 +518,41 @@ public final class WorldRenderer implements AutoCloseable {
         Glsl.bind(Glsl.CONTACT, GL_TEXTURE_2D, open);
         Glsl.bind(Glsl.DEPTH, GL_TEXTURE_2D, targets.depth);
         Glsl.bind(Glsl.LAST, GL_TEXTURE_2D, targets.light[now ^ 1]);
+        room.sky.bind();
         glBindFramebuffer(GL_FRAMEBUFFER, targets.main);
         glViewport(0, 0, w, h);
         glEnable(GL_DEPTH_TEST);
         glDepthMask(false);
-        surface.use();
-        surfaces(room.shapes, planes, still, false);
-        for (Thing t : things) surfaces(t.prop.shapes, null, t.matrix, false);
+        surfaces(room.shapes, null, false);
+        for (Thing t : things) surfaces(t.prop.shapes, t, false);
+        if (marks.any()) {
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            marked.use();
+            marked.setMatrix("uModel", still);
+            marks.draw();
+            glDisable(GL_BLEND);
+        }
+        if (out) {
+            timers.begin("sky");
+            sky.use();
+            full();
+        }
         glDepthMask(true);
 
         timers.begin("fire");
         cards.draw(camera.x, camera.y, camera.z);
-        surface.use();
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(false);
-        surfaces(room.shapes, planes, still, true);
-        for (Thing t : things) surfaces(t.prop.shapes, null, t.matrix, true);
+        surfaces(room.shapes, null, true);
+        for (Thing t : things) surfaces(t.prop.shapes, t, true);
         glDepthMask(true);
         glDisable(GL_BLEND);
         flames.draw();
+        timers.begin("air");
+        particles.draw(time % 3600, 2 * tanX / w, 2 * tanY / h);
+        drops.draw(rain, above, aboveBox, aboveTop[0], aboveTop[1], 2 * tanX / w, 2 * tanY / h);
         glDisable(GL_DEPTH_TEST);
 
         timers.begin("finish");
@@ -440,7 +636,8 @@ public final class WorldRenderer implements AutoCloseable {
             }
             frame.movesBox[2] = 0;
             if (moonMatrix != null && moonMoves != null) {
-                float[] planes = planes(moonMatrix);
+                float[] eye = {(float) camera.x, (float) camera.y, (float) camera.z}, matrix = moonWay == null ? moonMatrix : near(camera);
+                float[] planes = planes(matrix);
                 boolean any = false;
                 for (Thing t : scene.things) {
                     t.middle(m);
@@ -449,13 +646,22 @@ public final class WorldRenderer implements AutoCloseable {
                 if (any) {
                     if (!begun) begun = draw();
                     shadows.tile(moonMoves[0], moonMoves[1], moonTile, moonTile);
-                    movers(moonMatrix, new float[]{(float) camera.x, (float) camera.y, (float) camera.z}, 1e6f);
-                    System.arraycopy(shadows.map(moonMatrix, moonMoves[0], moonMoves[1], moonTile, moonTile), 0, frame.movesMap, 0, 16);
-                    box(frame.movesBox, moonMoves, moonTile);
+                    movers(matrix, eye, 1e6f);
+                    System.arraycopy(shadows.map(matrix, moonMoves[0], moonMoves[1], moonTile, moonTile), 0, frame.movesMap, 0, 16);
+                    box(frame.movesBox, moonMoves, moonTile, moonTile);
                 }
             }
         }
         if (begun) shadows.end();
+    }
+
+    /** The moon's view of what is round the player, more of it ahead than behind. */
+    private float[] near(Camera c) {
+        float[] a = across(moonWay, 0), v = c.view();
+        double k = MOON_MOVES * 0.6, x = c.x - v[2] * k, y = c.y - v[6] * k, z = c.z - v[10] * k;
+        double[] at = new double[3];
+        for (int i = 0; i < 3; i++) at[i] = a[i * 3] * x + a[i * 3 + 1] * y + a[i * 3 + 2] * z;
+        return flat(a, at[0], at[1], MOON_MOVES, at[2] - 40, at[2] + 40);
     }
 
     private boolean draw() {
@@ -474,81 +680,112 @@ public final class WorldRenderer implements AutoCloseable {
         System.arraycopy(M4.invert(c.viewProj()), 0, f.invViewProj, 0, 16);
         Frame.set(f.eye, c.x, c.y, c.z, time % 3600);
         Frame.set(f.screen, w, h, 1.0 / w, 1.0 / h);
-        float[] k = Lamps.slices((float) c.far);
+        float[] k = Lamps.slices(FAR);
         Frame.set(f.clip, c.near, c.far, k[0], k[1]);
         Frame.set(f.cellGrid, Lamps.ACROSS, Lamps.DOWN, Lamps.DEEP, quality.lamps);
         RoomLight l = room.light;
         Frame.set(f.probeFrom, l.from[0], l.from[1], l.from[2], 0.4 * Math.max(l.step[0], l.step[2]));
         Frame.set(f.probeStep, 1 / l.step[0], 1 / l.step[1], 1 / l.step[2], 1);
         Frame.set(f.probeGrid, l.nx, l.ny, l.nz, 1);
-        float[] s = room.file.sky;
-        Frame.set(f.skyLow, s[0], s[1], s[2], 0);
-        Frame.set(f.skyHigh, s[0], s[1], s[2], 0);
         RoomFile.Fog g = room.file.fog;
-        Frame.set(f.fogGrid, quality.fogAcross, quality.fogDown, quality.fogDeep, 40);
+        Frame.set(f.weather, rain, 0.09, 0.04, 0);
+        room.sky.fill(f, time);
+        float[] v = c.view();
+        Frame.set(f.ahead, -v[2], -v[6], -v[10], g.wide());
+        Frame.set(f.fogGrid, quality.fogAcross, quality.fogDown, quality.fogDeep, g.reach());
         Frame.set(f.fogThick, g.thick(), g.low(), g.top(), g.drift());
         // (the kit counts a lamp's watts whole; here they are spread over a ball)
         Frame.set(f.fogColour, g.colour()[0], g.colour()[1], g.colour()[2], g.lit() / Lamp.WATTS);
-        Frame.set(f.fogMore, g.ceiling(), frames, frames == 0 ? 0 : 0.9, beam);
-        Frame.set(f.shadowMap, 1.0 / shadows.size, shadows.size, 0, quality.shade == 1 ? 1 : 1.5);
+        Frame.set(f.fogMore, Math.min(g.ceiling(), 1e6), frames, frames == 0 ? 0 : 0.9, beam);
+        Frame.set(f.shadowMap, 1.0 / shadows.size, shows, 0, quality.shade == 1 ? 1 : 1.5);
     }
 
-    /** The depth of {@code s} as the camera sees it. */
-    private void depths(Shapes s, float[] planes, float[] matrix) {
+    /** The depth of {@code s} as the camera sees it; {@code thing}: whose shapes they are (null: the room's). */
+    private void depths(Shapes s, Thing thing) {
         glBindVertexArray(s.vao);
         seen.use();
-        seen.setMatrix("uModel", matrix);
+        seen.setMatrix("uModel", thing == null ? still : thing.matrix);
         begin();
-        for (Shapes.Part p : s.parts) {
-            if (p.surface.clear() || p.surface.fray > 0) continue;
-            for (Shapes.Chunk c : p.chunks) if (planes == null || sees(planes, c)) add(c);
-        }
+        for (Shapes.Part p : s.parts) if (!p.surface.clear() && p.surface.fray <= 0 && !p.surface.sways) addSeen(p, thing);
         flush();
+        for (Shapes.Part p : s.parts) {
+            if (!p.surface.sways) continue;
+            seen.set("uSways", 1f);
+            addSeen(p, thing);
+            flush();
+            seen.set("uSways", 0f);
+        }
         for (Shapes.Part p : s.parts) {
             if (p.surface.fray <= 0) continue;
             torn.use();
-            torn.setMatrix("uModel", matrix);
+            torn.setMatrix("uModel", thing == null ? still : thing.matrix);
             torn.set("uStrip", p.surface.fray, 0, 0, 0);
-            for (Shapes.Chunk c : p.chunks) if (planes == null || sees(planes, c)) add(c);
+            addSeen(p, thing);
             flush();
         }
     }
 
-    /** The surfaces of {@code s} in their light, or its glass. */
-    private void surfaces(Shapes s, float[] planes, float[] matrix, boolean glass) {
-        boolean bound = false;
+    /** The surfaces of {@code s} in their light, or what of it can be seen through. */
+    private void surfaces(Shapes s, Thing thing, boolean clear) {
+        Shader with = null;
         for (Shapes.Part p : s.parts) {
-            if (p.surface.clear() != glass) continue;
-            begin();
-            for (Shapes.Chunk c : p.chunks) if (planes == null || sees(planes, c)) add(c);
-            if (counts.position() == 0) continue;
-            if (!bound) {
-                glBindVertexArray(s.vao);
-                surface.setMatrix("uModel", matrix);
-                bound = true;
+            if (p.surface.clear() != clear || !inSight(p, thing)) continue;
+            Shader need = p.surface.ghost ? ghost : p.surface.ground ? ground : surface;
+            if (need != with) {
+                if (with == null) glBindVertexArray(s.vao);
+                with = need;
+                with.use();
+                with.setMatrix("uModel", thing == null ? still : thing.matrix);
             }
-            made(p);
-            flush();
+            if (p.surface.ghost) {
+                float[] c = p.surface.colour;
+                ghost.set("uTint", c[0], c[1], c[2]);
+                ghost.set("uGlow", p.surface.strength, 0, 0, 0);
+            } else {
+                made(with, p);
+            }
+            for (int i = 0; i < levels.size(); i++) {
+                List<Shapes.Chunk> some = levels.get(i);
+                if (some.isEmpty()) continue;
+                float off = 0;
+                begin();
+                for (Shapes.Chunk c : some) {
+                    off = Math.max(off, c.off()[i]);
+                    add(c, i);
+                }
+                // (a copy lies a little beside the original, which is what its shadows were drawn from)
+                if (!p.surface.ghost) with.set("uOff", off);
+                flush();
+            }
         }
     }
 
-    /** What {@code p} is made of, for the surface shader. */
-    private void made(Shapes.Part p) {
+    /** What {@code p} is made of, for the shader {@code to}. */
+    private void made(Shader to, Shapes.Part p) {
         Surface s = p.surface;
         boolean plain = p.pictures == null;
-        surface.set("uStrip", s.fray, s.crease, s.uv ? 1 : 0, s.glass ? 2 : plain ? 1 : 0);
-        surface.set("uLay", s.scale / s.metres, s.vary, s.bump, s.rough);
-        surface.set("uAge", s.wet, s.moss, s.dust, s.grime);
-        surface.set("uMore", s.wear, s.low, 1 - s.blend, s.metal);
+        to.set("uLay", s.scale / s.metres, s.vary, s.bump, s.rough);
+        if (!plain) {
+            Glsl.bind(Glsl.COLOUR, GL_TEXTURE_2D, p.pictures.colour);
+            Glsl.bind(Glsl.BUMPS, GL_TEXTURE_2D, p.pictures.bumps);
+            Glsl.bind(Glsl.ROUGH, GL_TEXTURE_2D, p.pictures.rough);
+        }
+        if (s.ground) {
+            to.set("uOver", s.scale / s.metresOver, s.bumpOver, 0, 0);
+            Glsl.bind(Glsl.COLOUR_2, GL_TEXTURE_2D, p.over.colour);
+            Glsl.bind(Glsl.BUMPS_2, GL_TEXTURE_2D, p.over.bumps);
+            Glsl.bind(Glsl.ROUGH_2, GL_TEXTURE_2D, p.over.rough);
+            return;
+        }
+        to.set("uSways", s.sways ? 1f : 0f);
+        to.set("uStrip", s.fray, s.crease, s.uv ? 1 : 0, s.glass ? 2 : plain ? 1 : 0);
+        to.set("uAge", s.wet, s.moss, s.dust, s.grime);
+        to.set("uMore", s.wear, s.low, 1 - s.blend, s.metal);
         float[] c = plain ? s.colour : s.tint;
-        if (s.glass) surface.set("uTint", 0f, 0f, 0f);
-        else surface.set("uTint", c[0], c[1], c[2]);
-        surface.set("uGlow", s.glow[0], s.glow[1], s.glow[2], s.spark ? s.sparkScale : 0);
-        surface.set("uGlowMore", s.sparkDark, 0, 0, 0);
-        if (plain) return;
-        Glsl.bind(Glsl.COLOUR, GL_TEXTURE_2D, p.pictures.colour);
-        Glsl.bind(Glsl.BUMPS, GL_TEXTURE_2D, p.pictures.bumps);
-        Glsl.bind(Glsl.ROUGH, GL_TEXTURE_2D, p.pictures.rough);
+        if (s.glass) to.set("uTint", 0f, 0f, 0f);
+        else to.set("uTint", c[0], c[1], c[2]);
+        to.set("uGlow", s.glow[0], s.glow[1], s.glow[2], s.spark ? s.sparkScale : 0);
+        to.set("uGlowMore", s.sparkDark, s.ripples ? 1 : 0, s.shine, 0);
     }
 
     private void full() {
@@ -630,13 +867,16 @@ public final class WorldRenderer implements AutoCloseable {
 
     @Override
     public void close() {
-        for (Shader s : new Shader[]{depth, seen, torn, surface, resolve, shrink, grow, finish}) if (s != null) s.close();
+        for (Shader s : new Shader[]{depth, seen, torn, surface, ground, marked, sky, ghost, resolve, shrink, grow, finish}) if (s != null) s.close();
         if (targets != null) targets.close();
         frame.close();
         lamps.close();
         shadows.close();
         fog.close();
         flames.close();
+        particles.close();
+        drops.close();
+        marks.close();
         cards.close();
         if (contact != null) contact.close();
         timers.close();

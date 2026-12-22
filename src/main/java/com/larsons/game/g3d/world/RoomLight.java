@@ -29,7 +29,7 @@ import java.util.zip.GZIPOutputStream;
  */
 public final class RoomLight {
 
-    /** How carefully to work it out: rays from each corner and each grid point, the grid's step, how often light bounces. */
+    /** How carefully to work it out: rays from each corner and each grid point, the grid's step (at least), how often light bounces. */
     public record Care(int cornerRays, int gridRays, float step, int bounces) {
         /** Good enough to load with. */
         public static final Care QUICK = new Care(12, 96, 1.0f, 2);
@@ -37,7 +37,7 @@ public final class RoomLight {
         public static final Care FULL = new Care(96, 1024, 0.75f, 2);
     }
 
-    private static final int FORMAT = 3;
+    private static final int FORMAT = 4;
     /** How near things make a corner dirty, and how near they keep light away. */
     private static final float NEAR_BY = 0.5f, ALL_TOLD = 1.6f;
 
@@ -113,14 +113,17 @@ public final class RoomLight {
             for (int i = 0; i < s.places.length; i += 7) h = h * 31 + Float.floatToIntBits(s.places[i]);
             h = h * 31 + s.triangles.length;
         }
-        for (RoomFile.Lamp l : f.lamps) {
-            h = h * 31 + Float.floatToIntBits(l.x()) * 7L + Float.floatToIntBits(l.y()) * 13L + Float.floatToIntBits(l.z());
-            h = h * 31 + Float.floatToIntBits(l.watts());
-            for (float c : l.colour()) h = h * 31 + Float.floatToIntBits(c);
-        }
-        for (float c : f.sky) h = h * 31 + Float.floatToIntBits(c);
-        if (f.moon != null) h = h * 31 + Float.floatToIntBits(f.moon.watts()) + Float.floatToIntBits(f.moon.from()[0]);
-        for (Surface s : f.surfaces.values()) h = h * 31 + Float.floatToIntBits(s.tint[0] + s.wet * 3 + s.grime * 7 + s.low * 11 + s.glow[0]);
+        for (RoomFile.Lamp l : f.lamps) h = mark(mark(mark(h, l.x(), l.y(), l.z(), l.watts(), l.size()), l.colour()), l.to()) * 31 + l.kind().hashCode();
+        h = mark(mark(mark(h, f.sky.colour()), f.sky.toward()), f.sky.size(), f.sky.strength(), f.faint);
+        if (f.beam != null) h = mark(mark(mark(mark(h, f.beam.from()), f.beam.to()), f.beam.colour()), f.beam.watts(), f.beam.cone());
+        if (f.moon != null) h = mark(mark(mark(h, f.moon.toward()), f.moon.colour()), f.moon.power());
+        if (f.area != null) h = mark(mark(mark(h, f.area.from()), f.area.to()), f.area.step());
+        for (Surface s : f.surfaces.values()) h = mark(mark(mark(mark(h, s.tint), s.colour), s.glow), s.wet, s.grime, s.low, s.shine);
+        return h;
+    }
+
+    private static long mark(long h, float... all) {
+        if (all != null) for (float v : all) h = h * 31 + Float.floatToIntBits(v);
         return h;
     }
 
@@ -129,10 +132,10 @@ public final class RoomLight {
     /**
      * Work it out for {@code room}: {@code colour} gives each texture's own colour as light (linear), by name.
      */
-    static RoomLight of(RoomFile room, Bvh rays, float[] places, int[] triangles, List<Lamp> lamps,
+    static RoomLight of(RoomFile room, Sky sky, Bvh rays, float[] places, int[] triangles, List<Lamp> lamps,
                         Map<String, float[]> colour, Care care) {
         byte[] open = open(room, rays, care.cornerRays);
-        return new RoomLightMaker(room, rays, places, triangles, lamps, colour, care, open).make(mark(room));
+        return new RoomLightMaker(room, sky, rays, places, triangles, lamps, colour, care, open).make(mark(room));
     }
 
     /** What {@link RoomLightMaker} comes to. */

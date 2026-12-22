@@ -63,12 +63,14 @@ final class Fog implements AutoCloseable {
                     vec3 at = uEye.xyz + ray * z;
                     float up = max(at.y, 0.0);
                     float thick = uFogThick.x * exp(-up / uFogMore.x) + uFogThick.y * exp(-1.6 * up / uFogThick.z);
-                    vec3 p = at * vec3(0.30, 0.42, 0.30) / 16.0 + vec3(uEye.w * 0.0011, uEye.w * -0.0004, uEye.w * 0.0007);
+                    vec3 p = at * vec3(0.30, 0.42, 0.30) / (16.0 * uAhead.w) + vec3(uEye.w * 0.0011, uEye.w * -0.0004, uEye.w * 0.0007);
                     float swirl = (texture(uNoise, p).r * 0.7 + texture(uNoise, p.zxy * 3.1 + 0.37).r * 0.3 - 0.5) * 3.6;
                     thick *= clamp(1.0 + uFogThick.w * swirl, 0.12, 3.0);
 
-                    // (light that has been round the room lights it as much as light straight from a lamp)
-                    vec3 gain = uFogColour.rgb + softAll(at) * (uFogColour.w * 4.0 * PI);
+                    // (light that has been round the room lights it as much as light straight from a lamp; out of doors that is
+                    // the sky's, and the fog's own colour has it already)
+                    vec3 gain = uFogColour.rgb;
+                    if (uSky.w == 0.0) gain += softAll(at) * (uFogColour.w * 4.0 * PI);
                     ivec2 c = cellAt(pixel, z);
                     for (int i = 0; i < c.y + uNoUnroll; i++) {
                         int l = int(texelFetch(uCells, c.x + i).r) * 5;

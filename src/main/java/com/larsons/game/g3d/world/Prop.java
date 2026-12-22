@@ -1,5 +1,7 @@
 package com.larsons.game.g3d.world;
 
+import com.larsons.game.util.Json;
+
 import java.io.IOException;
 import java.nio.file.Path;
 
@@ -15,10 +17,13 @@ public final class Prop implements AutoCloseable {
     final float reach;
     final float[] middle = new float[3];
 
-    /** Read {@code <folder>/<name>.glb} and {@code .json} (any thread). */
+    /** Whether it throws shadows: a ghost does not. */
+    final boolean casts;
+
+    /** Read {@code <folder>/<name>.shapes} and {@code .json} (any thread). */
     public static Prop load(Path folder, String name, Textures textures) throws IOException {
         RoomFile f = RoomFile.read(folder, name);
-        for (RoomFile.Shape s : f.shapes) if (s.surface.texture != null) textures.want(s.surface.texture);
+        textures.want(f);
         return new Prop(f, textures);
     }
 
@@ -39,7 +44,8 @@ public final class Prop implements AutoCloseable {
             v += s.places.length;
         }
         shapes = Shapes.of(f.shapes, 0, RoomLight.open(f, Bvh.of(places, triangles), 16));
-        for (Shapes.Part p : shapes.parts) if (p.surface.texture != null) p.pictures = textures.get(p.surface.texture);
+        textures.give(shapes);
+        casts = Json.bool(f.json, "casts", true);
         float r = 0;
         for (int i = 0; i < 3; i++) middle[i] = (shapes.lo[i] + shapes.hi[i]) / 2;
         for (int i = 0; i < places.length; i += 3) {

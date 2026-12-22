@@ -17,7 +17,7 @@ public final class Scene implements AutoCloseable {
     public final List<Thing> things = new ArrayList<>();
     /** Lamps that belong to nothing: a muzzle's flash, a spell. Those of the room and its things need not be here. */
     public final List<Lamp> lamps = new ArrayList<>();
-    /** The things the room was made with that float and turn, and where they do. */
+    /** The things the room was made with that float and turn or drift about, and where they do. */
     private record Floats(Thing thing, RoomFile.Stands at) {}
 
     private final List<Floats> floats = new ArrayList<>();
@@ -41,7 +41,7 @@ public final class Scene implements AutoCloseable {
             }
             a.stand(t.at()[0], t.at()[1], t.at()[2], t.turn(), 0);
             s.things.add(a);
-            if (t.floats()) s.floats.add(new Floats(a, t));
+            if (t.floats() || t.drifts()) s.floats.add(new Floats(a, t));
         }
         return s;
     }
@@ -56,12 +56,17 @@ public final class Scene implements AutoCloseable {
         for (Prop p : props.values()) p.upload();
     }
 
-    /** {@code dt} seconds go by: what floats rises, sinks and turns. */
+    /** {@code dt} seconds go by: what floats rises, sinks and turns, what drifts goes to and fro. */
     public void update(double dt) {
         time += dt;
         for (Floats f : floats) {
             float[] at = f.at.at();
-            f.thing.stand(at[0], at[1] + 0.035 * Math.sin(time * 1.6), at[2], f.at.turn(), time * 0.55);
+            if (f.at.drifts()) {
+                f.thing.stand(at[0] + 0.35 * Math.sin(time * 0.37), at[1] + 0.10 * Math.sin(time * 0.9), at[2] + 0.5 * Math.sin(time * 0.23), f.at.turn(),
+                        0.25 * Math.sin(time * 0.31));
+            } else {
+                f.thing.stand(at[0], at[1] + 0.035 * Math.sin(time * 1.6), at[2], f.at.turn(), time * 0.55);
+            }
         }
     }
 

@@ -37,6 +37,16 @@ public final class Surface {
     /** Clear glass; light alive in a tube ({@code spark}: its colour, its threads' size, how dark between them). */
     public final boolean glass, spark;
     public final float sparkScale, sparkDark;
+    /** The ground out of doors: a second texture on it where people walk, how large it is laid and how deep its bumps are. */
+    public final boolean ground;
+    public final String over;
+    public final float metresOver, bumpOver;
+    /** Standing water; grass that sways in the wind; a ghost, and how strongly it shows. */
+    public final boolean ripples, sways, ghost;
+    /** How brightly the texture shines of itself: a window with a light behind it. */
+    public final float shine, strength;
+    /** What a shot leaves in it ({@link Marks}): 0 a crater as in stone, 1 a hole as in wood, 2 a dent as in metal, 3 a pit as in earth, -1 nothing. */
+    final int hit;
 
     Surface(String name, Map<String, Object> j) {
         this.name = name;
@@ -63,25 +73,43 @@ public final class Surface {
         spark = Json.bool(j, "spark", false);
         sparkScale = num(j, "scale", 60);
         sparkDark = num(j, "dark", 0.15f);
+        ground = Json.bool(j, "ground", false);
+        over = Json.str(j, "over", null);
+        metresOver = num(j, "metres over", 1);
+        bumpOver = num(j, "bump over", 1);
+        ripples = Json.bool(j, "ripples", false);
+        sways = Json.bool(j, "sways", false);
+        ghost = Json.bool(j, "ghost", false);
+        shine = num(j, "shine", 0);
+        strength = num(j, "strength", 1);
         colour = three(j.get("colour"), 0.5f, 0.5f, 0.5f);
         glow = new float[3];
         if (j.get("glow") instanceof List<?> g && g.size() == 4) {
             float k = ((Number) g.get(3)).floatValue();
             for (int i = 0; i < 3; i++) glow[i] = ((Number) g.get(i)).floatValue() * k;
         }
-        if (spark) {
-            float k = num(j, "strength", 1);
-            for (int i = 0; i < 3; i++) glow[i] = colour[i] * k;
-        }
+        if (spark) for (int i = 0; i < 3; i++) glow[i] = colour[i] * strength;
+        hit = glass || ghost || ripples || sways || spark || shine > 0 ? -1 : ground || texture == null ? ground ? 3 : 0 : switch (texture) {
+            case "wood", "walnut", "bark", "linen", "leather", "hide" -> 1;
+            case "iron", "steel", "brass" -> 2;
+            case "soil", "mud" -> 3;
+            default -> 0;
+        };
     }
 
     /** Whether light goes through it: it is drawn last, and the soft light does not stop at it. */
     public boolean clear() {
-        return glass;
+        return glass || ghost;
     }
 
     static float num(Map<String, Object> j, String key, double fallback) {
         return (float) Json.num(j, key, fallback);
+    }
+
+    /** The same way, one metre long. */
+    static float[] unit(float[] v) {
+        float l = (float) Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        return l < 1e-9f ? new float[]{0, 1, 0} : new float[]{v[0] / l, v[1] / l, v[2] / l};
     }
 
     /** Three numbers out of a list, or the ones given. */

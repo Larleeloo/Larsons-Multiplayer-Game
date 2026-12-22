@@ -28,16 +28,21 @@ public final class Room implements AutoCloseable {
     public final int[] triangles;
     /** The lamps that belong to it. */
     public final List<Lamp> lamps = new ArrayList<>();
+    /** What is seen where it has no roof. */
+    final Sky sky;
     /** The soft light, and the shapes with how open their corners lie. */
     final RoomLight light;
     final Shapes shapes;
     /** The soft light's grid on the card. */
     int grid;
+    /** Where each of the file's shapes begins among all corners and triangles, and each surface's colour as light. */
+    private final int[] firstCorner, firstTriangle;
+    private final Map<Surface, float[]> colours = new LinkedHashMap<>();
 
     /** Read room {@code name} from {@code folder} (any thread), made of what {@code textures} has. */
     public static Room load(Path folder, String name, Textures textures) throws IOException {
         RoomFile f = RoomFile.read(folder, name);
-        for (RoomFile.Shape s : f.shapes) if (s.surface.texture != null) textures.want(s.surface.texture);
+        textures.want(f);
         return new Room(folder, f, textures, RoomLight.read(folder, f), null);
     }
 
@@ -57,6 +62,7 @@ public final class Room implements AutoCloseable {
     private Room(Path folder, RoomFile f, Textures textures, RoomLight kept, RoomLight.Care care) throws IOException {
         this.folder = folder;
         file = f;
+        sky = Sky.read(folder, f.sky);
         int nv = 0, nt = 0;
         for (RoomFile.Shape s : f.shapes) {
             nv += s.places.length;
@@ -64,20 +70,25 @@ public final class Room implements AutoCloseable {
         }
         places = new float[nv];
         triangles = new int[nt];
-        int v = 0, t = 0;
+        firstCorner = new int[f.shapes.size()];
+        firstTriangle = new int[f.shapes.size()];
+        int v = 0, t = 0, one = 0;
         for (RoomFile.Shape s : f.shapes) {
+            firstCorner[one] = v / 3;
+            firstTriangle[one++] = t / 3;
             System.arraycopy(s.places, 0, places, v, s.places.length);
             for (int i : s.triangles) triangles[t++] = i + v / 3;
             v += s.places.length;
         }
         rays = Bvh.of(places, triangles);
         for (RoomFile.Lamp l : f.lamps) {
-            Lamp a = new Lamp().set(l.x(), l.y(), l.z(), l.colour(), l.watts());
-            a.flicker = "fire".equals(l.kind()) ? 2 : "candle".equals(l.kind()) ? 1 : 0;
+            Lamp a = new Lamp().set(l.x(), l.y(), l.z(), l.colour(), l.watts()).faint(f.faint);
+            a.flicker = "fire".equals(l.kind()) ? 2 : "candle".equals(l.kind()) || "lantern".equals(l.kind()) ? 1 : 0;
+            if ("lantern".equals(l.kind())) a.cone = Lamp.LANTERN;
             a.size = l.size() > 0 ? l.size() : l.watts() < 50 ? 0.05f : 0.13f;
             if (l.to() != null) {
                 // (Blender's window lamp sends all it has to one side, four times as much straight ahead as a round one)
-                a.set(l.x(), l.y(), l.z(), l.colour(), l.watts() * 4);
+                a.set(l.x(), l.y(), l.z(), l.colour(), l.watts() * 4).faint(f.faint);
                 a.toward(l.to()[0], l.to()[1], l.to()[2], Lamp.AHEAD);
             }
             lamps.add(a);
@@ -87,19 +98,50 @@ public final class Room implements AutoCloseable {
         } else {
             long t0 = System.nanoTime();
             Map<String, float[]> colours = new LinkedHashMap<>();
-            for (Surface s : f.surfaces.values()) if (s.texture != null) colours.put(s.texture, textures.get(s.texture).mean);
-            light = RoomLight.of(f, rays, places, triangles, lamps, colours, care == null ? RoomLight.Care.QUICK : care);
+            for (Surface s : f.surfaces.values()) {
+                if (s.texture != null) colours.put(s.texture, textures.get(s.texture).mean);
+                if (s.over != null) colours.put(s.over, textures.get(s.over).mean);
+            }
+            light = RoomLight.of(f, sky, rays, places, triangles, lamps, colours, care == null ? RoomLight.Care.QUICK : care);
             System.out.printf("[world] %s: soft light worked out in %.1f s (%d x %d x %d points)%n", f.name,
                     (System.nanoTime() - t0) / 1e9, light.nx, light.ny, light.nz);
         }
         shapes = Shapes.of(f.shapes, 6, light.open);
-        for (Shapes.Part p : shapes.parts) if (p.surface.texture != null) p.pictures = textures.get(p.surface.texture);
+        textures.give(shapes);
+        for (Shapes.Part p : shapes.parts) {
+            float[] c = p.pictures == null ? p.surface.colour.clone() : p.pictures.mean.clone();
+            if (p.pictures != null) for (int i = 0; i < 3; i++) c[i] *= p.surface.tint[i];
+            colours.put(p.surface, c);
+        }
+    }
+
+    /** Which of the file's shapes a triangle of {@link #rays} belongs to. */
+    private int shape(int triangle) {
+        int i = java.util.Arrays.binarySearch(firstTriangle, triangle);
+        return i >= 0 ? i : -i - 2;
+    }
+
+    /** What a triangle of {@link #rays} is made of. */
+    public Surface surface(int triangle) {
+        return file.shapes.get(shape(triangle)).surface;
+    }
+
+    /** The way the room faces at corner {@code v} of {@code triangle}, into {@code out} from {@code o} on. */
+    void way(int triangle, int v, float[] out, int o) {
+        int i = shape(triangle);
+        System.arraycopy(file.shapes.get(i).ways, (v - firstCorner[i]) * 3, out, o, 3);
+    }
+
+    /** The colour, as light, of what a ray met: its surface's on the whole. */
+    float[] colour(Bvh.Hit h) {
+        return colours.get(surface(h.triangle));
     }
 
     /** Put it on the card (the window's thread); its textures go with {@link Textures#upload}. */
     public void upload() {
         shapes.upload();
         grid = grid(light);
+        sky.upload();
     }
 
     /** The soft light's grid as the shader reads it ({@link Glsl#SOFT}): red's, green's and blue's on top of each other. */
@@ -124,6 +166,8 @@ public final class Room implements AutoCloseable {
     @Override
     public void close() {
         if (grid != 0) glDeleteTextures(grid);
+        grid = 0;
+        sky.close();
         shapes.close();
     }
 }
