@@ -805,7 +805,7 @@ final class ShooterScreen extends Screen {
         boolean bare = arcade.hideHud();
         if (!bare) over(s, own);
         if (dark > 0) ui.rect(0, 0, ui.width(), ui.height(), new float[]{0, 0, 0, (float) smooth(dark)});
-        if (!bare) hud.title(play, more);
+        if (!bare && play.stat(play.number).state == Arena.UP) hud.title(play, more);
         if (!bare || chatOpen) {
             chatOpen = LobbyScreen.chatBox(ui, s, s.chat(), System.currentTimeMillis(), ls.chatSeconds, chat, chatOpen, 16, ui.height() - 96, Math.min(480, ui.width() * 0.32f));
         }

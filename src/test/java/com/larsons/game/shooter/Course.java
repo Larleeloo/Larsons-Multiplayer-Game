@@ -2,10 +2,10 @@ package com.larsons.game.shooter;
 
 import java.util.function.IntFunction;
 
-/** A player on the plain room's course, driven by keys: what the shooter's movement tests stand on. */
+/** A player in the yard behind the gatehouse, driven by keys: what the shooter's movement tests stand on. */
 final class Course {
 
-    static final PlainRoom ROOM = new PlainRoom(120, 1);
+    static final Layout ROOM = Layout.of(Site.GATEHOUSE);
 
     final Ground ground;
     final Ground.Feel feel = new Ground.Feel();
@@ -22,7 +22,14 @@ final class Course {
     }
 
     Course(double x, double z, double yaw) {
-        this(ROOM.ground, x, z, yaw);
+        this(ROOM.ground(), x, z, yaw);
+    }
+
+    /** With {@code g} in hand, loaded, instead of what everyone is given. */
+    Course with(Gun g) {
+        body.guns[0] = g;
+        body.loaded[0] = g.magazine;
+        return this;
     }
 
     static Keys keys(double side, double ahead, double yaw, int buttons) {

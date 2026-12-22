@@ -337,12 +337,12 @@ public final class Arena {
             double o = tick - s.played;
             s.offset = Double.isNaN(s.offset) || Math.abs(o - s.offset) > 12 ? o : s.offset + (o - s.offset) * 0.03;
         } else if (++s.idle > IDLE) {
-            // nothing heard for a while (their computer is busy, or the line is gone): they stand still
+            // nothing heard for a while (their computer is busy, or the line is gone): they stand still, and see the world as it is
             Keys still = new Keys(s.last);
             still.side = still.ahead = 0;
             still.buttons &= Keys.CROUCH;
             still.on = 0;
-            still.seen = tick * Trail.TICK;
+            still.seen = (tick - 1) * Trail.TICK;
             step(s, still);
         }
     }
@@ -543,7 +543,7 @@ public final class Arena {
     }
 
     /** Lay {@code l} down; if there is no room left, in place of the poorest that lies there. */
-    private void put(Loot l) {
+    void put(Loot l) {
         int at = 0;
         for (int i = 0; i < THINGS; i++) {
             if (loot[i] == null) {
@@ -632,7 +632,12 @@ public final class Arena {
                 waves();
                 if (coming.isEmpty() && more == 0 && fighting() == 0) clear();
             }
-            case CLEAR, GATE -> leaving(standing);
+            case CLEAR -> {
+                // (whoever got them this far has left: they get up by themselves)
+                if (standing == 0) for (Seat s : seats) if (s != null && s.state != AWAY) up(s);
+                leaving(standing);
+            }
+            case GATE -> leaving(standing);
             default -> {}
         }
     }

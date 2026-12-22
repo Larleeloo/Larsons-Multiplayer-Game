@@ -8,27 +8,26 @@ import java.util.Random;
 import static com.larsons.game.shooter.Course.keys;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The shooter's moves, each as its rules say, on the plain room's course. */
+/** The shooter's moves, each as its rules say, in the yard behind the gatehouse. */
 class MotionTest {
 
     private static final double EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = Math.PI;
+    /** What the gun everyone is given leaves of their speed; and a heavier one. */
+    private static final double LIGHT = Gun.BASIC.speed();
+    private static final Gun HEAVY = Gun.even(Gun.Kind.SHOTGUN, 0.3);
 
     @Test
     void oneRunsAndSprintsAtTheirSpeedsLessWhatTheGunWeighs() {
         Course c = new Course(0, 0, EAST).run(60, 0, 1, EAST, 0);
-        assertEquals(Motion.RUN * 0.96, c.body.speed(), 0.01, "2 points of weight: 4% slower");
+        assertEquals(Motion.RUN * LIGHT, c.body.speed(), 0.01);
         c.run(60, 0, 1, EAST, Keys.SPRINT);
-        assertEquals(Motion.SPRINT * 0.96, c.body.speed(), 0.01);
-        c = new Course(0, 0, EAST);
-        c.run(90, t -> {
-            Keys k = keys(0, 1, EAST, Keys.SPRINT);
-            k.gun = Hands.Gun.SCOPED.ordinal();
-            return k;
-        });
-        assertEquals(Motion.SPRINT * 0.92, c.body.speed(), 0.01, "4 points: 8% slower");
+        assertEquals(Motion.SPRINT * LIGHT, c.body.speed(), 0.01);
+        c = new Course(0, 0, EAST).with(HEAVY).run(90, 0, 1, EAST, Keys.SPRINT);
+        assertEquals(Motion.SPRINT * (1 - 0.02 * HEAVY.weight), c.body.speed(), 0.01, "two hundredths slower for each point of weight");
+        assertTrue(HEAVY.speed() < LIGHT - 0.04);
         // back and to the side there is no sprinting
         c = new Course(0, 0, 0).run(60, 0, -1, 0, Keys.SPRINT);
-        assertEquals(Motion.RUN * 0.96 * Motion.BACK, c.body.speed(), 0.01);
+        assertEquals(Motion.RUN * LIGHT * Motion.BACK, c.body.speed(), 0.01);
         assertTrue(c.body.z < -2);
     }
 
@@ -37,7 +36,7 @@ class MotionTest {
         Course c = new Course(0, 7, 0).run(75, 0, 1, 0, Keys.SPRINT);
         assertEquals(2.7, c.body.y, 1e-6);
         assertTrue(c.leap < 0.2, "rose " + c.leap + " m in one tick");
-        assertEquals(Motion.SPRINT * 0.96, c.body.speed(), 0.01, "stairs do not slow anyone");
+        assertEquals(Motion.SPRINT * LIGHT, c.body.speed(), 0.01, "stairs do not slow anyone");
         c = new Course(0, 16, SOUTH).run(90, 0, 1, SOUTH, Keys.SPRINT);
         assertEquals(0, c.body.y, 1e-6);
         assertTrue(c.body.ground);
@@ -175,7 +174,7 @@ class MotionTest {
     @Test
     void mudTakesAThirdOfTheSpeedAndStopsASlide() {
         Course c = new Course(-20, -23, SOUTH).run(60, 0, 1, SOUTH, 0);
-        assertEquals(Motion.RUN * 0.96 * 2 / 3, c.body.speed(), 0.01);
+        assertEquals(Motion.RUN * LIGHT * 2 / 3, c.body.speed(), 0.01);
         c.run(40, 0, 1, SOUTH, Keys.SPRINT);
         c.run(5, 0, 1, SOUTH, Keys.SPRINT | Keys.CROUCH);
         assertEquals(0, c.body.slide);
@@ -183,43 +182,86 @@ class MotionTest {
 
     @Test
     void aimingSlowsAndTakesLongerWithAHeavyGun() {
-        for (Hands.Gun g : Hands.Gun.values()) {
-            Course c = new Course(0, 0, 0);
-            c.body.gun = g.ordinal();
-            int[] ticks = {0};
+        for (Gun g : new Gun[]{Gun.BASIC, HEAVY}) {
+            Course c = new Course(0, 0, 0).with(g);
+            int ticks = 0;
             while (c.body.raised < 255) {
-                c.run(1, t -> {
-                    Keys k = keys(0, 1, 0, Keys.AIM | Keys.SPRINT);
-                    k.gun = g.ordinal();
-                    return k;
-                });
-                assertTrue(++ticks[0] < 200);
+                c.run(1, 0, 1, 0, Keys.AIM | Keys.SPRINT);
+                assertTrue(++ticks < 200);
             }
-            assertEquals(g.raise(), ticks[0] / 60.0, 0.05, g.label);
+            assertEquals(g.raise(), ticks / 60.0, 0.05, g.name());
             assertFalse(c.body.sprinting);
-            c.run(20, t -> {
-                Keys k = keys(0, 1, 0, Keys.AIM | Keys.SPRINT);
-                k.gun = g.ordinal();
-                return k;
-            });
+            c.run(20, 0, 1, 0, Keys.AIM | Keys.SPRINT);
             assertEquals(Motion.RUN * g.speed() * 0.6, c.body.speed(), 0.01);
         }
-        assertTrue(Hands.Gun.SCOPED.raise() > Hands.Gun.LIGHT.raise());
+        assertTrue(HEAVY.raise() > Gun.BASIC.raise() + 0.2);
     }
 
     @Test
-    void aGunFiresInItsOwnTimeAndAShoveEveryThreeSeconds() {
-        Course c = new Course(0, 0, 0).run(60, 0, 0, 0, Keys.FIRE);
-        assertEquals(10, c.body.shots, "ten shots a second");
-        c = new Course(0, 0, 0);
-        c.body.gun = Hands.Gun.SCOPED.ordinal();
-        c.run(120, t -> {
+    void aGunIsReloadedWhenItIsEmptyAndAmmoLeavesThePocketThen() {
+        Gun g = Gun.BASIC;
+        Course c = new Course(0, 0, 0);
+        assertEquals(Hands.START, c.body.ammo);
+        int ticks = (int) Math.ceil(g.magazine * 60 / g.rate) - 1;
+        c.run(ticks, 0, 0, 0, Keys.FIRE);
+        assertEquals(g.magazine, c.body.shots, "the button held: as fast as it goes");
+        assertEquals(0, c.body.loaded[0]);
+        assertEquals(Hands.START, c.body.ammo);
+        c.run(g.reloads() + 22, 0, 0, 0, 0);
+        assertEquals(g.magazine, c.body.loaded[0], "nobody has to ask for it");
+        assertEquals(Hands.START - g.magazine * g.kind.ammo, c.body.ammo);
+        // asked for earlier: only what is missing. A shot breaks it off, as long as there is one
+        c.run(1, 0, 0, 0, Keys.FIRE).run(20, 0, 0, 0, 0).run(5, 0, 0, 0, Keys.RELOAD);
+        assertTrue(c.body.reload > 0 && c.body.loaded[0] == g.magazine - 1);
+        c.run(1, 0, 0, 0, Keys.FIRE);
+        assertEquals(0, c.body.reload);
+        c.run(20, 0, 0, 0, 0);
+        int ammo = c.body.ammo, left = c.body.loaded[0];
+        c.run(1, 0, 0, 0, Keys.RELOAD).run(g.reloads(), 0, 0, 0, 0);
+        assertEquals(ammo - (g.magazine - left) * g.kind.ammo, c.body.ammo);
+        assertEquals(g.magazine, c.body.loaded[0]);
+    }
+
+    @Test
+    void whoeverHasNoAmmoLeftFindsAFewShotsMore() {
+        Course c = new Course(0, 0, 0);
+        c.body.ammo = 0;
+        c.body.loaded[0] = 0;
+        c.run(60, 0, 0, 0, 0);
+        assertEquals(5, c.body.ammo, "five a second");
+        c.run(60 * 40, 0, 0, 0, 0);
+        assertEquals(Gun.BASIC.magazine, c.body.loaded[0]);
+        assertEquals(Hands.CREEPS_UNDER, c.body.ammo, "and no more than that");
+    }
+
+    @Test
+    void oneOfThreeGunsIsInHandAndChangingTakesAMoment() {
+        Course c = new Course(0, 0, 0);
+        c.body.guns[2] = HEAVY;
+        c.body.loaded[2] = HEAVY.magazine;
+        c.run(3, t -> {
             Keys k = keys(0, 0, 0, Keys.FIRE);
-            k.gun = Hands.Gun.SCOPED.ordinal();
+            k.gun = 1;
             return k;
         });
-        assertEquals(1, c.body.shots, "one a press");
-        c = new Course(0, 0, 0);
+        assertEquals(0, c.body.gun, "there is nothing in the second place");
+        int shots = c.body.shots;
+        int[] took = {0};
+        while (c.body.shots == shots) {
+            c.run(1, t -> {
+                Keys k = keys(0, 0, 0, Keys.FIRE);
+                k.gun = 2;
+                return k;
+            });
+            assertTrue(++took[0] < 200);
+        }
+        assertEquals(HEAVY.change() + 1, took[0], 1);
+        assertEquals(HEAVY.magazine - 1, c.body.loaded[2]);
+    }
+
+    @Test
+    void aShoveComesEveryThreeSecondsAndHoldsUpAReload() {
+        Course c = new Course(0, 0, 0);
         int shoves = 0;
         for (int t = 0; t < 400; t++) {
             int was = c.body.shove;
@@ -227,15 +269,39 @@ class MotionTest {
             if (c.body.shove > was) shoves++;
         }
         assertEquals(3, shoves);
-        // the straying of a shot is the same for whoever works it out, and there is none over the sights
-        double[] a = new double[3], b = new double[3];
-        Hands.way(c.body, a);
-        Hands.way(new Body(c.body), b);
-        assertArrayEquals(a, b);
-        assertTrue(a[2] > Math.cos(Math.toRadians(Hands.Gun.LIGHT.stray)) - 1e-9);
-        c.body.raised = 255;
-        Hands.way(c.body, a);
-        assertEquals(1, a[2], 1e-9);
+        c.run(200, 0, 0, 0, 0).run(1, 0, 0, 0, Keys.FIRE).run(20, 0, 0, 0, 0).run(1, 0, 0, 0, Keys.RELOAD).run(10, 0, 0, 0, 0);
+        int left = c.body.reload;
+        c.run(1, 0, 0, 0, Keys.SHOVE).run(Hands.SHOVE_TAKES - 1, 0, 0, 0, 0);
+        assertEquals(left, c.body.reload, 1);
+        c.run(left + 2, 0, 0, 0, 0);
+        assertEquals(Gun.BASIC.magazine, c.body.loaded[0]);
+    }
+
+    @Test
+    void aShotGoesAstrayTheSameWayForWhoeverWorksItOut() {
+        for (Gun g : new Gun[]{Gun.BASIC, HEAVY}) {
+            Course c = new Course(0, 0, 0).with(g);
+            double[] a = new double[3], b = new double[3];
+            double most = Math.toRadians(g.spread), far = 0, aimed = 0;
+            for (int shot = 0; shot < 300; shot++) {
+                c.body.shots = shot;
+                c.body.raised = 0;
+                for (int p = 0; p < g.kind.pellets; p++) {
+                    Hands.way(c.body, p, a);
+                    Hands.way(new Body(c.body), p, b);
+                    assertArrayEquals(a, b);
+                    far = Math.max(far, Math.acos(Math.min(1, a[2])));
+                }
+                c.body.raised = 255;
+                for (int p = 0; p < g.kind.pellets; p++) {
+                    Hands.way(c.body, p, a);
+                    aimed = Math.max(aimed, Math.acos(Math.min(1, a[2])));
+                }
+            }
+            assertTrue(far <= most * 1.001 && far > most * 0.95, Math.toDegrees(far) + " of " + g.spread);
+            // over the sights a single shot strays less; a charge of shot spreads as it does
+            assertEquals(g.kind.pellets > 1 ? 1 : 0.6, aimed / most, 0.05);
+        }
     }
 
     @Test
@@ -250,7 +316,8 @@ class MotionTest {
 
     @Test
     void theSameKeysLeadToTheSameBitsAndABodySurvivesAPacket() {
-        Course a = new Course(3, -2, 0), b = new Course(new PlainRoom(120, 1).ground, 3, -2, 0);
+        Course a = new Course(3, -2, 0).with(HEAVY), b = new Course(new Gatehouse(Site.GATEHOUSE).ground(), 3, -2, 0).with(HEAVY);
+        a.body.guns[1] = b.body.guns[1] = Gun.BASIC;
         Random n = new Random(5);
         Keys[] all = new Keys[4000];
         double yaw = 0, side = 0, ahead = 1;
@@ -260,15 +327,16 @@ class MotionTest {
                 side = n.nextDouble() * 2 - 1;
                 ahead = n.nextInt(4) == 0 ? -1 : 1;
             }
-            all[t] = keys(side, ahead, yaw, n.nextInt(12) == 0 ? n.nextInt(128) : Keys.SPRINT | (t / 90 % 2) * Keys.CROUCH);
+            all[t] = keys(side, ahead, yaw, n.nextInt(12) == 0 ? n.nextInt(256) : Keys.SPRINT | (t / 90 % 2) * Keys.CROUCH);
+            all[t].gun = t / 400 % 3;
         }
         Body copy = b.body;
         for (Keys k : all) {
             Motion.step(a.ground, a.feel, a.body, k, null);
             Motion.step(b.ground, b.feel, copy, k, null);
             Wire.Writer w = new Wire.Writer();
-            copy.write(w);
-            Body read = Body.read(new Wire.Reader(w.toBytes()));
+            copy.write(w, n.nextInt(5) == 0);
+            Body read = Body.read(new Wire.Reader(w.toBytes()), copy.guns);
             assertTrue(copy.same(read));
             copy = read;            // (every tick through a packet: nothing that matters is left behind)
             assertEquals(a.body.x, copy.x);
@@ -282,15 +350,26 @@ class MotionTest {
 
     @Test
     void wanderersNeverFallOutNorStayStuck() {
-        for (int seed = 1; seed <= 2; seed++) {
-            Ground g = new PlainRoom(200, seed).ground;
-            for (int r = 0; r < 60; r++) wander(g, new Random(seed * 1000L + r));
+        Site.Size[] sizes = {Site.Size.HOUSE, Site.Size.HOUSE, Site.Size.HALL, Site.Size.HALL, Site.Size.FIELD, Site.Size.FIELD, Site.Size.STADIUM, Site.Size.FIVE, Site.Size.GATEHOUSE};
+        for (int i = 0; i < sizes.length; i++) {
+            Layout l = Layout.of(sizes[i] == Site.Size.GATEHOUSE ? Site.GATEHOUSE : new Site(sizes[i], 400 + i, i % 2 == 1));
+            // (from anywhere one gets to)
+            Paths p = Paths.of(l);
+            double[] s = l.starts.get(0);
+            boolean[] in = p.from(p.at(s[0], s[1], s[2]));
+            Random n = new Random(i);
+            for (int r = 0; r < 25; r++) {
+                int from;
+                do from = n.nextInt(p.count()); while (!in[from]);
+                wander(l, p.x(from), p.y(from), p.z(from), new Random(i * 1000L + r));
+            }
         }
     }
 
-    private static void wander(Ground g, Random n) {
-        double wide = g.maxX - g.minX - 4;
-        Course c = new Course(g, (n.nextDouble() - 0.5) * wide, (n.nextDouble() - 0.5) * wide, 0);
+    private static void wander(Layout l, double x, double y, double z, Random n) {
+        Ground g = l.ground();
+        Course c = new Course(g, x, z, 0);
+        c.body.stand(x, y, z, 0);
         double yaw = 0, side = 0, ahead = 1, x0 = 0, x1 = 0, z0 = 0, z1 = 0;
         int hold = 0, buttons = 0;
         com.larsons.game.g3d.world.Bvh.Hit h = new com.larsons.game.g3d.world.Bvh.Hit();
@@ -304,11 +383,11 @@ class MotionTest {
                 buttons = n.nextInt(2) * Keys.SPRINT | (n.nextInt(4) == 0 ? Keys.CROUCH : 0);
             }
             Motion.step(g, c.feel, b, keys(side, ahead, yaw, buttons | (n.nextInt(25) == 0 ? Keys.JUMP : 0)), null);
-            assertTrue(b.y > g.lowest && b.x > g.minX && b.x < g.maxX && b.z > g.minZ && b.z < g.maxZ, () -> "out of the room: " + b);
+            assertTrue(b.y > g.lowest && b.x > g.minX && b.x < g.maxX && b.z > g.minZ && b.z < g.maxZ, () -> l.site + ": out of the room: " + b);
             // whatever is overhead is seen from below: one is inside of nothing
-            if (b.climb == 0 && g.rays.hit((float) b.x, (float) b.y + 0.6f, (float) b.z, 0, 1, 0, 100, h)) assertFalse(h.back, () -> "inside something: " + b);
+            if (b.climb == 0 && g.rays.hit((float) b.x, (float) b.y + 0.6f, (float) b.z, 0, 1, 0, 100, h)) assertFalse(h.back, () -> l.site + ": inside something: " + b);
             if (t % 600 == 0) {
-                assertTrue(t == 0 || x1 - x0 > 1 || z1 - z0 > 1, () -> "stuck: " + b);
+                assertTrue(t == 0 || x1 - x0 > 1 || z1 - z0 > 1, () -> l.site + ": stuck: " + b);
                 x0 = x1 = b.x;
                 z0 = z1 = b.z;
             }

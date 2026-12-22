@@ -56,6 +56,8 @@ public final class Monster {
     private static final double TOUGHER = 1.10, HARDER = 0.065, COMPANY = 0.06;
     /** A shot throws one back so many metres for the whole of its health, the most of it at once, and so fast that is over, seconds. */
     private static final double KNOCK = 3, KNOCK_MOST = 1.6, KNOCK_FADES = 0.11;
+    /** What it steps up or down in passing, metres; what is lower is an edge. */
+    private static final double LOW = 0.5;
     /** A zombie near enough makes a dash for it: how much faster, for how many ticks, and how long until the next. */
     private static final double LUNGE = 1.75;
     private static final int LUNGES = 42, LUNGE_EVERY = 170;
@@ -98,9 +100,10 @@ public final class Monster {
     /** Whom it is after (null: nobody), whether it can see them, and whether it can walk straight up to them. */
     Arena.Seat after;
     private boolean sees, direct;
-    /** Where in the room it is ({@link Paths}), and where it walks to. */
+    /** Where in the room it is ({@link Paths}), where it walks to, and whether that is down over an edge. */
     private int place = -1;
     private double goalX, goalZ;
+    private boolean down;
     /** Where the shove throws it; how fast a shot is still knocking it back. */
     private double backX, backZ, knockX, knockZ;
     private int lunge, lunges, side;
@@ -108,7 +111,7 @@ public final class Monster {
     private double fromX, fromY, fromZ, toX, toY, toZ;
     private int climbs;
     /** To somebody nobody can walk up to: the way to where they can be seen from, how far along it it is, and whether it is there. */
-    private int[] post;
+    private Paths.Way post;
     private int leg;
     private boolean stays;
     /** The nearest it has come to anybody, along the way, and for how many ticks that has not got better. */
@@ -271,6 +274,8 @@ public final class Monster {
     private void see(Arena w, Random n) {
         double feet = y - kind.floats;
         place = w.paths.at(x, feet, z);
+        // (on an edge with its foot still up there it counts as down already)
+        down = place >= 0 && w.paths.y(place) < feet - LOW;
         after = w.after(this, place);
         sees = after != null && w.clear(this, after.body);
         direct = sees && place >= 0 && after.place >= 0 && Math.abs(after.body.y - feet) < 1.2 && w.paths.straight(place, after.place);
@@ -300,20 +305,23 @@ public final class Monster {
         }
         goalX = w.paths.x(q);
         goalZ = w.paths.z(q);
-        if (q != place || w.flow.how(place) == Paths.WALK) return;
-        // up or down from right here
-        int on = w.flow.next(place);
-        if (w.flow.how(place) == Paths.DROP) {
-            goalX = w.paths.x(on);
-            goalZ = w.paths.z(on);
+        if (q == place && w.flow.how(place) != Paths.WALK) leap(w.paths, w.flow.next(place), w.flow.how(place));
+    }
+
+    /** From right here down over an edge to {@code on}, or up to it. */
+    private void leap(Paths at, int on, int how) {
+        if (how == Paths.DROP) {
+            goalX = at.x(on);
+            goalZ = at.z(on);
+            down = true;
         } else if ((x - goalX) * (x - goalX) + (z - goalZ) * (z - goalZ) < 0.45 * 0.45 && !airborne && stunned == 0) {
             // (a ghost glides up)
             fromX = x;
             fromY = y;
             fromZ = z;
-            toX = w.paths.x(on);
-            toY = w.paths.y(on) + kind.floats;
-            toZ = w.paths.z(on);
+            toX = at.x(on);
+            toY = at.y(on) + kind.floats;
+            toZ = at.z(on);
             climbs = left = 24 + (int) (20 * (toY - fromY));
             yaw = StrictMath.atan2(toX - x, toZ - z);
             state = CLIMB;
@@ -334,22 +342,22 @@ public final class Monster {
             double a = n.nextDouble() * 2 * Math.PI, r = 5 + 8 * n.nextDouble();
             int p = at.at(after.body.x + r * StrictMath.sin(a), at.y(after.place) + 0.3, after.body.z + r * StrictMath.cos(a));
             if (p < 0 || !w.sees(at.x(p), at.y(p) + kind.tall * 0.85, at.z(p), after.body)) continue;
-            Paths.Way way = at.route(place, p, 5000);
-            if (way == null) continue;
-            post = way.places();
+            post = at.route(place, p, 5000);
             leg = 0;
         }
         if (post == null) return;
-        int on = leg;
-        for (int i = leg; i < Math.min(post.length, leg + 10); i++) if (at.straight(place, post[i])) on = i;
-        if (on == leg && !at.straight(place, post[on]) || on == post.length - 1 && place == post[on]) {
+        int[] by = post.places();
+        int on = -1;
+        for (int i = leg; i < Math.min(by.length, leg + 10); i++) if (at.straight(place, by[i])) on = i;
+        if (on < 0 || on == by.length - 1 && place == by[on]) {
             // off the way, or there and it is no good
             post = null;
             return;
         }
         leg = on;
-        goalX = at.x(post[on]);
-        goalZ = at.z(post[on]);
+        goalX = at.x(by[on]);
+        goalZ = at.z(by[on]);
+        if (place == by[on]) leap(at, by[on + 1], post.how()[on + 1]);
     }
 
     private void attack(Arena w, double far) {
@@ -432,11 +440,11 @@ public final class Monster {
     private void go(Arena w) {
         Ground g = w.ground;
         Ground.Feel f = w.feel;
-        double nx = x + (vx + knockX) * Motion.TICK, nz = z + (vz + knockZ) * Motion.TICK, up = kind.floats > 0 ? 1.4 : 0.5, down = kind.floats > 0 ? 3 : 0.5;
+        double nx = x + (vx + knockX) * Motion.TICK, nz = z + (vz + knockZ) * Motion.TICK, up = kind.floats > 0 ? 1.4 : LOW, low = kind.floats > 0 ? 3 : LOW;
         nx = Math.max(g.minX + 0.6, Math.min(g.maxX - 0.6, nx));
         nz = Math.max(g.minZ + 0.6, Math.min(g.maxZ - 0.6, nz));
         double feet = y - kind.floats;
-        g.near(f, Math.min(x, nx) - 0.8, feet - down - 0.6, Math.min(z, nz) - 0.8, Math.max(x, nx) + 0.8, feet + up + kind.tall + 0.6, Math.max(z, nz) + 0.8);
+        g.near(f, Math.min(x, nx) - 0.8, feet - low - 0.6, Math.min(z, nz) - 0.8, Math.max(x, nx) + 0.8, feet + up + kind.tall + 0.6, Math.max(z, nz) + 0.8);
         if (g.aside(f, nx, nz, feet + up, feet + Math.max(up + 0.1, kind.tall), kind.wide)) {
             nx = f.x;
             nz = f.z;
@@ -444,7 +452,21 @@ public final class Monster {
             nx = x;
             nz = z;
         }
-        boolean held = g.under(f, nx, nz, feet + up, airborne ? feet + vy * Motion.TICK : feet - down, 0.2);
+        boolean held = g.under(f, nx, nz, feet + up, airborne ? feet + vy * Motion.TICK : feet - low, 0.2);
+        if (!held && !airborne && !down && kind.floats == 0 && state != FLOWN && knockX * knockX + knockZ * knockZ < 1) {
+            // an edge it does not mean to go over: along it, or no farther
+            double dx = nx - x, dz = nz - z;
+            for (int i = 2; i < 10 && !held; i++) {
+                double a = (i >> 1) * ((i & 1) == 0 ? 0.35 : -0.35), c = Math.cos(a), s = Math.sin(a);
+                nx = x + (dx * c + dz * s) * c;
+                nz = z + (dz * c - dx * s) * c;
+                held = g.under(f, nx, nz, feet + up, feet - low, 0.2) && !f.steep;
+            }
+            if (!held) {
+                vx = vz = 0;
+                return;
+            }
+        }
         double h = f.height;
         if (held && f.steep && h > feet && kind.floats == 0 && !airborne && !over(g, f, nx, nz, feet, up)) {
             // too steep to go up: it stays where it is

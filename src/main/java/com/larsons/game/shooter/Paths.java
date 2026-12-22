@@ -280,12 +280,20 @@ public final class Paths {
         return best;
     }
 
-    /** Whether one can walk from {@code a} to {@code b} in a straight line. */
+    /**
+     * Whether one can walk from {@code a} to {@code b} in a straight line. Where that line leads between two rows of places,
+     * both have to be good to walk on: beside an edge one is over it otherwise.
+     */
     public boolean straight(int a, int b) {
-        int ai = column[a] % wide, ak = column[a] / wide, bi = column[b] % wide, bk = column[b] / wide, di = bi - ai, dk = bk - ak;
-        int n = Math.max(Math.abs(di), Math.abs(dk)), p = a, i = ai, k = ak;
+        int di = column[b] % wide - column[a] % wide, dk = column[b] / wide - column[a] / wide;
+        return along(a, b, di, dk, false) && (di == 0 || dk == 0 || Math.abs(di) == Math.abs(dk) || along(a, b, di, dk, true));
+    }
+
+    /** ... by the places to the one side of that line, or to the other. */
+    private boolean along(int a, int b, int di, int dk, boolean other) {
+        int n = Math.max(Math.abs(di), Math.abs(dk)), p = a, i = 0, k = 0;
         for (int s = 1; s <= n; s++) {
-            int ni = ai + (int) Math.round(di * s / (double) n), nk = ak + (int) Math.round(dk * s / (double) n);
+            int ni = other ? Math.ceilDiv(di * s, n) : Math.floorDiv(di * s, n), nk = other ? Math.ceilDiv(dk * s, n) : Math.floorDiv(dk * s, n);
             p = walks[p * 8 + way(ni - i, nk - k)];
             if (p < 0) return false;
             i = ni;

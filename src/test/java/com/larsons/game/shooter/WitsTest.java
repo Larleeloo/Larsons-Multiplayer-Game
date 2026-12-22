@@ -4,15 +4,14 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The players the program runs: they get about the plain room as a player can, and take part. */
+/** The players the program runs: they get about a room as a player can, and take part. */
 class WitsTest {
 
     private static final int BOTS = 15;
 
     @Test
     void theyRunJumpDashSlideClimbAndShoot() {
-        PlainRoom room = new PlainRoom(PlainRoom.LARGEST, 1);
-        Pretend p = new Pretend(room, BOTS, 60, 0.03, 0.004, 0.01, i -> {
+        Pretend p = new Pretend(new Site(Site.Size.FIELD, 21, false), 9, BOTS, 0.03, 0.004, 0.01, i -> {
             Wits w = new Wits(i + 1);
             return (play, t) -> {
                 Keys k = w.think(play, 1 / 60.0);
@@ -44,7 +43,7 @@ class WitsTest {
         for (int i = 0; i < BOTS; i++) {
             assertTrue(went[i] > 80, "bot " + i + " went " + went[i] + " m");
             assertTrue(longest[i] < 8, "bot " + i + " stood still for " + longest[i] + " s");
-            hits += p.arena.seat(i).hits;
+            hits += p.hero(i).hits;
             right += p.plays[i].corrections();
         }
         String all = did[0] + " jumps, " + did[1] + " dashes, " + did[2] + " slides, " + did[3] + " climbs, " + did[4] + " shoves, " + hits + " hits";

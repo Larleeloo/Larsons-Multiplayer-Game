@@ -1,13 +1,18 @@
 package com.larsons.game.shooter;
 
+import com.larsons.game.net.Wire;
+
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Random;
+import java.util.function.IntFunction;
 
 /**
- * The host and its players in one program, with a pretend line between them: everything comes so late, so unevenly, and
- * now and then not at all. It has a clock of its own, so a minute of play takes a few seconds and always goes the same way.
+ * A room on the host and its players in one program, with a pretend line between them: everything comes so late, so unevenly,
+ * and now and then not at all. It has a clock of its own, so a minute of play takes a few seconds and always goes the same way.
  */
 final class Pretend {
 
@@ -49,7 +54,12 @@ final class Pretend {
         Keys want(Play p, double time);
     }
 
+    /** The number of the room among those of a run: what every packet begins with. */
+    private static final int VISIT = 7;
+
     final Arena arena;
+    /** Nobody loses any health, however often they are hit. */
+    boolean whole = true;
     final Play[] plays;
     final Mind[] minds;
     private final Way[] up, down;
@@ -58,24 +68,62 @@ final class Pretend {
     /** Called after each update of a player's, with their place. */
     java.util.function.IntConsumer then = i -> {};
 
-    /** {@code late} seconds one way, up to about three times {@code uneven} more, and {@code loses} of all packets lost. */
-    Pretend(PlainRoom room, int players, int monsters, double late, double uneven, double loses, java.util.function.IntFunction<Mind> mind) {
-        arena = new Arena(room, monsters, 5);
+    /** Somebody who is told nothing but the packets of the room they are in. */
+    static Run.Guest guest(Arena.Line line) {
+        return new Run.Guest() {
+            @Override public void send(Wire.Writer packet) { line.send(packet); }
+            @Override public void place(Place place) {}
+            @Override public void doors(int visit, List<Door> doors, double[] shrine) {}
+            @Override public void stash(Stash stash) {}
+            @Override public void over(Over over) {}
+        };
+    }
+
+    /**
+     * Room {@code number} of a run (0: the gatehouse), made out of {@code site}; {@code late} seconds one way, up to about three
+     * times {@code uneven} more, and {@code loses} of all packets lost.
+     */
+    Pretend(Site site, int number, int players, double late, double uneven, double loses, IntFunction<Mind> mind) {
+        Layout room = Layout.of(site);
+        arena = new Arena(VISIT, number, room, -1, 5);
         plays = new Play[players];
         minds = new Mind[players];
         up = new Way[players];
         down = new Way[players];
         due = new double[players];
         pace = new double[players];
+        Place place = new Place(VISIT, number, site, room.ground().sum());
         Random n = new Random(3);
         for (int i = 0; i < players; i++) {
             Way u = up[i] = new Way(i * 2 + 1, late, uneven, loses), d = down[i] = new Way(i * 2 + 2, late, uneven, loses);
-            plays[i] = new Play(room, i, w -> u.put(w.toBytes(), time));
-            arena.join(i, w -> d.put(w.toBytes(), time));
+            plays[i] = new Play(room, place, i, w -> u.put(w.toBytes(), time));
+            Hero h = new Hero(i, "Player " + i, new Stash(), guest(w -> d.put(w.toBytes(), time)));
+            h.hands.guns[1] = Gun.even(Gun.Kind.SHOTGUN, 0.4);
+            h.hands.loaded[1] = h.hands.guns[1].magazine;
+            arena.join(h);
             minds[i] = mind.apply(i);
             due[i] = n.nextDouble() / 60;
             pace[i] = 1 + (n.nextDouble() - 0.5) * 2e-4;          // (no two clocks run alike)
         }
+    }
+
+    Hero hero(int i) {
+        return arena.seat(i).hero;
+    }
+
+    /** What came from player {@code i}'s computer, as a run hands it on. */
+    void received(int i, byte[] data) {
+        try {
+            Wire.Reader r = new Wire.Reader(data);
+            if (r.u16() == VISIT) arena.received(i, r);
+        } catch (Wire.Malformed ignored) {
+            // dropped
+        }
+    }
+
+    /** A packet of the host's reaches player {@code i}, as {@link Trip} hands it on. */
+    void told(int i, byte[] data, double at) {
+        if (data.length >= 2 && ((data[0] & 255) << 8 | data[1] & 255) == VISIT) plays[i].received(Arrays.copyOfRange(data, 2, data.length), at);
     }
 
     /** So many seconds more. */
@@ -93,7 +141,8 @@ final class Pretend {
             if (t >= end) break;
             time = t;
             if (who < 0) {
-                for (int i = 0; i < plays.length; i++) while (up[i].next() <= t) arena.received(i, up[i].take());
+                for (int i = 0; i < plays.length; i++) while (up[i].next() <= t) received(i, up[i].take());
+                if (whole) for (int i = 0; i < plays.length; i++) if (arena.seat(i) != null) hero(i).health = Hero.FULL;
                 arena.tick();
                 hostDue += 1 / 60.0;
                 continue;
@@ -101,7 +150,7 @@ final class Pretend {
             Way d = down[who];
             while (d.next() <= t) {
                 double at = d.next();
-                plays[who].received(d.take(), at);
+                told(who, d.take(), at);
             }
             double dt = 1 / 60.0 / pace[who];
             plays[who].update(dt * 1.0000001, t, minds[who].want(plays[who], t));
@@ -165,7 +214,7 @@ final class Pretend {
             if (aims && random.nextInt(4) != 0) buttons = (buttons | Keys.FIRE | Keys.AIM) & ~Keys.SPRINT;
             keys.yaw = (float) yaw;
             keys.buttons = buttons;
-            if (random.nextInt(600) == 0) keys.gun = 1 - keys.gun;
+            if (random.nextInt(300) == 0) keys.gun = 1 - keys.gun;
             return keys;
         }
     }

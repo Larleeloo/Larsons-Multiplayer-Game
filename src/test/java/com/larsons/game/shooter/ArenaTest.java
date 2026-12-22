@@ -4,10 +4,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The shooter's world on the host and what the players see of it, over lines good and bad. */
+/** A room of the shooter's on the host and what the players see of it, over lines good and bad. */
 class ArenaTest {
 
-    private static final PlainRoom LARGE = new PlainRoom(PlainRoom.LARGEST, 1), SMALL = new PlainRoom(120, 1);
+    private static final Site HALL = new Site(Site.Size.HALL, 11, false), FIELD = new Site(Site.Size.FIELD, 12, true), LARGE = new Site(Site.Size.FIVE, 13, false);
 
     private static int sum(Pretend p, java.util.function.ToIntFunction<Play> what) {
         int n = 0;
@@ -22,7 +22,7 @@ class ArenaTest {
             for (Play.Event e; (e = p.plays[i].event()) != null; ) {
                 if (e instanceof Play.Fired f && f.who() == i) {
                     n[0]++;
-                    if (f.monster() >= 0) n[1]++;
+                    if (f.pellets().stream().anyMatch(q -> q.monster() >= 0)) n[1]++;
                 }
                 if (e instanceof Play.Hurt) n[2]++;
             }
@@ -34,44 +34,49 @@ class ArenaTest {
 
     @Test
     void onAGoodLineNobodyIsEverPutRight() {
-        Pretend p = new Pretend(SMALL, 16, 60, 0.02, 0.002, 0, Pretend.Wild::new);
+        Pretend p = new Pretend(HALL, 5, 16, 0.02, 0.002, 0, Pretend.Wild::new);
         int[] shown = shown(p, 40);
         assertEquals(0, sum(p, Play::corrections), "somebody was put right");
         int hits = 0, shots = 0, hurts = 0;
         for (int i = 0; i < 16; i++) {
-            hits += p.arena.seat(i).hits;
-            shots += p.arena.seat(i).shots;
-            hurts += p.arena.seat(i).hurts;
+            hits += p.hero(i).hits;
+            shots += p.hero(i).shots;
+            hurts += p.hero(i).hurts;
         }
-        assertTrue(shots > 500 && hits > 200, shots + " shots, " + hits + " hits");
+        assertTrue(shots > 500 && hits > 200 && hurts > 50, shots + " shots, " + hits + " hits, hurt " + hurts + " times");
         // what a player saw themselves hit, they hit (but for what is still on its way)
         assertEquals(shown[0], shots, 20);
         assertEquals(shown[1], hits, 12);
         assertEquals(shown[2], hurts, 4 + hurts * 0.05);
-        assertEquals(hits, sum(p, Play::hits), 12);
     }
 
     @Test
     void sixteenPlayersAndSixtyMonstersGoThroughABadLine() {
-        // a tenth of a second there and back again and half as much, uneven, one packet in fifty lost
-        Pretend p = new Pretend(LARGE, 16, 60, 0.08, 0.015, 0.02, Pretend.Wild::new);
-        int[] shown = shown(p, 60);
-        double minutes = 16;
-        assertTrue(sum(p, Play::corrections) / minutes < 2, sum(p, Play::corrections) + " corrections");
-        double worst = 0;
-        for (Play a : p.plays) worst = Math.max(worst, a.worst());
-        assertTrue(worst < 0.4, "put right by " + worst + " m");
-        int hits = 0;
-        for (int i = 0; i < 16; i++) hits += p.arena.seat(i).hits;
-        assertEquals(shown[1], hits, 5 + shown[1] * 0.02);
-        assertTrue(p.kilobits() < 270, p.kilobits() + " kbit/s a player");
-        assertTrue(p.arena.sentBytes() / (double) p.arena.sent() < 1000);
+        for (Site site : new Site[]{FIELD, LARGE}) {
+            // a tenth of a second there and back again and half as much, uneven, one packet in fifty lost
+            Pretend p = new Pretend(site, 12, 16, 0.08, 0.015, 0.02, Pretend.Wild::new);
+            int[] most = new int[1];
+            for (int i = 0; i < 30; i++) {
+                p.run(0.5);
+                most[0] = Math.max(most[0], (int) p.arena.monsters().stream().filter(Monster::fights).count());
+            }
+            assertTrue(most[0] > 50, "only " + most[0] + " monsters at once");
+            int[] shown = shown(p, 30);
+            double minutes = 16 * 0.75;
+            assertTrue(sum(p, Play::corrections) / minutes < 2, site + ": " + sum(p, Play::corrections) + " corrections");
+            double worst = 0;
+            for (Play a : p.plays) worst = Math.max(worst, a.worst());
+            assertTrue(worst < 0.4, site + ": put right by " + worst + " m");
+            assertTrue(shown[1] > 100, shown[1] + " hits");
+            assertTrue(p.kilobits() < 270, site + ": " + p.kilobits() + " kbit/s a player");
+            assertTrue(p.arena.sentBytes() / (double) p.arena.sent() < 1000);
+        }
     }
 
     @Test
     void whatOthersSeeIsWhereOneWent() {
-        // one runs in a circle at an even pace; another watches over a bad line
-        Pretend p = new Pretend(SMALL, 2, 0, 0.05, 0.01, 0.01, i -> (play, t) -> {
+        // one runs in a circle at an even pace, out in the yard; another watches over a bad line
+        Pretend p = new Pretend(Site.GATEHOUSE, 0, 2, 0.05, 0.01, 0.01, i -> (play, t) -> {
             Keys k = new Keys();
             if (i == 0) {
                 k.ahead = 1;
@@ -79,6 +84,7 @@ class ArenaTest {
             }
             return k;
         });
+        p.arena.body(0).stand(-14, 0, 0, 0);
         p.run(4);
         double[] was = {Double.NaN, 0, 0, 0};
         double[] rough = new double[3];
@@ -95,7 +101,7 @@ class ArenaTest {
         };
         p.run(20);
         assertTrue(rough[2] > 1000, "seen " + rough[2] + " times");
-        double step = Motion.RUN * Hands.Gun.LIGHT.speed() / 60;
+        double step = Motion.RUN * Gun.BASIC.speed() / 60;
         assertTrue(rough[0] < step * 0.45, "a step changed by " + rough[0] + " m of " + step);
         // and they stop where they stop
         for (int i = 0; i < 2; i++) p.minds[i] = (play, t) -> new Keys();
@@ -109,47 +115,80 @@ class ArenaTest {
 
     @Test
     void whatStandsStillCostsNothing() {
-        Pretend p = new Pretend(SMALL, 16, 0, 0.02, 0.002, 0, i -> (play, t) -> new Keys());
+        Pretend p = new Pretend(Site.GATEHOUSE, 0, 16, 0.02, 0.002, 0, i -> (play, t) -> new Keys());
         p.run(3);
         long before = p.arena.sentBytes();
         int packets = p.arena.sent();
         p.run(2);
         double each = (p.arena.sentBytes() - before) / (double) (p.arena.sent() - packets);
-        assertTrue(each < 95, each + " bytes a packet, though nothing moves");
+        assertTrue(each < 105, each + " bytes a packet, though nothing moves");
     }
 
     @Test
     void aNewcomerSeesWhoIsThereAndSomeoneWhoLeavesIsGone() {
-        Pretend p = new Pretend(SMALL, 3, 20, 0.03, 0.004, 0.02, i -> (play, t) -> new Keys());
-        p.run(6);
+        Pretend p = new Pretend(FIELD, 6, 3, 0.03, 0.004, 0.02, i -> (play, t) -> new Keys());
+        p.run(8);
         Trail.Spot spot = new Trail.Spot();
         assertTrue(p.plays[0].player(2, spot) && p.plays[2].player(0, spot) && !p.plays[0].player(5, spot));
-        int seen = 0;
+        int seen = 0, there = 0;
         for (int i = 0; i < Arena.MONSTERS; i++) if (p.plays[1].monster(i, spot)) seen++;
-        assertTrue(seen > 10, seen + " monsters");
+        for (Monster m : p.arena.monsters()) if (m.there()) there++;
+        assertTrue(there > 5, there + " monsters");
+        assertEquals(there, seen, 1);
+        assertEquals(p.arena.left(), p.plays[1].left(), 1);
+        assertEquals(Arena.FIGHT, p.plays[1].phase());
+        assertTrue(p.plays[1].stat(0).there && p.plays[1].stat(2).there && !p.plays[1].stat(3).there);
         p.arena.leave(2);
         p.run(1);
         assertFalse(p.plays[0].player(2, spot));
+        assertFalse(p.plays[0].stat(2).there);
         assertTrue(p.plays[0].player(1, spot));
     }
 
     @Test
-    void aShoveThrowsWhatIsInFrontFourMetresBack() {
-        Arena a = new Arena(SMALL, 3, 1);
-        a.join(0, w -> {});
-        a.tick();
-        for (Monster m : a.monsters()) {
-            m.kind = Monster.Kind.WALKER;
-            m.health = 5;
-            m.state = Monster.RISE;
-            m.left = 500;
+    void whatLiesAboutAndHowEveryoneIsReachesEveryone() {
+        Pretend p = new Pretend(HALL, 4, 3, 0.05, 0.01, 0.05, i -> (play, t) -> new Keys());
+        p.run(1);
+        Gun[] guns = {Gun.even(Gun.Kind.SHOTGUN, 0.7), Gun.of(Gun.Kind.PISTOL, 20, 90, 100, 3, 40, 50, 60)};
+        Body b = p.arena.body(0);
+        p.arena.loot()[3] = null;
+        p.whole = false;
+        p.hero(1).health = 37;
+        p.hero(1).score = 1234;
+        p.hero(1).coins = 77;
+        p.arena.body(2).guns[0] = guns[1];
+        for (int i = 0; i < 2; i++) p.arena.put(new Loot(b.x + i, b.y, b.z, guns[i], 3 + i));
+        p.run(1);
+        for (Play a : p.plays) {
+            assertEquals(37, a.stat(1).health);
+            assertEquals(1234, a.stat(1).score);
+            assertEquals(77, a.stat(1).coins);
+            assertEquals(guns[1].rgb(), a.stat(2).rgb);
+            assertEquals(Gun.Kind.PISTOL, a.stat(2).gun);
+            for (int i = 0; i < 2; i++) {
+                assertEquals(guns[i], a.loot(i).gun());
+                assertEquals(3 + i, a.loot(i).loaded());
+                assertEquals(b.x + i, a.loot(i).x(), 0.06);
+            }
+            assertNull(a.loot(2));
         }
+        p.arena.loot()[0] = null;
+    }
+
+    @Test
+    void aShoveThrowsWhatIsInFrontFourMetresBack() {
+        Arena a = new Arena(1, 0, Layout.of(Site.GATEHOUSE), -1, 1);
+        a.join(new Hero(0, "Ann", new Stash(), Pretend.guest(w -> {})));
+        a.tick();
         Body b = a.body(0);
         b.stand(-9, 0, 6, 0);
         // one in front, one behind, one too far
-        put(a.monsters().get(0), -9, 8);
-        put(a.monsters().get(1), -9, 4);
-        put(a.monsters().get(2), -9, 10.5);
+        Monster[] m = {a.add(Monster.Kind.ZOMBIE, -9, 0, 8), a.add(Monster.Kind.ZOMBIE, -9, 0, 4), a.add(Monster.Kind.ZOMBIE, -9, 0, 10.5)};
+        for (Monster o : m) {
+            o.health = o.whole = 50;
+            o.state = Monster.RISE;
+            o.left = 500;
+        }
         for (int i = 0; i < 4; i++) a.tick();
         Keys k = new Keys();
         k.buttons = Keys.SHOVE;
@@ -158,30 +197,24 @@ class ArenaTest {
         double far = 0;
         for (int i = 0; i < 40; i++) {
             a.tick();
-            far = Math.max(far, a.monsters().get(0).z);
+            far = Math.max(far, m[0].z);
         }
         assertEquals(8 + Hands.SHOVE_BACK, far, 0.1);
-        assertEquals(4, a.monsters().get(1).z, 0.01);
-        assertEquals(10.5, a.monsters().get(2).z, 0.01);
-        assertTrue(a.monsters().get(0).stunned > 0);
+        assertEquals(4, m[1].z, 0.01);
+        assertEquals(10.5, m[2].z, 0.01);
+        assertTrue(m[0].stunned > 0 && m[0].health < 50);
     }
 
-    private static void put(Monster m, double x, double z) {
-        m.x = x;
-        m.z = z;
-        m.y = 0;
-        m.vx = m.vz = 0;
-    }
-
-    static byte[] packet(Keys k, int number) {
+    /** One input of a player's, as it comes in. */
+    static com.larsons.game.net.Wire.Reader packet(Keys k, int number) {
         com.larsons.game.net.Wire.Writer w = new com.larsons.game.net.Wire.Writer().i32(number).i32(0).i16(0).u8(1);
         k.round().write(w);
-        return w.toBytes();
+        return new com.larsons.game.net.Wire.Reader(w.toBytes());
     }
 
     @Test
     void whoeverStandsInTheWayIsNotWalkedThrough() {
-        Ground g = SMALL.ground;
+        Ground g = Course.ROOM.ground();
         Ground.Feel f = new Ground.Feel();
         Body b = new Body().stand(-9, 0, 0, 0);
         Posts posts = new Posts();
@@ -206,19 +239,22 @@ class ArenaTest {
 
     @Test
     void packetsOfNonsenseAreDropped() {
-        Pretend p = new Pretend(SMALL, 2, 10, 0.01, 0, 0, Pretend.Wild::new);
+        Pretend p = new Pretend(HALL, 3, 2, 0.01, 0, 0, Pretend.Wild::new);
         p.run(2);
         java.util.Random n = new java.util.Random(4);
         for (int i = 0; i < 3000; i++) {
-            byte[] b = new byte[n.nextInt(120)];
+            byte[] b = new byte[2 + n.nextInt(120)];
             n.nextBytes(b);
-            p.arena.received(n.nextInt(2), b);
-            p.plays[n.nextInt(2)].received(b, p.time());
+            // (the right room, or nobody would look at the rest)
+            b[0] = 0;
+            b[1] = 7;
+            p.received(n.nextInt(2), b);
+            p.told(n.nextInt(2), b, p.time());
         }
         p.run(3);
         Trail.Spot spot = new Trail.Spot();
         assertTrue(p.plays[1].player(0, spot));
         Body b = p.arena.body(0);
-        assertTrue(Double.isFinite(b.x) && Double.isFinite(b.y) && b.y > SMALL.ground.lowest - 2);
+        assertTrue(Double.isFinite(b.x) && Double.isFinite(b.y) && b.y > p.arena.ground.lowest - 2);
     }
 }

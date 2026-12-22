@@ -397,7 +397,7 @@ final class ShooterHud {
 
     /** The picture's edge turns red as one is hurt and dark as one is down. {@code how}: how one is; {@code dark}: 0 to 1. */
     void edge(double how, boolean isDown) {
-        double red = isDown ? 0.55 : how < 35 ? (1 - how / 35) * (0.42 + 0.10 * Math.sin(time * 4.4)) : 0;
+        double red = isDown ? 0.20 : how < 35 ? (1 - how / 35) * (0.42 + 0.10 * Math.sin(time * 4.4)) : 0;
         for (double[] h : hurts) red = Math.max(red, 0.40 * (1 - h[2] / 0.45));
         if (red <= 0.01 && !isDown) return;
         if (edge == null) {
@@ -412,7 +412,7 @@ final class ShooterHud {
             }
             edge = Texture.upload(PixelData.of(argb, n, n), false);
         }
-        if (isDown) ui.image(edge, 0, 0, ui.width(), ui.height(), new float[]{0.02f, 0.01f, 0.02f, 0.92f});
+        if (isDown) ui.image(edge, 0, 0, ui.width(), ui.height(), new float[]{0.02f, 0.015f, 0.03f, 0.85f});
         ui.image(edge, 0, 0, ui.width(), ui.height(), new float[]{0.62f, 0.04f, 0.03f, (float) red});
     }
 
@@ -428,7 +428,7 @@ final class ShooterHud {
 
     /** The room and how it goes, the others and how they are, the score and the coins. {@code waits}: the run is in this room, and one is not in it (0: one is). */
     void corners(Play play, Session s, int waits) {
-        float w = ui.width(), x = 20, y = 18, pw = 246;
+        float w = ui.width(), x = 20, y = 18;
         int phase = play.phase(), left = play.left();
         most = Math.max(most, left);
         boolean gate = play.place.number() == 0;
@@ -439,9 +439,10 @@ final class ShooterHud {
             case Arena.LOST -> "Lost";
             default -> "";
         };
+        // (as wide as its longest line will be in this room)
+        float nw = ui.large.width(name), pw = Math.max(246, 54 + nw + ui.small.width(size) + Math.max(ui.body.width("Cleared"), ui.body.width(most + " left")));
         glass(x, y, pw, gate ? 42 : 60);
         ui.text(ui.large, name, x + 14, y + 7, WHITE);
-        float nw = ui.large.width(name);
         if (!size.isEmpty()) ui.text(ui.small, size, x + 22 + nw, y + 14, FAINT);
         if (!state.isEmpty()) ui.text(ui.body, state, x + pw - 14 - ui.body.width(state), y + 11, phase == Arena.CLEAR ? GREEN : AMBER);
         if (!gate) {
@@ -699,7 +700,7 @@ final class ShooterHud {
         ui.text(ui.body, Ui.fit(ui.body, g.name(), w - 50), x + 39, y + 9, WHITE);
         String worth = String.format(Locale.US, "%.0f", g.worth());
         float ly = y + 38;
-        ui.text(ui.small, "Damage in a second, in all", x + 12, ly, PALE);
+        ui.text(ui.small, "Damage a second", x + 12, ly, PALE);
         value(worth, than == null ? 0 : g.worth() - than.worth(), x + w - 12, ly);
         ly += 23;
         ui.rect(x + 12, ly - 3, w - 24, 1, Theme.withAlpha(PALE, 0.18f));

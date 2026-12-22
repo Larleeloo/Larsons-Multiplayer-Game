@@ -54,6 +54,8 @@ final class ShooterPanels {
     record Asked(int what, int which) {}
 
     static final Asked ENOUGH = new Asked(-1, 0);
+    /** How wide the buttons beside things are. */
+    private static final float BUTTON = 112;
 
     /**
      * What one carries beside what waits at home. {@code chest}: in the gatehouse, where one can take things along too; else at a
@@ -87,11 +89,11 @@ final class ShooterPanels {
                 gun(g, lx, ty, i == b.gun);
                 if (basic) {
                     String say = "everyone has it";
-                    ui.text(ui.tiny, say, lx + half - 14 - ui.tiny.width(say), ty + 17, FAINT);
-                } else if (ui.button("Send home", lx + half - 104, ty + 7, 96, rh - 20, false, home.guns.size() < Stash.GUNS)) {
+                    ui.text(ui.tiny, say, lx + half - 14 - ui.tiny.width(say), ty + 9, FAINT);
+                } else if (ui.button("Send home", lx + half - BUTTON - 8, ty + 9, BUTTON, 30, false, home.guns.size() < Stash.GUNS)) {
                     asked = new Asked(Run.SEND_GUN, i);
                 }
-                if (ui.hover(lx, ty, half - 108, rh - 6)) look = g;
+                if (ui.hover(lx, ty, half - BUTTON - 12, rh - 6)) look = g;
             }
             ty += rh;
         }
@@ -102,8 +104,9 @@ final class ShooterPanels {
         // at home: ten guns, ammo, coins
         float hy = y + 78;
         ui.text(ui.label, "At home", rx, hy, FAINT);
-        String many = home.guns.size() + " of " + Stash.GUNS + " guns";
-        ui.text(ui.tiny, many, rx + half - ui.tiny.width(many), hy + 3, FAINT);
+        boolean full = home.guns.size() >= Stash.GUNS;
+        String many = home.guns.size() + " of " + Stash.GUNS + " guns" + (full ? ": no room for more" : "");
+        ui.text(ui.tiny, many, rx + half - ui.tiny.width(many), hy + 3, full ? RED : FAINT);
         hy += 24;
         float cw = (half - 8) / 2, ch = 26.4f;
         for (int i = 0; i < Stash.GUNS; i++) {
@@ -150,7 +153,7 @@ final class ShooterPanels {
     private boolean amount(float x, float y, float w, String text, float[] c, String button, boolean may) {
         ui.rounded(x, y, w, 38, 6, ROW);
         ui.text(ui.body, text, x + 14, y + 8, c);
-        return button != null && ui.button(button, x + w - 104, y + 4, 96, 30, false, may);
+        return button != null && ui.button(button, x + w - BUTTON - 8, y + 4, BUTTON, 30, false, may);
     }
 
     // ------------------------------------------------------------------------------------------------ how everyone stands
@@ -216,7 +219,7 @@ final class ShooterPanels {
             if (r.best()) ui.text(ui.tiny, "best yet", x + 26 + ui.body.width(Ui.fit(ui.body, r.name(), 190)) + 9, ty + 8, GREEN);
             ty += rh;
         }
-        ui.text(ui.small, "Half of the coins you had on you are at home now, with all you sent there. A door is open: go again whenever you like.", x + 22, ty + 12, FAINT);
+        ui.text(ui.small, "Half of the coins you had on you are home now, with all that you sent there. Go again whenever you like.", x + 22, ty + 12, FAINT);
         return ui.button("Go on", x + (w - 180) / 2, ty + 38, 180, 40, true, true);
     }
 }
