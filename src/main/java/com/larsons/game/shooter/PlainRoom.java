@@ -179,7 +179,7 @@ public final class PlainRoom {
             z += 5;
         }
 
-        // to the right: ledges, the last of them too high
+        // to the left: ledges, the last of them too high
         double[] high = {0.4, 0.7, 1, 1.4, 1.8, 2.2, 2.6};
         for (int i = 0; i < high.length; i++) {
             double a = -13 + i * 4;
@@ -188,7 +188,7 @@ public final class PlainRoom {
                     : i == high.length - 2 ? "2.2 m: the highest you can climb" : high[i] + " m: jump at it");
         }
 
-        // to the left: slopes up to a gallery, the last of them too steep; stairs at both its ends
+        // to the right: slopes up to a gallery, the last of them too steep; stairs at both its ends
         double[] slopes = {15, 25, 35, 45, 55};
         double rise = 3;
         stone.block(-34, 0, -14, -28, rise, 14, true);
@@ -221,7 +221,7 @@ public final class PlainRoom {
         }
         sign(0, 3.2, -29, "Slide under the beams");
 
-        // behind to the right: rubble
+        // behind to the left: rubble
         for (int i = 0; i < 230; i++) {
             double x = 10 + 18 * chance(i, 1, 11), c = -36 + 16 * chance(i, 2, 11), s = 0.12 + 0.5 * chance(i, 3, 11) * chance(i, 4, 11);
             rubble.at(x, 0, c, chance(i, 5, 11) * 6.3, (chance(i, 6, 11) - 0.5) * 0.7, (chance(i, 7, 11) - 0.5) * 0.7);
@@ -230,7 +230,7 @@ public final class PlainRoom {
         rubble.home();
         sign(19, 1.8, -20, "Rubble");
 
-        // behind to the left: mud
+        // behind to the right: mud
         Maker mud = new Maker();
         mud.flat(-28, 0.03, -38, -28, 0.03, -22, -12, 0.03, -22, -12, 0.03, -38);
         parts.add(mud.part("pool", Kind.MUD));

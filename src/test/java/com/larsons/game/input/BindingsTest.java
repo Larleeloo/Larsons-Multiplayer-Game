@@ -22,8 +22,8 @@ class BindingsTest {
         assertEquals(Action.JUMP, b.actionOf(Bind.key(GLFW_KEY_SPACE)));
         assertEquals(Action.JUMP, b.actionOf(Bind.pad(Pad.A)));
         assertEquals(Action.PAUSE, b.actionOf(Bind.pad(Pad.MENU)));
-        // within each program - the 2D game's actions, the arcade's - no input is two actions'
-        List<java.util.function.Predicate<Action>> programs = List.of(a -> !a.arcadeOnly(), Action::arcade);
+        // within each program - the 2D game's actions, the arcade's in its lobby and in its looter-shooter - no input is two actions'
+        List<java.util.function.Predicate<Action>> programs = List.of(a -> !a.arcadeOnly(), Action.LOBBY::contains, Action.SHOOTER::contains);
         for (java.util.function.Predicate<Action> program : programs) {
             for (boolean pad : new boolean[]{false, true}) {
                 java.util.Set<Bind> seen = new java.util.HashSet<>();
@@ -56,8 +56,30 @@ class BindingsTest {
     }
 
     @Test
+    void aKeyMayBeOneThingInTheLobbyAndAnotherInTheLooterShooter() {
+        Bindings b = new Bindings().scope(Action::arcade);
+        Bind v = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_V), t = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_T), h = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_H);
+        assertTrue(b.keys(Action.VIEW_TOGGLE).contains(v) && b.keys(Action.SHOOTER_SHOVE).contains(v), "the view there, a shove here");
+        // what is given to one of the shooter's is taken from the shooter's alone ...
+        assertNull(b.set(Action.SHOOTER_JUMP, 0, Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_E)), "E is only the lobby's");
+        assertTrue(b.keys(Action.PLAY).contains(Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_E)));
+        assertEquals(Action.SHOOTER_SHOVE, b.set(Action.SHOOTER_JUMP, 0, v));
+        assertTrue(b.keys(Action.VIEW_TOGGLE).contains(v) && b.keys(Action.SHOOTER_SHOVE).isEmpty());
+        // ... or from what both use; and what both use takes it from either
+        assertEquals(Action.CHAT, b.set(Action.SHOOTER_AIM, 0, t));
+        assertFalse(b.keys(Action.CHAT).contains(t));
+        assertNotNull(b.set(Action.HIDE_HUD, 0, v));
+        assertFalse(b.keys(Action.VIEW_TOGGLE).contains(v) || b.keys(Action.SHOOTER_JUMP).contains(v));
+        assertTrue(b.keys(Action.HIDE_HUD).contains(v) && !b.keys(Action.HIDE_HUD).contains(h));
+        for (Action a : Action.ARCADE) {
+            assertTrue(a.meets(a), a.toString());
+            for (Action o : Action.values()) assertEquals(a.meets(o), o.meets(a), a + ", " + o);
+        }
+    }
+
+    @Test
     void aBindGivenToAnActionIsTakenFromTheOneThatHadIt() {
-        Bindings b = new Bindings();
+        Bindings b = new Bindings().scope(a -> !a.arcadeOnly());
         assertEquals(Action.ATTACK, b.actionOf(Bind.key(GLFW_KEY_F)));
         assertEquals(Action.ATTACK, b.set(Action.JUMP, 0, Bind.key(GLFW_KEY_F)));
         assertEquals(Action.JUMP, b.actionOf(Bind.key(GLFW_KEY_F)));

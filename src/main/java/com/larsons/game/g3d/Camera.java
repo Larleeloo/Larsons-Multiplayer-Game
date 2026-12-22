@@ -8,6 +8,8 @@ public final class Camera {
 
     public double x, y, z;
     public double yaw, pitch;
+    /** The head tilted over to the right, radians: what is level sinks to the left. */
+    public double roll;
     /** Vertical field of view, radians. */
     public double fovY = Math.toRadians(70);
     public double near = 0.05, far = 200;
@@ -19,6 +21,7 @@ public final class Camera {
     /** Work out the matrices for a picture {@code aspect} wide per tall. */
     public void update(double aspect) {
         view = M4.view(x, y, z, yaw, pitch);
+        if (roll != 0) tilt(view);
         proj = M4.perspective(fovY, aspect, near, far);
         viewProj = M4.mul(proj, view);
         float[] m = viewProj;
@@ -33,6 +36,16 @@ public final class Camera {
             planes[i * 4 + 1] = b / l;
             planes[i * 4 + 2] = c / l;
             planes[i * 4 + 3] = d / l;
+        }
+    }
+
+    /** The picture turned about the way looked, against the way the head tilts. */
+    private void tilt(float[] m) {
+        float c = (float) Math.cos(roll), s = (float) Math.sin(roll);
+        for (int i = 0; i < 4; i++) {
+            float a = m[i * 4], b = m[i * 4 + 1];
+            m[i * 4] = c * a - s * b;
+            m[i * 4 + 1] = s * a + c * b;
         }
     }
 
@@ -91,8 +104,13 @@ public final class Camera {
         double rx = -cy, rz = sy;
         double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
         double tanY = Math.tan(fovY / 2), tanX = tanY * w / Math.max(1, h);
-        double nx = px / Math.max(1, w) * 2 - 1, ny = 1 - py / Math.max(1, h) * 2;
-        double dx = fx + rx * nx * tanX + ux * ny * tanY, dy = fy + uy * ny * tanY, dz = fz + rz * nx * tanX + uz * ny * tanY;
+        double nx = (px / Math.max(1, w) * 2 - 1) * tanX, ny = (1 - py / Math.max(1, h) * 2) * tanY;
+        if (roll != 0) {
+            double c = Math.cos(roll), s = Math.sin(roll), a = nx;
+            nx = c * a + s * ny;
+            ny = c * ny - s * a;
+        }
+        double dx = fx + rx * nx + ux * ny, dy = fy + uy * ny, dz = fz + rz * nx + uz * ny;
         double l = Math.sqrt(dx * dx + dy * dy + dz * dz);
         return new double[]{dx / l, dy / l, dz / l};
     }

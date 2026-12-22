@@ -76,7 +76,7 @@ final class Fighter {
     private double landed, fell;
     /** The kick of the last shots, 0 to 1 and more, and how it dies away. */
     private double kick;
-    /** The gun shown, and the seconds since it was changed. */
+    /** The gun they hold and the one before it; how far they have got with changing it, 0 to 1. */
     private int shown = -1, before;
     private double changed = 1;
     /** How high the ground is under each foot, against where they stand, and the way it faces. */
@@ -84,6 +84,8 @@ final class Fighter {
     private final double[][] slope = {{0, 1, 0}, {0, 1, 0}};
     private double soles;
     private final double[] muzzle = new double[3];
+    /** What of them the camera sees. */
+    private List<Figure.Worn> seen = List.of();
 
     /** Of {@code body}, in the room whose ground is {@code world}, with {@code look}'s guns. */
     Fighter(Avatar.Body body, ShooterLook look, Ground world) {
@@ -130,9 +132,15 @@ final class Fighter {
             if (!own || !Avatar.headPart(p.name)) seen.add(w);
         }
         figure.worn = worn;
-        figure.seen = seen;
+        figure.seen = this.seen = seen;
         String shoes = Cosmetics.worn(clean, Cosmetics.Slot.SHOES);
         soles = shoes == null ? 0 : Math.max(0, body.soles.getOrDefault(Cosmetics.Slot.SHOES.part(shoes), 0.0));
+    }
+
+    /** Not seen this frame, though their shadow is: the eye is at the scope. Call it after {@link #update}. */
+    void unseen() {
+        figure.seen = List.of();
+        for (Thing t : guns.values()) t.shown = false;
     }
 
     /** They have just fired. */
@@ -158,6 +166,7 @@ final class Fighter {
      */
     void update(double dt, double[] eye) {
         dt = Math.max(1e-4, Math.min(0.1, dt));
+        figure.seen = seen;
         times(dt);
         face(dt);
         clips(dt);
@@ -232,7 +241,7 @@ final class Fighter {
             changed = shown < 0 ? 1 : 0;
             shown = gun;
         }
-        changed = Math.min(1, changed + dt / (Hands.CHANGE / Motion.RATE));
+        changed = Math.min(1, changed + dt * Motion.RATE / Hands.CHANGE);
     }
 
     /** With a gun at the ready one stands a little across, the left foot ahead. */

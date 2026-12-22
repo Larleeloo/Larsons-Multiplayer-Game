@@ -110,8 +110,9 @@ public final class Arcade implements AutoCloseable, Host {
 
     /**
      * What the command line asks for (mostly for trying things out and taking
-     * the README's pictures): {@code --screen=launch|host|join|lobby|wardrobe|tomb|graveyard|speedtest}
-     * (the last three: the looter-shooter's test rooms, and their speed test begun at once),
+     * the README's pictures): {@code --screen=launch|host|join|lobby|wardrobe|shooter|tomb|graveyard|speedtest}
+     * (shooter: a lobby with the looter-shooter's plain room open, and straight into it; the last three: its test
+     * rooms, and their speed test begun at once),
      * {@code --port=7777}, {@code --look=<appearance>}, {@code --name=...},
      * {@code --view=first|third}, {@code --camera=x,y,z,yaw,pitch} (degrees:
      * the camera put there, the scene still running), {@code --bots=N}
@@ -284,8 +285,8 @@ public final class Arcade implements AutoCloseable, Host {
             toast("Drawn without the graphics card (slow): update the graphics driver. Settings, Display says more.",
                     Theme.WARNING);
         }
-        if (options.bots() > 0 && !"lobby".equals(options.screen()) && !"server".equals(options.screen())) {
-            System.out.println("[arcade] --bots needs --screen=lobby or --screen=server");
+        if (options.bots() > 0 && !List.of("lobby", "server", "shooter").contains(options.screen())) {
+            System.out.println("[arcade] --bots needs --screen=lobby, --screen=shooter or --screen=server");
         }
         String open = options.open() == null ? "" : options.open();
         if (open.startsWith("settings")) {
@@ -310,7 +311,7 @@ public final class Arcade implements AutoCloseable, Host {
                 TestRoomScreen.open(this, TestRoomScreen.Place.TOMB, true);
                 if (screen instanceof TestRoomScreen t) t.startTest();
             }
-            case "lobby" -> {
+            case "lobby", "shooter" -> {
                 String err = options.join() != null ? null : host(serverConfig(), true);
                 if (err != null) {
                     toast(err, Theme.WARNING);
@@ -321,6 +322,7 @@ public final class Arcade implements AutoCloseable, Host {
                     var t = com.larsons.game.net.Addresses.parse(options.join(), Protocol.DEFAULT_PORT);
                     join(t.host(), t.port());
                 } else {
+                    if ("shooter".equals(options.screen())) server.arena(true);
                     join("127.0.0.1", server.port());
                     addBots();
                 }
@@ -456,10 +458,14 @@ public final class Arcade implements AutoCloseable, Host {
             toast(overrideShown ? "Host override on: every cosmetic is open to look at and wear. " + OVERRIDE_CODE
                     + " again turns it off." : "Host override off: back to what your account has.", Theme.ACCENT);
         }
-        crowd.hear(!settingsMenu.open());
-        crowd.update(dt, session);
-        // pets petted and fed (the host tells everyone): each turns to whoever it was, happy or eating
-        if (session != null) for (var acted : session.takePetNews()) crowd.petActed(acted);
+        List<Protocol.PetAction> petted = session.takePetNews();
+        // (in the looter-shooter's room the lobby is somewhere else: nobody in it is seen, heard or moved on)
+        if (!session.inArena()) {
+            crowd.hear(!settingsMenu.open());
+            crowd.update(dt, session);
+            // pets petted and fed (the host tells everyone): each turns to whoever it was, happy or eating
+            for (var acted : petted) crowd.petActed(acted);
+        }
         if (session.chatCount() > chatHeard) {
             List<Session.Line> lines = session.chat();
             Session.Line last = lines.isEmpty() ? null : lines.get(lines.size() - 1);

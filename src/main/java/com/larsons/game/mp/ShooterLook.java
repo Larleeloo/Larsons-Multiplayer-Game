@@ -104,7 +104,7 @@ final class ShooterLook {
                 "barrel", map("colour", List.of(0.16, 0.165, 0.18), "rough", 0.30, "metal", 0.9),
                 "grips", map("colour", List.of(0.035, 0.037, 0.04), "rough", 0.75),
                 "band", map("colour", List.of(0.55, 0.30, 0.07), "rough", 0.5),
-                "lens", map("colour", List.of(0.01, 0.015, 0.03), "rough", 0.08, "glow", List.of(0.05, 0.12, 0.3, 0.12)),
+                "lens", map("colour", List.of(0.01, 0.015, 0.03), "rough", 0.08, "glow", List.of(0.05, 0.12, 0.3, 0.025)),
                 "dot", map("colour", List.of(0.0, 0.0, 0.0), "rough", 1.0, "glow", List.of(1.0, 0.35, 0.05, 6.0))));
     }
 

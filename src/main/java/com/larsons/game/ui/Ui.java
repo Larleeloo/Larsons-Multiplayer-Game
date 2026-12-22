@@ -387,6 +387,38 @@ public final class Ui implements AutoCloseable {
         image(disc, cx - r, cy - r, 2 * r, 2 * r, c);
     }
 
+    /** A rectangle with round corners, {@code r} their radius. */
+    public void rounded(float x, float y, float w, float h, float r, float[] c) {
+        r = Math.min(r, Math.min(w, h) / 2);
+        rect(x + r, y, w - 2 * r, h, c);
+        rect(x, y + r, r, h - 2 * r, c);
+        rect(x + w - r, y + r, r, h - 2 * r, c);
+        for (int i = 0; i < 4; i++) {
+            float u = i % 2 * 0.5f, v = i / 2 * 0.5f;
+            batch.rect(disc, x + (i % 2 == 0 ? 0 : w - r), y + (i < 2 ? 0 : h - r), r, r, u, v, u + 0.5f, v + 0.5f, c[0], c[1], c[2], c[3]);
+        }
+    }
+
+    /** A straight line from one point to another, {@code thick} across. */
+    public void line(float x0, float y0, float x1, float y1, float thick, float[] c) {
+        float dx = x1 - x0, dy = y1 - y0, l = (float) Math.sqrt(dx * dx + dy * dy);
+        if (l < 1e-4f) return;
+        float nx = -dy / l * thick / 2, ny = dx / l * thick / 2;
+        batch.quad(white, x0 + nx, y0 + ny, 0, x1 + nx, y1 + ny, 0, x1 - nx, y1 - ny, 0, x0 - nx, y0 - ny, 0, 0, 0, 1, 1, c[0], c[1], c[2], c[3]);
+    }
+
+    /** Part of a ring about {@code (cx, cy)}, {@code r} its middle radius: from one angle to another, radians clockwise from the top. */
+    public void arc(float cx, float cy, float r, float thick, double from, double to, float[] c) {
+        int n = Math.max(1, (int) Math.ceil(Math.abs(to - from) / 0.10));
+        float in = r - thick / 2, out = r + thick / 2;
+        for (int i = 0; i < n; i++) {
+            double a = from + (to - from) * i / n, b = from + (to - from) * (i + 1) / n;
+            float sa = (float) Math.sin(a), ca = (float) -Math.cos(a), sb = (float) Math.sin(b), cb = (float) -Math.cos(b);
+            batch.quad(white, cx + sa * out, cy + ca * out, 0, cx + sb * out, cy + cb * out, 0, cx + sb * in, cy + cb * in, 0, cx + sa * in, cy + ca * in, 0,
+                    0, 0, 1, 1, c[0], c[1], c[2], c[3]);
+        }
+    }
+
     /** A cog {@code r} in radius turned {@code angle} radians, tinted {@code c} (brass, iron). */
     public void cog(float cx, float cy, float r, double angle, float[] c) {
         float co = (float) Math.cos(angle) * r, si = (float) Math.sin(angle) * r;
