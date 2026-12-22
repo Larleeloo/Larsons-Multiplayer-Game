@@ -61,6 +61,8 @@ public final class Avatar {
         public final Model model;
         public final Set<String> parts;
         public final Map<String, List<String>> covers = new HashMap<>();
+        /** How far the soles of each pair of shoes ({@code shoes_loafers} ...) are under the bare foot, metres. */
+        final Map<String, Double> soles = new HashMap<>();
         final Clip idle, walk, run, sprint, crouchIdle, crouchWalk, jump, fall, sit;
         final Map<Emote, Clip> emotes = new LinkedHashMap<>();
         final int hips;
@@ -69,6 +71,7 @@ public final class Avatar {
             this.model = model;
             this.parts = Set.copyOf(model.partNames());
             for (Model.Part p : model.parts) {
+                if (p.name.startsWith("shoes_")) soles.merge(Cosmetics.item(p.name), (double) -p.min[1], Math::max);
                 if (covers.containsKey(p.name)) continue;
                 Object c = p.node >= 0 && p.node < model.gltf.nodes.size()
                         ? model.gltf.nodes.get(p.node).extras.get("covers") : null;
@@ -132,6 +135,8 @@ public final class Avatar {
      */
     private double[] reachAt;
     private double reachWeight, offX, offZ, lean;
+    /** How much higher than barefoot it stands: as thick as its soles are ({@link Body#soles}), metres. */
+    private double lift;
     private Reach reach, rest;
     /** How far toward the table a body at its end is drawn (its belly to the rail), metres. */
     static final double TO_THE_RAIL = 0.22;
@@ -183,7 +188,9 @@ public final class Avatar {
         morphs = Cosmetics.morphs(clean);
         tints.clear();
         tints.putAll(tints(clean));
-        lightUp = "lightup".equals(Cosmetics.worn(clean, Cosmetics.Slot.SHOES));
+        String shoes = Cosmetics.worn(clean, Cosmetics.Slot.SHOES);
+        lightUp = "lightup".equals(shoes);
+        lift = shoes == null ? 0 : Math.max(0, body.soles.getOrDefault(Cosmetics.Slot.SHOES.part(shoes), 0.0));
     }
 
     /**
@@ -359,7 +366,7 @@ public final class Avatar {
         }
         if (!reach.able()) return;
         // the target in the model's own space: from where the body is drawn, turned back by the way it faces
-        double dx = reachAt[0] - (x + offX), dy = reachAt[1] - y, dz = reachAt[2] - (z + offZ);
+        double dx = reachAt[0] - (x + offX), dy = reachAt[1] - (y + lift), dz = reachAt[2] - (z + offZ);
         double c = Math.cos(bodyYaw), sn = Math.sin(bodyYaw);
         double mx = dx * c - dz * sn, mz = dx * sn + dz * c;
         // bowing over the table no faster than a body would
@@ -368,7 +375,7 @@ public final class Avatar {
         reach.apply(sk, pose, world, skin, mx, dy, mz, smooth(reachWeight), lean);
         if (reachAt.length >= 6 && rest.able()) {
             // the other hand on the rail, the body already bowed
-            double lx = reachAt[3] - (x + offX), ly = reachAt[4] - y, lz = reachAt[5] - (z + offZ);
+            double lx = reachAt[3] - (x + offX), ly = reachAt[4] - (y + lift), lz = reachAt[5] - (z + offZ);
             rest.apply(sk, pose, world, skin, lx * c - lz * sn, ly, lx * sn + lz * c, smooth(reachWeight), 0);
         }
     }
@@ -515,7 +522,7 @@ public final class Avatar {
         if (sk == null) return null;
         int i = sk.bone(name);
         if (i < 0) return null;
-        M4.placement(x + offX, y, z + offZ, bodyYaw, 1, matrix, 0);
+        M4.placement(x + offX, y + lift, z + offZ, bodyYaw, 1, matrix, 0);
         float[] p = M4.transform(matrix, world[i * 16 + 12], world[i * 16 + 13], world[i * 16 + 14]);
         return new double[]{p[0], p[1], p[2]};
     }
@@ -550,7 +557,7 @@ public final class Avatar {
     /** {@link #draw(Renderer, Predicate, float)}, moved {@code (dx, dz)} along the floor (the body under a first-person camera). */
     public void draw(Renderer r, Predicate<String> also, float alpha, double dx, double dz) {
         if (!placed) return;
-        M4.placement(x + dx + offX, y, z + dz + offZ, bodyYaw, 1, matrix, 0);
+        M4.placement(x + dx + offX, y + lift, z + dz + offZ, bodyYaw, 1, matrix, 0);
         r.draw(body.model, matrix, sk == null ? null : skin,
                 p -> show.contains(p.name) && (also == null || also.test(p.name)), tints::get, alpha, this::morph);
         r.shadow(x + offX, y, z + offZ, 0.42, 0.55);

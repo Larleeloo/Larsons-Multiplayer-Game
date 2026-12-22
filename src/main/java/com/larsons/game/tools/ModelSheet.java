@@ -338,7 +338,8 @@ public final class ModelSheet {
             case "rfoot" -> new double[]{rf[0], rf[1] - 0.02, rf[2] + 0.03, 0.34};
             default -> {
                 double top = head[1] + 0.25, bottom = Math.min(feet[1], hips[1] - 0.9) - 0.08;
-                yield new double[]{(head[0] + feet[0]) / 2, (top + bottom) / 2, (hips[2] + feet[2]) / 2, (top - bottom) * 1.04};
+                // (with room for a hat and for long shoes)
+                yield new double[]{(head[0] + feet[0]) / 2, (top + bottom) / 2, (hips[2] + feet[2]) / 2, (top - bottom) * 1.12};
             }
         };
     }

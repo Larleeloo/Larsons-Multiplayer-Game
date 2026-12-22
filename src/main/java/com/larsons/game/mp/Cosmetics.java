@@ -114,7 +114,7 @@ public final class Cosmetics {
         SHIRT("shirt", "Top", "shirt", "None", null, made("crewtee", "Pocket tee", 0x2f6370),
                 made("buttondown", "Oxford shirt", 0xbde0ff), made("hoodie", "Fleece hoodie", 0x3d4c42),
                 made("flannel", "Flannel shirt", 0x982025), made("henley", "Sleeveless henley", 0xe4d7c1),
-                made("mesh", "Glowing mesh shirt", 0x2f6fd6), made("sheriff", "Sheriff's shirt", 0xb8a47e)),
+                made("mesh", "Glowing mesh shirt", 0x2f6fd6), made("sheriff", "Sheriff's shirt", 0xc5ad78)),
         // (the v2 models' own underwear first)
         UNDERTOP("undertop", "Undershirt", "undertop", "None", null, forBody("bralette", "Bralette", FEM),
                 option("bandeau", "Bandeau"), option("tank", "Vest")),
@@ -129,7 +129,7 @@ public final class Cosmetics {
         SHOES("shoes", "Shoes", "shoes", "Barefoot", null, made("athletic", "Running shoes", 0xedf3fd),
                 made("loafers", "Penny loafers", 0x5a1e18), made("laceup", "Lace-up boots", 0x4a2c1c),
                 made("canvas", "Canvas high-tops", 0x292a2c), made("sandals", "Buckle sandals", 0x9a592c),
-                made("lightup", "Light-up sneakers", 0xf2f2f2), made("clown", "Clown shoes", 0xc0392b));
+                made("lightup", "Light-up sneakers", 0x2b2e36), made("clown", "Clown shoes", 0xd33022));
 
         /** What the appearance line calls it, and the start of its parts' names. */
         public final String key;

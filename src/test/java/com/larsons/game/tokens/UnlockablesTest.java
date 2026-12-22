@@ -114,7 +114,7 @@ class UnlockablesTest {
         // another puppy than the one adopted is not shown
         assertNull(Unlockables.strip(look.with(Unlockables.PET, "puppy-4"), some).get(Unlockables.PET));
         // what anyone may wear stays
-        Appearance plain = Appearance.parse("body=feminine;hat=cap;shoes=sneakers");
+        Appearance plain = Appearance.parse("body=feminine;hat=cap;shoes=athletic");
         assertEquals(plain, Unlockables.strip(plain, Owned.NOTHING));
         // a room, plate or pet that does not exist goes too
         assertNull(Unlockables.strip(look.with(Unlockables.ROOM, "moon"), Owned.everything(List.of()))
