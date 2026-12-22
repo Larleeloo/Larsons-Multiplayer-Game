@@ -1138,7 +1138,7 @@ little harder than the last. There is no last room: it goes on until
 everybody is down at once.
 
 <p align="center">
-  <img src="docs/arcade/looter-shooter-run.jpg" width="80%" alt="In the middle of a run by moonlight, everything in plain gray: monsters coming between walls and steps, a gun firing, how many of them are left in the corner">
+  <img src="docs/arcade/looter-shooter-run.jpg" width="80%" alt="In the middle of a run by moonlight, everything in plain gray: monsters coming from a crypt and between gravestones, two friends beside you, guns firing, and in the corner how many monsters are left">
 </p>
 
 - **A room** sends its monsters in waves. Once the last one has fallen, two to

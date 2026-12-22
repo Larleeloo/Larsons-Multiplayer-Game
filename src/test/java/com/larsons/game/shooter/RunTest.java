@@ -456,6 +456,34 @@ class RunTest {
     // ---- home
 
     @Test
+    void theShrineRisesBesideSomebodyHoweverFarApartTheyAre() {
+        // (in the middle between four of them there may be a hill, a roof or nothing at all)
+        Layout room = Layout.of(new Site(Site.Size.STADIUM, 23770, true));
+        Paths paths = Paths.of(room);
+        double[] start = room.starts.get(0);
+        boolean[] within = paths.from(paths.at(start[0], start[1], start[2]));
+        Random random = new Random(5);
+        for (int i = 0; i < 12; i++) {
+            Arena a = new Arena(1, Run.SHRINE, room, -1, i);
+            for (int k = 0; k < 4; k++) {
+                a.join(new Hero(k, "Player " + k, new Stash(), Pretend.guest(w -> {})));
+                int p;
+                do p = random.nextInt(paths.count()); while (!within[p]);
+                a.body(k).stand(paths.x(p), paths.y(p), paths.z(p), 0);
+                a.seat(k).state = Arena.UP;
+            }
+            // (until it is known how far everything is from them)
+            for (int t = 0; t < 200; t++) a.tick();
+            a.bless();
+            double[] at = a.shrine();
+            assertNotNull(at, "no shrine for party " + i);
+            double near = 1e9;
+            for (int k = 0; k < 4; k++) near = Math.min(near, Math.hypot(a.body(k).x - at[0], a.body(k).z - at[2]));
+            assertTrue(near < 15, "the shrine is " + near + " m from everybody");
+        }
+    }
+
+    @Test
     void everyFifthRoomHasAShrineToSendThingsHomeFrom() {
         Party p = new Party(12, 2);
         Gun gun = Gun.even(Gun.Kind.SHOTGUN, 0.8);

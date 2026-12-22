@@ -180,7 +180,7 @@ final class ShooterPage extends Screen {
         picture("run", x, y, w, ph, PLAIN);
         shade(x, y, w, ph, 96);
         ui.textShadowed(ui.large, "A first run, in gray shapes", x + 16, y + ph - 62, Theme.TITLE);
-        ui.text(ui.small, Neon.fit(ui, "Clear a room, choose a door, and send home what you want to keep. Alone, or up to 16 of you", w - 32), x + 17, y + ph - 28, Theme.HINT);
+        ui.text(ui.small, Neon.fit(ui, "Clear a room, choose a door, send home what you want to keep. 1 to 16 players", w - 32), x + 17, y + ph - 28, Theme.HINT);
         if (!state.isEmpty()) {
             float sw = ui.small.width(state) + 34;
             ui.rounded(x + w - sw - 12, y + 12, sw, 26, 13, Theme.withAlpha(Theme.SOOT, 0.78f));

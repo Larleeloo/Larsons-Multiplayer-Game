@@ -743,7 +743,7 @@ final class ShooterHud {
         String d = "  \u00b7  ";
         String s = in.label(Action.SHOOTER_SPRINT) + " sprint" + d + in.label(Action.SHOOTER_JUMP) + " jump, climb, dash in the air" + d + in.label(Action.SHOOTER_CROUCH) + " crouch, slide in a sprint" + d
                 + (in.usingPad() ? in.label(Action.SHOOTER_NEXT) + " other gun" + d : "") + in.label(Action.SHOOTER_RELOAD) + " reload" + d + "hold " + in.label(Action.SHOOTER_ORBIT) + " look at yourself" + d
-                + (in.usingPad() ? "" : in.label(Action.CHAT) + " chat" + d) + in.label(Action.PAUSE) + " menu";
+                + (in.usingPad() ? "" : in.label(Action.CHAT) + " chat" + d) + in.label(Action.PAUSE) + " settings, leave";
         s = Ui.fit(ui.tiny, s, ui.width() - 40);
         float w = ui.tiny.width(s), x = (ui.width() - w) / 2, y = ui.height() - 17;
         ui.text(ui.tiny, s, x + 1, y + 1, Theme.withAlpha(DARK, 0.7f));

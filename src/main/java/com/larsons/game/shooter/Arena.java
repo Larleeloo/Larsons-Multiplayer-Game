@@ -4,6 +4,7 @@ import com.larsons.game.net.Wire;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 
@@ -797,20 +798,30 @@ public final class Arena {
             s.hero.stash.room = Math.max(s.hero.stash.room, number);
             for (int i = 0; i < (plenty == Door.GUNS && guns++ % 2 == 0 ? 2 : 1); i++) gift(s);
         }
-        if (number % Run.SHRINE == 0) {
-            double x = 0, y = 0, z = 0;
-            int n = 0;
-            for (Seat s : seats) {
-                if (s == null || s.state == AWAY) continue;
-                x += s.body.x;
-                y += s.body.y;
-                z += s.body.z;
-                n++;
-            }
-            int p = spot(x / n, y / n, z / n, 3.5, 14, 1.5);
-            if (p >= 0) shrine = new double[]{paths.x(p), paths.y(p), paths.z(p), toward(p)};
-        }
+        if (number % Run.SHRINE == 0) bless();
         rise();
+    }
+
+    /** The shrine rises before whoever is most in the middle of the party, or before the next one where there is room for it. */
+    void bless() {
+        List<Seat> here = new ArrayList<>();
+        double x = 0, z = 0;
+        for (Seat s : seats) {
+            if (s == null || s.state == AWAY) continue;
+            here.add(s);
+            x += s.body.x;
+            z += s.body.z;
+        }
+        double mx = x / here.size(), mz = z / here.size();
+        here.sort(Comparator.comparingDouble(s -> Math.hypot(s.body.x - mx, s.body.z - mz)));
+        for (double open : new double[]{1.5, 0.9, 0.4}) {
+            for (Seat s : here) {
+                int p = spot(s.body.x, s.body.y, s.body.z, 3.5, 14, open);
+                if (p < 0) continue;
+                shrine = new double[]{paths.x(p), paths.y(p), paths.z(p), toward(p)};
+                return;
+            }
+        }
     }
 
     /** A gun before {@code s}, where they can get to it. */
@@ -824,6 +835,9 @@ public final class Arena {
 
     /** A place with {@code open} metres of level ground round it, from {@code near} to {@code far} metres from (x, y, z), nothing lying there; -1: there is none. */
     private int spot(double x, double y, double z, double near, double far, double open) {
+        // (from where one can walk to somebody, once it is known where that is)
+        boolean known = false;
+        for (Seat s : seats) known |= s != null && s.place >= 0 && flow.far(s.place) != Float.MAX_VALUE;
         for (double r = near; r <= far; r += 0.5) {
             int n = (int) Math.max(1, r * 6);
             double first = random.nextDouble() * 2 * Math.PI;
@@ -831,7 +845,7 @@ public final class Arena {
             for (int i = 0; i < n; i++) {
                 double a = first + i * 2 * Math.PI / n;
                 int p = paths.at(x + r * StrictMath.sin(a), y, z + r * StrictMath.cos(a));
-                if (p < 0 || !within[p] || flow.far(p) == Float.MAX_VALUE || !paths.open(p, open)) continue;
+                if (p < 0 || !within[p] || known && flow.far(p) == Float.MAX_VALUE || !paths.open(p, open)) continue;
                 for (Loot l : loot) if (l != null && Math.hypot(l.x() - paths.x(p), l.z() - paths.z(p)) < 0.8 + open) continue next;
                 if (shrine != null && Math.hypot(shrine[0] - paths.x(p), shrine[2] - paths.z(p)) < 2) continue;
                 return p;

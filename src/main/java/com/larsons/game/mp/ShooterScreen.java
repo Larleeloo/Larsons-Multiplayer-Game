@@ -831,7 +831,7 @@ final class ShooterScreen extends Screen {
         if (watched < 0) {
             hud.health(play);
             hud.guns(play, in);
-            hud.ready(b, in);
+            if (!b.down) hud.ready(b, in);
         }
         float y = 18 + hud.leaving(play);
         if (gate && out == 0 && play.goingTo() < 0 && !covered) y += hud.top("Stand before a door to set out. Everyone here goes along.", y);
