@@ -16,6 +16,7 @@ import com.larsons.game.core.Screenshot;
 import com.larsons.game.core.Settings;
 import com.larsons.game.core.Watchdog;
 import com.larsons.game.g3d.Renderer;
+import com.larsons.game.g3d.world.Quality;
 import com.larsons.game.gfx.Batch;
 import com.larsons.game.gfx.Window;
 import com.larsons.game.input.Action;
@@ -109,7 +110,8 @@ public final class Arcade implements AutoCloseable, Host {
 
     /**
      * What the command line asks for (mostly for trying things out and taking
-     * the README's pictures): {@code --screen=launch|host|join|lobby|wardrobe},
+     * the README's pictures): {@code --screen=launch|host|join|lobby|wardrobe|tomb|graveyard|speedtest}
+     * (the last three: the looter-shooter's test rooms, and their speed test begun at once),
      * {@code --port=7777}, {@code --look=<appearance>}, {@code --name=...},
      * {@code --view=first|third}, {@code --camera=x,y,z,yaw,pitch} (degrees:
      * the camera put there, the scene still running), {@code --bots=N}
@@ -238,6 +240,11 @@ public final class Arcade implements AutoCloseable, Host {
      * otherwise the arcade's own songs, shuffled.
      */
     private void jukeboxMusic() {
+        if (screen.quiet()) {
+            JukeboxPlayer.stop();
+            if (!Music.wanted().isEmpty()) Music.stop();
+            return;
+        }
         Session s = session;
         Session.Playing now = s != null && s.joined() ? s.jukeboxPlaying() : null;
         Path file = null;
@@ -297,6 +304,12 @@ public final class Arcade implements AutoCloseable, Host {
             }
             case "join" -> show(new JoinScreen(this));
             case "wardrobe" -> show(new WardrobeScreen(this, new LaunchScreen(this)));
+            case "tomb" -> TestRoomScreen.open(this, TestRoomScreen.Place.TOMB, false);
+            case "graveyard" -> TestRoomScreen.open(this, TestRoomScreen.Place.GRAVEYARD, false);
+            case "speedtest" -> {
+                TestRoomScreen.open(this, TestRoomScreen.Place.TOMB, true);
+                if (screen instanceof TestRoomScreen t) t.startTest();
+            }
             case "lobby" -> {
                 String err = options.join() != null ? null : host(serverConfig(), true);
                 if (err != null) {
@@ -391,7 +404,7 @@ public final class Arcade implements AutoCloseable, Host {
             in.setMuted(false);
             overlays(dt);
             ui.drawFocus();
-            if (!(screen instanceof BootScreen)) frames++;          // (--frames counts from the first real screen)
+            if (screen.ready()) frames++;                           // (--frames counts from the first real screen)
             if (options.shot() != null && frames == options.frames()) pendingShot = Path.of(options.shot());
             takeShot();
             if (options.shot() != null && frames > options.frames()) quit = true;
@@ -676,8 +689,13 @@ public final class Arcade implements AutoCloseable, Host {
         List<String> lines = new ArrayList<>();
         lines.add(String.format(Locale.ROOT, "%.0f fps  ·  %.1f ms  ·  longest %.1f ms", pacer.fps(), pacer.averageMs(),
                 pacer.worstMs()));
-        lines.add(String.format(Locale.ROOT, "3D: %d draws, %,d triangles, %d x %d", renderer.drawCalls(),
-                renderer.triangles(), renderer.width(), renderer.height()));
+        List<String> own = screen.perf();
+        if (own != null) {
+            lines.addAll(own);
+        } else {
+            lines.add(String.format(Locale.ROOT, "3D: %d draws, %,d triangles, %d x %d", renderer.drawCalls(),
+                    renderer.triangles(), renderer.width(), renderer.height()));
+        }
         if (session != null && session.joined()) {
             var me = session.person(session.myId());
             lines.add("Lobby: " + session.people().size() + " here" + (me != null && me.pingMs >= 0
@@ -742,6 +760,11 @@ public final class Arcade implements AutoCloseable, Host {
 
     public LobbySettings lobby() {
         return lobby;
+    }
+
+    /** How well the looter-shooter's rooms are drawn: as the player picked, or as suits the graphics card. */
+    Quality worldQuality() {
+        return Quality.of(lobby.worldQuality, Quality.suits(window.gpu().renderer(), window.gpu().software()));
     }
 
     /** The player's own save: name, look, and the lobbies they have accounts in. */

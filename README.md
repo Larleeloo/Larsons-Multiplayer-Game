@@ -22,7 +22,9 @@ poker tables deal **Texas hold'em** for up to nine players a table, the
 lines and the **blackjack** tables deal to seven, all bet in tokens - its
 craps tables and big wheels still waiting for their games. The cabinets' own
 mini-games come later; for now each runs the same stand-in, Lucky Draw, so
-the wagers can be played for real.
+the wagers can be played for real. The first of them is being made: a
+**looter-shooter**, whose tomb and graveyard can already be walked round, from
+the settings.
 
 Built in Java on OpenGL 3.3, from the engine of
 [Larson's Game](https://github.com/Larleeloo/Larsons-Game), with its own
@@ -74,6 +76,10 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/blackjack.png" width="49%" alt="Your turn at a blackjack table, from the middle stool: the dealer's nine and the card face down large at the top, your ace and seven large at the bottom with Soft 18 and your bet of 10, the four other players' badges on the felt with their totals and Stands on 17 popping up beside one, everyone's cards and chips on the felt, and the tray: the clock, More time, Hit, Stand, Double +10 and Split">
   <img src="docs/arcade/blackjack-table.png" width="49%" alt="A blackjack table from behind the dealer while the dealer draws: five players on its stools leaning on the rail, their cards and chips on the felt in front of them, the dealer's cards by the chip rack, the shoe and the discard holder, two stools free">
 </p>
+<p align="center">
+  <img src="docs/arcade/looter-shooter-tomb.jpg" width="49%" alt="The looter-shooter's tomb: vaults and pillars of worn stone in torchlight, candles on the floor and in the walls' niches, moonlight falling through a hole in the roof onto a white sarcophagus, a mummy with glowing eyes beside it, wet flagstones and a gun with a purple glow floating over them">
+  <img src="docs/arcade/looter-shooter-graveyard.jpg" width="49%" alt="The looter-shooter's graveyard at night: a muddy path between gravestones to a chapel with lit stained glass, lanterns glowing in the ground fog, a ghost over a tomb, mummies coming up the path, a full moon behind drifting clouds">
+</p>
 
 ## Contents
 
@@ -81,14 +87,14 @@ networking, characters and room. The models come from the
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
   lobby, air hockey, the skill crane, pinball, the casino, Texas hold'em, roulette, slot machines, blackjack, tokens and wagers, the prize counter,
-  pets, the jukebox, the wardrobe, the settings
+  pets, the jukebox, the wardrobe, the settings, the looter-shooter's test rooms
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
 - [Controls](#controls): keyboard and mouse, Xbox controller
 - [Sharing the game](#sharing-the-game): the zip for friends
 - [A lobby with no window](#a-lobby-with-no-window): the dedicated server
 - [Trying things out](#trying-things-out): bots, and the command line's options
-- [The models](#the-models): the characters, the cosmetics, the pets, the room, the claw machine and its plush, the pinball tables, the casino, the cabinet
+- [The models](#the-models): the characters, the cosmetics, the pets, the room, the claw machine and its plush, the pinball tables, the casino, the cabinet, the looter-shooter's rooms
 - [The music](#the-music): the arcade's twenty songs, made as MIDI files
 - [How the multiplayer works](#how-the-multiplayer-works)
 - [Under the hood](#under-the-hood): drawing, speed, the code, the tests
@@ -214,6 +220,9 @@ networking, characters and room. The models come from the
   key and button can be changed.
 - **Settings** like Larson's Game's: Display, Gameplay, Sound, Colour and
   Controls, from any screen (**F10**).
+- **A look at what comes next**: the first two rooms of the looter-shooter
+  that is being made for a cabinet, to walk round in, and a speed test of how
+  well this computer draws them.
 - **As close to real time as it gets.** The host runs the lobby 60 times a
   second; your own moves show the moment you make them (the game predicts
   them and corrects quietly if the host disagrees), and everyone else is
@@ -1099,11 +1108,45 @@ had, to start with).
 
 | Tab | What is in it |
 |---|---|
-| **Display** | Windowed, borderless or exclusive full screen; the frame rate (30, 60, 120, 144, uncapped) and vsync; smooth edges (multisampling, off to 8x); the resolution the arcade is drawn at (sharper, full, 3/4, half - the menus stay sharp); the field of view (60 to 110 degrees); the neon glow and how strong; which graphics card is drawing. |
+| **Display** | Windowed, borderless or exclusive full screen; the frame rate (30, 60, 120, 144, uncapped) and vsync; smooth edges (multisampling, off to 8x); the resolution the arcade is drawn at (sharper, full, 3/4, half - the menus stay sharp); the field of view (60 to 110 degrees); the neon glow and how strong; how well the looter-shooter's rooms are drawn (Low, Medium, High, Ultra), [its test rooms](#the-looter-shooters-test-rooms) and their speed test; which graphics card is drawing. |
 | **Gameplay** | First or third person; mouse sensitivity; controller look speed; invert the up-and-down look; head bob; names over heads; how long chat stays on screen. |
 | **Sound** | The master volume, and the music (the jukebox's too), footsteps, voices, the air hockey table and the menus each on its own. |
 | **Colour** | Ready-made looks (Arcade, Natural, Vivid, Soft, Bright, Noir), or brightness, contrast, saturation and gamma by hand; filters for red-, green- and blue-weak colour vision. The panel moves aside so the arcade shows the change. |
 | **Controls** | Every action's key and controller button, changed by clicking it and pressing the new one. |
+
+### The looter-shooter's test rooms
+
+A cabinet's own game is being made: a looter-shooter for a few players
+together, through tombs and graveyards full of monsters. Its first two rooms
+can be walked round already, though there is nothing to play in them yet.
+**Settings > Display > Its test rooms** (**F10** from any screen) opens **The
+tomb** or **The graveyard**; the lobby carries on meanwhile, and the menu
+there leads back to it.
+
+| | Keyboard and mouse | Xbox controller |
+|---|---|---|
+| Walk, look, run, crouch | As in the lobby | As in the lobby |
+| Shoot (a mark in what is hit, its sparks and chips) | Click, or hold | RT |
+| The picture the room is made after (hold) | Tab | View |
+| Rain, in the graveyard | R | X |
+| The other room | G | Y |
+| Low, Medium, High, Ultra | 1, 2, 3, 4 | D-pad left and right |
+| The menu: the speed test, leave | Esc | Menu |
+
+**How well they are drawn** is a setting of its own, beside the rooms. High is
+what they are made for. Medium leaves out what is seen least, Low is for
+graphics built into the processor (a smaller picture, no mirrored floors,
+simpler shadows), and Ultra is for cards with time to spare. Until you pick
+one, the game goes by the name of your graphics card.
+
+**The speed test** walks through both rooms at each of the four, eight walks
+of eight seconds, and says how many frames a second each kept, how slow the
+slowest were, and which quality suits this computer (sixty a second or more
+in both rooms). Run it in full screen, with nothing else busy. It writes all
+of it to `logs/speed-test.txt`.
+
+The zip made to share leaves the rooms out while the game is being made
+(`./gradlew shareZip -Pshooter` puts them in, 65 MB more).
 
 ---
 
@@ -1254,6 +1297,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | Option | What it does |
 |---|---|
 | `--screen=launch\|host\|join\|server\|lobby\|wardrobe` | The screen to start on: `lobby` hosts and joins at once, `server` hosts and shows the host's screen. |
+| `--screen=tomb\|graveyard\|speedtest` | One of the looter-shooter's test rooms, or their speed test begun at once. |
 | `--bots=N` | With `lobby` or `server`: N players run by the game (up to 15). |
 | `--port=7777` | The port to host on. |
 | `--join=host:port` | With `lobby`: join that lobby instead of hosting. |
@@ -1282,7 +1326,8 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=watchpinball`, `--open=watchpinball:N` | In the lobby: watching pinball table 1 (or N) over its player's shoulder (the bots play a game now and then when nobody real is near). |
 | `--open=slots`, `--open=slots:N`, `+play` | In the lobby: walking into the casino to slot machine 1 (or N, 1 to 32) and sitting down on its stool; with `play`, Auto spinning until stopped. With `--bots=3` the bots take the machines beside it and play too. `--open=gift:600+slots+play` gives yourself tokens first. |
 | `--open=blackjack`, `--open=blackjack:N`, `+play` | In the lobby: walking into the casino to blackjack table 1 (or N, 1 to 4) and sitting down on a stool; with `play`, a bet each round (Same bet each round) and the hands played by the book. With `--bots=4` the bots come and sit down too, and rounds are dealt. `--open=gift:600+blackjack+play` gives yourself tokens first. |
-| `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on. The casino is 100 m away along -z: its entrance's middle is at (0, 0, -86) and its own (x, z) is at (x, z - 100) (`--camera=0,1.75,-95,0,-3` looks from inside it out through its entrance). |
+| `--open=pause\|speedtest\|rain\|picture\|bare` | In a test room: its menu, the speed test's question, rain, the picture it is made after, or no words on the screen; several joined by `+`. |
+| `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on; in a test room, stood there. The casino is 100 m away along -z: its entrance's middle is at (0, 0, -86) and its own (x, z) is at (x, z - 100) (`--camera=0,1.75,-95,0,-3` looks from inside it out through its entrance). |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
 
 ---
@@ -1391,6 +1436,23 @@ it leads (`to`). The game stands the casino 100 m away from the arcade, along
 one from in front comes out of the other, going on the same way. The room's
 boxes, its things to use and its two rooms and their doorway go to every
 player the same way.
+
+**The looter-shooter's rooms** (`assets/shooter/`) are made in the same
+repository's `looter_shooter/` folder: `tomb.py` and `graveyard.py` build them
+and render the pictures they are held against, and `to_game.py` writes them for
+the game - `rooms/<room>.shapes` (every corner and triangle, packed) with
+`<room>.json` (its lamps, flames, fog, sky, where one can walk, what each
+surface is made of), the monsters and guns that stand in them in `things/`,
+and each surface's colour, bumps and roughness in `surfaces/`. How light
+spreads through a room, and how dark its corners are, is worked out here, once,
+and kept beside it in `<room>.light`:
+
+```
+./gradlew roomLight                  # every room (some minutes)
+./gradlew roomLight -Proom=tomb      # one
+```
+
+A room that has changed since is worked out again as it loads, more roughly.
 
 ---
 
@@ -1532,6 +1594,19 @@ The tests run a host and players on real sockets on the test machine.
   player (over the shoulder, it can be in the room behind them), and its view
   of the walls, the names over heads and the footsteps heard all go through too
   (`Stage`, `Renderer`).
+- **The looter-shooter's rooms** have a renderer of their own (`g3d/world/`;
+  `WorldRenderer` is where a frame is put together, `Quality` everything that
+  Low to Ultra change). The room's depth is drawn first and then each point
+  of it lit once, by the lamps of its own cell of a grid cut through what the
+  camera sees (`LampCells`), each with a shadow from one large map of them
+  (`Shadows`, `Tiles`). A lamp's faint far light, and all the light that
+  bounces off the walls, comes from a grid worked out beforehand
+  (`RoomLight`). Fog fills a grid too, lit by lamps and moon, shadows and all
+  (`Fog`); wet floors look for what they mirror in the picture itself;
+  corners darken by what stands round them. Rain, sparks, smoke and flames
+  come after (`Particles`, `Rain`), then bloom and the tone curve. Each frame
+  looks from a hair to the side of the last and is laid over it (`Settle`),
+  which is what keeps twigs and wet stones still.
 - **Speed.** Models load on two threads behind the loading screen and go to
   the graphics card one a frame. The frame pacer holds the chosen frame rate
   (or vsync) evenly, the collector (ZGC) never stops a frame for more than a
@@ -1568,7 +1643,8 @@ The tests run a host and players on real sockets on the test machine.
   hockey's rink, game and computer-played mallet `hockey/`, the skill crane's
   claw, plush and the bots' aim `crane/`, the pinball tables' playfield, game
   and computer-played flippers `pinball/`, the
-  version `GameVersion`, the 3D renderer `g3d/`. The
+  version `GameVersion`, the 3D renderer `g3d/` (the looter-shooter's rooms
+  `g3d/world/`, their screen `TestRoomScreen`, its `SpeedTest`). The
   window, input (keyboard, mouse, controllers, the rebindable controls),
   interface, sound and settings are Larson's Game's, with the arcade's look
   (neon) and actions added.
@@ -1579,7 +1655,7 @@ The tests run a host and players on real sockets on the test machine.
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 500 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 534 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), the casino's tables and machines over real sockets (hold'em,
@@ -1639,6 +1715,11 @@ The tests run a host and players on real sockets on the test machine.
   clothes in the colours the wardrobe says, their textures there), looks from
   before the v2 clothes wearing the nearest of them, the
   models' face shapes read (sparse ones too), the settings file,
+  the looter-shooter's rooms (each there whole, a way to walk through it that
+  touches nothing, walls that stop you and steps that do not, the light that
+  bounces in a plain room against the sum done by hand, a lamp's near and far
+  light adding up to all of it, which lamps light which part of the picture,
+  marks cut to what was hit, the speed test's sums),
   the camera's collision with the walls (and through the doorway), bots
   joining a real lobby, and every
   sound the arcade plays having its file.
@@ -1647,7 +1728,10 @@ The tests run a host and players on real sockets on the test machine.
 
 ## What comes next
 
-- **The mini-games**: walk up to a cabinet, press E, and play - alone or
+- **The looter-shooter**, the first of the cabinets' own games: how it plays
+  and how its first two rooms look are settled; moving, shooting, monsters and
+  loot come next.
+- **The other mini-games**: walk up to a cabinet, press E, and play - alone or
   against the others in the lobby.
 - **The rest of the casino's games**: craps and the big wheels, at their
   tables in the casino.

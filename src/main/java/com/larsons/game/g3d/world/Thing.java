@@ -1,0 +1,63 @@
+package com.larsons.game.g3d.world;
+
+import com.larsons.game.g3d.M4;
+
+/** One {@link Prop} standing somewhere, and the light it gives off, if any. Where it stands may change every frame. */
+public final class Thing {
+
+    public final Prop prop;
+    /** From its own axes to the room's (column after column). */
+    public final float[] matrix = M4.identity();
+    /** Its own light, which goes where it goes; null: none. */
+    public Lamp lamp;
+    /** Where its light is, seen from its middle. */
+    public final float[] lampAt = new float[3];
+    /** Where it stood a frame ago ({@link #rests}). */
+    private final float[] was = new float[16];
+    private boolean rests;
+
+    /** Whether it is drawn, and whether it throws shadows. */
+    public boolean shown = true, casts;
+
+    public Thing(Prop prop) {
+        this.prop = prop;
+        casts = prop.casts;
+    }
+
+    /** Stand it at (x, y, z), turned as the nine numbers {@code turn} say (row after row; null: not at all), then {@code yaw} about its middle. */
+    public Thing stand(double x, double y, double z, float[] turn, double yaw) {
+        float c = (float) Math.cos(yaw), s = (float) Math.sin(yaw);
+        for (int k = 0; k < 3; k++) {
+            float a = turn == null ? k == 0 ? 1 : 0 : turn[k], b = turn == null ? k == 1 ? 1 : 0 : turn[3 + k], d = turn == null ? k == 2 ? 1 : 0 : turn[6 + k];
+            matrix[k * 4] = c * a + s * d;
+            matrix[k * 4 + 1] = b;
+            matrix[k * 4 + 2] = -s * a + c * d;
+        }
+        matrix[12] = (float) x;
+        matrix[13] = (float) y;
+        matrix[14] = (float) z;
+        if (lamp != null) {
+            lamp.x = (float) x + lampAt[0];
+            lamp.y = (float) y + lampAt[1];
+            lamp.z = (float) z + lampAt[2];
+        }
+        return this;
+    }
+
+    /** Whether it stands where it stood a frame ago, as {@link #look} last found it. */
+    boolean rests() {
+        return rests;
+    }
+
+    /** Once a frame: whether it has moved since the last one. */
+    void look() {
+        rests = java.util.Arrays.equals(was, matrix);
+        System.arraycopy(matrix, 0, was, 0, 16);
+    }
+
+    /** Where the middle of its shape is in the room. */
+    void middle(float[] out) {
+        float[] m = prop.middle;
+        for (int r = 0; r < 3; r++) out[r] = matrix[r] * m[0] + matrix[4 + r] * m[1] + matrix[8 + r] * m[2] + matrix[12 + r];
+    }
+}

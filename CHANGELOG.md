@@ -9,6 +9,38 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.17.0
+
+**The looter-shooter begins: its tomb and its graveyard, to walk round in,
+drawn by a renderer of their own.**
+
+- **Two test rooms**, under **Settings > Display > Its test rooms** (**F10**
+  anywhere; the lobby carries on meanwhile): a torchlit tomb with its
+  sarcophagus under a hole in the roof, and a graveyard before a chapel under
+  the moon. Walk, run, crouch, shoot at the walls (marks, sparks and chips
+  for stone, wood, iron and earth), make it rain; hold **Tab** to see the
+  picture a room is made after in the same place. There is nothing to play in
+  them yet: the game itself is still being made, and until it is done every
+  cabinet runs Lucky Draw as before.
+- **A new renderer** for them: bumps, shine, dirt, dust and moss on every
+  surface; shadows from every lamp, by the hundred; the light that bounces off
+  the walls; fog that lies near the ground and glows round the lanterns,
+  shafts of moonlight, smoke, embers and rain; a night sky with a moon and
+  clouds that drift; wet floors that mirror the room; simpler models far away;
+  and a picture smoothed over several frames, so nothing crawls or flickers.
+- **Low, Medium, High and Ultra**, beside it in the settings: High is what the
+  rooms are made for, Low is for graphics built into the processor. Until you
+  pick one, the game goes by the name of your graphics card.
+- **A speed test**, there too: a short walk through both rooms at each quality
+  (a good minute in all), then how many frames a second each of them kept and
+  which one suits this computer. It is written to `logs/speed-test.txt` as
+  well.
+- **Made in 3D-Modeling**, in its `looter_shooter/` folder, by scripts in
+  Blender; how light spreads through a room is worked out beforehand by
+  `./gradlew roomLight`.
+- **The zip to share leaves the test rooms out** (65 MB) while the game is
+  being made; `./gradlew shareZip -Pshooter` puts them in.
+
 ## 0.16.0
 
 **New clothes: Larson's v2 shirts, pants and shoes take the place of the ones

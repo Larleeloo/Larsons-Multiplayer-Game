@@ -40,11 +40,14 @@ dependencies {
     implementation("org.lwjgl:lwjgl-tinyfd")
     // Decoding the 3D models' textures (PNG and JPEG inside .glb files) quickly, off the render thread.
     implementation("org.lwjgl:lwjgl-stb")
+    // Simpler copies of the looter-shooter's rooms and monsters for when they are far away.
+    implementation("org.lwjgl:lwjgl-meshoptimizer")
     runtimeOnly("org.lwjgl:lwjgl::$lwjglNatives")
     runtimeOnly("org.lwjgl:lwjgl-opengl::$lwjglNatives")
     runtimeOnly("org.lwjgl:lwjgl-glfw::$lwjglNatives")
     runtimeOnly("org.lwjgl:lwjgl-tinyfd::$lwjglNatives")
     runtimeOnly("org.lwjgl:lwjgl-stb::$lwjglNatives")
+    runtimeOnly("org.lwjgl:lwjgl-meshoptimizer::$lwjglNatives")
 
     testImplementation(platform("org.junit:junit-bom:5.10.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -205,7 +208,7 @@ tasks.jar {
 val shareNatives: Configuration by configurations.creating
 dependencies {
     for (os in listOf("windows", "windows-arm64", "macos", "macos-arm64", "linux", "linux-arm64")) {
-        for (module in listOf("lwjgl", "lwjgl-opengl", "lwjgl-glfw", "lwjgl-tinyfd", "lwjgl-stb")) {
+        for (module in listOf("lwjgl", "lwjgl-opengl", "lwjgl-glfw", "lwjgl-tinyfd", "lwjgl-stb", "lwjgl-meshoptimizer")) {
             shareNatives("org.lwjgl:$module:$lwjglVersion:natives-$os")
         }
     }
@@ -251,6 +254,10 @@ val gameJar = tasks.register<Jar>("gameJar") {
 // the casino's deck of cards (assets/casino) and its sounds - the jukebox's songs too, any MP3 dropped into
 // assets/sounds/jukebox (or straight into assets/sounds), so everyone who
 // unzips it hears them. Nobody needs an IDE, or anything but Java 21, to play it.
+// The looter-shooter's test rooms (assets/shooter, 65 MB more) stay out of it
+// while that game is being made; to send them along, for a friend's speed test:
+//
+//   ./gradlew shareZip -Pshooter
 
 tasks.register<Zip>("shareZip") {
     group = "distribution"
@@ -277,6 +284,7 @@ tasks.register<Zip>("shareZip") {
         from("assets") {
             into("assets")
             include("models/**", "casino/**", "sounds/**")
+            if (project.hasProperty("shooter")) include("shooter/**")
             exclude("**/.gitkeep", "**/.DS_Store", "**/Thumbs.db")
         }
     }
@@ -313,6 +321,18 @@ tasks.register<Zip>("shareZip") {
             """.trimMargin().format(file.length() / 1e6, file.absolutePath, songs)
         )
     }
+}
+
+// The looter-shooter's rooms carry their soft light in a file beside them; after a room has changed:
+//   ./gradlew roomLight [-Proom=tomb]
+tasks.register<JavaExec>("roomLight") {
+    group = "application"
+    description = "Works out the soft light of the looter-shooter's rooms (assets/shooter/rooms/*.light)."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass = "com.larsons.game.tools.RoomLightTool"
+    workingDir = projectDir
+    args = listOf("assets/shooter") + ((project.findProperty("room") as String?) ?: "").split(" ").filter { it.isNotBlank() }
+    jvmArgs("-Djava.awt.headless=true", "-Xmx6g")
 }
 
 // Look at a model (a check on what Blender exported): ./gradlew modelView -Pglb=<file.glb> [-Pargs="clip=... shot=..."]

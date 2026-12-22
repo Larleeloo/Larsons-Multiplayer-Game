@@ -57,6 +57,8 @@ public final class LobbySettings {
     public double chatSeconds = 12;
 
     // --- the picture
+    /** How well the looter-shooter's rooms are drawn ("low" to "ultra"); empty: as suits the graphics card. */
+    public String worldQuality = "";
     public double renderScale = 1;
     public boolean bloom = true;
     public double bloomStrength = 0.08;
@@ -132,6 +134,7 @@ public final class LobbySettings {
         headBob = Json.bool(j, "headBob", headBob);
         showNames = Json.bool(j, "showNames", showNames);
         chatSeconds = clamp(Json.num(j, "chatSeconds", chatSeconds), 3, 60);
+        worldQuality = Json.str(j, "worldQuality", worldQuality);
         renderScale = clamp(Json.num(j, "renderScale", renderScale), 0.5, 1.5);
         bloom = Json.bool(j, "bloom", bloom);
         bloomStrength = clamp(Json.num(j, "bloomStrength", bloomStrength), 0, 0.3);
@@ -162,6 +165,7 @@ public final class LobbySettings {
         j.put("headBob", headBob);
         j.put("showNames", showNames);
         j.put("chatSeconds", chatSeconds);
+        j.put("worldQuality", worldQuality);
         j.put("renderScale", renderScale);
         j.put("bloom", bloom);
         j.put("bloomStrength", bloomStrength);

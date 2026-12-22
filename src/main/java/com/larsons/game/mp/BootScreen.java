@@ -26,6 +26,11 @@ final class BootScreen extends Screen {
     }
 
     @Override
+    public boolean ready() {
+        return false;
+    }
+
+    @Override
     public void render(double dt) {
         ui.begin();
         Neon.sunset(ui, time);

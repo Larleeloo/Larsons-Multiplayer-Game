@@ -659,7 +659,7 @@ final class LobbyScreen extends Screen {
     }
 
     /** A stick's push, gentle near the middle for aiming and full at the rim. */
-    private static double curve(double v) {
+    static double curve(double v) {
         double a = Math.abs(v);
         return Math.signum(v) * (0.35 * a + 0.65 * a * a * a);
     }
