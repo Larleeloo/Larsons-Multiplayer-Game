@@ -256,6 +256,8 @@ public final class Server implements AutoCloseable {
     public static final long MAX_GIFT = 1_000_000;
     /** Connections at once, players and newcomers, and newcomers from one address. */
     static final int MAX_CONNECTIONS = Protocol.MAX_PLAYERS + 16, MAX_GUESTS_PER_ADDRESS = 4;
+    /** What one is told who knocks while too many others are at the door. */
+    public static final String BUSY = "The lobby is busy - try again in a moment.";
 
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss");
 
@@ -889,7 +891,7 @@ public final class Server implements AutoCloseable {
         }
         long same = guests.keySet().stream().filter(l -> from != null && from.equals(l.remoteAddress())).count();
         if (guests.size() + players.size() >= MAX_CONNECTIONS || same >= MAX_GUESTS_PER_ADDRESS) {
-            link.send(Protocol.reject("The lobby is busy - try again in a moment."));
+            link.send(Protocol.reject(BUSY));
             link.closeAfterSending("too many connections");
             return;
         }

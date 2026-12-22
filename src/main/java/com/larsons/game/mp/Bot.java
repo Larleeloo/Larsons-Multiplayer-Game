@@ -22,6 +22,7 @@ import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.Predictor;
 import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
+import com.larsons.game.net.Server;
 import com.larsons.game.net.Session;
 import com.larsons.game.pinball.Autoplay;
 import com.larsons.game.pinball.Pinball;
@@ -84,7 +85,7 @@ final class Bot implements AutoCloseable {
 
     private final String host, base;
     private String name;
-    private int tries;
+    private int tries, knocks;
     private final int port;
     private final Appearance look;
     private final UnaryOperator<String> pinFor;
@@ -229,6 +230,14 @@ final class Bot implements AutoCloseable {
             if (delay > 0) return;
             BOTS.add(name);
             session = Session.join(host, port, look, new Session.Credentials(name, pinFor.apply(name)));
+        }
+        if (knocks < 20 && Server.BUSY.equals(session.ended())) {
+            // too many at the door at once: again in a moment
+            knocks++;
+            session.close();
+            session = null;
+            delay = 0.5 + random.nextDouble() * 0.7;
+            return;
         }
         Protocol.SignInFailed f = session.signInFailure();
         if (f != null && session.waitingForSignIn() && tries < 4) {
