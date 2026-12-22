@@ -501,7 +501,7 @@ final class ShooterHud {
         float w = 250, h = 58, x = 20, y = ui.height() - 20 - h;
         glass(x, y, w, h);
         String n = String.valueOf((int) Math.ceil(is));
-        float[] c = is > 60 ? RED : is > 30 ? RED : Theme.withAlpha(RED, (float) (0.75 + 0.25 * Math.sin(time * 6)));
+        float[] c = is > 30 ? RED : Theme.withAlpha(RED, (float) (0.75 + 0.25 * Math.sin(time * 6)));
         ui.text(ui.large, n, x + 14, y + 8, is > 30 ? WHITE : RED);
         ui.text(ui.tiny, "health", x + 14, y + 36, FAINT);
         float bx = x + 68, bw = w - 82, by = y + 21, bh = 16;
