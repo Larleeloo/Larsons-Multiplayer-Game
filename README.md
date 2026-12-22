@@ -1632,8 +1632,8 @@ versions are kept in `larsons unfinished game/`.
   moment of the host's world they were looking at, and the host judges their
   shot by where the monsters stood in that moment: what you saw yourself hit,
   you hit. Sixteen players and sixty monsters come to about 180 kilobits a
-  second for each player, since what has not changed is not sent
-  (`shooter/Sheet`).
+  second for each player: what has not changed is not sent, and the rest is
+  said in few bytes (`shooter/Pack`).
 - **Kind refusals.** A full lobby or a different version of the game (both
   numbers said) is said in words, a wrong PIN says how many tries are left, a
   player who floods the host is let go, and strays on the port are ignored
@@ -1743,7 +1743,7 @@ The tests run a host and players on real sockets on the test machine.
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 534 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 581 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), the casino's tables and machines over real sockets (hold'em,
