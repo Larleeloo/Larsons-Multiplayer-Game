@@ -393,17 +393,30 @@ final class ShooterScreen extends Screen {
     private void moves(Body b) {
         String body = arcade.lobby().look.body();
         double y = b.y + 0.5;
-        if (b.dash > 0 && was.dash == 0) cast.hear("dash", b.x, y, b.z, 0.7);
+        if (b.dash > 0 && was.dash == 0) {
+            cast.hear("dash", b.x, y, b.z, 0.7);
+            shake(0.30, 0.45, 0.16);
+        }
         if (b.slide > 0 && was.slide == 0) cast.hear("slide", b.x, y, b.z, 0.6);
-        if (b.climb > 0 && was.climb == 0) cast.hear("climb", b.x, y, b.z, 0.6);
+        if (b.slide > 0) shake(0.14, 0.10, 0.07);
+        if (b.climb > 0 && was.climb == 0) {
+            cast.hear("climb", b.x, y, b.z, 0.6);
+            shake(0.25, 0.10, 0.15);
+        }
         if (b.gun != was.gun) cast.hear("change", b.x, y, b.z, 0.6);
         if (!b.ground && was.ground && b.vy > 2 && b.climb == 0) Sounds.play(SoundKeys.player(body, "jump"), 0.35);
         if (b.ground && !was.ground && was.vy < -3 && was.climb == 0) {
             double hard = Math.min(1, -was.vy / 11);
             Sounds.play(SoundKeys.player(body, "land"), 0.2 + 0.5 * hard);
+            shake(0.12 + 0.6 * hard, 0.08 + 0.2 * hard, 0.10 + 0.12 * hard);
             dipping -= 0.5 + 1.9 * hard;
         }
         was.set(b);
+    }
+
+    /** Shake the controller, if one is what they play with. */
+    private void shake(double heavy, double light, double seconds) {
+        if (ui.input().usingPad()) arcade.rumble().shake(heavy, light, seconds);
     }
 
     private void happened(Play.Event e) {
@@ -415,6 +428,8 @@ final class ShooterScreen extends Screen {
                 rises += Math.toRadians(g.kick) * (1 - 0.25 * play.now().aim());
                 yaw += Math.toRadians(g.kick) * 0.35 * (Math.random() - 0.5);
                 rested = 0;
+                if (g == Hands.Gun.SCOPED) shake(1, 0.6, 0.28);
+                else shake(0.10, 0.45, 0.07);
             }
             case Play.Hit h -> {
                 hud.hit(h.head(), h.down());
@@ -424,8 +439,11 @@ final class ShooterScreen extends Screen {
                 hud.hurt(h.x(), h.z());
                 Sounds.play(SoundKeys.shooter("hurt"), 0.6);
                 stirred = 1;
+                shake(0.75, 0.75, 0.28);
             }
-            case Play.Shoved o -> {}
+            case Play.Shoved o -> {
+                if (o.who() == play.number) shake(0.6, 0.35, 0.18);
+            }
         }
     }
 

@@ -46,6 +46,8 @@ public final class LobbySettings {
     public double mouseSensitivity = 0.45;
     /** How fast the right stick turns the view, 0..1. */
     public double padLookSpeed = 0.5;
+    /** How strongly the controller shakes, 0 (not at all) to 1. */
+    public double rumble = 0.7;
     public boolean invertY;
     /** The horizontal field of view, degrees. */
     public double fov = 90;
@@ -128,6 +130,7 @@ public final class LobbySettings {
         }
         mouseSensitivity = clamp(Json.num(j, "mouseSensitivity", mouseSensitivity), 0, 1);
         padLookSpeed = clamp(Json.num(j, "padLookSpeed", padLookSpeed), 0, 1);
+        rumble = clamp(Json.num(j, "rumble", rumble), 0, 1);
         invertY = Json.bool(j, "invertY", invertY);
         fov = clamp(Json.num(j, "fov", fov), 60, 120);
         view = "third".equals(Json.str(j, "view", view)) ? "third" : "first";
@@ -159,6 +162,7 @@ public final class LobbySettings {
         j.put("recent", new ArrayList<Object>(recent));
         j.put("mouseSensitivity", mouseSensitivity);
         j.put("padLookSpeed", padLookSpeed);
+        j.put("rumble", rumble);
         j.put("invertY", invertY);
         j.put("fov", fov);
         j.put("view", view);

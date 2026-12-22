@@ -291,6 +291,16 @@ public final class ArcadeSettings {
         Neon.label(ui, "Controller look speed", x, y, 34);
         ls.padLookSpeed = slider(ui, ls.padLookSpeed, 0, 1, c, y, 320, Math.round(ls.padLookSpeed * 100) + "%");
         y += 42;
+        if (arcade.rumble().there()) {
+            Neon.label(ui, "Controller rumble", x, y, 34);
+            double was = ls.rumble;
+            ls.rumble = slider(ui, ls.rumble, 0, 1, c, y, 320, ls.rumble < 0.005 ? "off" : Math.round(ls.rumble * 100) + "%");
+            if (ls.rumble != was) {
+                arcade.rumble().strength(ls.rumble);
+                arcade.rumble().shake(0.6, 0.4, 0.15);
+            }
+            y += 42;
+        }
         Neon.label(ui, "Invert looking up and down", x, y, 34);
         ls.invertY = toggle(ui, ls.invertY, c, y);
         y += 42;

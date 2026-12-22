@@ -22,6 +22,7 @@ import com.larsons.game.gfx.Window;
 import com.larsons.game.input.Action;
 import com.larsons.game.input.Bindings;
 import com.larsons.game.input.Input;
+import com.larsons.game.input.Rumble;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.net.Jukebox;
@@ -78,6 +79,7 @@ public final class Arcade implements AutoCloseable, Host {
     private final Stage stage;
     private final Crowd crowd;
     private final ArcadeSettings settingsMenu;
+    private final Rumble rumble = new Rumble();
     private Screen screen;
     private LobbyScreen lobbyScreen;
 
@@ -377,6 +379,8 @@ public final class Arcade implements AutoCloseable, Host {
             JukeboxPlayer.update(dt);
             assets.pump();
             stage.options(settings, lobby);
+            rumble.strength(lobby.rumble);
+            if (!window.focused()) rumble.still();
             if (!overlay && in.pressed(Action.SETTINGS) && !Field.anyTyping()) {
                 in.consume(Action.SETTINGS);
                 settingsMenu.open(null);
@@ -820,6 +824,11 @@ public final class Arcade implements AutoCloseable, Host {
         return settingsMenu;
     }
 
+    /** The controller's shaking. */
+    Rumble rumble() {
+        return rumble;
+    }
+
     public Options options() {
         return options;
     }
@@ -848,6 +857,7 @@ public final class Arcade implements AutoCloseable, Host {
 
     @Override
     public void close() {
+        rumble.close();
         for (Bot b : bots) b.close();
         bots.clear();
         closeSession();
