@@ -53,10 +53,13 @@ public final class Trail {
         return count == 0 ? 0 : Math.hypot(x - this.x[newest], z - this.z[newest]);
     }
 
-    /** At {@code time} it was at (x, y, z); earlier than what is known already, it is left out. */
+    /**
+     * At {@code time} it was at (x, y, z). What is said last counts: dated earlier than what is known already (each player's
+     * time runs a little differently), it is taken for just after that. Else whoever left would stand there for ever.
+     */
     public void add(int time, double x, double y, double z, double yaw, double pitch, int is, boolean anew) {
         if (count > 0) {
-            if (time - when[newest] <= 0) return;
+            if (time - when[newest] <= 0) time = when[newest] + 1;
             int o = newest, still = Math.min(until, time - TICK);
             // (it stood still until then)
             if (!anew && still - when[o] > 0) put(still, this.x[o], this.y[o], this.z[o], this.yaw[o], this.pitch[o], this.is[o], false);

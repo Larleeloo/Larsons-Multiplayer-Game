@@ -238,7 +238,8 @@ public final class Arena {
         if (s == null) return;
         s.hero.hands.set(s.body);
         seats[number] = null;
-        seatChanged[number] = tick;
+        // (between two ticks: the packet of the last one is out, and somebody close by has it already)
+        seatChanged[number] = tick + 1;
         for (Monster m : monsters) if (m.after == s) m.after = null;
         for (int i = 0; i < SEATS; i++) if (after[i] == s) after[i] = null;
         for (Seat o : seats) if (o != null && o.helps == s) o.helps = null;

@@ -146,6 +146,40 @@ class ArenaTest {
     }
 
     @Test
+    void whoeverLeavesIsGoneForEveryoneHoweverGoodTheirLineIs() {
+        // (so good that they have had the last tick's packet by the time somebody leaves)
+        Pretend p = new Pretend(Site.GATEHOUSE, 0, 12, 0, 0.004, 0.02, i -> (play, t) -> {
+            Keys k = new Keys();
+            k.ahead = 1;
+            k.yaw = (float) (t * (0.5 + i * 0.1));
+            return k;
+        });
+        p.run(3);
+        Trail.Spot spot = new Trail.Spot();
+        for (int i = 11; i > 0; i--) {
+            for (int k = 0; k < i; k++) assertTrue(p.plays[k].player(i, spot));
+            p.arena.leave(i);
+            p.run(0.8);
+            for (int k = 0; k < i; k++) assertFalse(p.plays[k].player(i, spot), "player " + k + " still sees player " + i);
+        }
+    }
+
+    @Test
+    void theLastWordCountsWhateverTimeItIsDated() {
+        Trail t = new Trail();
+        t.add(100, 1, 0, 0, 0, 0, 5, true);
+        t.add(110, 2, 0, 0, 0, 0, 5, false);
+        t.add(104, 3, 0, 0, 0, 0, 6, false);
+        Trail.Spot s = new Trail.Spot();
+        assertTrue(t.at(105, s));
+        assertEquals(1.5, s.x, 1e-9, "between the two it was dated between");
+        assertTrue(t.at(111, s));
+        assertEquals(3, s.x, 1e-9);
+        assertEquals(6, s.is);
+        assertEquals(6, t.lastIs());
+    }
+
+    @Test
     void whatLiesAboutAndHowEveryoneIsReachesEveryone() {
         Pretend p = new Pretend(HALL, 4, 3, 0.05, 0.01, 0.05, i -> (play, t) -> new Keys());
         p.run(1);
