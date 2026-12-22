@@ -44,6 +44,7 @@ public final class Stage {
     private final Renderer.Options arcadeEnv = new Renderer.Options(), casinoEnv = new Renderer.Options();
     /** The casino's lamps, its model's place. */
     private final List<Renderer.Light> casinoLamps = new ArrayList<>();
+    private final Renderer.Light portrait = new Renderer.Light();
     private final float[] casinoAt = M4.identity();
     private String themeWanted;
     private RoomTheme themeShown;
@@ -254,6 +255,18 @@ public final class Stage {
         }
         renderer.pen();
         onTables = null;
+    }
+
+    /**
+     * A soft light on someone standing at (x, z) and seen from the way {@code face} (radians), from in front
+     * of them and a little to the picture's left: for the screens that show the player's own character, whose
+     * clothes the room's lamps, all overhead, leave in the dark.
+     */
+    public void portrait(double x, double z, double face) {
+        double s = Math.sin(face), c = Math.cos(face);
+        float k = 46 * Renderer.WATTS;
+        renderer.light(portrait.set((float) (x + s * 1.9 - c * 1.1), 1.7f, (float) (z + c * 1.9 + s * 1.1),
+                k, k * 0.93f, k * 0.86f, 6));
     }
 
     private static boolean isCasino(World w, int room) {

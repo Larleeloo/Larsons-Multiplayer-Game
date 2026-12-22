@@ -178,6 +178,7 @@ final class WardrobeScreen extends Screen {
             pose.onGround = true;
             pose.yaw = (float) (face + spin);
             avatar.update(dt, pose);
+            stage.portrait(ax, az, face);
             avatar.draw(stage.renderer(), null, 1);
         }
         stage.end(fw, fh);
