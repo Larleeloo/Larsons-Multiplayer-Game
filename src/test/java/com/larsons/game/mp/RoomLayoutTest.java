@@ -97,6 +97,23 @@ class RoomLayoutTest {
     }
 
     @Test
+    void aCabinetCanBeUsedFromRightUpAgainstIt() {
+        int cabinets = 0;
+        for (World.Usable u : room.world.usables()) {
+            if (!"cabinet".equals(u.kind())) continue;
+            cabinets++;
+            // a little to one side, a little too far in: looking at its screen is enough, with one's back to it it is not
+            double ahead = Math.sin(u.facing()) * 0.03, aheadZ = Math.cos(u.facing()) * 0.03;
+            for (double side : new double[]{-0.25, 0, 0.25}) {
+                double x = u.x() + ahead + Math.cos(u.facing()) * side, z = u.z() + aheadZ - Math.sin(u.facing()) * side;
+                assertEquals(u, room.world.usableAt(x, z, u.facing()), u.id() + ", " + side + " m to the side");
+                assertNotEquals(u, room.world.usableAt(x, z, u.facing() + Math.PI), "back turned to " + u.id());
+            }
+        }
+        assertTrue(cabinets > 20, cabinets + " cabinets");
+    }
+
+    @Test
     void theAirHockeyTableHasAnEndForEachPlayer() {
         List<Table> tables = Table.of(room.world);
         assertEquals(1, tables.size(), "the air hockey table");

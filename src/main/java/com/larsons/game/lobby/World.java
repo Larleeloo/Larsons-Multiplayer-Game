@@ -300,6 +300,9 @@ public final class World {
         return spawns.get(Math.floorMod(n, spawns.size()));
     }
 
+    /** How near the place a thing is used from one stands right at it, metres. */
+    private static final double CLOSE = 0.6;
+
     /** The usable thing {@code (x, z)} is within reach of and facing most nearly, or null. */
     public Usable usableAt(double x, double z, double yaw) {
         Usable best = null;
@@ -309,8 +312,10 @@ public final class World {
             double dx = u.x() - x, dz = u.z() - z;
             double d = Math.hypot(dx, dz);
             if (d > u.radius()) continue;
-            // looking towards it (within about 70 degrees), the nearer the better
-            double facing = d < 1e-6 ? 1 : (dx * fx + dz * fz) / d;
+            // looking towards it (within about 70 degrees), the nearer the better; right up against it its place is beside or
+            // under one's feet, and what counts is to look the way one does who uses it
+            double facing = d < 1e-6 ? 1 : (dx * fx + dz * fz) / d, there = Math.sin(u.facing()) * fx + Math.cos(u.facing()) * fz;
+            if (d < CLOSE) facing = d < CLOSE / 4 ? there : Math.max(facing, there);
             if (facing < 0.35) continue;
             double score = d * (2 - facing);
             if (score < bestScore) {
