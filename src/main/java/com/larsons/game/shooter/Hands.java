@@ -6,7 +6,8 @@ package com.larsons.game.shooter;
  *
  * <p>An empty gun is reloaded without being asked, and a reload is broken off by a shot, if there is still one in it, and by
  * a change of guns; a shove holds it up and no more. Ammo leaves the pocket when it goes into the gun. Whoever has next to
- * none finds a little more every now and then, so nobody ever stands there with nothing to do.
+ * none finds a little more every now and then, so nobody ever stands there with nothing to do - but not in a challenge, where
+ * it has to be found lying about ({@link Arena}).
  */
 public final class Hands {
 
@@ -21,6 +22,8 @@ public final class Hands {
     /** Ammo one begins with, and the most one can carry; under so much of it, one more turns up every so many ticks. */
     public static final int START = 300, POUCH = 600;
     static final int CREEPS_UNDER = 90, CREEPS_EVERY = Motion.RATE / 5;
+    /** What {@link Body#creep} is where no ammo turns up by itself. */
+    static final int NEVER = 255;
     /** With the gun at the eye one goes at this share of one's speed. */
     static final double AIMING = 0.6;
     /** At the eye a gun strays by this share of what it does from the hip; one that fires a charge of shot does not care. */
@@ -30,11 +33,13 @@ public final class Hands {
     static void step(Body s, Keys in, int pressed, boolean busy) {
         if (s.shove > 0) s.shove--;
         if (s.wait > 0) s.wait--;
-        if (s.ammo >= CREEPS_UNDER) {
-            s.creep = 0;
-        } else if (++s.creep >= CREEPS_EVERY) {
-            s.creep = 0;
-            s.ammo++;
+        if (s.creep != NEVER) {
+            if (s.ammo >= CREEPS_UNDER) {
+                s.creep = 0;
+            } else if (++s.creep >= CREEPS_EVERY) {
+                s.creep = 0;
+                s.ammo++;
+            }
         }
         if (s.down) {
             s.raised = s.change = s.reload = 0;

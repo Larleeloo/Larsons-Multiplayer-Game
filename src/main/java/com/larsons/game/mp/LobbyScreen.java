@@ -1578,6 +1578,7 @@ final class LobbyScreen extends Screen {
                 };
                 boolean arena = "cabinet".equals(usable.kind()) && opensArena(s, usable.id());
                 what = "wardrobe".equals(usable.kind()) ? "" : arena ? "the looter-shooter" : usable.label();
+                if (arena && s.arena().challenge()) what += "  \u00b7  challenge";
                 if (arena && s.arena().count() > 0) what += "  \u00b7  " + s.arena().count() + " in it";
                 Protocol.JukeboxState box = "jukebox".equals(usable.kind()) ? s.jukebox() : null;
                 if (box != null && box.waiting() > 0) what += "  ·  " + box.waiting() + " waiting";

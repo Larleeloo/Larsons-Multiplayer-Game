@@ -201,7 +201,7 @@ final class ShooterPanels {
         sheet(x, y, w, h);
         String title = o.rooms() == 0 ? "The run is over" : "You cleared " + o.rooms() + (o.rooms() == 1 ? " room" : " rooms");
         ui.text(ui.large, title, x + 22, y + 16, WHITE);
-        String time = "in " + o.seconds() / 60 + ":" + String.format(Locale.ROOT, "%02d", o.seconds() % 60);
+        String time = "in " + o.seconds() / 60 + ":" + String.format(Locale.ROOT, "%02d", o.seconds() % 60) + (o.challenge() ? ", as a challenge" : "");
         ui.text(ui.body, time, x + 34 + ui.large.width(title), y + 20, FAINT);
         String far = home.room > 0 ? "Your farthest: room " + home.room + "  \u00b7  your best score: " + count(home.score) : "";
         ui.text(ui.small, far, x + w - 22 - ui.small.width(far), y + 23, PALE);

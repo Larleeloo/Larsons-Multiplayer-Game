@@ -421,6 +421,146 @@ class RunTest {
         assertEquals(p.hero(1).coins, p.hero(2).coins, 9);
     }
 
+    // ---- a challenge
+
+    private static List<Loot> boxes(Arena a) {
+        List<Loot> all = new ArrayList<>();
+        for (Loot l : a.loot()) if (l != null && l.box()) all.add(l);
+        return all;
+    }
+
+    @Test
+    void inAChallengeNobodyGetsAmmoButOutOfABoxAndThatIsForEveryone() {
+        Party p = new Party(21, 3);
+        p.run.challenge(true);
+        // (what is shot at the straw men costs nothing)
+        p.arena(0).body(0).ammo = 12;
+        p.go(0);
+        Arena a = p.arena(0);
+        for (int i = 0; i < 3; i++) {
+            assertTrue(p.place[i].challenge());
+            assertEquals(Hands.START, a.body(i).ammo);
+        }
+        // boxes all about, and one gets to each of them on foot
+        List<Loot> there = boxes(a);
+        assertTrue(there.size() >= 3, there.size() + " boxes");
+        Paths paths = Paths.of(a.room);
+        double[] start = a.room.starts.get(0);
+        boolean[] in = paths.from(paths.at(start[0], start[1], start[2]));
+        for (Loot l : there) {
+            int at = paths.at(l.x(), l.y(), l.z());
+            assertTrue(at >= 0 && in[at], "nobody gets to " + l);
+        }
+        for (int i = 0; i < 3; i++) a.body(i).ammo = 20;
+        p.tick(6 * RATE);
+        for (int i = 0; i < 3; i++) assertEquals(20, a.body(i).ammo, "some came by itself");
+        // one of them comes by a box
+        Loot l = there.get(0);
+        a.body(1).stand(l.x() + 0.6, l.y(), l.z() - 0.6, 0);
+        p.tick(2);
+        for (int i = 0; i < 3; i++) assertEquals(20 + l.loaded(), a.body(i).ammo);
+        assertFalse(boxes(a).contains(l));
+        assertEquals(there.size() - 1, boxes(a).size());
+        // it stays shut while nobody has any room for it
+        for (int i = 0; i < 3; i++) a.body(i).ammo = Hands.POUCH;
+        Loot next = boxes(a).get(0);
+        a.body(1).stand(next.x(), next.y(), next.z(), 0);
+        p.tick(5);
+        assertTrue(boxes(a).contains(next));
+        a.body(2).ammo -= 3;
+        p.tick(2);
+        assertFalse(boxes(a).contains(next));
+        assertEquals(Hands.POUCH, a.body(2).ammo);
+    }
+
+    @Test
+    void inAChallengeAmmoFallsWhereTheMonstersDoAndPointsCountForMore() {
+        Party p = new Party(22, 1);
+        p.run.challenge(true);
+        p.go(0);
+        Arena a = p.arena(0);
+        java.util.Arrays.fill(a.loot(), null);
+        a.body(0).ammo = 200;
+        double[] at = a.room.starts.get(0);
+        Body b = a.body(0);
+        b.stand(at[0], at[1], at[2], at[3]);
+        p.keys[0].yaw = (float) at[3];
+        p.keys[0].pitch = -0.2f;
+        p.hero(0).coins = 0;
+        int spent = 0;
+        for (int n = 1; n <= 10; n++) {
+            Monster m = a.add(Monster.Kind.ZOMBIE, b.x + 2.2 * Math.sin(at[3]), b.y, b.z + 2.2 * Math.cos(at[3]));
+            m.state = Monster.RISE;
+            m.left = 1 << 30;
+            m.health = 1;
+            p.ours.add(m);
+            p.tick(4);
+            int want = n, before = b.ammo;
+            p.press(0, Keys.FIRE, 0);
+            p.until(() -> p.hero(0).kills == want, 6 * RATE);
+            p.press(0, 0, 0);
+            b.loaded[0] = Gun.BASIC.magazine;
+            p.tick(20);
+            assertTrue(b.ammo <= before, "they were handed ammo");
+        }
+        assertEquals(150, p.hero(0).score);
+        assertTrue(p.hero(0).coins > 20);
+        // (26 for each of them, or twice that behind some doors, and what is not enough for a box yet)
+        int fell = 0;
+        for (Loot l : boxes(a)) {
+            fell += l.loaded();
+            assertEquals(2.2, Math.hypot(l.x() - b.x, l.z() - b.z), 0.6);
+        }
+        assertTrue(fell > 130 && fell < 700, fell + " ammo fell");
+        assertEquals(200, b.ammo, "it came by itself after all");
+    }
+
+    @Test
+    void aRunStaysWhatItWasWhenItSetOut() {
+        Party p = new Party(23, 1);
+        p.go(0);
+        p.run.challenge(true);
+        assertFalse(p.place[0].challenge());
+        p.clear();
+        p.go(0);
+        assertFalse(p.place[0].challenge(), "it became one on the way");
+        assertTrue(boxes(p.arena(0)).isEmpty());
+        p.hero(0).second = false;
+        p.fall(0);
+        p.tick(3);
+        assertFalse(p.over[0].challenge());
+        p.until(() -> p.run.number() == 0, 10 * RATE);
+        p.tick(4);
+        assertFalse(p.place[0].challenge(), "nobody needs to look for ammo in the gatehouse");
+        p.go(0);
+        assertTrue(p.place[0].challenge());
+        p.run.challenge(false);
+        p.hero(0).second = false;
+        p.fall(0);
+        p.tick(3);
+        assertTrue(p.over[0].challenge());
+    }
+
+    @Test
+    void withNothingLeftToAnybodyOneMoreBoxTurnsUp() {
+        Party p = new Party(24, 2);
+        p.run.challenge(true);
+        p.go(0);
+        Arena a = p.arena(0);
+        java.util.Arrays.fill(a.loot(), null);
+        a.body(0).ammo = 3;
+        a.body(1).ammo = 200;
+        p.tick(12 * RATE);
+        assertTrue(boxes(a).isEmpty(), "one of them still had plenty");
+        a.body(1).ammo = 0;
+        int after = p.until(() -> !boxes(a).isEmpty(), 12 * RATE);
+        assertTrue(after > 4 * RATE, "after " + after + " ticks");
+        Loot l = boxes(a).get(0);
+        assertTrue(l.loaded() >= 15, l + " is not worth the way");
+        p.tick(12 * RATE);
+        assertEquals(List.of(l), boxes(a), "one at a time");
+    }
+
     @Test
     void aGunBelongsToWhoeverTakesItFirstAndAFourthTakesThePlaceOfTheOneInHand() {
         Party p = new Party(11, 2);
@@ -482,7 +622,7 @@ class RunTest {
         boolean[] within = paths.from(paths.at(start[0], start[1], start[2]));
         Random random = new Random(5);
         for (int i = 0; i < 12; i++) {
-            Arena a = new Arena(1, Run.SHRINE, room, -1, i);
+            Arena a = new Arena(1, Run.SHRINE, room, -1, false, i);
             for (int k = 0; k < 4; k++) {
                 a.join(new Hero(k, "Player " + k, new Stash(), Pretend.guest(w -> {})));
                 int p;

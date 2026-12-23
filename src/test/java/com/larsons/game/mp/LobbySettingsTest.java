@@ -25,6 +25,7 @@ class LobbySettingsTest {
         s.hostPort = 4242;
         s.serverName = "Friday Night";
         s.maxPlayers = 8;
+        s.challenge = true;
         s.view = "third";
         s.fov = 100;
         s.invertY = true;
@@ -40,6 +41,7 @@ class LobbySettingsTest {
         assertEquals(4242, t.hostPort);
         assertEquals("Friday Night", t.serverName);
         assertEquals(8, t.maxPlayers);
+        assertTrue(t.challenge);
         assertTrue(t.thirdPerson());
         assertEquals(100, t.fov);
         assertTrue(t.invertY);

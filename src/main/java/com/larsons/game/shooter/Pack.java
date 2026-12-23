@@ -173,15 +173,22 @@ public final class Pack {
         into.coins = c;
     }
 
-    // ---- what lies about
+    // ---- what lies about: where, how much is in it, and what it is
+
+    /** What a box of ammo is, among the guns' codes: none of them has nothing in its last three bits ({@link Gun#code}). */
+    private static final long BOX = 1 << 3;
+
+    static long what(Loot l) {
+        return l == null ? 0 : l.box() ? BOX : l.gun().code;
+    }
 
     long loot(Loot l) {
         return (long) x(l.x()) << 48 | (long) y(l.y()) << 32 | (long) z(l.z()) << 16 | l.loaded() & 0xFF;
     }
 
     /** Null: nothing lies there. */
-    Loot loot(long a, long gun) {
-        Gun g = Gun.of(gun);
-        return g == null ? null : new Loot(fromX((int) (a >>> 48)), fromY((int) (a >>> 32)), fromZ((int) (a >>> 16)), g, (int) a & 0xFF);
+    Loot loot(long a, long what) {
+        Gun g = Gun.of(what);
+        return g == null && what != BOX ? null : new Loot(fromX((int) (a >>> 48)), fromY((int) (a >>> 32)), fromZ((int) (a >>> 16)), g, (int) a & 0xFF);
     }
 }

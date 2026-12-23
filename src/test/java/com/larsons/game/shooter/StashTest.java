@@ -71,9 +71,9 @@ class StashTest {
     @Test
     void theHostsWordOfARunArrivesAsItWasSaid() {
         same(some(), Stash.read(body(Protocol.arenaStash(some()), Protocol.S_ARENA_STASH)));
-        Place p = new Place(77, 9, new Site(Site.Size.STADIUM, 1 << 29, true), -123456789);
+        Place p = new Place(77, 9, new Site(Site.Size.STADIUM, 1 << 29, true), true, -123456789);
         assertEquals(p, Place.read(body(Protocol.arenaPlace(p), Protocol.S_ARENA_PLACE)));
-        Over o = new Over(13, 754, List.of(new Over.Row(3, "Ann", 5120, 88, 12, 3, 2, 140, true), new Over.Row(0, "Bob", 90, 2, 0, 5, 0, 0, false)));
+        Over o = new Over(13, 754, true, List.of(new Over.Row(3, "Ann", 5120, 88, 12, 3, 2, 140, true), new Over.Row(0, "Bob", 90, 2, 0, 5, 0, 0, false)));
         assertEquals(o, Over.read(body(Protocol.arenaOver(o), Protocol.S_ARENA_OVER)));
         List<Door> doors = List.of(new Door(4, new Site(Site.Size.HOUSE, 5, false), Door.COINS), new Door(Run.UNPLACED, new Site(Site.Size.FIVE, 6, true), Door.GUNS));
         Protocol.ArenaDoors d = Protocol.ArenaDoors.decode(body(new Protocol.ArenaDoors(300, doors, new double[]{1.5, 2, -3, 0.25}).encode(), Protocol.S_ARENA_DOORS));

@@ -33,6 +33,8 @@ public final class LobbySettings {
     public String serverName = "Larson's Arcade";
     public String welcome = "Welcome to the arcade!";
     public int maxPlayers = Protocol.MAX_PLAYERS;
+    /** Whether the looter-shooter's runs in a lobby opened here are challenges: ammo has to be found. */
+    public boolean challenge;
 
     // --- joining
     public String lastAddress = "";
@@ -122,6 +124,7 @@ public final class LobbySettings {
         serverName = Json.str(j, "serverName", serverName);
         welcome = Json.str(j, "welcome", welcome);
         maxPlayers = (int) clamp(Json.num(j, "maxPlayers", maxPlayers), 2, Protocol.MAX_PLAYERS);
+        challenge = Json.bool(j, "challenge", challenge);
         lastAddress = Json.str(j, "lastAddress", lastAddress);
         lastPort = port(Json.num(j, "lastPort", lastPort), Protocol.DEFAULT_PORT);
         recent.clear();
@@ -157,6 +160,7 @@ public final class LobbySettings {
         j.put("serverName", serverName);
         j.put("welcome", welcome);
         j.put("maxPlayers", maxPlayers);
+        j.put("challenge", challenge);
         j.put("lastAddress", lastAddress);
         j.put("lastPort", lastPort);
         j.put("recent", new ArrayList<Object>(recent));

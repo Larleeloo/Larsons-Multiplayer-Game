@@ -193,6 +193,7 @@ class ArenaTest {
         p.hero(1).coins = 77;
         p.arena.body(2).guns[0] = guns[1];
         for (int i = 0; i < 2; i++) p.arena.put(new Loot(b.x + i, b.y, b.z, guns[i], 3 + i));
+        p.arena.put(Loot.box(b.x - 2, b.y, b.z, 135));
         p.run(1);
         for (Play a : p.plays) {
             assertEquals(72, a.stat(1).health);
@@ -205,14 +206,50 @@ class ArenaTest {
                 assertEquals(3 + i, a.loot(i).loaded());
                 assertEquals(b.x + i, a.loot(i).x(), 0.06);
             }
-            assertNull(a.loot(2));
+            assertTrue(a.loot(2).box());
+            assertEquals(135, a.loot(2).loaded());
+            assertEquals(b.x - 2, a.loot(2).x(), 0.06);
+            assertNull(a.loot(3));
+        }
+        // it opens for whoever comes by, and all of them are told
+        int[] had = new int[p.plays.length];
+        for (int i = 0; i < had.length; i++) {
+            p.arena.body(i).ammo = had[i] = 200;
+            while (p.plays[i].event() != null) {}
+        }
+        b.stand(b.x - 1.7, b.y, b.z, 0);
+        p.run(1);
+        for (int i = 0; i < had.length; i++) {
+            assertNull(p.plays[i].loot(2));
+            assertEquals(335, p.plays[i].now().ammo);
+            Play.Event e;
+            int told = 0;
+            while ((e = p.plays[i].event()) != null) if (e instanceof Play.Opened o) {
+                assertEquals(new Play.Opened(0, 135), o);
+                told++;
+            }
+            assertEquals(1, told, "player " + i);
         }
         p.arena.loot()[0] = null;
     }
 
     @Test
+    void whatLiesThereBeforeAnybodyComesIsSeenByThemAll() {
+        Pretend p = new Pretend(HALL, 3, 2, 0.03, 0.004, 0.02, i -> (play, t) -> new Keys());
+        p.arena.stock(2);
+        int boxes = p.arena.boxes();
+        assertTrue(boxes >= 5, boxes + " boxes");
+        p.run(2);
+        for (Play a : p.plays) {
+            int seen = 0;
+            for (int i = 0; i < Arena.THINGS; i++) if (a.loot(i) != null && a.loot(i).box()) seen++;
+            assertEquals(boxes, seen);
+        }
+    }
+
+    @Test
     void aShoveThrowsWhatIsInFrontFourMetresBack() {
-        Arena a = new Arena(1, 0, Layout.of(Site.GATEHOUSE), -1, 1);
+        Arena a = new Arena(1, 0, Layout.of(Site.GATEHOUSE), -1, false, 1);
         a.join(new Hero(0, "Ann", new Stash(), Pretend.guest(w -> {})));
         a.tick();
         Body b = a.body(0);

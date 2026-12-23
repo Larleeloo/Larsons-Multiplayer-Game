@@ -9,6 +9,30 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.19.1
+
+**A challenge for the looter-shooter: no ammo comes back by itself, you have to
+find it.**
+
+- **The challenge** is a switch on the looter-shooter's page, under the bots.
+  While it is on, ammo no longer comes back when you have next to none, and
+  nobody is handed any for a monster that falls. It lies about instead, in
+  boxes that glow blue: some are there when you come in, more fall where the
+  monsters do, and a door with more ammo behind it leads to twice as much.
+- **Walk over a box to open it**, and everyone in the room gets what is in it.
+  When you run low, arrows point to the nearest ones and say how far they are.
+  When nobody has anything left and there is no box either, another one turns
+  up somewhere you have to run to.
+- **Points count half as much again**, and the end of the run says that it was
+  a challenge. Whoever sets out has at least 300 ammo, whatever was shot at
+  the straw men.
+- **The host decides**, before a run or in the middle of one: it goes for the
+  next run that sets out. The gatehouse and the page say so to everybody. The
+  switch stays as it was left; on a server without a window it is `looter
+  challenge on`.
+- **Bots fetch ammo too**, when they run low and when there is nobody left to
+  fight.
+
 ## 0.19.0
 
 **The looter-shooter's first run: play it from start to end, alone or up to

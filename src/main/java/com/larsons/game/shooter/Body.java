@@ -42,7 +42,7 @@ public final class Body {
     public final int[] loaded = {Gun.BASIC.magazine, 0, 0};
     /** Which of them is in hand; ticks until it is up after a change; how far it is raised to the eye (0 to 255); ticks until it can fire again. */
     public int gun, change, raised, wait;
-    /** Ticks of a reload that are left; the ammo they carry; and how long ago a little of it crept back, ticks. */
+    /** Ticks of a reload that are left; the ammo they carry; and how long ago a little of it crept back, ticks ({@link Hands#NEVER}: it does not). */
     public int reload, ammo = Hands.START, creep;
     /** Shots fired so far (16 bits of it), and ticks until the next shove. */
     public int shots, shove;

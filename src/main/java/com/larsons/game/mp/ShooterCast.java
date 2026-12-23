@@ -210,7 +210,7 @@ final class ShooterCast {
         flying = 0;
         bolts(now);
         for (int i = flying; i < stones.length; i++) stones[i].shown = false;
-        guns(dt);
+        lying();
         rising();
         air(dt);
     }
@@ -503,8 +503,11 @@ final class ShooterCast {
 
     // ------------------------------------------------------------------------------------------------ what there is to take
 
-    /** The guns that lie about: they hang in the air and turn, and light their place in their own colour. */
-    private void guns(double dt) {
+    /**
+     * What lies about: guns hang in the air and turn, and light their place in their own colour; boxes of ammo stand on the
+     * ground, in the colour of the door behind which there is more of it.
+     */
+    private void lying() {
         int lit = 0;
         double[] near = new double[SHINES];
         for (int i = 0; i < lying.length; i++) {
@@ -518,20 +521,39 @@ final class ShooterCast {
             }
             if (l.loot == null || !l.loot.equals(is)) {
                 if (l.thing != null) scene.things.remove(l.thing);
-                l.thing = new Thing(props.guns.get(is.gun().kind).prop());
-                dye(l.thing, is.gun().rgb());
+                l.thing = new Thing(is.box() ? props.box : props.guns.get(is.gun().kind).prop());
+                if (!is.box()) dye(l.thing, is.gun().rgb());
                 scene.things.add(l.thing);
                 l.loot = is;
                 l.since = time;
             }
-            double t = Math.min(1, (time - l.since) / DROPS), k = smooth(t), size = (is.gun().kind == Gun.Kind.PISTOL ? 1.75 : 1.15) * (0.35 + 0.65 * k);
-            double y = is.y() + 0.78 * k + 0.55 * Math.sin(Math.PI * t) + 0.045 * Math.sin(time * 1.7 + i);
-            // (it turns about its middle, not about its grip)
-            double yaw = time * 0.85 + i * 1.3, off = (is.gun().kind == Gun.Kind.PISTOL ? 0.05 : 0.19) * size;
-            place(l.thing, is.x() - Math.sin(yaw) * off, y, is.z() - Math.cos(yaw) * off, yaw, -0.16, 0);
+            double t = Math.min(1, (time - l.since) / DROPS), k = smooth(t), size, y, r, g, b, bright;
+            if (is.box()) {
+                size = 0.35 + 0.65 * k;
+                y = is.y() + 0.55 * Math.sin(Math.PI * t);
+                place(l.thing, is.x(), y, is.z(), i * 1.3, 0, 0);
+                double[] c = ShooterProps.MORE[Door.AMMO];
+                r = c[0];
+                g = c[1];
+                b = c[2];
+                bright = 0.75 + 0.12 * Math.sin(time * 2.3 + i);
+                y += 0.30;
+            } else {
+                boolean pistol = is.gun().kind == Gun.Kind.PISTOL;
+                size = (pistol ? 1.75 : 1.15) * (0.35 + 0.65 * k);
+                y = is.y() + 0.78 * k + 0.55 * Math.sin(Math.PI * t) + 0.045 * Math.sin(time * 1.7 + i);
+                // (it turns about its middle, not about its grip)
+                double yaw = time * 0.85 + i * 1.3, off = (pistol ? 0.05 : 0.19) * size;
+                place(l.thing, is.x() - Math.sin(yaw) * off, y, is.z() - Math.cos(yaw) * off, yaw, -0.16, 0);
+                float[] d = l.thing.dye;
+                double most = Math.max(0.05, Math.max(d[0], Math.max(d[1], d[2])));
+                r = d[0] / most;
+                g = d[1] / most;
+                b = d[2] / most;
+                bright = 0.45 + 0.9 * is.gun().bright();
+            }
             for (int c = 0; c < 12; c++) if (c % 4 != 3) l.thing.matrix[c] *= (float) size;
-            float[] d = l.thing.dye;
-            double most = Math.max(0.05, Math.max(d[0], Math.max(d[1], d[2]))), r = d[0] / most, g = d[1] / most, b = d[2] / most, bright = 0.45 + 0.9 * is.gun().bright(), far = far(is.x(), y, is.z());
+            double far = far(is.x(), y, is.z());
             // a thread of light over it, to be found by
             double v = 0.85 * bright * k * faint(far + 0.5);
             scene.streaks.line(is.x(), is.y() + 0.02, is.z(), is.x(), is.y() + 2.4 * k, is.z(), 0.016, r * v, g * v, b * v);
@@ -697,6 +719,17 @@ final class ShooterCast {
             case Play.Hurt h -> {}
             case Play.Gained g -> {}
             case Play.Took t -> {}
+            case Play.Opened o -> {
+                Fighter f = o.who() == play.number ? me : others[o.who()];
+                if (f == null) return;
+                // what was in it flies up to them
+                double[] c = ShooterProps.MORE[Door.AMMO], light = {c[0] * 5, c[1] * 5, c[2] * 5};
+                for (int i = 0; i < 14; i++) {
+                    double a = i * 0.45 + Math.random() * 0.3, r = 0.55 + 0.6 * Math.random();
+                    spark(f.x + Math.sin(a) * r, f.y + 0.15 + 0.6 * Math.random(), f.z + Math.cos(a) * r, 0.012 + 0.012 * Math.random(), light, 1, 0.20 + 0.25 * Math.random(), new double[1]);
+                }
+                if (f != me) hear("ammo", f.x, f.y + 0.3, f.z, 0.8);
+            }
         }
     }
 

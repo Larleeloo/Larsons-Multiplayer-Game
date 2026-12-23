@@ -95,6 +95,11 @@ class ArenaRoomTest {
         server.arena(true);
         run(30, () -> ann.arena().open() && cat.arena().open(), all);
         assertTrue(ann.arena().open(), "it did not open");
+        assertFalse(cat.arena().challenge());
+        server.arenaChallenge(true);
+        run(5, () -> ann.arena().challenge() && cat.arena().challenge(), all);
+        assertTrue(ann.arena().challenge() && cat.arena().challenge(), "nobody was told that it is a challenge now");
+        server.arenaChallenge(false);
         run(3, () -> ann.myCabinet() == null, all);
         assertNull(ann.myCabinet(), "still at the cabinet's old game");
         assertFalse(ann.inArena());

@@ -656,6 +656,16 @@ final class ShooterScreen extends Screen {
                 hud.gained(g.ammo(), g.coins());
                 sound("coins", 0.28);
             }
+            case Play.Opened o -> {
+                if (o.ammo() > 0) hud.gained(o.ammo(), 0);
+                if (o.who() == play.number) {
+                    sound("ammo", 0.6);
+                    shake(0.15, 0.25, 0.08);
+                } else if (o.ammo() > 0) {
+                    sound("coins", 0.28);
+                    hud.note(name(arcade.session(), o.who()) + " found ammo for everyone", ShooterHud.PALE);
+                }
+            }
             case Play.Took t -> {
                 gun = t.slot();
                 sound("take", 0.6);
@@ -674,7 +684,7 @@ final class ShooterScreen extends Screen {
         int now = play.phase(), number = play.place.number();
         if (now != phase) {
             if (phase >= 0 && now == Arena.CLEAR) {
-                hud.note("Room " + number + " is cleared: +" + ShooterHud.count(100L * number) + " for everyone", ShooterHud.GREEN);
+                hud.note("Room " + number + " is cleared: +" + ShooterHud.count(Math.round(100 * number * (play.place.challenge() ? Arena.CHALLENGE : 1))) + " for everyone", ShooterHud.GREEN);
                 if (play.shrine() != null) hud.note("A save point has risen: send home what you want to keep", ShooterHud.BLESSED);
                 sound("clear", 0.7);
             }
@@ -836,6 +846,7 @@ final class ShooterScreen extends Screen {
         float y = 18 + hud.leaving(play);
         if (gate && out == 0 && play.goingTo() < 0 && !covered) y += hud.top("Stand before a door to set out. Everyone here goes along.", y);
         else if (out > 0) y += 44;
+        if (gate && !covered && s.arena() != null && s.arena().challenge()) y += hud.top("Challenge: ammo does not come back by itself. Look for the boxes: one opened is ammo for everyone.", y);
         hud.notes(Math.max(y, 26));
         if (gate && !covered) hud.keys(in);
         if (!covered) now(s, in, me, b);

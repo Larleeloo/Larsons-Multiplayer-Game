@@ -87,13 +87,16 @@ public final class Run {
     private List<Next> next = List.of();
     /** The doors have been told as they are to be, and where they rose. */
     private boolean told, risen;
+    /** Whether the next run is to be a challenge, and whether this one is. */
+    private volatile boolean challenge;
+    private boolean hard;
     private volatile int number, playing;
 
     /** {@code maker}: builds the next rooms, on threads that are in nobody's way. {@code gatehouse}: built already. */
     public Run(Layout gatehouse, Executor maker, long seed) {
         this.maker = maker;
         random = new Random(seed);
-        gate = new Arena(visits++, 0, gatehouse, -1, random.nextLong());
+        gate = new Arena(visits++, 0, gatehouse, -1, false, random.nextLong());
         prepare();
     }
 
@@ -140,6 +143,18 @@ public final class Run {
             Hero h = heroes[number];
             if (h != null && trade(h, what, which)) h.guest.stash(new Stash(h.stash));
         });
+    }
+
+    /**
+     * Whether the runs that set out from now on are challenges: no ammo comes back by itself and the monsters hand none out, it
+     * lies about in boxes that whoever finds them opens for all; and points count for half as much again.
+     */
+    public void challenge(boolean on) {
+        challenge = on;
+    }
+
+    public boolean challenge() {
+        return challenge;
     }
 
     /** Which room the party is in; 0: there is no run going. */
@@ -189,7 +204,7 @@ public final class Run {
     }
 
     private void place(Hero h, Arena a) {
-        h.guest.place(new Place(a.visit, a.number, a.room.site, sum(a.room)));
+        h.guest.place(new Place(a.visit, a.number, a.room.site, a.challenge, sum(a.room)));
         if (told) h.guest.doors(a.visit, a.doors(), a.shrine());
     }
 
@@ -208,6 +223,8 @@ public final class Run {
     private void move(Hero h, Arena from, Arena to) {
         from.leave(h.number);
         if (to == gate) h.empty();
+        // (what was shot at the straw men costs nothing)
+        else if (from == gate) h.hands.ammo = Math.max(h.hands.ammo, Hands.START);
         to.join(h);
         place(h, to);
     }
@@ -325,11 +342,15 @@ public final class Run {
             from.hold();
             return;
         }
-        if (from == gate) ticks = 0;
-        Arena to = new Arena(visits++ & 0xFFFF, number + 1, n.built.join().layout, n.more, random.nextLong());
+        if (from == gate) {
+            ticks = 0;
+            hard = challenge;
+        }
+        Arena to = new Arena(visits++ & 0xFFFF, number + 1, n.built.join().layout, n.more, hard, random.nextLong());
         if (visits == 1 << 16) visits = 1;
         List<Hero> all = new ArrayList<>();
         for (Hero h : heroes) if (h != null) all.add(h);
+        if (hard) to.stock(all.size());
         Arena before = room;
         room = to;
         number = to.number;
@@ -358,7 +379,7 @@ public final class Run {
             rows.add(new Over.Row(h.number, h.name, h.score, kills, h.heads, h.downs, h.helped, coins, best));
         }
         rows.sort(Comparator.comparingInt((Over.Row r) -> -r.score()).thenComparingInt(Over.Row::place));
-        Over o = new Over(number - 1, ticks / Motion.RATE, List.copyOf(rows));
+        Over o = new Over(number - 1, ticks / Motion.RATE, hard, List.copyOf(rows));
         for (Hero h : heroes) {
             if (h == null || room.seat(h.number) == null) continue;
             h.guest.over(o);

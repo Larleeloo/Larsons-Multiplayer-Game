@@ -1126,7 +1126,7 @@ looter-shooter** in the lobby's menu (**Esc**), on the host's screen and under
 **Settings > Display**. The lobby carries on meanwhile.
 
 <p align="center">
-  <img src="docs/arcade/looter-shooter-page.jpg" width="80%" alt="The looter-shooter's page: on the left the first run, with Go in and a slider for the bots under its picture; on the right the tomb, the graveyard and the speed test; along the foot Low, Medium, High and Ultra">
+  <img src="docs/arcade/looter-shooter-page.jpg" width="80%" alt="The looter-shooter's page: on the left the first run, with Go in, a slider for the bots and the switch for a challenge under its picture; on the right the tomb, the graveyard and the speed test; along the foot Low, Medium, High and Ultra">
 </p>
 
 #### The first run
@@ -1160,6 +1160,14 @@ everybody is down at once.
   three. Ammo and coins go to everyone in the room the moment a monster falls;
   a gun lies there until somebody takes it, and every cleared room leaves one
   for each of you. With next to no ammo left you slowly find a little more.
+- **The challenge** is a switch on the page, for whoever hosts: ammo does not
+  come back by itself then, and nobody is handed any for a monster. It lies
+  about in boxes that glow blue, some there from the start and more where
+  monsters fall; whoever walks over one opens it for everyone in the room, and
+  when you run low arrows point to the nearest. Points count half as much
+  again. It goes for the next run that sets out.
+
+  <img src="docs/arcade/looter-shooter-challenge.jpg" width="60%" alt="A challenge: a box of cartridges glowing blue under a thin beam of light, 46 ammo left, and arrows that point to two more boxes, 17 and 19 meters away">
 - **Down is not out.** You have 100 health, and it mends by itself up to 60
   after five quiet seconds. At none you are down for thirty seconds, and a
   friend who holds **E** beside you for three gets you up. If nobody comes you
@@ -1370,6 +1378,7 @@ the accounts are, and keeps a log on the console. Its commands:
 | `give <name> <tokens> <tickets>` | Give an account tokens and tickets (`give Ann 100 0`; a minus takes them back, never below none): they are told at once if they are in the lobby, or when they next join. |
 | `giveall <tokens> <tickets>` | The same to everyone in the lobby. |
 | `looter on`, `looter off` | Open [the looter-shooter](#the-looter-shooter-so-far) at cabinet 3, or close it (whoever is in it goes home as if they had left). |
+| `looter challenge on`, `looter challenge off` | Make its next runs [challenges](#the-first-run), in which ammo has to be found, or ordinary ones. |
 | `stop` | Close the lobby. |
 
 ---

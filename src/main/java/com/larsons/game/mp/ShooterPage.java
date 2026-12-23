@@ -8,6 +8,7 @@ import com.larsons.game.input.Input;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Server;
 import com.larsons.game.net.Session;
+import com.larsons.game.shooter.Arena;
 import com.larsons.game.ui.Theme;
 
 import javax.imageio.ImageIO;
@@ -173,7 +174,7 @@ final class ShooterPage extends Screen {
         boolean open = host ? server.arenaOpen() : a != null && a.open(), opening = host && server.arenaWanted() && !open;
         int inside = a == null ? 0 : a.count();
 
-        float below = host || !in ? 158 : 112, ph = h - below;
+        float below = host || !in ? 196 : 112, ph = h - below;
         String state = !in && !host ? "" : opening ? "Opening..." : open ? inside == 0 ? "Open  \u00b7  nobody in it yet" : inside + " in it" + (a.playing() > 0 ? "  \u00b7  room " + a.room() : "  \u00b7  in the gatehouse")
                 : host ? "Closed: cabinet 3 plays Lucky Draw" : "Closed: only the host can open it";
         ui.rect(x, y, w, h, Theme.withAlpha(Theme.SOOT, 0.55f));
@@ -208,10 +209,28 @@ final class ShooterPage extends Screen {
         if (host || !in) {
             bots(arcade, ui, bx, by, bw);
             by += 38;
+            challenge(server, bx, by, bw);
+            by += 38;
         }
         String note = problem != null ? problem : !in && !host ? "This opens a lobby on your computer, as Host and play does, and you sign in to it. Friends can join you there."
-                : host ? "The switch is yours alone. Friends go in at cabinet 3, or from this page." : open ? "Or play at cabinet 3 in the arcade: it leads in there while this is open. In the middle of a run you join at the next door." : "Ask your host: the switch is on their own page like this one.";
+                : host ? "The switch is yours alone. Friends go in at cabinet 3, or from this page." : open ? a != null && a.challenge() ? CHALLENGE + "; the host has set it so. In the middle of a run you join at the next door."
+                : "Or play at cabinet 3 in the arcade: it leads in there while this is open. In the middle of a run you join at the next door." : "Ask your host: the switch is on their own page like this one.";
         ui.paragraph(ui.small, note, bx, by, bw, problem != null ? Theme.WARNING : Theme.ITEM_DISABLED);
+    }
+
+    /** What a challenge is, in a line. */
+    private static final String CHALLENGE = "Ammo no longer comes back: find the boxes. Points \u00d7 " + Arena.CHALLENGE;
+
+    /** The row that says whether the next run is a challenge, for the host. */
+    private void challenge(Server server, float x, float y, float w) {
+        LobbySettings ls = arcade.lobby();
+        boolean on = server != null ? server.arenaChallenge() : ls.challenge;
+        Neon.label(ui, "Challenge", x, y, 32);
+        if (ui.button(on ? "On" : "Off", x + 86, y, 64, 32, on, true)) {
+            ls.challenge = !on;
+            if (server != null) server.arenaChallenge(!on);
+        }
+        ui.text(ui.small, Neon.fit(ui, CHALLENGE, w - 164), x + 164, y + 8, on ? Theme.HINT : Theme.ITEM_DISABLED);
     }
 
     /** The row that says how many bots play along, for the host. */
