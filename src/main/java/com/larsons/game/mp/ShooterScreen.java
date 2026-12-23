@@ -5,6 +5,7 @@ import com.larsons.game.audio.Sounds;
 import com.larsons.game.g3d.Camera;
 import com.larsons.game.g3d.world.Bvh;
 import com.larsons.game.g3d.world.Quality;
+import com.larsons.game.g3d.world.Textures;
 import com.larsons.game.g3d.world.WorldRenderer;
 import com.larsons.game.gfx.Window;
 import com.larsons.game.input.Action;
@@ -32,6 +33,7 @@ import com.larsons.game.ui.Theme;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -85,7 +87,12 @@ final class ShooterScreen extends Screen {
         }
     }
 
+    /** By {@link Site#same}: a finished room looks the same whichever gate one comes in by. */
     private final Map<Site, Look> looks = new HashMap<>();
+    /** What the finished ones are made of, and where all of that is; so many of them go on the card in one frame, when it matters and when it does not. */
+    private Textures textures;
+    private final Path folder;
+    private static final int AT_ONCE = 12, ONE_BY_ONE = 1;
     /** What stands about in all of them. */
     private CompletableFuture<ShooterProps> making;
     private ShooterProps props;
@@ -144,6 +151,7 @@ final class ShooterScreen extends Screen {
     ShooterScreen(Arcade arcade, Screen back) {
         super(arcade);
         this.back = back;
+        folder = arcade.settings().assets.resolve("shooter");
         opened = arcade.options().open() == null ? "" : arcade.options().open();
     }
 
@@ -151,21 +159,34 @@ final class ShooterScreen extends Screen {
 
     @Override
     public void leave() {
+        putAway();
+        Sounds.room(null);
+        hud.close();
+        play = null;
+        failed = null;
+        placed = chatOpen = trading = false;
+        dark = 1;
+    }
+
+    /** Let go of all that is on the card. */
+    private void putAway() {
         for (Look l : looks.values()) l.close();
         looks.clear();
         if (props != null) props.close();
         else if (making != null) making.thenAccept(ShooterProps::close);
         if (world != null) world.close();
-        hud.close();
+        if (textures != null) textures.close();
         making = null;
         props = null;
         world = null;
-        play = null;
+        textures = null;
         look = null;
+        noCast();
+    }
+
+    private void noCast() {
+        if (cast != null) cast.ears.leaves();
         cast = null;
-        failed = null;
-        placed = chatOpen = trading = false;
-        dark = 1;
     }
 
     /** They have come into another room. */
@@ -174,7 +195,7 @@ final class ShooterScreen extends Screen {
         if (play != null) for (Door d : play.doors()) if (d.to().equals(now.place.site())) more = d.more();
         play = now;
         look = null;
-        cast = null;
+        noCast();
         entered = placed = trading = around = false;
         phase = -1;
         waves = 0;
@@ -205,30 +226,36 @@ final class ShooterScreen extends Screen {
         if (now == null) return;
         if (now != play) another(now);
         if (failed != null) return;
+        Quality wanted = arcade.worldQuality();
+        // (finer pictures are wanted than were read: all of it once more)
+        if (textures != null && !textures.serves(wanted)) putAway();
         try {
-            if (making == null) making = paint(ShooterProps::new);
-            Site here = play.place.site();
-            Set<Site> wanted = new HashSet<>(List.of(here, Site.GATEHOUSE));
+            if (textures == null) textures = new Textures(folder.resolve("surfaces"), wanted);
+            if (making == null) making = props();
+            Site here = play.place.site().same();
+            Set<Site> keep = new HashSet<>(List.of(here, Site.GATEHOUSE));
             see(here);
             for (Door d : play.doors()) {
-                wanted.add(d.to());
-                see(d.to());
+                keep.add(d.to().same());
+                see(d.to().same());
             }
             see(Site.GATEHOUSE);
+            // (a finished room is large, and one comes back to it: it stays once it is here)
             looks.entrySet().removeIf(e -> {
-                if (wanted.contains(e.getKey())) return false;
+                if (keep.contains(e.getKey()) || e.getKey().size().finished()) return false;
                 e.getValue().close();
                 return true;
             });
             if (props == null && making.isDone()) {
                 props = making.join();
                 props.upload();
+                textures.upload();
             }
             // onto the card with one of them at a time: this one at once, the others when there is no fight that would stumble over it
             Look l = looks.get(here);
-            if (l.ready == null && l.coming.isDone()) put(l);
+            if (l.ready == null && l.coming.isDone()) put(l, AT_ONCE);
             else if (l.ready != null && play.phase() != Arena.FIGHT) for (Look o : looks.values()) if (o.ready == null && o.coming.isDone()) {
-                put(o);
+                put(o, ONE_BY_ONE);
                 break;
             }
             if (look == null && l.ready != null && props != null) {
@@ -241,22 +268,32 @@ final class ShooterScreen extends Screen {
             System.err.println("[shooter] " + failed);
             return;
         }
-        Quality wanted = arcade.worldQuality();
         if (world == null || world.quality != wanted) {
             if (world != null) world.close();
             world = new WorldRenderer(wanted);
+            textures.show(wanted);
             entered = false;
         }
     }
 
-    private void see(Site site) {
-        looks.computeIfAbsent(site, k -> new Look(paint(() -> new ShooterLook(Layout.of(k)))));
+    private CompletableFuture<ShooterProps> props() {
+        Textures t = textures;
+        return paint(() -> new ShooterProps(folder, t));
     }
 
-    private static void put(Look l) {
+    /** {@code site}: one that stands for all that are the same ({@link Site#same}). */
+    private void see(Site site) {
+        Textures t = textures;
+        looks.computeIfAbsent(site, k -> new Look(paint(() -> ShooterLook.of(Layout.of(k), folder, t))));
+    }
+
+    /** ... once all that it is made of is there, {@code most} textures a frame. */
+    private void put(Look l, int most) {
         ShooterLook made = l.coming.join();
+        if (!textures.upload(most)) return;
         made.upload();
         l.ready = made;
+        if (world != null) textures.show(world.quality);
     }
 
     /** Whether the room is there to be seen, and the host has said where the player is. */
@@ -365,7 +402,8 @@ final class ShooterScreen extends Screen {
         }
         moves(play.now());
         camera(dt);
-        double[] eye = around || watched >= 0 ? null : new double[]{camera.x, camera.y, camera.z, yaw, pitch, ahead()};
+        lens();
+        double[] eye = around || watched >= 0 ? null : new double[]{camera.x, camera.y, camera.z, yaw, pitch, ahead(), Math.tan(camera.fovY / 2) / near()};
         cast.update(dt, eye, new double[]{camera.x, camera.y, camera.z, camera.yaw});
         for (Play.Event e; (e = play.event()) != null; ) happened(e);
         goes(s, dt);
@@ -508,7 +546,7 @@ final class ShooterScreen extends Screen {
         if (in.pressed(Action.SHOOTER_GUN_3)) change(2);
         if (in.pressed(Action.SHOOTER_NEXT)) for (int i = 1; i < Hands.GUNS; i++) if (change((gun + i) % Hands.GUNS)) break;
         want.gun = gun;
-        if (in.pressed(Action.SHOOTER_FIRE) && b.loaded[b.gun] == 0 && b.ammo < b.held().kind.ammo && !b.down) Sounds.play(SoundKeys.shooter("empty"), 0.5);
+        if (in.pressed(Action.SHOOTER_FIRE) && b.loaded[b.gun] == 0 && b.ammo < b.held().kind.ammo && !b.down) sound("empty");
     }
 
     private boolean change(int to) {
@@ -592,25 +630,26 @@ final class ShooterScreen extends Screen {
 
     /** One's own moves: heard, and felt in the camera. */
     private void moves(Body b) {
-        String body = arcade.lobby().look.body();
         double y = b.y + 0.5;
         if (b.dash > 0 && was.dash == 0) {
-            cast.hear("dash", b.x, y, b.z, 0.7);
+            cast.hear("dash", b.x, y, b.z, 1);
             shake(0.30, 0.45, 0.16);
         }
-        if (b.slide > 0 && was.slide == 0) cast.hear("slide", b.x, y, b.z, 0.6);
+        if (b.slide > 0 && was.slide == 0) cast.hear("slide", b.x, y, b.z, 1);
         if (b.slide > 0) shake(0.14, 0.10, 0.07);
         if (b.climb > 0 && was.climb == 0) {
-            cast.hear("climb", b.x, y, b.z, 0.6);
+            cast.hear("climb", b.x, y, b.z, 1);
             shake(0.25, 0.10, 0.15);
         }
-        if (b.gun != was.gun) cast.hear("change", b.x, y, b.z, 0.6);
-        if (b.reload > 0 && was.reload == 0) cast.hear("reload", b.x, y + 0.6, b.z, 0.6);
-        if (b.reload == 0 && was.reload > 0 && b.gun == was.gun && b.loaded[b.gun] > was.loaded[b.gun]) cast.hear("loaded", b.x, y + 0.6, b.z, 0.6);
-        if (!b.ground && was.ground && b.vy > 2 && b.climb == 0) Sounds.play(SoundKeys.player(body, "jump"), 0.35);
+        // (what their gun is heard to do is told by whoever holds it: Fighter)
+        if (!b.ground && was.ground && b.vy > 2 && b.climb == 0) {
+            cast.step(cast.me, 0.7);
+            cast.hear("jump", b.x, y, b.z, 1);
+        }
         if (b.ground && !was.ground && was.vy < -3 && was.climb == 0) {
             double hard = Math.min(1, -was.vy / 11);
-            Sounds.play(SoundKeys.player(body, "land"), 0.2 + 0.5 * hard);
+            cast.step(cast.me, 0.6 + 0.8 * hard);
+            cast.hear("land", b.x, b.y + 0.2, b.z, 0.4 + 0.8 * hard);
             shake(0.12 + 0.6 * hard, 0.08 + 0.2 * hard, 0.10 + 0.12 * hard);
             dipping -= 0.5 + 1.9 * hard;
         }
@@ -622,8 +661,9 @@ final class ShooterScreen extends Screen {
         if (ui.input().usingPad()) arcade.rumble().shake(heavy, light, seconds);
     }
 
-    private static void sound(String name, double loud) {
-        Sounds.play(SoundKeys.shooter(name), loud);
+    /** One of the shooter's sounds that comes from nowhere in the room. */
+    private void sound(String name) {
+        cast.ears.own(name, 1);
     }
 
     private void happened(Play.Event e) {
@@ -641,11 +681,11 @@ final class ShooterScreen extends Screen {
             case Play.Hit h -> {
                 Monster.Kind k = cast.kind(h.monster());
                 hud.hit(h, cast.monster(h.monster()), k == null ? 1.7 : k.tall);
-                sound(h.down() ? "down" : h.head() ? "hit_head" : "hit", h.down() ? 0.5 : 0.45);
+                sound(h.down() ? "down" : h.head() ? "hit_head" : "hit");
             }
             case Play.Hurt h -> {
                 hud.hurt(h.x(), h.z());
-                sound("hurt", 0.6);
+                sound("hurt");
                 stirred = 1;
                 shake(0.75, 0.75, 0.28);
             }
@@ -654,21 +694,21 @@ final class ShooterScreen extends Screen {
             }
             case Play.Gained g -> {
                 hud.gained(g.ammo(), g.coins());
-                sound("coins", 0.28);
+                sound("coins");
             }
             case Play.Opened o -> {
                 if (o.ammo() > 0) hud.gained(o.ammo(), 0);
                 if (o.who() == play.number) {
-                    sound("ammo", 0.6);
+                    sound("ammo");
                     shake(0.15, 0.25, 0.08);
                 } else if (o.ammo() > 0) {
-                    sound("coins", 0.28);
+                    sound("coins");
                     hud.note(name(arcade.session(), o.who()) + " found ammo for everyone", ShooterHud.PALE);
                 }
             }
             case Play.Took t -> {
                 gun = t.slot();
-                sound("take", 0.6);
+                sound("take");
                 shake(0.2, 0.3, 0.10);
             }
         }
@@ -686,9 +726,9 @@ final class ShooterScreen extends Screen {
             if (phase >= 0 && now == Arena.CLEAR) {
                 hud.note("Room " + number + " is cleared: +" + ShooterHud.count(Math.round(100 * number * (play.place.challenge() ? Arena.CHALLENGE : 1))) + " for everyone", ShooterHud.GREEN);
                 if (play.shrine() != null) hud.note("A save point has risen: send home what you want to keep", ShooterHud.BLESSED);
-                sound("clear", 0.7);
+                sound("clear");
             }
-            if (phase >= 0 && now == Arena.LOST) sound("over", 0.8);
+            if (phase >= 0 && now == Arena.LOST) sound("over");
             phase = now;
         }
         if (now == Arena.LOST) lost += dt;
@@ -696,7 +736,7 @@ final class ShooterScreen extends Screen {
             waves = play.waves();
             if (waves > 1 && now == Arena.FIGHT) {
                 hud.note("More of them are coming", ShooterHud.AMBER);
-                sound("wave", 0.6);
+                sound("wave");
             }
         }
         for (int i = 0; i < states.length; i++) {
@@ -707,11 +747,11 @@ final class ShooterScreen extends Screen {
             boolean me = i == play.number;
             if (is == Arena.DOWN) {
                 if (!me) hud.note(name(s, i) + " is down", ShooterHud.RED);
-                sound(me ? "fall" : "friend_down", 0.7);
+                sound(me ? "fall" : "friend_down");
                 if (me) shake(1, 1, 0.5);
             } else if (is == Arena.UP && before == Arena.DOWN) {
                 hud.note((me ? "You are" : name(s, i) + " is") + " up again", ShooterHud.GREEN);
-                sound("up", me ? 0.7 : 0.5);
+                sound("up");
             } else if (is == Arena.OUT && !me) {
                 hud.note(name(s, i) + " is out until the next room", ShooterHud.FAINT);
             }
@@ -722,7 +762,7 @@ final class ShooterScreen extends Screen {
             watched = -1;
         }
         int count = play.goingTo() < 0 ? 0 : (int) Math.ceil(play.going());
-        if (count != counted && count > 0 && count <= 3) sound(count == 1 ? "go" : "tick", 0.5);
+        if (count != counted && count > 0 && count <= 3) sound(count == 1 ? "go" : "tick");
         counted = count;
         if (trading && chest() == null) trading = false;
     }
@@ -769,6 +809,25 @@ final class ShooterScreen extends Screen {
         }
     }
 
+    /** How wide the camera looks: as wide as the player likes it, wider as they rush along, and narrower over the sights of a gun. */
+    private void lens() {
+        boolean own = !around && watched < 0;
+        camera.horizontalFov(own ? field : arcade.lobby().fov, wide());
+        if (own) camera.fovY = 2 * Math.atan(Math.tan(camera.fovY / 2) / zoom());
+    }
+
+    /** How much wider the picture is than high. */
+    private double wide() {
+        Window win = arcade.window();
+        return win.framebufferWidth() / (double) Math.max(1, win.framebufferHeight());
+    }
+
+    /** One's own hands and gun are seen through a longer lens than the room, always the same one: the tangent of half its height (58 degrees across a picture 16 to 9). */
+    private double near() {
+        double across = Math.tan(Math.toRadians(29));
+        return Math.max(across * 9 / 16, across / wide());
+    }
+
     /** Look at (x, y, z) from {@code far} metres off, or from as far as there is room. */
     private void outside(double x, double y, double z, double yaw, double pitch, double far) {
         double cp = Math.cos(pitch), dx = -Math.sin(yaw) * cp, dy = -Math.sin(pitch), dz = -Math.cos(yaw) * cp;
@@ -789,10 +848,8 @@ final class ShooterScreen extends Screen {
         }
         Window win = arcade.window();
         LobbySettings ls = arcade.lobby();
-        double wide = win.framebufferWidth() / (double) Math.max(1, win.framebufferHeight());
         boolean own = !around && watched < 0;
-        camera.horizontalFov(own ? field : ls.fov, wide);
-        if (own) camera.fovY = 2 * Math.atan(Math.tan(camera.fovY / 2) / zoom());
+        lens();
         double[] c = arcade.options().camera();
         if (c != null) {
             camera.x = c[0];
@@ -800,6 +857,7 @@ final class ShooterScreen extends Screen {
             camera.z = c[2];
             camera.yaw = Math.toRadians(c[3]);
             camera.pitch = Math.toRadians(c[4]);
+            camera.roll = 0;
         }
         if (!entered) world.enter(look.scene);
         entered = true;
@@ -812,6 +870,7 @@ final class ShooterScreen extends Screen {
         Session s = arcade.session();
         if (s == null) return;
         ui.begin();
+        ui.letters(arcade.shooterLetters());
         boolean bare = arcade.hideHud();
         if (!bare) over(s, own);
         if (dark > 0) ui.rect(0, 0, ui.width(), ui.height(), new float[]{0, 0, 0, (float) smooth(dark)});
@@ -824,6 +883,7 @@ final class ShooterScreen extends Screen {
         if (paused) menu(s);
         else if (trading) trade(s);
         else if (o != null && panels.over(o, play.number, s.trip().stash(), ui.input())) read = o;
+        ui.letters(null);
         ui.end();
     }
 

@@ -25,15 +25,15 @@ import java.util.concurrent.CompletableFuture;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
 
 /**
- * Everything there is of the looter-shooter so far, on one page, while it is still being made: the game itself in gray
- * shapes, opened with the host's switch and with as many bots in it as wanted, the first two rooms of its pictures to walk
- * round in, the speed test, and how well all of it is drawn. The launch screen, the lobby's pause menu, the host's screen
- * and the settings lead here.
+ * Everything there is of the looter-shooter so far, on one page, while it is still being made: the game itself, opened with
+ * the host's switch and with as many bots in it as wanted, its tomb and its graveyard to walk round in without a fight, the
+ * speed test, and how well all of it is drawn. The launch screen, the lobby's pause menu, the host's screen and the settings
+ * lead here.
  */
 final class ShooterPage extends Screen {
 
-    /** The pictures on its cards, by file name. */
-    private static final List<String> PICTURES = List.of("run", "tomb", "graveyard");
+    /** The pictures on its cards, by file name: taken in the game itself. */
+    private static final List<String> PICTURES = List.of("run", "tomb_card", "graveyard_card");
     private static final float[] PLAIN = {1, 1, 1, 1}, DIM = {0.86f, 0.86f, 0.86f, 1}, OFF = {0.32f, 0.32f, 0.34f, 1};
 
     private final Screen back;
@@ -141,14 +141,14 @@ final class ShooterPage extends Screen {
         float w = Math.min(1080, ui.width() - 32), h = Math.min(660, ui.height() - 32), x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
         ui.panel(x, y, w, h);
         float cx = x + 26, cw = w - 52, cy = y + 16;
-        cy += Neon.heading(ui, "The looter-shooter", "The new game for cabinet 3, still being made. This is what there is of it to try so far.", cx, cy, cw) + 6;
+        cy += Neon.heading(ui, "The looter-shooter", "The new game for cabinet 3, still being made. Its tomb and its graveyard are finished; the other rooms are still plain gray.", cx, cy, cw) + 6;
         float foot = y + h - 62, gap = 16, lw = (cw - gap) * 0.60f, rw = cw - gap - lw, rx = cx + lw + gap, high = foot - 14 - cy;
         game(cx, cy, lw, high);
 
         float speed = 44, each = (high - speed - 2 * gap) / 2;
         String none = "Not in this copy of the game";
-        if (card("tomb", "The tomb", rooms ? "Walk round it by torchlight" : none, rx, cy, rw, each, rooms)) TestRoomScreen.open(arcade, TestRoomScreen.Place.TOMB, false);
-        else if (card("graveyard", "The graveyard", rooms ? "Walk round it by moonlight, in rain if you like" : none, rx, cy + each + gap, rw, each, rooms)) TestRoomScreen.open(arcade, TestRoomScreen.Place.GRAVEYARD, false);
+        if (card("tomb_card", "The tomb", rooms ? "Walk round it by torchlight" : none, rx, cy, rw, each, rooms)) TestRoomScreen.open(arcade, TestRoomScreen.Place.TOMB, false);
+        else if (card("graveyard_card", "The graveyard", rooms ? "Walk round it by moonlight, in rain if you like" : none, rx, cy + each + gap, rw, each, rooms)) TestRoomScreen.open(arcade, TestRoomScreen.Place.GRAVEYARD, false);
         else if (ui.button("Speed test: how fast these two rooms are drawn here", rx, cy + 2 * (each + gap), rw, speed, false, rooms)) TestRoomScreen.open(arcade, TestRoomScreen.Place.TOMB, true);
 
         // how well it is drawn: its own setting, for the lobby's says nothing about it
@@ -180,7 +180,7 @@ final class ShooterPage extends Screen {
         ui.rect(x, y, w, h, Theme.withAlpha(Theme.SOOT, 0.55f));
         picture("run", x, y, w, ph, PLAIN);
         shade(x, y, w, ph, 96);
-        ui.textShadowed(ui.large, "A first run, in gray shapes", x + 16, y + ph - 62, Theme.TITLE);
+        ui.textShadowed(ui.large, "Room after room of the dead", x + 16, y + ph - 62, Theme.TITLE);
         ui.text(ui.small, Neon.fit(ui, "Clear a room, choose a door, send home what you want to keep. 1 to 16 players", w - 32), x + 17, y + ph - 28, Theme.HINT);
         if (!state.isEmpty()) {
             float sw = ui.small.width(state) + 34;

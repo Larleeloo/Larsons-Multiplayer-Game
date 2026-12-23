@@ -147,6 +147,8 @@ public final class RoomLight {
         }
         for (RoomFile.Lamp l : f.lamps) h = mark(mark(mark(h, l.x(), l.y(), l.z(), l.watts(), l.size()), l.colour()), l.to()) * 31 + l.kind().hashCode();
         h = mark(mark(mark(h, f.sky.colour()), f.sky.toward()), f.sky.size(), f.sky.strength(), f.faint);
+        if (f.sky.lights() != 1) h = mark(h, f.sky.lights());
+        if (f.bounce != 1) h = mark(h, f.bounce);
         if (f.beam != null) h = mark(mark(mark(mark(h, f.beam.from()), f.beam.to()), f.beam.colour()), f.beam.watts(), f.beam.cone());
         if (f.moon != null) h = mark(mark(mark(h, f.moon.toward()), f.moon.colour()), f.moon.power());
         if (f.area != null) h = mark(mark(mark(h, f.area.from()), f.area.to()), f.area.step());

@@ -41,8 +41,10 @@ public final class Surface {
     public final boolean ground;
     public final String over;
     public final float metresOver, bumpOver;
-    /** Standing water; grass that sways in the wind; a ghost, and how strongly it shows. */
-    public final boolean ripples, sways, ghost;
+    /** Grass on it ({@link Grass}): tufts a square metre where it grows thickest (0: none), and how tall the tallest are, metres. */
+    public final float grass, tall;
+    /** Standing water; grass that sways in the wind; a ghost, and how strongly it shows; a doorway full of light. */
+    public final boolean ripples, sways, ghost, veil;
     /** It takes the colour of the {@link Thing} it is on, what it glows with too: a gun's inlays. */
     public final boolean dyed;
     /** Whether it throws shadows: what is round a lamp's light must not, or the lamp lights nothing but that. */
@@ -86,9 +88,12 @@ public final class Surface {
         over = Json.str(j, "over", null);
         metresOver = num(j, "metres over", 1);
         bumpOver = num(j, "bump over", 1);
+        grass = num(j, "grass", 0);
+        tall = num(j, "tall", 0.3f);
         ripples = Json.bool(j, "ripples", false);
         sways = Json.bool(j, "sways", false);
         ghost = Json.bool(j, "ghost", false);
+        veil = Json.bool(j, "veil", false);
         dyed = Json.bool(j, "dyed", false);
         casts = Json.bool(j, "casts", true);
         shine = num(j, "shine", 0);
@@ -103,7 +108,7 @@ public final class Surface {
         if (spark) for (int i = 0; i < 3; i++) glow[i] = colour[i] * strength;
         String takes = Json.str(j, "hit", null);
         hit = takes != null ? List.of("stone", "wood", "metal", "earth").indexOf(takes)
-                : glass || ghost || ripples || sways || spark || shine > 0 ? -1 : ground || texture == null ? ground ? 3 : 0 : switch (texture) {
+                : glass || ghost || veil || ripples || sways || spark || shine > 0 ? -1 : ground || texture == null ? ground ? 3 : 0 : switch (texture) {
             case "wood", "walnut", "bark", "linen", "leather", "hide" -> 1;
             case "iron", "steel", "brass" -> 2;
             case "soil", "mud" -> 3;
@@ -111,9 +116,14 @@ public final class Surface {
         };
     }
 
+    /** What a shot leaves in it: 0 a crater as in stone, 1 a hole as in wood, 2 a dent as in metal, 3 a pit as in earth, -1 nothing. */
+    public int takes() {
+        return hit;
+    }
+
     /** Whether light goes through it: it is drawn last, and the soft light does not stop at it. */
     public boolean clear() {
-        return glass || ghost;
+        return glass || ghost || veil;
     }
 
     static float num(Map<String, Object> j, String key, double fallback) {

@@ -9,6 +9,40 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.20.0
+
+**The looter-shooter's first finished rooms: a tomb and a graveyard, two
+monsters and two guns, the way the whole game is going to look, move and
+sound.**
+
+- **A tomb and a graveyard to fight in.** Four vaulted halls round a grave in
+  the moonlight, with a bone house, a chapel, a coffin maker's workshop and a
+  flooded crypt between them; and a walled churchyard, 92 meters across, with
+  a chapel, a ruined cloister, a pond, open graves and grass that bends in the
+  wind and under your feet. One door of every room leads to one of the two,
+  from the first room on. The other rooms are still plain gray.
+- **The zombie** climbs out of its own grave, walks, limps and runs the way
+  people do, reaches for you, picks up a stone and throws it, staggers back
+  when you shove it, falls the way it was shot and burns away to embers. No
+  two are dressed alike.
+- **The ghost** rises out of the mist, a skeleton in a torn shroud that trails
+  behind it, with a cold light where its heart was. It throws that light at
+  you, flickers when it is hit and burns away from the hem up.
+- **The pistol and the shotgun**, in your hands and in everybody else's: black
+  iron, brass and walnut, with glass that glows in the gun's own color. They
+  kick, eject and are reloaded one shell at a time, and a shot lights up the
+  room and leaves smoke and sparks. On the ground they hover in a soft light.
+- **Doors, the shrine and the boxes of ammo** have got their final shapes too.
+  Through an open door you look down a lit passage, under a sign that says
+  what there is more of.
+- **You hear where things are.** 72 new sounds, each from where it is made:
+  duller behind a wall, with the echo of the room you are in, and a shot close
+  by drowns out the rest for a moment.
+- **The screen** has one typeface everywhere, which now comes with the game.
+- **The speed test walks through the new rooms**, with eighteen zombies and
+  five ghosts coming toward it in each. In the test rooms **E** (LB) puts a
+  zombie or a ghost in front of you to look at in peace.
+
 ## 0.19.1
 
 **A challenge for the looter-shooter: no ammo comes back by itself, you have to

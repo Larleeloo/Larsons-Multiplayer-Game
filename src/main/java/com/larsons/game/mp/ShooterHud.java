@@ -221,14 +221,17 @@ final class ShooterHud {
             Door d = doors.get(i);
             if (d.gate() == Run.UNPLACED) continue;
             Layout.Gate g = play.room.gates.get(d.gate());
-            double x = g.x() + 0.4 * Math.sin(g.yaw()), y = g.y() + 2.15, z = g.z() + 0.4 * Math.cos(g.yaw()), far = far(c, x, y, z);
+            // (over the sign that hangs there; lower, the nearer one is, so that it stays in the picture)
+            double x = g.x() + 0.4 * Math.sin(g.yaw()), z = g.z() + 0.4 * Math.cos(g.yaw()), y = g.y() + Math.min(4.1, 1.7 + 0.30 * Math.hypot(x - c.x, z - c.z)), far = far(c, x, y, z);
             float[] at = far > 60 ? null : c.project(x, y, z, w, h);
-            if (at == null || at[2] > 1 || !clear(play, c, x, y, z)) continue;
+            if (at == null || at[2] > 1 || !clear(play, c, x, g.y() + 1.7, z)) continue;
             boolean near = far < 22;
             Font f = near ? ui.body : ui.small;
             String more = d.says(), room = room(d.to());
             float mw = f.width(more), rw = near ? ui.small.width(room) : 0, tw = Math.max(mw, rw) + 28, th = near ? 54 : 26, px = at[0] - tw / 2, py = at[1] - th / 2;
-            float a = (float) Math.min(1, (60 - far) / 12);
+            // (where one aims it does not stand in the way)
+            float beside = Math.max(Math.abs(at[0] - w / 2) / (tw / 2 + 16), Math.abs(at[1] - h / 2) / (th / 2 + 16));
+            float a = (float) (Math.min(1, (60 - far) / 12) * Math.clamp((beside - 0.8) / 0.5, 0.25, 1));
             int waits = play.waiting(i);
             ui.rounded(px, py, tw, th, 8, Theme.withAlpha(GLASS, 0.80f * a));
             ui.rounded(px, py, 4, th, 2, Theme.withAlpha(MORE[d.more()], a));

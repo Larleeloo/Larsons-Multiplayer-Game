@@ -70,7 +70,7 @@ public final class Arena {
     /** ... and so much ammo lies in a room for each player, for each point of its danger ... */
     private static final double STOCK = 20;
     /** ... in how many boxes, by the room's size ({@link Site.Size}); and how many can lie about at most. */
-    private static final int[] BOXES = {0, 3, 5, 8, 11, 14};
+    private static final int[] BOXES = {0, 3, 5, 8, 11, 14, 5, 8};
     private static final int MOST_BOXES = 32;
     /** ... and when most of them have no more than this left and there is no box, one more turns up after so many ticks, with no less in it than that. */
     private static final int SCRAPES = 50, SCRAPES_AFTER = 8 * Motion.RATE, LAST = 90;
@@ -215,10 +215,36 @@ public final class Arena {
         int start = paths.at(s[0], s[1], s[2]);
         within = start < 0 ? new boolean[paths.count()] : paths.from(start);
         phase = number == 0 ? GATE : COMING;
+        for (double[] g : room.graves) grave(g);
         for (int i = 0; i < room.dummies.size(); i++) {
             double[] d = room.dummies.get(i);
             monster().come(Monster.Kind.DUMMY, d[0], d[1], d[2], d[3], 1, 1, random);
         }
+    }
+
+    /** A grave: where it is, the ways one can get out of it (as {@code yaw}) and how high the ground is there, and until when somebody is at it. */
+    private static final class Grave {
+        double x, y, z;
+        int place, free;
+        final List<double[]> out = new ArrayList<>();
+    }
+
+    private final List<Grave> graves = new ArrayList<>();
+
+    /** {@code at}: one of {@link Layout#graves}. Out of it to the one side or the other, or else at its head or its foot. */
+    private void grave(double[] at) {
+        Grave g = new Grave();
+        g.x = at[0];
+        g.y = at[1];
+        g.z = at[2];
+        for (int i = 0; i < 4 && (i < 2 || g.out.isEmpty()); i++) {
+            double yaw = at[3] + new double[]{Math.PI / 2, -Math.PI / 2, 0, Math.PI}[i], far = i < 2 ? Monster.BESIDE : 1.5;
+            int p = paths.at(g.x + far * StrictMath.sin(yaw), g.y, g.z + far * StrictMath.cos(yaw));
+            if (p < 0 || !within[p] || Math.abs(paths.y(p) - g.y) > 0.5 || Math.hypot(paths.x(p) - g.x, paths.z(p) - g.z) < 0.5) continue;
+            g.out.add(new double[]{yaw, paths.y(p)});
+            g.place = p;
+        }
+        if (!g.out.isEmpty()) graves.add(g);
     }
 
     /** A monster's place that is free, or a new one (null: they are all taken). */
@@ -861,6 +887,7 @@ public final class Arena {
             Monster m = p < 0 ? null : monster();
             if (m != null) {
                 m.come(coming.pollFirst(), paths.x(p), paths.y(p), paths.z(p), toward(p), number, party, random);
+                unearth(m);
                 more--;
             }
         }
@@ -868,9 +895,35 @@ public final class Arena {
         for (Monster m : monsters) {
             if (!m.fights() || m.lost < 10 * Motion.RATE || m.lost < 25 * Motion.RATE && seen(m.x, m.y + 1, m.z)) continue;
             int p = lair();
-            if (p >= 0) m.put(paths.x(p), paths.y(p), paths.z(p), toward(p));
-            else m.lost = 0;
+            if (p >= 0) {
+                m.put(paths.x(p), paths.y(p), paths.z(p), toward(p));
+                unearth(m);
+            } else {
+                m.lost = 0;
+            }
         }
+    }
+
+    /** Where there are graves, those who go on foot come out of one: not too near, not too far, in anybody's sight or not. */
+    private void unearth(Monster m) {
+        if (graves.isEmpty() || m.kind != Monster.Kind.ZOMBIE) return;
+        double start = room.site.size().start, near = start * 0.5, far = start * 1.4, best = -1e9;
+        Grave at = null;
+        for (Grave g : graves) {
+            double way = flow.far(g.place);
+            if (tick < g.free || way == Float.MAX_VALUE || alone(g.x, g.z) < 3.5) continue;
+            double good = way < near ? way - near : way > far ? far - way : random.nextDouble() * 12;
+            if (good <= best) continue;
+            best = good;
+            at = g;
+        }
+        if (at == null) return;
+        // out on the side somebody is on
+        double[] out = null;
+        double toward = toward(at.place);
+        for (double[] o : at.out) if (out == null || Math.cos(o[0] - toward) > Math.cos(out[0] - toward)) out = o;
+        at.free = tick + Monster.GRAVES + 40;
+        m.climbs(at.x, at.y, at.z, out[0], out[1]);
     }
 
     private double toward(int p) {

@@ -56,6 +56,8 @@ final class Shapes implements AutoCloseable {
     int triangles;
     private ByteBuffer corners;
     private IntBuffer order;
+    /** Where the next copy's own corners begin, while they are put together. */
+    private int next;
     int vao;
     private int vbo, ebo;
 
@@ -115,9 +117,23 @@ final class Shapes implements AutoCloseable {
         }));
         Simpler.Level[][] levels = new Simpler.Level[whole.size()][];
         IntStream.range(0, levels.length).parallel().forEach(i -> levels[i] = Simpler.of(s.corners, whole.get(i), made.get(i)));
-        int all = 0;
-        for (Simpler.Level[] l : levels) for (Simpler.Level one : l) all += one.triangles().length;
+        int all = 0, more = 0;
+        for (Simpler.Level[] l : levels) for (Simpler.Level one : l) {
+            all += one.triangles().length;
+            more += one.own().size();
+        }
+        if (more > 0) {
+            // the corners that only the copies have, after all the others
+            ByteBuffer b = MemoryUtil.memAlloc((nv + more) * CORNER).put(s.corners);
+            for (Simpler.Level[] l : levels) for (Simpler.Level one : l) for (Simpler.Own o : one.own()) {
+                int to = b.position();
+                b.put(to, s.corners, o.corner() * CORNER, CORNER).putInt(to + 12, o.way()).put(to + 24, s.corners, o.like() * CORNER + 24, 8).position(to + CORNER);
+            }
+            MemoryUtil.memFree(s.corners);
+            s.corners = b.flip();
+        }
         s.order = MemoryUtil.memAllocInt(Math.max(3, all));
+        s.next = nv;
         Part p = null;
         for (int i = 0; i < levels.length; i++) {
             if (p == null || p.surface != made.get(i)) s.parts.add(p = new Part(made.get(i)));
@@ -156,7 +172,8 @@ final class Shapes implements AutoCloseable {
             first[i] = order.position();
             count[i] = levels[i].triangles().length;
             off[i] = levels[i].off();
-            order.put(levels[i].triangles());
+            for (int v : levels[i].triangles()) order.put(v < 0 ? next - 1 - v : v);
+            next += levels[i].own().size();
         }
         return new Chunk(first, count, off, a, b);
     }

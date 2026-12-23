@@ -13,7 +13,9 @@ public record Site(Size size, int number, boolean foul) {
         /** Where a party sets out from: no room of a run, and nothing in it does any harm. */
         GATEHOUSE("Gatehouse", 126, 0, 20, 1),
         HOUSE("House", 16, 0.75, 7, 1), HALL("Hall", 40, 1, 14, 1), FIELD("Field", 100, 1.3, 30, 1),
-        STADIUM("Stadium", 230, 1.7, 45, 3), FIVE("Five stadiums", 500, 2.3, 55, 6);
+        STADIUM("Stadium", 230, 1.7, 45, 3), FIVE("Five stadiums", 500, 2.3, 55, 6),
+        /** Rooms that are finished ({@link Finished}): {@link Site#number} is the gate one comes in by. */
+        TOMB("Tomb", 42, 1.1, 13, 1), GRAVEYARD("Graveyard", 92, 1.3, 26, 1);
 
         public final String label;
         /** How wide it is, metres. */
@@ -33,7 +35,12 @@ public record Site(Size size, int number, boolean foul) {
 
         /** Whether it has a roof. */
         public boolean roofed() {
-            return this == HOUSE || this == HALL;
+            return this == HOUSE || this == HALL || this == TOMB;
+        }
+
+        /** Whether it was built in the workshop, and is the same every time. */
+        public boolean finished() {
+            return this == TOMB || this == GRAVEYARD;
         }
     }
 
@@ -41,6 +48,11 @@ public record Site(Size size, int number, boolean foul) {
 
     /** Where a party meets. */
     public static final Site GATEHOUSE = new Site(Size.GATEHOUSE, 1, false);
+
+    /** The one of those that are the same room, whichever gate one comes in by, that stands for all of them. */
+    public Site same() {
+        return size.finished() ? new Site(size, 0, false) : this;
+    }
 
     public void write(Wire.Writer w) {
         w.u8(size.ordinal() | (foul ? 128 : 0)).i32(number);

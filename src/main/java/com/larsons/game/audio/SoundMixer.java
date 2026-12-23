@@ -56,6 +56,9 @@ public final class SoundMixer {
      */
     public static final int GROUPS = 16;
 
+    /** A voice that is heard up to so high is heard as it was recorded, Hz. */
+    public static final double CLEAR = 18000;
+
     private static final AudioFormat FORMAT =
             new AudioFormat(SAMPLE_RATE, 16, 2, true, false);
 
@@ -70,6 +73,17 @@ public final class SoundMixer {
         private final int group;
         private volatile boolean stopping;
         private double fade = 1.0;    // multiplier ramped to 0 when stopping
+        /**
+         * One that comes from a place in the world ({@link #placed}): how much of it goes to the walls of the room it is in
+         * ({@link Echo}), up to how high it is heard, how far to the side of the head it is and how far behind it, and how much
+         * faster than it was recorded because it flies towards one.
+         */
+        private volatile boolean placed;
+        private volatile double echo, dull = CLEAR, side, behind, bend = 1;
+        /** What the ears had at the end of the last block, and glide on from; and what their filters keep. */
+        private float atLeft = Float.NaN, atRight, atWalls, lateLeft, lateRight;
+        private double bent = 1;
+        private final float[] keeps = new float[6];
         /** When it was asked for (System.nanoTime): a one-shot asked for long before the device opened is dropped. */
         private long asked;
 
@@ -108,6 +122,27 @@ public final class SoundMixer {
             return volume;
         }
 
+        /**
+         * Hear it from a place in the world: {@code side} of the head (-1 its left, 1 its right), {@code behind} it (0 to 1),
+         * {@code echo} of it by way of the room's walls, and only up to {@code dull} Hz ({@link #CLEAR}: all of it) - from far off,
+         * or through a wall, a sound is dull. The ear that is turned away gets it later, and less of what is high. To be told
+         * anew as often as the head turns: it glides there.
+         */
+        public Voice placed(double side, double behind, double echo, double dull) {
+            this.side = Math.max(-1, Math.min(1, side));
+            this.behind = Math.max(0, Math.min(1, behind));
+            this.echo = Math.max(0, Math.min(4, echo));
+            this.dull = Math.max(60, dull);
+            setPan(this.side * 0.62);
+            placed = true;
+            return this;
+        }
+
+        /** Play it {@code by} times as fast and high as it began: something that flies past. */
+        public void bend(double by) {
+            bend = Math.max(0.25, Math.min(4, by));
+        }
+
         /** Change how loud this voice is while it plays (a looping sound fading with distance). */
         public void setVolume(double v) {
             this.volume = Math.max(0, Math.min(4, v));
@@ -136,6 +171,9 @@ public final class SoundMixer {
     private volatile boolean running;
     private volatile double masterVolume = 1.0;
     private final float[] groupGain = new float[GROUPS];
+    /** The room everything is heard in (null: none), and what comes back from its walls. */
+    private volatile Echo.Room room;
+    private final Echo echo = new Echo();
 
     {
         java.util.Arrays.fill(groupGain, 1f);
@@ -148,6 +186,11 @@ public final class SoundMixer {
 
     public double masterVolume() {
         return masterVolume;
+    }
+
+    /** From now on what a voice sends to the walls ({@link Voice#placed}) comes back as it does in {@code room} (null: nothing does). */
+    public void room(Echo.Room room) {
+        this.room = room;
     }
 
     /** The level of every voice in {@code group} (1..{@link #GROUPS}-1), 0..1 - now, and for those to come. */
@@ -196,9 +239,24 @@ public final class SoundMixer {
     public Voice play(PcmClip clip, double pitch, double volume, double pan, boolean loop, int group,
                       double startSeconds) {
         if (clip == null || clip.isEmpty() || volume <= 0) return NONE;
+        return begin(clip, pitch, volume, loop, group, startSeconds, v -> v.setPan(pan));
+    }
+
+    /**
+     * One that comes from a place in the world ({@link Voice#placed}), which may also be heard by way of the walls alone. One that goes
+     * round begins anywhere in it, so that two of them side by side are not one.
+     */
+    public Voice playPlaced(PcmClip clip, double pitch, double volume, boolean loop, int group, double side, double behind, double echo, double dull) {
+        if (clip == null || clip.isEmpty() || volume <= 0 && echo <= 0) return NONE;
+        double from = loop ? java.util.concurrent.ThreadLocalRandom.current().nextDouble() * clip.frames() / clip.sampleRate() : 0;
+        return begin(clip, pitch, volume, loop, group, from, v -> v.placed(side, behind, echo, dull));
+    }
+
+    private Voice begin(PcmClip clip, double pitch, double volume, boolean loop, int group, double startSeconds, java.util.function.Consumer<Voice> where) {
         if (!ensureStarted()) return NONE;
         double rate = clip.sampleRate() / (double) SAMPLE_RATE * Math.max(0.01, pitch);
-        Voice v = new Voice(clip, rate, volume, pan, loop, group);
+        Voice v = new Voice(clip, rate, volume, 0, loop, group);
+        where.accept(v);
         v.asked = System.nanoTime();
         v.position = Math.max(0, Math.min(clip.frames() - 1, startSeconds * clip.sampleRate()));
         synchronized (voices) {
@@ -329,16 +387,18 @@ public final class SoundMixer {
      * which blocks until there is room — that is what paces this thread.
      */
     private void pump() {
-        float[] mix = new float[BLOCK_FRAMES * 2];
+        float[] mix = new float[BLOCK_FRAMES * 2], walls = new float[BLOCK_FRAMES];
         byte[] out = new byte[BLOCK_FRAMES * 4];
         List<Voice> snapshot = new ArrayList<>();
         while (running) {
             java.util.Arrays.fill(mix, 0f);
+            java.util.Arrays.fill(walls, 0f);
             snapshot.clear();
             synchronized (voices) {
                 snapshot.addAll(voices);
             }
-            for (Voice v : snapshot) render(v, mix);
+            for (Voice v : snapshot) render(v, groupGain[v.group], mix, walls);
+            echo.answer(room, walls, mix);
             if (!snapshot.isEmpty()) {
                 synchronized (voices) {
                     Iterator<Voice> it = voices.iterator();
@@ -350,8 +410,7 @@ public final class SoundMixer {
             }
             double master = masterVolume;
             for (int i = 0; i < mix.length; i++) {
-                int s = Math.round(mix[i] * (float) master * 32767f);
-                s = Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, s));
+                int s = Math.round(held(mix[i] * (float) master) * 32767f);
                 out[i * 2] = (byte) s;
                 out[i * 2 + 1] = (byte) (s >> 8);
             }
@@ -365,10 +424,20 @@ public final class SoundMixer {
         }
     }
 
-    /** Add one voice's contribution to the block, advancing its playhead. */
-    private void render(Voice v, float[] mix) {
+    /** What is louder than a loudspeaker can be is pressed together rather than cut off, which would crackle. */
+    static float held(float x) {
+        float loud = Math.abs(x);
+        return loud <= 0.8f ? x : Math.copySign(0.8f + 0.2f * (float) Math.tanh((loud - 0.8f) / 0.2f), x);
+    }
+
+    /** How long the way round the head is, s; below what pitch the head throws no shadow, as a share of a step towards it at each sample. */
+    private static final double ROUND = 0.00062;
+    private static final float SHADOW = (float) (1 - Math.exp(-2 * Math.PI * 1250 / SAMPLE_RATE));
+
+    /** Add one voice's contribution to the block, and to what goes to the walls, advancing its playhead. */
+    static void render(Voice v, float group, float[] mix, float[] walls) {
         PcmClip clip = v.clip;
-        int frames = clip.frames();
+        int frames = clip.frames(), n = mix.length / 2;
         if (frames == 0) {
             v.fade = 0;
             return;
@@ -377,32 +446,106 @@ public final class SoundMixer {
         double fade = v.fade;
         // A stopping voice ramps down across one block rather than cutting,
         // which would click.
-        double fadeStep = v.stopping ? 1.0 / BLOCK_FRAMES : 0;
-        float vol = (float) v.volume * groupGain[v.group];
-        for (int i = 0; i < BLOCK_FRAMES; i++) {
-            if (fade <= 0) break;
-            int i0 = (int) pos;
-            if (i0 >= frames) {
-                if (!v.loop) {
-                    fade = 0;
-                    break;
-                }
-                pos -= frames;
-                i0 = (int) pos;
-                if (i0 >= frames) i0 = 0;
-            }
-            double frac = pos - i0;
-            int i1 = i0 + 1 < frames ? i0 + 1 : (v.loop ? 0 : i0);
-            float l = lerp(clip.sample(i0, 0), clip.sample(i1, 0), frac);
-            float r = lerp(clip.sample(i0, 1), clip.sample(i1, 1), frac);
-            float g = vol * (float) fade;
-            mix[i * 2] += l * g * (float) v.panLeft;
-            mix[i * 2 + 1] += r * g * (float) v.panRight;
-            pos += v.rate;
-            fade -= fadeStep;
+        double fadeStep = v.stopping ? 1.0 / n : 0;
+        // where it is to be by the end of the block: it glides there from where it was
+        boolean placed = v.placed;
+        float vol = (float) v.volume * group, toLeft = vol * (float) v.panLeft, toRight = vol * (float) v.panRight, toWalls = placed ? (float) v.echo * group : 0;
+        double side = v.side, bend = v.bend;
+        float lateL = (float) (Math.max(0, side) * ROUND * SAMPLE_RATE), lateR = (float) (Math.max(0, -side) * ROUND * SAMPLE_RATE);
+        if (Float.isNaN(v.atLeft)) {
+            v.atLeft = toLeft;
+            v.atRight = toRight;
+            v.atWalls = toWalls;
+            v.lateLeft = lateL;
+            v.lateRight = lateR;
+            v.bent = bend;
         }
+        float left = v.atLeft, right = v.atRight, back = v.atWalls, stepL = (toLeft - left) / n, stepR = (toRight - right) / n, stepW = (toWalls - back) / n;
+        if (!placed) {
+            for (int i = 0; i < n; i++) {
+                if (fade <= 0) break;
+                int i0 = (int) pos;
+                if (i0 >= frames) {
+                    if (!v.loop) {
+                        fade = 0;
+                        break;
+                    }
+                    pos -= frames;
+                    i0 = (int) pos;
+                    if (i0 >= frames) i0 = 0;
+                }
+                double frac = pos - i0;
+                int i1 = i0 + 1 < frames ? i0 + 1 : (v.loop ? 0 : i0);
+                float l = lerp(clip.sample(i0, 0), clip.sample(i1, 0), frac);
+                float r = lerp(clip.sample(i0, 1), clip.sample(i1, 1), frac);
+                left += stepL;
+                right += stepR;
+                mix[i * 2] += l * left * (float) fade;
+                mix[i * 2 + 1] += r * right * (float) fade;
+                pos += v.rate;
+                fade -= fadeStep;
+            }
+        } else {
+            float passes = v.dull >= CLEAR ? 1 : (float) (1 - Math.exp(-2 * Math.PI * v.dull / SAMPLE_RATE));
+            float rear = (float) (1 - 0.32 * v.behind), highL = rear * (float) (side > 0 ? 1 - 0.68 * side : 1 - 0.25 * side), highR = rear * (float) (side < 0 ? 1 + 0.68 * side : 1 + 0.25 * side);
+            float dl = v.lateLeft, dr = v.lateRight, stepDl = (lateL - dl) / n, stepDr = (lateR - dr) / n;
+            double bent = v.bent, stepB = (bend - bent) / n;
+            float[] k = v.keeps;
+            for (int i = 0; i < n; i++) {
+                if (fade <= 0) break;
+                if (pos >= frames) {
+                    if (!v.loop) {
+                        fade = 0;
+                        break;
+                    }
+                    pos %= frames;
+                }
+                double rate = v.rate * bent, f = fade;
+                float l = at(clip, pos - dl * rate, 0, v.loop), r = at(clip, pos - dr * rate, 1, v.loop);
+                // (the walls have no head between them)
+                if (back != 0 || stepW != 0) walls[i] += (at(clip, pos, 0, v.loop) + at(clip, pos, 1, v.loop)) * 0.5f * back * (float) f;
+                if (passes < 1) {
+                    k[0] += passes * (l - k[0]);
+                    k[1] += passes * (r - k[1]);
+                    l = k[2] += passes * (k[0] - k[2]);
+                    r = k[3] += passes * (k[1] - k[3]);
+                }
+                k[4] += SHADOW * (l - k[4]);
+                k[5] += SHADOW * (r - k[5]);
+                l = k[4] + (l - k[4]) * highL;
+                r = k[5] + (r - k[5]) * highR;
+                left += stepL;
+                right += stepR;
+                back += stepW;
+                dl += stepDl;
+                dr += stepDr;
+                bent += stepB;
+                mix[i * 2] += l * left * (float) f;
+                mix[i * 2 + 1] += r * right * (float) f;
+                pos += rate;
+                fade -= fadeStep;
+            }
+            v.lateLeft = lateL;
+            v.lateRight = lateR;
+            v.bent = bend;
+        }
+        v.atLeft = toLeft;
+        v.atRight = toRight;
+        v.atWalls = toWalls;
         v.position = pos;
         v.fade = Math.max(0, fade);
+    }
+
+    /** What {@code clip} has at {@code pos} frames into it: nothing before it begins and after it ends, unless it goes round. */
+    private static float at(PcmClip clip, double pos, int channel, boolean loop) {
+        int frames = clip.frames();
+        if (pos < 0) {
+            if (!loop) return 0;
+            pos += frames;
+        }
+        int i0 = (int) pos, i1 = i0 + 1;
+        if (loop && i1 >= frames) i1 -= frames;
+        return lerp(clip.sample(i0, channel), clip.sample(i1, channel), pos - i0);
     }
 
     private static float lerp(float a, float b, double t) {

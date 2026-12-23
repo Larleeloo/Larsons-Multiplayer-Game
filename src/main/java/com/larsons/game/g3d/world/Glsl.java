@@ -478,6 +478,35 @@ final class Glsl {
             }
             """;
 
+    /** Those who crumble away: {@code crumb(p)}: how far a place of the body is from the edge of what is gone, less than 0: nothing is left there. */
+    static final String CRUMBS = """
+            uniform vec4 uGone;         // how much of them has crumbled, 0 to 1, and the light at its edge
+            float crumb(vec3 p) {
+                float n = texture(uNoise, p * 0.50).r * 0.62 + texture(uNoise, p.zxy * 1.9).r * 0.38;
+                n = clamp((n - 0.30) / 0.40, 0.0, 1.0);
+            #ifdef SPIRIT
+                // (these from their hem upward)
+                n = mix(n, clamp(p.y / 1.95, 0.0, 1.0), 0.62);
+            #endif
+                return n + 0.03 - uGone.x * 1.06;
+            }
+            """;
+
+    /** Of those one sees through ({@link Figure.Spirit}): how much of their shroud there is, at a place in their own rest space. */
+    static final String SHROUD = """
+            uniform vec4 uSpirit;       // the colour it shines in, and how strongly
+            uniform vec4 uHeart;        // where its light burns, and how far that reaches
+            uniform vec4 uAs;           // x: 0 every layer of its shroud, faintly, 1 the nearest one, 2 what is in it; y: how strongly its light burns
+            float wisps(vec3 p) {
+                p = vec3(p.x * 4.0, p.y * 1.5 - uEye.w * 0.42, p.z * 4.0) / 16.0;
+                return smoothstep(0.30, 0.68, texture(uNoise, p + (texture(uNoise, p.yzx * 1.3).r - 0.5) * 0.10).r);
+            }
+            // (toward its hem it is nothing but mist)
+            float hem(vec3 p, float wisps) {
+                return smoothstep(-0.05, 0.78, p.y + (wisps - 0.5) * 0.40);
+            }
+            """;
+
     /**
      * What a room's surfaces are made of, in the words of the kit that built it ({@link Surface}): a texture laid from
      * the three axes or by the model's own coordinates, each part of it shifted and shaded a little differently; pale
@@ -578,6 +607,11 @@ final class Glsl {
                 vec3 s = vec3(slope.x, 0.0, -slope.y);
                 m.way = normalize(way - (s - way * dot(way, s)));
                 return m;
+            }
+            #elif defined(GRASS)
+            // (its blades bring their colour along: p, which runs on past the edge of a thin one)
+            Made surface(vec3 p, vec3 n, vec3 at, vec3 way, vec2 uv, vec4 marks, float corner) {
+                return Made(clamp(p, 0.002, 0.3), 0.6, 0.3, 0.0, way, vec3(0.0));
             }
             #elif defined(PERSON)
             uniform sampler2D uPicture;     // what shines of itself
@@ -829,7 +863,8 @@ final class Glsl {
                     c += aShare[i] * texelFetch(bones, k + 2);
                 }
                 at = vec4(dot(a, p), dot(b, p), dot(c, p), 1.0);
-                way = vec3(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n));
+                // (where a bone draws out what it holds, faces turn otherwise than corners go)
+                way = vec3(dot(cross(b.xyz, c.xyz), n), dot(cross(c.xyz, a.xyz), n), dot(cross(a.xyz, b.xyz), n));
             }
             void posed(out vec4 at, out vec3 way) { posed(uBones, uWho.x, at, way); }
             """;

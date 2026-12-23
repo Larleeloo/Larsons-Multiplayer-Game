@@ -1,0 +1,23 @@
+{
+ "name": "shrine_rings",
+ "surfaces": {
+  "shrine core": {
+   "spark": true,
+   "colour": [1, 1, 1],
+   "strength": 9.0,
+   "scale": 16.0,
+   "dark": 0.15,
+   "dyed": true
+  },
+  "shrine ring": {
+   "texture": "brass",
+   "vary": 0.05,
+   "wear": 0.8,
+   "grime": 0.6,
+   "scale": 2.0,
+   "bump": 0.7,
+   "tint": [0.95, 0.88, 0.76],
+   "metres": 0.5
+  }
+ }
+}

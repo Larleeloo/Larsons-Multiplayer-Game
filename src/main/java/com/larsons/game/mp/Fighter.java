@@ -6,6 +6,8 @@ import com.larsons.game.g3d.Model;
 import com.larsons.game.g3d.Skeleton;
 import com.larsons.game.g3d.world.Bvh;
 import com.larsons.game.g3d.world.Figure;
+import com.larsons.game.g3d.world.Lamp;
+import com.larsons.game.g3d.world.Prop;
 import com.larsons.game.g3d.world.Thing;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.shooter.Ground;
@@ -17,6 +19,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import static com.larsons.game.mp.Limbs.LEFT;
 import static com.larsons.game.mp.Limbs.RIGHT;
@@ -41,6 +44,8 @@ final class Fighter {
     boolean ground = true, crouching, sprinting, sliding, dashing, climbing, shoving, down;
     /** How far the gun is raised to the eye, 0 to 1; how far they are with reloading it, 0 to 1 (less than 0: they are not). */
     double aim, loads = -1;
+    /** How much of what goes into it is still in it, 0 to 1, and how long it is from one of its shots to the next, seconds. */
+    double full = 1, pace = 0.25;
     /** The gun in their hands: its kind, its colour (0xRRGGBB), and a number that another gun does not have. */
     Gun.Kind gun = Gun.Kind.PISTOL;
     int rgb = Gun.BASIC.rgb(), hand;
@@ -53,18 +58,29 @@ final class Fighter {
 
     final Figure figure;
     /** The guns they may hold; only the one in hand is shown. */
-    final Map<Gun.Kind, Thing> guns = new EnumMap<>(Gun.Kind.class);
+    final Map<Gun.Kind, Arm> guns = new EnumMap<>(Gun.Kind.class);
+    /** Every thing of theirs, for the room they are in; and the light of the gun in hand, which is only there while that is. */
+    final List<Thing> things = new ArrayList<>();
+    final Lamp glow = new Lamp();
+    /** What their gun has thrown out since somebody last looked, or they have dropped. */
+    final List<Spent> spent = new ArrayList<>();
+
+    /** Something that leaves a gun: what, how it lies as it does, how fast it goes, and the colour it still shines in. */
+    record Spent(Prop prop, float[] matrix, double vx, double vy, double vz, int rgb) {}
     /** Whether a foot has come down since the last update. */
     boolean stepped;
+    /** What their gun, or their hands on it, are heard to do since somebody last looked: names of the shooter's sounds. */
+    final List<String> sounds = new ArrayList<>();
 
     private final Avatar.Body body;
-    private final Map<Gun.Kind, ShooterProps.Held> held;
     private final Ground world;
     private final Skeleton sk;
     private final Limbs limbs;
     private final Gait upright, low;
     private final float[] pose, other, all;
     private final double[][] restTurn;
+    /** The bones of both arms, from the shoulders to the fingertips. */
+    private final int[] arms;
     private final Grip grip;
     private final Bvh.Hit hit = new Bvh.Hit();
     private boolean placed;
@@ -82,8 +98,20 @@ final class Fighter {
     private double landed, fell;
     /** How far they have crawled: half a turn for each knee. */
     private double crawled;
-    /** The kick of the last shots, 0 to 1 and more, and how it dies away. */
-    private double kick;
+    /** The kick of the last shots, 1 at the height of one: back and up, and to one side or the other. */
+    private final Spring kick = new Spring(), aside = new Spring();
+    /** How long ago the last one was, seconds, and how long a frame ago; the same of how far they were with reloading. */
+    private double since = LONG_AGO, sinceBefore = LONG_AGO, loadsBefore = -1;
+    /** How far they will be with reloading in {@link #ARRIVES}; and how far that was a frame ago. */
+    private double soon = -1, soonBefore = -1;
+    private static final double LONG_AGO = 99;
+    /** How far the bolt or the pump is back, 0 to 1; and whether it is back because there is nothing left in the gun. */
+    private double pulled;
+    private boolean dry;
+    /** What the left hand brings to a gun that is loaded shell by shell. */
+    private final Map<Gun.Kind, Thing> rounds = new EnumMap<>(Gun.Kind.class);
+    /** Where they looked a moment ago: a gun comes after the eyes. */
+    private double wasYaw, wasPitch;
     /** The gun they hold and the one before it; how far they have got with changing it, 0 to 1. */
     private int shown = -1;
     private Gun.Kind now = Gun.Kind.PISTOL, before = now;
@@ -101,7 +129,6 @@ final class Fighter {
     Fighter(Avatar.Body body, ShooterProps props, Ground world) {
         this.body = body;
         this.world = world;
-        held = props.guns;
         sk = body.model.skeleton;
         limbs = new Limbs(sk);
         upright = new Gait(sk);
@@ -111,11 +138,20 @@ final class Fighter {
         all = new float[sk.size() * 16];
         figure = new Figure(body.model);
         grip = new Grip(sk);
-        for (Map.Entry<Gun.Kind, ShooterProps.Held> g : held.entrySet()) {
-            Thing t = new Thing(g.getValue().prop());
-            t.shown = false;
-            guns.put(g.getKey(), t);
-        }
+        props.guns.forEach((kind, g) -> {
+            Arm a = new Arm(g);
+            guns.put(kind, a);
+            things.addAll(a.things);
+            // (one with a magazine is given that whole)
+            if (g.magazine() != null || g.round() == null) return;
+            Thing t = new Thing(g.round());
+            rounds.put(kind, t);
+            things.add(t);
+        });
+        for (Thing t : things) t.shown = false;
+        glow.shadow = false;
+        boolean[] left = sk.below(limbs.shoulder[LEFT]), right = sk.below(limbs.shoulder[RIGHT]);
+        arms = IntStream.range(0, sk.size()).filter(b -> left[b] || right[b]).toArray();
         sk.rest(pose);
         limbs.take(pose);
         restTurn = new double[sk.size()][];
@@ -151,12 +187,20 @@ final class Fighter {
     void nowhere() {
         figure.seen = List.of();
         figure.worn = List.of();
-        for (Thing t : guns.values()) t.shown = false;
+        for (Thing t : things) t.shown = false;
+        glow.watts = 0;
+        spent.clear();
+        sounds.clear();
     }
 
     /** They have just fired. */
     void fired() {
-        kick = Math.min(2, kick + 1);
+        since = 0;
+        boolean small = guns.get(now).held.small();
+        kick.stiff = aside.stiff = small ? 480 : 190;
+        kick.dull = aside.dull = small ? 30 : 19;
+        kick.push(small ? 1 : 1.15);
+        aside.push((Math.random() - 0.5) * 1.6);
     }
 
     /** Where shots come out of the gun they hold. */
@@ -172,8 +216,9 @@ final class Fighter {
     // ------------------------------------------------------------------------------------------------ a frame
 
     /**
-     * {@code dt} seconds on. {@code eye}: the camera, if they are seen through their own eyes - its place, yaw and pitch, and how
-     * far ahead the nearest wall is.
+     * {@code dt} seconds on. {@code eye}: the camera, if they are seen through their own eyes - its place, yaw and pitch, how far
+     * ahead the nearest wall is, and how many times farther from the middle of the picture their arms and gun are drawn than they
+     * are, so that they look the same through every lens ({@link #wider}).
      */
     void update(double dt, double[] eye) {
         dt = Math.max(1e-4, Math.min(0.1, dt));
@@ -195,11 +240,72 @@ final class Fighter {
             at[0] = eye[0] - Math.sin(eye[3]) * off - (nx * c + nz * s);
             at[2] = eye[2] - Math.cos(eye[3]) * off - (nz * c - nx * s);
         }
-        hold(at, eye);
+        hold(at, eye, dt);
         grip.into(pose);
         sk.skin(pose, all, figure.bones);
         M4.placement(at[0], at[1], at[2], facing, 1, figure.matrix, 0);
+        if (eye != null) lens(at, eye);
+        leaves(changed < away() ? beforeRgb : nowRgb);
+        wasYaw = yaw;
+        wasPitch = pitch;
+        loadsBefore = loads;
         placed = true;
+    }
+
+    /**
+     * One's own arms and gun as through a longer lens than the room, or they would be drawn out of shape toward the edge of the
+     * picture: everything of them goes farther from the line one looks along, {@code eye[6]} times as far, and stays as far ahead.
+     */
+    private void lens(double[] at, double[] eye) {
+        double by = eye[6], cp = Math.cos(eye[4]), fx = Math.sin(eye[3]) * cp, fy = Math.sin(eye[4]), fz = Math.cos(eye[3]) * cp;
+        for (Thing t : things) if (t.shown) wider(t.matrix, 0, eye[0], eye[1], eye[2], fx, fy, fz, by);
+        double x = eye[0] - at[0], z = eye[2] - at[2];
+        double ex = left(x, z), ez = ahead(x, z), lx = left(fx, fz), lz = ahead(fx, fz);
+        for (int b : arms) wider(figure.bones, b * 16, ex, eye[1] - at[1], ez, lx, fy, lz, by);
+    }
+
+    /** What matrix {@code m} (from {@code o} on) puts somewhere goes {@code by} times as far from the line from (ex, ey, ez) along (fx, fy, fz). */
+    private static void wider(float[] m, int o, double ex, double ey, double ez, double fx, double fy, double fz, double by) {
+        for (int c = 0; c < 4; c++) {
+            int i = o + c * 4;
+            double x = m[i], y = m[i + 1], z = m[i + 2];
+            if (c == 3) {
+                x -= ex;
+                y -= ey;
+                z -= ez;
+            }
+            double along = (x * fx + y * fy + z * fz) * (1 - by);
+            x = x * by + fx * along;
+            y = y * by + fy * along;
+            z = z * by + fz * along;
+            m[i] = (float) (c == 3 ? x + ex : x);
+            m[i + 1] = (float) (c == 3 ? y + ey : y);
+            m[i + 2] = (float) (c == 3 ? z + ez : z);
+        }
+    }
+
+    /** Which gun is in their hands: the last one, until that is put away. */
+    private Gun.Kind hands() {
+        return changed < away() ? before : now;
+    }
+
+    /** Something that is pushed, gives way and swings back. */
+    private static final class Spring {
+        double stiff = 480, dull = 30, off, goes;
+
+        /** So that it goes about {@code by} far. */
+        void push(double by) {
+            goes += by * Math.sqrt(stiff) * 2.2;
+        }
+
+        void update(double dt) {
+            for (int n = (int) Math.ceil(dt * 240); n > 0; n--) {
+                double h = Math.min(dt, 1 / 240.0);
+                goes -= (off * stiff + goes * dull) * h;
+                off += goes * h;
+                dt -= h;
+            }
+        }
     }
 
     private static double ramp(double v, boolean on, double step) {
@@ -234,7 +340,10 @@ final class Fighter {
         }
         landed *= Math.exp(-dt * 7);
         if (down) crawled += dt * v * 6.5;
-        kick *= Math.exp(-dt * 13);
+        kick.update(dt);
+        aside.update(dt);
+        sinceBefore = since;
+        since += dt;
         idle += dt;
         if (dashing && inDash == 0) {
             double l = Math.max(1e-6, v);
@@ -246,7 +355,7 @@ final class Fighter {
         inSlide = ramp(inSlide, sliding, dt / 0.16);
         inDash = ramp(inDash, dashing, dashing ? dt / 0.07 : dt / 0.25);
         inClimb = ramp(inClimb, climbing, climbing ? dt / 0.10 : dt / 0.16);
-        inSprint = ramp(inSprint, sprinting && speed > 4 && kick < 0.05, dt / 0.18);
+        inSprint = ramp(inSprint, sprinting && speed > 4 && since > 0.25, dt / 0.18);
         inShove = ramp(inShove, shoving, shoving ? dt / 0.08 : dt / 0.20);
         inAim += (aim - inAim) * Math.min(1, dt * 22);
         inDown = ramp(inDown, down, dt / 0.30);
@@ -257,11 +366,14 @@ final class Fighter {
             beforeRgb = placed ? nowRgb : rgb;
             changed = placed ? 0 : 1;
             shown = hand;
+            since = sinceBefore = LONG_AGO;
+            if (placed) sounds.add("change");
         }
         now = gun;
         nowRgb = rgb;
         changed = Math.min(1, changed + dt * Motion.RATE / Math.max(1, changes));
-        double small = held.get(changed < away() ? before : now).small() ? 1 : 0;
+        rattles(dt);
+        double small = guns.get(hands()).held.small() ? 1 : 0;
         inSmall = placed ? inSmall + (small - inSmall) * Math.min(1, dt * 14) : small;
     }
 
@@ -493,13 +605,13 @@ final class Fighter {
         return six;
     }
 
-    private static final Stance LONG = new Stance(of(0.145, -0.115, 0.215, 0, 0, 0), of(0.10, -0.235, 0.235, 0.95, 0.62, -0.25), of(0.13, -0.42, 0.16, 0.25, -1.0, 0),
+    private static final Stance LONG = new Stance(of(0.145, -0.115, 0.215, 0, 0, 0), of(0.10, -0.250, 0.235, 1.08, 0.34, -0.25), of(0.13, -0.42, 0.16, 0.25, -1.0, 0),
             of(0.16, -0.09, 0.46, 1.36, 0.12, 0), of(0.13, -0.17, 0.10, 0.1, 0.62, 0), of(0.13, -0.175, 0.205, 0.30, 0.22, -0.62), 0.185);
-    private static final Stance MY_LONG = new Stance(of(0.128, -0.158, 0.285, 0.015, 0.010, -0.03), of(0.085, -0.235, 0.260, 0.92, 0.40, -0.22), of(0.13, -0.46, 0.20, 0.3, -0.9, 0),
-            of(0.165, -0.135, 0.45, 1.33, 0.08, 0), of(0.120, -0.165, 0.165, 0.08, 0.50, -0.05), of(0.110, -0.185, 0.315, 0.34, 0.20, -0.70), 0.205);
+    private static final Stance MY_LONG = new Stance(of(0.168, -0.198, 0.325, 0.105, 0.022, -0.03), of(0.120, -0.265, 0.300, 0.80, 0.24, -0.34), of(0.13, -0.46, 0.20, 0.3, -0.9, 0),
+            of(0.165, -0.135, 0.45, 1.33, 0.08, 0), of(0.120, -0.165, 0.165, 0.08, 0.50, -0.05), of(0.110, -0.140, 0.330, 0.30, 0.25, -1.15), 0.205);
     private static final Stance SHORT = new Stance(of(0.045, -0.070, 0.440, 0, 0, 0), of(0.150, -0.240, 0.230, 0.35, 0.85, -0.10), of(0.16, -0.46, 0.14, 0.2, -1.1, 0),
             of(0.10, -0.06, 0.50, 1.10, 0.10, 0), of(0.10, -0.16, 0.20, 0.1, 0.75, 0), of(0.075, -0.130, 0.330, 0.30, 0.50, -0.50), 0.400);
-    private static final Stance MY_SHORT = new Stance(of(0.095, -0.150, 0.420, 0.020, 0.010, -0.02), of(0.150, -0.250, 0.330, 0.38, 0.80, -0.12), of(0.16, -0.52, 0.22, 0.2, -1.0, 0),
+    private static final Stance MY_SHORT = new Stance(of(0.085, -0.145, 0.405, 0.060, 0.022, -0.025), of(0.150, -0.265, 0.340, 0.40, 0.62, -0.16), of(0.16, -0.52, 0.22, 0.2, -1.0, 0),
             of(0.12, -0.12, 0.47, 1.10, 0.10, 0), of(0.110, -0.165, 0.250, 0.08, 0.62, -0.05), of(0.085, -0.150, 0.360, 0.32, 0.52, -0.55), 0.360);
 
     private static double[] toward(double[] a, double[] b, double w) {
@@ -509,13 +621,14 @@ final class Fighter {
     }
 
     /** The gun where it is held, and both hands on it - or on the edge they climb. {@code at}: where the body stands. */
-    private void hold(double[] at, double[] eye) {
+    private void hold(double[] at, double[] eye, double dt) {
         boolean own = eye != null;
         double look = wrap((own ? eye[3] : yaw) - facing), up = own ? eye[4] : pitch;
         double[] way = Limbs.then(Limbs.about(1, 0, 0, -up), Limbs.about(0, 1, 0, look));
         double away = away();
-        Gun.Kind which = changed < away ? before : now;
-        ShooterProps.Held g = held.get(which);
+        Gun.Kind which = hands();
+        Arm a = guns.get(which);
+        ShooterProps.Held g = a.held;
         Stance as = g.small() ? own ? MY_SHORT : SHORT : own ? MY_LONG : LONG;
         // from where: the middle between the shoulders, or the camera
         double[] from = new double[3], brow = new double[3];
@@ -538,6 +651,17 @@ final class Fighter {
         if (own && eye[5] < 0.9) st = toward(st, as.close, smooth(clamp((0.9 - eye[5]) / 0.5, 0, 1)));
         // (the gun lags behind the steps, side to side once in two and up and down with each)
         double[] bob = {Math.cos(stride) * 0.010 * sway, Math.cos(2 * stride + 0.6) * 0.007 * sway, 0, Math.cos(stride - 0.5) * 0.012 * sway, 0, Math.cos(stride) * 0.02 * sway};
+        if (own) {
+            // (it comes after the eyes, rises and sinks with each breath, and is left behind as they fall)
+            trailYaw = clamp(trailYaw * Math.exp(-dt * 13) + wrap(yaw - wasYaw) * 0.50, -0.11, 0.11);
+            trailPitch = clamp(trailPitch * Math.exp(-dt * 13) + (pitch - wasPitch) * 0.50, -0.09, 0.09);
+            floats += (clamp(-vy * 0.0045, -0.022, 0.030) * inAir - landed * 0.30 - floats) * Math.min(1, dt * 16);
+            bob[0] += 0.10 * trailYaw;
+            bob[1] += floats - 0.10 * trailPitch + 0.0016 * Math.sin(idle * 1.5);
+            bob[3] -= trailYaw;
+            bob[4] -= trailPitch - 0.0035 * Math.sin(idle * 1.5 + 0.9);
+            bob[5] += 0.4 * trailYaw + 0.0030 * Math.sin(idle * 0.8);
+        }
         double p = smooth(inSprint);
         if (p > 0) {
             st = toward(st, as.port, p);
@@ -547,9 +671,25 @@ final class Fighter {
         if (load > 0) {
             st = toward(st, as.load, load);
             // (it gives a little as each shell or the magazine goes home)
-            double home = Math.max(0, Math.sin(feeding(g, loaded) * Math.PI) - 0.75) * 4 * load;
-            bob[1] += 0.010 * home;
-            bob[4] += 0.05 * home;
+            double home = pushed(g, loaded) * load;
+            bob[1] += 0.012 * home;
+            bob[4] += 0.045 * home;
+            bob[5] += 0.030 * home;
+            if (g.small()) {
+                // (a flick of the wrist throws out what is empty; and it is never quite still while it waits for the next)
+                double flick = Math.exp(-Math.pow((loaded - FALLS_OUT) / 0.045, 2)) * load, waits = Math.sin(Math.PI * clamp((loaded - FALLS_OUT) / (GOES_IN - FALLS_OUT), 0, 1)) * load;
+                bob[4] += 0.10 * flick - 0.05 * waits;
+                bob[5] -= 0.26 * flick - 0.05 * waits;
+                bob[3] += 0.05 * waits;
+            }
+        }
+        works(a, own);
+        if (!g.small() && pulled > 0) {
+            // (the pump draws the muzzle up and over, and the gun back)
+            bob[1] -= 0.010 * pulled;
+            bob[3] += 0.045 * pulled;
+            bob[4] += 0.085 * pulled;
+            bob[5] -= 0.150 * pulled;
         }
         // to the eye: the sights on the line one looks along
         double[] sight = {0, -g.sight(), as.sight, 0, 0, 0};
@@ -569,11 +709,12 @@ final class Fighter {
             for (int i = 0; i < 3; i++) o[i] += (l[i] - o[i]) * push;
             st = toward(st, to, push);
         }
-        double kicks = g.small() ? 1 : 2.6;
-        double[] off = Limbs.rotate(way, bob[0] * calm, bob[1] * calm, -0.016 * kick * (0.6 + kicks * 0.4), new double[3]);
+        double back = (g.small() ? 0.034 : 0.080) * kick.off;
+        double[] off = Limbs.rotate(way, bob[0] * calm, (bob[1] + (g.small() ? 0.004 : 0.010) * kick.off) * calm, -back, new double[3]);
         for (int i = 0; i < 3; i++) o[i] += off[i];
-        double lifted = st[4] + bob[4] * calm + (g.small() ? 0.075 : 0.034) * kick * (own ? 1 - 0.6 * raised : 1);
-        double[] turned = Limbs.then(Limbs.then(Limbs.then(Limbs.about(0, 0, 1, -(st[5] + bob[5] * calm)), Limbs.about(1, 0, 0, -lifted)), Limbs.about(0, 1, 0, st[3] + bob[3] * calm)), way);
+        double kicks = own ? 1 - 0.6 * raised : 1, lifted = st[4] + bob[4] * calm + (g.small() ? 0.160 : 0.190) * kick.off * kicks;
+        double over = st[5] + bob[5] * calm + (g.small() ? 0.05 : 0.035) * aside.off * kicks, across = st[3] + bob[3] * calm + (g.small() ? 0.030 : 0.035) * aside.off * kicks;
+        double[] turned = Limbs.then(Limbs.then(Limbs.then(Limbs.about(0, 0, 1, -over), Limbs.about(1, 0, 0, -lifted)), Limbs.about(0, 1, 0, across)), way);
 
         double climb = ledge == null ? 0 : smooth(inClimb);
         if (climb > 0) {
@@ -586,23 +727,28 @@ final class Fighter {
             for (int i = 0; i < 3; i++) o[i] += (limbs.at(chest, new double[3])[i] + c[i] - o[i]) * climb;
             turned = Limbs.between(turned, Limbs.then(lies, since), climb, new double[4]);
         }
-        // (down, it is out of their hands)
-        show(inDown > 0.6 ? null : which, changed < away ? beforeRgb : nowRgb, at, o, turned);
 
         // the hands on it
-        double[][] wrist = {g.small() ? Limbs.rotate(turned, g.left()[0] + 0.018, g.left()[1] - 0.030, g.left()[2] - 0.055, new double[3])
-                : Limbs.rotate(turned, 0.022, g.left()[1] - 0.030, g.left()[2] - 0.045, new double[3]), Limbs.rotate(turned, -0.027, -0.026, -0.066, new double[3])};
+        double[] w = g.small() ? ROUND_ITS_GRIP : UNDER_ITS_PUMP;
+        double[][] wrist = {Limbs.rotate(turned, g.left()[0] + w[0], g.left()[1] + w[1], g.left()[2] + w[2] - (g.small() ? 0 : g.back() * pulled), new double[3]),
+                Limbs.rotate(turned, AT_ITS_GRIP[0], AT_ITS_GRIP[1], AT_ITS_GRIP[2], new double[3])};
         for (int i = 0; i < 3; i++) {
             wrist[0][i] += o[i];
             wrist[1][i] += o[i];
         }
         // (right: fingers ahead, the back of the hand outward; left: from below, fingers ahead and round to the right)
         double[][] palm = {Limbs.then(g.small() ? ROUND_IT : FROM_BELOW, turned), Limbs.then(AT_THE_GRIP, turned)};
+        grip.fetches = load > 0 ? leaves(g, loaded) * load : 0;
         if (load > 0) {
             // the left hand goes to the belt and back to the gun with what it finds there
-            double[] feed = Limbs.rotate(turned, 0.020 + g.feeds()[0], g.feeds()[1] - 0.045, g.feeds()[2] - 0.040, new double[3]), belt = {0.21, own ? from[1] - 0.52 : limbs.y(limbs.hips) + 0.10, own ? from[2] + 0.10 : 0.12};
+            double[] feed = Limbs.rotate(turned, 0.020 + g.feeds()[0], g.feeds()[1] - (g.magazine() == null ? 0.045 : 0.095), g.feeds()[2] - 0.040, new double[3]), belt = {0.21, own ? from[1] - 0.52 : limbs.y(limbs.hips) + 0.10, own ? from[2] + 0.10 : 0.12};
             double to = feeding(g, loaded), off2 = leaves(g, loaded) * load;
-            for (int i = 0; i < 3; i++) wrist[0][i] += (belt[i] + (feed[i] + o[i] - belt[i]) * to - wrist[0][i]) * off2;
+            for (int i = 0; i < 3; i++) {
+                brings[i] = (belt[i] - feed[i] - o[i]) * (1 - to);
+                wrist[0][i] += (feed[i] + o[i] + brings[i] - wrist[0][i]) * off2;
+            }
+            // (as the gun has it: so far from where it goes in)
+            Limbs.rotate(new double[]{-turned[0], -turned[1], -turned[2], turned[3]}, brings[0], brings[1], brings[2], brings);
             palm[0] = Limbs.between(palm[0], Limbs.then(FROM_BELOW, turned), off2, new double[4]);
         }
         double[][] elbow = {Limbs.rotate(way, 0.45, -0.9, -0.05, new double[3]), Limbs.rotate(way, -0.62, -0.75, -0.2, new double[3])};
@@ -636,7 +782,9 @@ final class Fighter {
                 elbow[s] = new double[]{side * 0.7, 0.1, -0.7};
             }
         }
-        for (int s = 0; s < 2; s++) arm(s, wrist[s], palm[s], elbow[s], own ? 0.20 : 0.07);
+        for (int s = 0; s < 2; s++) arm(s, wrist[s], palm[s], elbow[s], own ? 0.45 : 0.07);
+        // (down, it is out of their hands)
+        show(inDown > 0.6 ? null : a, changed < away ? beforeRgb : nowRgb, at, o, turned);
         grip.climb = Math.max(climb, prone);
         grip.small = inSmall;
     }
@@ -646,8 +794,8 @@ final class Fighter {
 
     /** How near the left hand is to where it puts what it fetches, 0 (at the belt) to 1, {@code t} of the way through a reload. */
     private static double feeding(ShooterProps.Held g, double t) {
-        if (g.small()) return smooth(clamp((t - 0.34) / 0.26, 0, 1));
-        double u = clamp((t - 0.12) / 0.72, 0, 0.9999) * SHELLS;
+        if (g.small()) return smooth(clamp((t - 0.24) / (GOES_IN - 0.25), 0, 1));
+        double u = shell(t);
         return 0.5 - 0.5 * Math.cos((u - Math.floor(u)) * 2 * Math.PI);
     }
 
@@ -656,9 +804,11 @@ final class Fighter {
         return g.small() ? smooth(clamp(t / 0.16, 0, 1)) * (1 - smooth(clamp((t - 0.74) / 0.18, 0, 1))) : smooth(clamp(t / 0.12, 0, 1)) * (1 - smooth(clamp((t - 0.84) / 0.14, 0, 1)));
     }
 
+    /** Where a wrist is, seen from where its palm goes: the left one on a small gun and on a long one, and the right one. */
+    private static final double[] ROUND_ITS_GRIP = {0.018, -0.030, -0.055}, UNDER_ITS_PUMP = {0.048, -0.006, -0.046}, AT_ITS_GRIP = {-0.027, -0.026, -0.066};
     private static final double[] AT_THE_GRIP = Limbs.turn(new double[]{0, -1, 0}, new double[]{0, 0, 1}, new double[]{-1, 0, 0}, new double[4]);
     /** The left hand under the barrel: palm up, fingers ahead and to the right, the thumb along the left side; and round the right one, on a small gun. */
-    private static final double[] FROM_BELOW = palm(new double[]{-0.56, 0.20, 0.80}, new double[]{0.10, -0.95, 0.30}), ROUND_IT = palm(new double[]{-0.62, -0.10, 0.78}, new double[]{0.74, -0.42, 0.52});
+    private static final double[] FROM_BELOW = palm(new double[]{-0.70, -0.12, 0.71}, new double[]{0.17, -0.985, 0}), ROUND_IT = palm(new double[]{-0.62, -0.10, 0.78}, new double[]{0.74, -0.42, 0.52});
 
     /** A hand whose fingers point along {@code y}, and the back of it along {@code z}. */
     private static double[] palm(double[] y, double[] z) {
@@ -690,37 +840,166 @@ final class Fighter {
         limbs.hold(s, palm, 0.55);
     }
 
-    /** Gun {@code which} (null: none) at {@code o}, turned so, of this colour, on the body that stands at {@code at}; the others are not there. */
-    private void show(Gun.Kind which, int rgb, double[] at, double[] o, double[] turned) {
+    /** How far a gun lags behind where they look, and how far it floats or sinks as they fall and land. */
+    private double trailYaw, trailPitch, floats;
+    /** How far what the left hand brings is from where it goes in, as the gun has it, metres. */
+    private final double[] brings = new double[3];
+    /** How bright the gun shines: as bright as what is left in it, and more for a moment after each shot. */
+    private double lit = 1;
+
+    /** On the way through the reload of a small gun: when what is left in it falls out, when the hand has the next, when that is in, and when the bolt goes home. */
+    private static final double FALLS_OUT = 0.10, HAS_IT = 0.28, GOES_IN = 0.61, SHUTS = 0.76;
+    /** When the pump of a long gun starts back, is all the way back, and is home again, of the time from one shot to the next. */
+    private static final double DRAWS = 0.20, DRAWN = 0.42, SHUT = 0.68;
+    /** When a small gun throws out what it has shot, seconds after it has. */
+    private static final double THROWS = 0.012;
+
+    /** Which shell of a reload is on its way, of {@link #SHELLS}, and after the point how far. */
+    private static double shell(double t) {
+        return clamp((t - 0.12) / 0.72, 0, 0.9999) * SHELLS;
+    }
+
+    /** How hard what is loaded is being pushed home, 0 to 1: the gun gives a little at it. */
+    private static double pushed(ShooterProps.Held g, double t) {
+        double u = shell(t), off = g.small() ? (t - GOES_IN) / 0.030 : (u - Math.floor(u) - 0.52) / 0.09;
+        return Math.exp(-off * off);
+    }
+
+    /** What moves on gun {@code a} just now, and how much light is in it. */
+    private void works(Arm a, boolean own) {
+        boolean loading = loads >= 0;
+        if (!loading) dry = full <= 0;
+        else if (loads > SHUTS) dry = false;
+        double left = own ? 0.28 + 0.72 * full : 1;
+        if (a.held.small()) {
+            // the bolt is back at once and throws the raven's head back with it; both are home again before one has seen it. After the last shot they stay
+            pulled = dry || since < 0.022 ? 1 : 1 - smooth(clamp((since - 0.022) / 0.055, 0, 1));
+            a.tips = -0.85 * smooth(Math.min(1, pulled * 1.2));
+            if (loading && loads > FALLS_OUT) left = loads < GOES_IN ? 0.03 : 1 + 0.7 * Math.exp(-(loads - GOES_IN) * 14);
+        } else {
+            double u = since / Math.max(0.3, pace);
+            pulled = smooth(clamp((u - DRAWS) / (DRAWN - DRAWS), 0, 1)) * (1 - smooth(clamp((u - DRAWN) / (SHUT - DRAWN), 0, 1)));
+            // the skull falls with the shot, and the pump throws it back
+            a.tips = u < DRAWS ? 0.72 * Math.min(1, since / 0.020) : u < DRAWN ? 0.72 - 0.95 * smooth((u - DRAWS) / (DRAWN - DRAWS)) : -0.23 * (1 - smooth(clamp((u - DRAWN) / 0.2, 0, 1)));
+            // (raised to the eye it lies back, out of the way of what one looks at)
+            a.tips -= 1.75 * smooth(clamp(inAim, 0, 1)) * (1 - smooth(inSprint)) * (1 - clamp(a.tips / 0.72, 0, 1));
+            if (loading) left += (1 - left) * Math.floor(shell(loads) + 0.48) / SHELLS;
+        }
+        a.back = pulled;
+        lit = left * (1 + 1.8 * Math.exp(-since * 22));
+    }
+
+    /** Gun {@code a} (null: none) at {@code o}, turned so, of this colour, on the body that stands at {@code at}; the others are not there. */
+    private void show(Arm a, int rgb, double[] at, double[] o, double[] turned) {
+        for (Thing t : things) t.shown = false;
+        held = a;
+        if (a == null) return;
+        a.show(true);
         double[] q = Limbs.then(turned, Limbs.about(0, 1, 0, facing)), v = new double[3];
         double c = Math.cos(facing), s = Math.sin(facing);
-        for (Map.Entry<Gun.Kind, Thing> e : guns.entrySet()) {
-            Thing t = e.getValue();
-            t.shown = e.getKey() == which;
-            if (!t.shown) continue;
-            ShooterCast.dye(t, rgb);
-            for (int i = 0; i < 3; i++) {
-                Limbs.rotate(q, i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0, v);
-                for (int r = 0; r < 3; r++) t.matrix[i * 4 + r] = (float) v[r];
-            }
-            t.matrix[12] = (float) (at[0] + o[0] * c + o[2] * s);
-            t.matrix[13] = (float) (at[1] + o[1]);
-            t.matrix[14] = (float) (at[2] + o[2] * c - o[0] * s);
-            double[] m = held.get(which).muzzle();
-            for (int r = 0; r < 3; r++) muzzle[r] = t.matrix[r] * m[0] + t.matrix[4 + r] * m[1] + t.matrix[8 + r] * m[2] + t.matrix[12 + r];
+        for (int i = 0; i < 3; i++) {
+            Limbs.rotate(q, i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0, v);
+            for (int r = 0; r < 3; r++) a.body.matrix[i * 4 + r] = (float) v[r];
         }
+        a.body.matrix[12] = (float) (at[0] + o[0] * c + o[2] * s);
+        a.body.matrix[13] = (float) (at[1] + o[1]);
+        a.body.matrix[14] = (float) (at[2] + o[2] * c - o[0] * s);
+        // what it is loaded with: loosened, gone, and the next one in the left hand until that is in
+        boolean loading = loads >= 0;
+        java.util.Arrays.fill(a.off, 0);
+        a.full = true;
+        if (loading && loads < FALLS_OUT) a.off[1] = -0.012 * smooth(loads / FALLS_OUT);
+        else if (loading && loads < GOES_IN) {
+            a.full = loads > HAS_IT;
+            for (int i = 0; i < 3; i++) a.off[i] = brings[i];
+            a.off[1] -= 0.020 * (1 - smooth(clamp((loads - GOES_IN + 0.04) / 0.04, 0, 1)));
+        }
+        a.dye(rgb, lit);
+        // (what the hand brings is full already)
+        if (loading && loads > HAS_IT && a.held.magazine() != null) a.fills(rgb, Math.max(1, lit));
+        a.follow();
+        Thing round = rounds.get(a.held.kind());
+        double k = shell(loaded);
+        k -= Math.floor(k);
+        if (round == null || !loading || k < 0.10 || k > 0.56) return;
+        double in = smooth(clamp((k - 0.46) / 0.10, 0, 1));
+        round.shown = true;
+        Arm.put(round, a.body.matrix, a.held.feeds()[0] + brings[0], a.held.feeds()[1] + brings[1] + 0.022 * in, a.held.feeds()[2] + brings[2] + 0.010 * in, 0);
+        Arm.dye(round, rgb, 1);
+    }
+
+    /** The gun in their hands just now; null: none. */
+    private Arm held;
+
+    /** Once the gun is where it is seen: its mouth, its light, and what leaves it in this frame. */
+    private void leaves(int rgb) {
+        glow.watts = 0;
+        if (held == null) return;
+        ShooterProps.Held g = held.held;
+        held.at(g.muzzle(), muzzle);
+        double[] p = held.at(g.shines(), new double[3]);
+        float[] c = held.body.dye;
+        float most = Math.max(0.02f, Math.max(c[0], Math.max(c[1], c[2])));
+        glow.set(p[0], p[1], p[2], new float[]{c[0] / most, c[1] / most, c[2] / most}, 0.05 * most);
+        boolean loading = loads >= 0;
+        if (g.round() != null && passes(sinceBefore, since, g.small() ? THROWS : DRAWN * Math.max(0.3, pace))) {
+            // out to the right, up, and a little back
+            held.at(g.port(), p);
+            throwOut(g.round(), p, -1.5 - 0.7 * Math.random(), 1.2 + 0.7 * Math.random(), -0.5 * Math.random(), g.small() ? Gun.BASIC.rgb() : rgb);
+        }
+        if (g.magazine() != null && loading && passes(loadsBefore, loads, FALLS_OUT)) throwOut(g.magazine(), held.at(g.feeds(), p), 0.10, -0.6, 0.05, rgb);
+    }
+
+    /** In its sounds the clack comes so long after they begin, seconds: they begin so long before it is seen. */
+    private static final double ARRIVES = 0.09;
+
+    /** What the gun is heard to do in these {@code dt} seconds. */
+    private void rattles(double dt) {
+        soonBefore = soon;
+        soon = loads < 0 ? -1 : Math.max(soon, loads + (loadsBefore < 0 ? 0 : Math.max(0, loads - loadsBefore) / dt * ARRIVES));
+        if (guns.get(now).held.small()) {
+            if (passes(soonBefore, soon, FALLS_OUT)) sounds.add("reload");
+            if (passes(soonBefore, soon, GOES_IN)) sounds.add("fills");
+            if (passes(soonBefore, soon, SHUTS)) sounds.add("loaded");
+            return;
+        }
+        for (int i = 0; i < SHELLS; i++) if (passes(soonBefore, soon, 0.12 + 0.72 * (i + 0.50) / SHELLS)) sounds.add("shell_in");
+        double t = Math.max(0.3, pace);
+        if (passes(sinceBefore, since, DRAWN * t - ARRIVES)) sounds.add("pump");
+        if (passes(sinceBefore, since, SHUT * t - ARRIVES)) sounds.add("pump_shut");
+    }
+
+    private static boolean passes(double before, double now, double at) {
+        return before < at && now >= at;
+    }
+
+    /** {@code what} leaves the gun at {@code p}, so fast to its left, up and ahead. */
+    private void throwOut(Prop what, double[] p, double left, double up, double ahead, int rgb) {
+        float[] m = held.body.matrix.clone();
+        double[] v = {vx, vy, vz};
+        for (int r = 0; r < 3; r++) {
+            m[12 + r] = (float) p[r];
+            v[r] += m[r] * left + m[4 + r] * up + m[8 + r] * ahead;
+        }
+        spent.add(new Spent(what, m, v[0], v[1], v[2], rgb));
     }
 
     /** Fingers: closed round a grip and under a barrel, or flat on an edge. */
     private static final class Grip {
-        /** How far each joint is bent, degrees: from the knuckle out, forefinger to little finger, then the thumb. */
-        private static final double[][] RIGHT_HAND = {{28, 42, 25}, {68, 82, 45}, {72, 84, 45}, {76, 84, 45}, {8, 28, 25}}, LEFT_HAND = {{42, 52, 30}, {48, 56, 32}, {52, 58, 34}, {56, 60, 34}, {-6, 14, 12}},
-                ROUND = {{58, 56, 30}, {62, 60, 32}, {66, 62, 34}, {70, 64, 34}, {4, 10, 10}}, OPEN = {{16, 22, 12}, {16, 22, 12}, {18, 24, 12}, {20, 26, 14}, {4, 10, 8}};
+        /**
+         * How far each joint is bent, degrees: from the knuckle out, forefinger to little finger, then the thumb. The right hand on its
+         * grip, the left one under a pump and round the right one; a hand laid flat; and one that holds a shell or a magazine.
+         */
+        private static final double[][] RIGHT_HAND = {{28, 42, 25}, {68, 82, 45}, {72, 84, 45}, {76, 84, 45}, {8, 28, 25}}, LEFT_HAND = {{16, 14, 24}, {42, 26, 44}, {64, 18, 42}, {78, 14, 24}, {0, 10, 10}},
+                ROUND = {{58, 56, 30}, {62, 60, 32}, {66, 62, 34}, {70, 64, 34}, {4, 10, 10}}, OPEN = {{16, 22, 12}, {16, 22, 12}, {18, 24, 12}, {20, 26, 14}, {4, 10, 8}},
+                HOLDS = {{34, 46, 30}, {46, 58, 34}, {60, 68, 38}, {68, 70, 40}, {8, 26, 26}};
+        /** How far the thumbs are lifted off the side of the hand, toward what is in the palm, degrees: the same five. */
+        private static final double[] LIFTS = {0, 45, 0, 0, 38};
         private static final String[] FINGERS = {"Index", "Middle", "Ring", "Pinky", "Thumb"};
         private final int[][][] bones = new int[2][5][3];
         private final float[] rest, q = new float[4];
-        /** How flat the hands are, and how far the left one is round a small gun, 0 to 1. */
-        double climb, small;
+        /** How flat the hands are, how far the left one is round a small gun, and how far it holds something it has fetched, 0 to 1. */
+        double climb, small, fetches;
 
         Grip(Skeleton sk) {
             rest = sk.restPose();
@@ -730,13 +1009,23 @@ final class Fighter {
         void into(float[] pose) {
             for (int s = 0; s < 2; s++) {
                 double[][] shut = s == LEFT ? LEFT_HAND : RIGHT_HAND;
+                double lift = s == LEFT ? LIFTS[1] + (LIFTS[2] - LIFTS[1]) * small : LIFTS[0];
+                if (s == LEFT) lift += (LIFTS[4] - lift) * fetches;
+                lift += (LIFTS[3] - lift) * climb;
                 for (int f = 0; f < 5; f++) {
                     for (int j = 0; j < 3; j++) {
                         int b = bones[s][f][j];
                         if (b < 0) continue;
-                        double bent = s == LEFT ? shut[f][j] + (ROUND[f][j] - shut[f][j]) * small : shut[f][j];
+                        double bent = shut[f][j];
+                        if (s == LEFT) {
+                            bent += (ROUND[f][j] - bent) * small;
+                            bent += (HOLDS[f][j] - bent) * fetches;
+                        }
                         M4.axisAngle(1, 0, 0, -Math.toRadians(bent + (OPEN[f][j] - bent) * climb), q, 0);
                         M4.mulQ(rest, b * Skeleton.STRIDE + Skeleton.R, q, 0, pose, b * Skeleton.STRIDE + Skeleton.R);
+                        if (f != 4 || j > 0) continue;
+                        M4.axisAngle(0, 1, 0, Math.toRadians(s == LEFT ? lift : -lift), q, 0);
+                        M4.mulQ(q, 0, pose, b * Skeleton.STRIDE + Skeleton.R, pose, b * Skeleton.STRIDE + Skeleton.R);
                     }
                 }
             }

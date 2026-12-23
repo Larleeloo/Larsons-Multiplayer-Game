@@ -36,6 +36,8 @@ public final class Room implements AutoCloseable {
      */
     final RoomLight light;
     final Shapes shapes;
+    /** What grows on its ground; null: nothing. */
+    final Grass grass;
     /** The soft light's grid on the card, and how much of the lamps' own light is in it ({@link Quality#nearer}; 0: not on the card). */
     int grid;
     /** The light in the air ({@link RoomLight#air}), for the fog. */
@@ -122,6 +124,7 @@ public final class Room implements AutoCloseable {
                     (System.nanoTime() - t0) / 1e9, light.nx, light.ny, light.nz);
         }
         shapes = Shapes.of(f.shapes, cell, light == null ? null : light.open);
+        grass = textures == null || care != null ? null : Grass.of(this);
         if (textures != null) textures.give(shapes);
         for (Shapes.Part p : shapes.parts) {
             if (p.pictures == null && p.surface.texture != null) throw new IOException(p.surface.name + ", in " + f.name + ", is not a plain surface");
@@ -157,6 +160,7 @@ public final class Room implements AutoCloseable {
     public void upload() {
         shapes.upload();
         sky.upload();
+        if (grass != null) grass.upload();
     }
 
     /** Put the soft light on the card, with what the lamps send farther than {@code q} lets them reach in it. */
@@ -195,5 +199,6 @@ public final class Room implements AutoCloseable {
         grid = air = nearer = 0;
         sky.close();
         shapes.close();
+        if (grass != null) grass.close();
     }
 }

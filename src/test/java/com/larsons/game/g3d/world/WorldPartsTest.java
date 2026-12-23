@@ -76,12 +76,13 @@ class WorldPartsTest {
     void simplerCopiesAreSimplerAndCloseBy() {
         // a rolling field, 40 by 40
         int n = 40;
-        ByteBuffer b = MemoryUtil.memAlloc((n + 1) * (n + 1) * Shapes.CORNER);
+        ByteBuffer b = MemoryUtil.memCalloc((n + 1) * (n + 1) * Shapes.CORNER);
         try {
             for (int j = 0; j <= n; j++) {
                 for (int i = 0; i <= n; i++) {
                     int v = (j * (n + 1) + i) * Shapes.CORNER;
                     b.putFloat(v, i * 0.1f).putFloat(v + 4, (float) (0.05 * Math.sin(i * 0.4) * Math.cos(j * 0.3))).putFloat(v + 8, j * 0.1f);
+                    b.putInt(v + 12, Shapes.way(-0.2f * (float) (Math.cos(i * 0.4) * Math.cos(j * 0.3)), 1, 0.15f * (float) (Math.sin(i * 0.4) * Math.sin(j * 0.3))));
                 }
             }
             int[] t = new int[n * n * 6];
@@ -99,7 +100,7 @@ class WorldPartsTest {
             for (int k = 1; k < all.length; k++) {
                 assertTrue(all[k].triangles().length <= all[k - 1].triangles().length * 0.7f);
                 assertTrue(all[k].off() >= all[k - 1].off());
-                for (int v : all[k].triangles()) assertTrue(v >= 0 && v < (n + 1) * (n + 1));
+                for (int v : all[k].triangles()) assertTrue(v >= -all[k].own().size() && v < (n + 1) * (n + 1));
             }
             // grass is thinned out, blade by blade
             Simpler.Level[] grass = Simpler.of(b, java.util.Arrays.copyOf(t, 90), new Surface("grass", Map.of("sways", true)));
@@ -108,6 +109,77 @@ class WorldPartsTest {
         } finally {
             MemoryUtil.memFree(b);
         }
+    }
+
+    @Test
+    void aSimplerColumnIsLitLikeTheColumnItself() {
+        // six drums one above the other, their edges struck off, so that there is a dark joint between each two
+        int round = 20, drums = 6;
+        float[][] profile = {{0.27f, 0}, {0.30f, 0.015f}, {0.30f, 0.485f}, {0.27f, 0.5f}};
+        ByteBuffer b = MemoryUtil.memCalloc(drums * (round * 6 + 2) * Shapes.CORNER);
+        List<Integer> t = new java.util.ArrayList<>();
+        try {
+            int v = 0;
+            for (int d = 0; d < drums; d++) {
+                int first = v;
+                for (int k = 0; k < 6; k++) {
+                    // the four rings of its side, then the rims of its two ends, which look down and up
+                    float[] p = profile[k < 4 ? k : k == 4 ? 0 : 3];
+                    float up = k == 0 || k == 4 ? -1 : k == 3 || k == 5 ? 1 : 0;
+                    for (int i = 0; i < round; i++, v++) {
+                        double a = i * 2 * Math.PI / round + d * 0.1;
+                        float x = (float) Math.cos(a), z = (float) Math.sin(a), out = k < 4 ? k == 1 || k == 2 ? 1 : 0.5f : 0;
+                        corner(b, v, x * p[0], d * 0.5f + p[1], z * p[0], x * out, up, z * out, k == 1 || k == 2 ? 255 : 0);
+                    }
+                }
+                corner(b, v++, 0, d * 0.5f, 0, 0, -1, 0, 0);
+                corner(b, v++, 0, d * 0.5f + 0.5f, 0, 0, 1, 0, 0);
+                for (int i = 0; i < round; i++) {
+                    int j = (i + 1) % round;
+                    for (int k = 0; k < 3; k++) {
+                        int one = first + k * round;
+                        t.addAll(List.of(one + i, one + round + i, one + j, one + j, one + round + i, one + round + j));
+                    }
+                    t.addAll(List.of(v - 2, first + 4 * round + i, first + 4 * round + j, v - 1, first + 5 * round + j, first + 5 * round + i));
+                }
+            }
+            Simpler.Level[] all = Simpler.of(b, t.stream().mapToInt(i -> i).toArray(), new Surface("stone", Map.of()));
+            assertTrue(all.length >= 3, all.length + " copies");
+            for (Simpler.Level l : all) {
+                int wide = 0;
+                for (int i = 0; i < l.triangles().length; i += 3) {
+                    double[] p = new double[9], way = new double[3];
+                    for (int k = 0; k < 9; k++) p[k] = b.getFloat(place(l, i + k / 3) * Shapes.CORNER + k % 3 * 4);
+                    for (int k = 0; k < 3; k++) {
+                        int m = (k + 1) % 3, n = (k + 2) % 3;
+                        way[k] = (p[3 + m] - p[m]) * (p[6 + n] - p[n]) - (p[3 + n] - p[n]) * (p[6 + m] - p[m]);
+                    }
+                    double size = Math.sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+                    // the wide faces of its side, upright
+                    if (size < 0.01 || Math.abs(way[1]) > 0.3 * size) continue;
+                    wide++;
+                    for (int k = 0; k < 3; k++) {
+                        int c = l.triangles()[i + k], w = c < 0 ? l.own().get(-1 - c).way() : b.getInt(c * Shapes.CORNER + 12), like = c < 0 ? l.own().get(-1 - c).like() : c;
+                        double along = ((w << 22 >> 22) * way[0] + (w << 12 >> 22) * way[1] + (w << 2 >> 22) * way[2]) / 511 / size;
+                        assertTrue(along > 0.75, "off " + l.off() + ": a face's corner looks " + along + " its way");
+                        assertEquals(255, b.get(like * Shapes.CORNER + 28) & 255, "off " + l.off() + ": it is as dark as the joint");
+                    }
+                }
+                assertTrue(wide >= 6, wide + " faces round about");
+            }
+        } finally {
+            MemoryUtil.memFree(b);
+        }
+    }
+
+    private static int place(Simpler.Level l, int i) {
+        int c = l.triangles()[i];
+        return c < 0 ? l.own().get(-1 - c).corner() : c;
+    }
+
+    private static void corner(ByteBuffer b, int v, float x, float y, float z, float wx, float wy, float wz, int open) {
+        int at = v * Shapes.CORNER;
+        b.putFloat(at, x).putFloat(at + 4, y).putFloat(at + 8, z).putInt(at + 12, Shapes.way(wx, wy, wz)).put(at + 28, (byte) open).put(at + 29, (byte) open);
     }
 
     @Test

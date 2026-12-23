@@ -70,8 +70,10 @@ public final class RoomFile {
     /**
      * What is seen where there is nothing: its colour on the whole, and, out of doors ({@code toward} is not null), torn
      * clouds in front of the moon: the way to it, its size, how strong it all is, and the clouds' noise, a picture.
+     * {@code lights}: how many times more light comes down from it than one sees in it, for a night as films have it, in whose
+     * shadows one can still find one's way.
      */
-    public record Sky(float[] colour, float[] toward, float size, float strength, String clouds) {}
+    public record Sky(float[] colour, float[] toward, float size, float strength, String clouds, float lights) {}
 
     /**
      * Fog: how thick everywhere, how much more near the ground and up to where, its own colour, how the lamps light it,
@@ -109,6 +111,8 @@ public final class RoomFile {
     public final float exposure, saturation;
     /** Light of a lamp's fainter than this is not drawn. */
     public final float faint;
+    /** How much of the lamps' light comes back from what it falls on: 1 as it is in truth, less where it is to stay dark between two fires. */
+    public final float bounce;
     /** Where the target picture was taken from, what it looks at, and how wide it sees (degrees, side to side). */
     public final float[] stand, look;
     public final float across;
@@ -141,10 +145,14 @@ public final class RoomFile {
      * triangles. The rays' triangles ({@link Room#rays}) are numbered in the order they are put in.
      */
     public RoomFile shape(String name, String surface, float[] places, float[] ways, int[] triangles) {
+        return shape(name, surface, places, ways, new float[places.length / 3 * 4], triangles);
+    }
+
+    /** ... with the four {@link Shape#marks} of each corner. */
+    public RoomFile shape(String name, String surface, float[] places, float[] ways, float[] marks, int[] triangles) {
         Surface s = surfaces.get(surface);
         if (s == null) throw new IllegalArgumentException("there is no surface called " + surface);
-        int n = places.length / 3;
-        shapes.add(new Shape(name, s, places, ways, new float[n * 2], new float[n * 4], triangles));
+        shapes.add(new Shape(name, s, places, ways, new float[places.length / 3 * 2], marks, triangles));
         return this;
     }
 
@@ -157,6 +165,7 @@ public final class RoomFile {
         exposure = Surface.num(j, "exposure", 1);
         saturation = Surface.num(j, "saturation", 1);
         faint = Surface.num(j, "faint", com.larsons.game.g3d.world.Lamp.FAINT);
+        bounce = Surface.num(j, "bounce", 1);
         Map<String, Object> s = Json.obj(j, "stand");
         stand = Surface.three(s == null ? null : s.get("at"), 0, 1.65f, 0);
         look = Surface.three(s == null ? null : s.get("look"), 0, 1.65f, 5);
@@ -174,9 +183,9 @@ public final class RoomFile {
                 Surface.num(f, "lit", 0.02), Surface.num(f, "drift", 0.5), Surface.num(f, "beam", 0),
                 Surface.num(f, "ceiling", 1e9), Surface.num(f, "wide", 1), Surface.num(f, "reach", 40));
         Map<String, Object> k = Json.obj(j, "sky");
-        sky = k == null ? new Sky(new float[3], null, 1, 1, null) : new Sky(Surface.three(k.get("colour"), 0, 0, 0),
+        sky = k == null ? new Sky(new float[3], null, 1, 1, null, 1) : new Sky(Surface.three(k.get("colour"), 0, 0, 0),
                 k.get("toward") == null ? null : Surface.unit(Surface.three(k.get("toward"), 0, 1, 0)), Surface.num(k, "size", 1),
-                Surface.num(k, "strength", 1), Json.str(k, "noise", null));
+                Surface.num(k, "strength", 1), Json.str(k, "noise", null), Surface.num(k, "lights", 1));
         Map<String, Object> b = Json.obj(j, "beam");
         beam = b == null ? null : new Beam(Surface.three(b.get("from"), 0, 10, 0), Surface.three(b.get("to"), 0, 0, 0),
                 Surface.three(b.get("colour"), 1, 1, 1), Surface.num(b, "watts", 0), Surface.num(b, "cone", 30),

@@ -12,11 +12,11 @@ real recording of the same name. The prize counter's voice lines
 the clown shoes' honk (`player/footstep_clown.mp3`, made in code), the
 air hockey table's puck and goals (`air_hockey/`, made in code by
 `tools/sounds/air_hockey.py`), the claw machine's motors, claw and
-prizes (`claw_machine/`, made in code by `tools/sounds/claw_machine.py`),
-the pinball tables' flippers, bumpers and tunes (`pinball/`, made in
-code by `tools/sounds/pinball.py`) and the looter-shooter's shots and
-moves (`looter_shooter/`, made in code by
-`tools/sounds/looter_shooter.py`) are placeholders too.
+prizes (`claw_machine/`, made in code by `tools/sounds/claw_machine.py`)
+and the pinball tables' flippers, bumpers and tunes (`pinball/`, made in
+code by `tools/sounds/pinball.py`) are placeholders too. The
+looter-shooter's (`looter_shooter/`) are made in code as well
+(`tools/sounds/looter_shooter.py`), but as they are meant to stay.
 
 ## Naming
 
@@ -35,8 +35,13 @@ A file in a body's own folder is that body's alone and comes
 first; one folder up covers both: `player/masculine/land.mp3` is
 his landing, `player/land.mp3` both bodies'.
 
-A held sound (a song) plays for as long as it is wanted; anything
-else plays once as it starts.
+There may be several takes of a sound, which are the same thing
+recorded again: `looter_shooter/step_stone.mp3`, `step_stone_2.mp3`,
+`step_stone_3.mp3` and so on. Each time one of them is heard, never
+the same one twice running.
+
+A held sound (a song, a fire) plays for as long as it is wanted;
+anything else plays once as it starts.
 
 `SOUND_KEYS.txt` lists the exact name of every sound in the arcade, by
 category.

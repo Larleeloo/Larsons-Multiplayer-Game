@@ -30,6 +30,8 @@ public final class Font implements AutoCloseable {
     private final float ascent;
     /** The one device pixel of padding left of each glyph in the atlas, in logical pixels. */
     private final float pad;
+    /** Its letters stand as far apart as they were drawn to, each put on a whole device pixel; or (0) a whole number of them apart. */
+    private final float fine;
 
     /**
      * @param size  point size in logical pixels
@@ -49,10 +51,30 @@ public final class Font implements AutoCloseable {
      * @param scale  device pixels per logical pixel
      */
     public Font(String family, int size, boolean bold, float scale) {
+        this(new java.awt.Font(family, bold ? java.awt.Font.BOLD : java.awt.Font.PLAIN, 1), size, scale, false);
+    }
+
+    /**
+     * One of the typefaces the game brings along ({@code resources/fonts}), so that it looks the same on every computer; without it
+     * the system's own.
+     *
+     * @param face its file's name there, such as {@code Inter-Medium}
+     */
+    public static Font own(String face, int size, float scale) {
+        try (java.io.InputStream in = Font.class.getResourceAsStream("/fonts/" + face + ".ttf")) {
+            if (in == null) throw new java.io.IOException("it is not there");
+            return new Font(java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, in), size, scale, true);
+        } catch (java.io.IOException | java.awt.FontFormatException e) {
+            System.err.println("[ui] cannot read the typeface " + face + ": " + e.getMessage());
+            return new Font(java.awt.Font.SANS_SERIF, size, !face.endsWith("Medium"), scale);
+        }
+    }
+
+    private Font(java.awt.Font face, int size, float scale, boolean exact) {
         float s = Math.max(1f, scale);
         pad = 1f / s;
-        java.awt.Font awt = new java.awt.Font(family,
-                bold ? java.awt.Font.BOLD : java.awt.Font.PLAIN, Math.round(size * s));
+        fine = exact ? s : 0;
+        java.awt.Font awt = face.deriveFont((float) Math.round(size * s));
 
         BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
         Graphics2D pg = probe.createGraphics();
@@ -82,6 +104,7 @@ public final class Font implements AutoCloseable {
         int atlasH = Integer.highestOneBit(y + glyphH + 1) * 2;
         pg.dispose();
 
+        java.awt.font.FontRenderContext true_ = new java.awt.font.FontRenderContext(null, true, true);
         BufferedImage atlas = new BufferedImage(atlasW, atlasH, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = atlas.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
@@ -97,7 +120,7 @@ public final class Font implements AutoCloseable {
             glyphs.put((int) c, new Glyph(
                     p[0] / (float) atlasW, p[1] / (float) atlasH,
                     (p[0] + p[2]) / (float) atlasW, (p[1] + glyphH) / (float) atlasH,
-                    p[2] / s, glyphH / s, fm.charWidth(c) / s));
+                    p[2] / s, glyphH / s, (exact ? (float) awt.getStringBounds(String.valueOf(c), true_).getWidth() : fm.charWidth(c)) / s));
         }
         g.dispose();
         for (Map.Entry<Integer, Glyph> e : glyphs.entrySet()) if (e.getKey() < latin.length) latin[e.getKey()] = e.getValue();
@@ -141,7 +164,7 @@ public final class Font implements AutoCloseable {
         for (int i = 0; i < text.length(); i++) {
             Glyph gl = glyph(text.charAt(i));
             if (text.charAt(i) != ' ') {
-                batch.rect(texture, cx - pad, y, gl.w, gl.h,
+                batch.rect(texture, (fine == 0 ? cx : Math.round(cx * fine) / fine) - pad, y, gl.w, gl.h,
                         gl.u0, gl.v0, gl.u1, gl.v1, r, g, b, a);
             }
             cx += gl.advance;

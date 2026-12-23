@@ -48,6 +48,19 @@ final class WorldShaders {
                 """, "void main() {}\n");
     }
 
+    /** The same for {@link Grass}. */
+    static Shader grassSeen() {
+        return Glsl.link("world grass seen", "", Glsl.FRAME + Grass.BLADES + """
+                invariant gl_Position;
+                void main() {
+                    vec3 at, way, tone;
+                    float up;
+                    blade(at, way, tone, up);
+                    gl_Position = uViewProj * vec4(at, 1.0);
+                }
+                """, "void main() {}\n");
+    }
+
     /** The same for cloth with torn rims: what is torn away is not there. */
     static Shader seenTorn() {
         return Glsl.link("world seen torn", "", CORNERS + Glsl.FRAME + """
@@ -91,6 +104,25 @@ final class WorldShaders {
         return surface(q, "world marks", "#define MARK\n#define MARK_SIZES " + size + "\n");
     }
 
+    /** {@link Grass} in its light. */
+    static Shader grass(Quality q) {
+        return Glsl.link("world grass", defines(q) + "#undef MIRROR_STEPS\n#define MIRROR_STEPS 0\n#define GRASS\n", Glsl.FRAME + Grass.BLADES + """
+                out vec3 vAt, vWay, vOwn, vOwnWay;
+                out vec2 vUv;
+                out vec4 vMarks, vOpen;
+                invariant gl_Position;
+                void main() {
+                    float up;
+                    blade(vAt, vWay, vOwn, up);
+                    vOwnWay = vWay;
+                    vUv = vec2(up, 0.0);
+                    vMarks = vec4(0.0);
+                    vOpen = vec4(1.0, aTuft.w * mix(0.35, 1.0, up), 0.0, 0.0);
+                    gl_Position = uViewProj * vec4(vAt, 1.0);
+                }
+                """, lit(q));
+    }
+
     // ---- people: what has bones
 
     /** Somebody's distances, for a lamp's shadows. */
@@ -111,26 +143,62 @@ final class WorldShaders {
         return Glsl.link(cut ? "world person seen cut" : "world person seen", "", Glsl.POSED + Glsl.FRAME + """
                 invariant gl_Position;
                 out vec2 vUv;
+                out vec3 vOwn;
                 void main() {
                     vec4 at;
                     vec3 way;
                     posed(at, way);
                     vUv = aUv;
+                    vOwn = aPlace;
                     gl_Position = uViewProj * at;
                 }
-                """, cut ? """
+                """, cut ? "uniform sampler3D uNoise;\n" + Glsl.CRUMBS + """
                 in vec2 vUv;
+                in vec3 vOwn;
                 uniform sampler2D uColour;
                 uniform vec4 uSkin;
                 void main() {
-                    if (texture(uColour, vUv).a < uSkin.w) discard;
+                    if (texture(uColour, vUv).a < uSkin.w || uGone.x > 0.0 && crumb(vOwn) < 0.0) discard;
                 }
                 """ : "void main() {}\n");
     }
 
+    /** The depth of the shroud of somebody one sees through: of what of it hides anything at all. */
+    static Shader shroudSeen() {
+        return Glsl.link("world shroud seen", "#define SPIRIT\n", Glsl.POSED + Glsl.FRAME + """
+                invariant gl_Position;
+                out vec2 vUv;
+                out vec3 vOwn;
+                void main() {
+                    vec4 at;
+                    vec3 way;
+                    posed(at, way);
+                    vUv = aUv;
+                    vOwn = aPlace;
+                    gl_Position = uViewProj * at;
+                }
+                """, Glsl.FRAME + "uniform sampler3D uNoise;\n" + Glsl.CRUMBS + Glsl.SHROUD + """
+                in vec2 vUv;
+                in vec3 vOwn;
+                uniform sampler2D uRough;
+                void main() {
+                    if (texture(uRough, vUv).r * hem(vOwn, wisps(vOwn)) < 0.22 || uGone.x > 0.0 && crumb(vOwn) < 0.05) discard;
+                }
+                """);
+    }
+
     /** Somebody in their light. */
     static Shader person(Quality q) {
-        return Glsl.link("world person", defines(q) + "#define PERSON\n", Glsl.POSED + Glsl.FRAME + """
+        return person("world person", defines(q) + "#define PERSON\n", q);
+    }
+
+    /** ... somebody one sees through, who shines ({@link Figure.Spirit}). */
+    static Shader spirit(Quality q) {
+        return person("world spirit", defines(q) + "#define PERSON\n#define SPIRIT\n", q);
+    }
+
+    private static Shader person(String name, String defines, Quality q) {
+        return Glsl.link(name, defines, Glsl.POSED + Glsl.FRAME + """
                 out vec3 vAt, vWay, vOwn, vOwnWay;
                 out vec2 vUv;
                 out vec4 vMarks, vOpen;
@@ -157,11 +225,12 @@ final class WorldShaders {
     private static final String MOVED = Glsl.FRAME + """
             in vec4 vNow, vWas;
             uniform sampler2D uDepth;
+            uniform int uThrough;
             layout(location = 0) out vec2 oMoved;
             void main() {
-                // (only of what is seen: what is as far off as the depth picture has it here)
-                float here = metres(gl_FragCoord.z), there = metres(texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r);
-                if (abs(there - here) > 0.01 + 0.02 * here) discard;
+                // (only of what is seen: what is as far off as the depth picture has it here, or, where one sees through it, nearer)
+                float here = metres(gl_FragCoord.z), there = metres(texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r), behind = here - there;
+                if (max(behind, uThrough > 0 ? 0.0 : -behind) > 0.01 + 0.02 * here) discard;
                 oMoved = vWas.w > 0.0 ? (vNow.xy / vNow.w - vWas.xy / vWas.w) * 0.5 : vec2(4.0);
             }
             """;
@@ -213,7 +282,9 @@ final class WorldShaders {
                 void main() {
                     vec4 at = swayed(uModel * vec4(aPlace, 1.0), aMarks);
                     vAt = at.xyz;
-                    vWay = mat3(uModel) * aWay.xyz;
+                    // (where a thing is drawn out wider than it is long, its faces turn otherwise than its corners go)
+                    mat3 m = mat3(uModel);
+                    vWay = mat3(cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1])) * aWay.xyz;
                     vOwn = aPlace;
                     vOwnWay = aWay.xyz;
                     vUv = aUv;
@@ -230,7 +301,7 @@ final class WorldShaders {
 
     /** All the light there is on what is drawn. */
     private static String lit(Quality q) {
-        return Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + Glsl.FOG + Glsl.SHINE + Glsl.NOISE_FN + Sky.GLSL + Glsl.SURFACE + """
+        return Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + Glsl.FOG + Glsl.SHINE + Glsl.NOISE_FN + Glsl.CRUMBS + "#ifdef SPIRIT\n" + Glsl.SHROUD + "#endif\n" + Sky.GLSL + Glsl.SURFACE + """
                 in vec3 vAt, vWay, vOwn, vOwnWay;
                 in vec2 vUv;
                 in vec4 vMarks, vOpen;
@@ -239,6 +310,12 @@ final class WorldShaders {
                 layout(location = 0) out vec4 oLight;
                 """ + (q.close > 0 ? Glsl.CLOSE : "") + (q.mirror > 0 ? Glsl.MIRRORS : "") + """
 
+                #ifdef GRASS
+                // a lamp behind a blade shines through it
+                vec3 through(vec3 colour, vec3 V, vec3 L) {
+                    return sqrt(colour) * vec3(0.30, 0.27, 0.10) * (0.16 * pow(max(-dot(V, L), 0.0), 5.0));
+                }
+                #endif
                 void main() {
                     vec3 V = uEye.xyz - vAt;
                     float far = length(V);
@@ -248,6 +325,8 @@ final class WorldShaders {
                     // lit as they are)
                     vec3 way = normalize(vWay);
                     if (!gl_FrontFacing && dot(way, V) < 0.0) way = -way;
+                #elif defined(GRASS)
+                    vec3 way = normalize(vWay);
                 #else
                     if (uStrip.x > 0.0 && torn(vUv, vMarks)) discard;
                     float side = gl_FrontFacing ? 1.0 : -1.0;
@@ -265,6 +344,45 @@ final class WorldShaders {
                 #endif
                 #ifdef PERSON
                     if (covers < uSkin.w) discard;
+                #ifdef SPIRIT
+                    // it shines where one looks along it, and where the light in it falls on it from within; wisps of it rise
+                    float rises = wisps(vOwn), rim = pow(1.0 - clamp(abs(dot(m.way, V)), 0.0, 1.0), 2.6), left = 1.0;
+                    vec3 inner = vOwn - uHeart.xyz, burns = vec3(0.0);
+                    float heart = uAs.y / (1.0 + dot(inner, inner) / sq(uHeart.w)) * (1.0 - 0.9 * smoothstep(0.12, 0.26, inner.y));
+                    if (uGone.x > 0.0) {
+                        float edge = crumb(vOwn);
+                        if (edge < 0.0) discard;
+                        left = smoothstep(0.0, 0.12, edge);
+                        burns = uGone.yzw * (2.4 * sq(1.0 - min(edge / 0.16, 1.0)));
+                    }
+                    if (uAs.x < 1.5) {
+                        covers = texture(uRough, vUv).r;
+                        // (from inside it is darker: a hood with a face in it)
+                        float shines = uSpirit.w * (gl_FrontFacing ? 1.0 : 0.4) * mix(0.35, 1.5, rises) * (0.04 + rim);
+                        vec3 shine = uSpirit.rgb * (shines + heart * (1.3 - covers)) + burns;
+                        covers *= hem(vOwn, rises) * left;
+                        if (uAs.x < 0.5) {
+                            oLight = vec4(shine * (covers * 0.25 * fogTo(gl_FragCoord.xy * uScreen.zw, metres(gl_FragCoord.z)).a), 0.0);
+                            return;
+                        }
+                        covers *= mix(0.60, 0.95, rim);
+                        m.colour *= 0.45 * (0.45 + 0.65 * uSpirit.rgb);
+                        m.glow = shine;
+                    } else {
+                        covers = 0.96 * left;
+                        m.colour = dot(m.colour, vec3(0.30, 0.59, 0.11)) * (0.35 + 0.85 * uSpirit.rgb);
+                        // (what its heart does not light is as pale as old bone in moonlight, never black)
+                        m.glow = m.glow * (uGlow.a > 0.5 ? 0.36 * uAs.y : 1.0) + uSpirit.rgb * (uSpirit.w * 0.45 * rim) + m.colour * (uSpirit.w * 0.35) + burns;
+                    }
+                #else
+                    if (uGone.x > 0.0) {
+                        // burnt at the edge of what is gone, and a thread of light along it
+                        float edge = crumb(vOwn);
+                        if (edge < 0.0) discard;
+                        m.colour *= mix(0.12, 1.0, smoothstep(0.0, 0.16, edge));
+                        m.glow += uGone.yzw * (9.0 * sq(1.0 - min(edge / 0.055, 1.0)));
+                    }
+                #endif
                 #endif
                     vec3 N = m.way;
                     // where the bumps are finer than a pixel their shine spreads instead of glittering (Tokuyoshi and Kaplanyan)
@@ -278,7 +396,7 @@ final class WorldShaders {
                     Face f = face(N, way, V, m.colour * ((1.0 - m.metal) * turned / PI), f0, m.rough, bumps);
                     float NoV = f.NoV, blurred = sqrt(sqrt(min(f.a2 + bumps, 1.0)));       // (how rough it is, bumps and all)
                     float open = lies.y;
-                #if CONTACT > 0
+                #if CONTACT > 0 && !defined(SPIRIT)
                     open = min(open, texture(uContact, screen).r);
                 #endif
 
@@ -298,6 +416,10 @@ final class WorldShaders {
                         float on = aimed(aim, L);
                         if (on <= 0.0) continue;
                         vec4 c = texelFetch(uLamps, l + 1);
+                #ifdef PERSON
+                        // (an eye used to the light of fires sees skin and cloth in it paler than a camera would)
+                        c.rgb = mix(c.rgb, vec3(dot(c.rgb, vec3(0.30, 0.59, 0.11))), 0.36);
+                #endif
                         vec4 b = texelFetch(uLamps, l + 3);
                         if (b.w != 0.0) {
                             float s = lampShade(b, vAt + way * (lift + 0.6 * d / abs(b.w)) - p.xyz, way, p.w, aim);
@@ -307,6 +429,9 @@ final class WorldShaders {
                             if (on <= 0.0) continue;
                         }
                         light += lit(f, L, c.w / d, over) * c.rgb * (fade(d2, p.w) * on);
+                #ifdef GRASS
+                        light += through(m.colour, V, L) * c.rgb * (fade(d2, p.w) * on);
+                #endif
                     }
                     if (uMoonWay.w > 0.0) {
                         vec3 L = uMoonWay.xyz;
@@ -320,15 +445,22 @@ final class WorldShaders {
                         float over = dot(way, L);
                         if (k > 0.0 && over > 0.0) {
                             float on = moonShade(vAt, way, lift, gl_FragCoord.xy + uGrain.z);
-                #if CLOSE_STEPS > 0
+                #if CLOSE_STEPS > 0 && !defined(GRASS)
                             if (on > 0.0 && z < 30.0 && uSways == 0.0) on *= mix(close(vAt, way, L, z, 0.12 + 0.02 * z), 1.0, smoothstep(20.0, 30.0, z));
                 #endif
                             if (on > 0.0) light += lit(f, L, 0.01, over) * uMoonColour.rgb * (k * on);
+                #ifdef GRASS
+                            light += through(m.colour, V, L) * uMoonColour.rgb * (k * on);
+                #endif
                         }
                     }
                     // the soft light of everything round about, and its mirror image
                     vec3 ask = vAt + way * uProbeFrom.w;
-                    light += softLight(ask, N * turned) * m.colour * ((1.0 - m.metal) * open);
+                    vec3 about = softLight(ask, N * turned);
+                #ifdef PERSON
+                    about = mix(about, vec3(dot(about, vec3(0.30, 0.59, 0.11))), 0.30);
+                #endif
+                    light += about * m.colour * ((1.0 - m.metal) * open);
                     vec3 R = reflect(-V, f.S);
                     float shut = clamp(pow(NoV + open, exp2(-16.0 * blurred - 1.0)) - 1.0 + open, 0.0, 1.0);
                 #if MIRROR_STEPS > 0
@@ -418,6 +550,100 @@ final class WorldShaders {
                     vec4 fog = fogTo(gl_FragCoord.xy * uScreen.zw, metres(gl_FragCoord.z));
                     vec3 light = mix(uTint, vec3(0.85, 0.96, 1.0), edge * edge * edge) * uGlow.x;
                     oLight = vec4((light * fog.a + fog.rgb) * k, k);
+                }
+                """);
+    }
+
+    /**
+     * A doorway one looks through, down a passage of stone that is not there: its walls, its floor and its pointed vault, lit
+     * by something bright at its far end, with mist drifting in it and rays that come out of it. Worked out for every point
+     * of the sheet that hangs in the door ({@code ShooterProps.veil}: its own axes are the door's). Gone where {@code
+     * marks.w} is 1.
+     */
+    static Shader veil(Quality q) {
+        return Glsl.link("world veil", defines(q), CORNERS + Glsl.FRAME + """
+                out vec3 vOwn, vInto;
+                out vec4 vMarks;
+                void main() {
+                    vec4 at = uModel * vec4(aPlace, 1.0);
+                    vOwn = aPlace;
+                    // (the way one looks in its own axes: z comes out of it)
+                    vInto = (at.xyz - uEye.xyz) * mat3(uModel);
+                    vMarks = aMarks;
+                    gl_Position = uViewProj * at;
+                }
+                """, Glsl.FRAME + Glsl.FOG + """
+                in vec3 vOwn, vInto;
+                in vec4 vMarks;
+                uniform sampler3D uNoise;
+                uniform vec3 uTint;
+                uniform vec4 uGlow;         // x: how strong
+                layout(location = 0) out vec4 oLight;
+                // the passage: half as wide as it is, upright so high, the bows of its vault, and how far down it shines
+                const float HALF = 1.20, SPRING = 2.10, BOW = 2.766, LONG = 8.0;
+                const vec3 SHINES = vec3(0.0, 1.9, -LONG - 0.6);
+                float bow(vec2 q, vec2 d) {
+                    float a = max(dot(d, d), 1e-6), b = dot(q, d);
+                    return (sqrt(max(b * b - a * (dot(q, q) - BOW * BOW), 0.0)) - b) / a;
+                }
+                void main() {
+                    float t = uEye.w;
+                    vec3 d = normalize(vInto), p = vec3(vOwn.xy, 0.0), n, light = vec3(0.0);
+                    d.z = min(d.z, -0.06);
+                    // where it meets stone: a wall, the floor or the vault, or nothing but light at the end
+                    float wall = ((d.x < 0.0 ? -HALF : HALF) - p.x) / (abs(d.x) < 1e-4 ? 1e-4 : d.x), vault = min(bow(p.xy - vec2(HALF - BOW, SPRING), d.xy), bow(p.xy - vec2(BOW - HALF, SPRING), d.xy));
+                    float to = LONG / -d.z, over = p.y + d.y * vault, end = 1.0;
+                    vec2 on = vec2(0.0);
+                    if (over > SPRING ? vault < to : wall < to) {
+                        to = over > SPRING ? vault : wall;
+                        vec3 at = p + d * to;
+                        n = over > SPRING ? vec3((vec2(at.x > 0.0 ? HALF - BOW : BOW - HALF, SPRING) - at.xy) / BOW, 0.0) : vec3(-sign(d.x), 0.0, 0.0);
+                        on = vec2(-at.z, over > SPRING ? SPRING + BOW * asin(clamp((at.y - SPRING) / BOW, 0.0, 1.0)) : at.y);
+                        end = 0.0;
+                    }
+                    if (d.y < 0.0 && p.y + d.y * to < 0.0) {
+                        to = p.y / -d.y;
+                        n = vec3(0.0, 1.0, 0.0);
+                        on = (p + d * to).zx * vec2(-1.0, 1.0) + vec2(0.3, 7.0);
+                        end = 0.0;
+                    }
+                    if (end == 0.0) {
+                        // blocks as long as a man's arm, laid in courses
+                        vec3 at = p + d * to, l = SHINES - at;
+                        float far = length(l), row = floor(on.y / 0.46), along = on.x / 0.92 + 0.5 * mod(row, 2.0) + 0.23 * sin(row * 7.3);
+                        vec2 in_ = abs(vec2(fract(along) - 0.5, fract(on.y / 0.46) - 0.5)) * vec2(0.92, 0.46);
+                        float rough = texture(uNoise, vec3(on * 3.1, 2.0 + row) / 16.0).r, worn = texture(uNoise, vec3(on * 0.9, 9.0) / 16.0).r, block = fract(sin(dot(vec2(floor(along), row), vec2(12.99, 78.23))) * 43758.5);
+                        float edge = min(0.46 - in_.x, 0.23 - in_.y) + (rough - 0.5) * 0.035;
+                        float stone = (0.16 + 0.60 * rough * rough + 0.60 * worn * worn + 0.14 * block) * mix(0.35, 1.0, smoothstep(0.002, 0.040, edge));
+                        // (each block lies a little askew, and catches the light its own way)
+                        n = normalize(n + vec3(0.0, 0.0, (block - 0.5) * 0.26 + (rough - 0.5) * 0.9));
+                        light = uTint * (stone * (100.0 * max(dot(n, l) / far, 0.0) / (far * far) + 0.012));
+                    } else {
+                        vec2 c = (p + d * to).xy - vec2(0.0, 1.75);
+                        light = mix(uTint, vec3(1.0), 0.35) * (2.5 + 9.0 * exp(-dot(c, c) * 0.8));
+                    }
+                    // and what drifts in it, from the far end to here: it turns, the slower the deeper
+                    for (int i = 9; i >= 0; i--) {
+                        float deep = 0.12 + 0.86 * float(i), l = deep / -d.z, there = clamp((to - l) / 0.5, 0.0, 1.0);
+                        if (there == 0.0) continue;
+                        vec3 at = p + d * l;
+                        float turn = 0.30 * deep + t * 0.09, s = sin(turn), k = cos(turn);
+                        vec2 c = mat2(k, s, -s, k) * (at.xy - vec2(0.0, 1.75));
+                        float a = texture(uNoise, vec3(c.x * 1.15, c.y * 0.85 - t * 0.12, deep * 1.7 + t * 0.20) / 16.0).r;
+                        float b = texture(uNoise, vec3(deep * 2.3 + a * 1.8, c.x * 2.3 - a * 1.8, c.y * 1.9 - t * 0.35) / 16.0).r;
+                        float low = exp(-max(at.y, 0.0) * 2.2), mist = smoothstep(0.42 - 0.10 * low, 0.78, a * 0.55 + b * 0.55);
+                        float left = LONG + 0.6 - deep, shone = 0.16 + 7.5 / (1.0 + left * left * 0.42);
+                        float hides = clamp((0.035 + (0.34 + 0.30 * low) * mist) * there, 0.0, 1.0);
+                        light = mix(light, mix(uTint, vec3(1.0), 0.05 + 0.20 * mist) * (shone * (0.30 + 1.2 * mist)), hides);
+                    }
+                    // rays of it, from the end past whoever stands in it
+                    vec3 q = normalize(SHINES - p), side = normalize(cross(q, vec3(0.0, 1.0, 0.0)));
+                    vec2 off = vec2(dot(d, side), dot(d, cross(side, q)));
+                    float round_ = atan(off.y, off.x), ray = texture(uNoise, vec3(cos(round_) * 2.9, sin(round_) * 2.9, t * 0.45) / 16.0).r, wide = length(off);
+                    light += mix(uTint, vec3(1.0), 0.15) * (smoothstep(0.38, 0.80, ray) * 1.9 * exp(-wide * 3.4) + 1.3 * exp(-wide * 6.5));
+                    vec4 fog = fogTo(gl_FragCoord.xy * uScreen.zw, metres(gl_FragCoord.z));
+                    float here = 1.0 - smoothstep(0.0, 1.0, vMarks.w);
+                    oLight = vec4((light * (uGlow.x * fog.a) + fog.rgb) * here, here);
                 }
                 """);
     }

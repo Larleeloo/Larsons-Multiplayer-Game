@@ -101,16 +101,26 @@ public final class SoundKeys {
             "saved", "skill_shot", "nudge", "warning", "tilt", "start", "ball_over", "bonus", "game_over");
 
     /**
-     * The looter-shooter, what is in the room heard from where it is ({@code mp/ShooterCast}): its two kinds of guns, a
-     * reload begun and done, a trigger pulled in vain, a shove, and what a player does and has done to them - a dash, a
-     * slide, pulling oneself up, another gun in hand, a shot that hits, one in the head, a monster down, being hit; a monster
-     * that comes up, a zombie and a ghost about to strike or throw; a gun and coins taken; more monsters, the room cleared, its
-     * doors and the shrine rising, the last seconds before a door and the way through it; oneself and a friend down, somebody
-     * up again, and the end of a run.
+     * The looter-shooter, what is in a room heard from where it is ({@code mp/ShooterEars}). Its two guns: a shot of each, the pump
+     * drawn and pushed home, what they throw out, what is taken out of them and put in, a trigger pulled in vain, another one in
+     * hand; what a shot goes into, wall or monster, and that it has hit. What a player does and has done to them: steps on stone,
+     * earth, wood and in water, jumping and landing, a dash, a slide, pulling oneself up, a shove, being hit, one's heart when
+     * there is little of one left, oneself and a friend down, somebody up again. The dead: how they come up out of earth, stone or
+     * mist, how they groan and whisper on their way, strike or throw, are hit, die and fall; a ghost's fire in the air and as it
+     * breaks. The room: its air, its fires, what stirs in it far off, graves and doors of all kinds opening, what comes through an
+     * open one, the shrine as it rises and as it stands. What is found in it. And how a run goes: more monsters, the room cleared,
+     * the last seconds before a door and the way through it, the end.
      */
-    public static final List<String> SHOOTER_SOUNDS = List.of("pistol", "shotgun", "reload", "loaded", "empty", "shove", "dash",
-            "slide", "climb", "change", "hit", "hit_head", "down", "hurt", "rise", "zombie", "ghost", "take", "coins", "ammo", "wave",
-            "clear", "door", "shrine", "tick", "go", "fall", "friend_down", "up", "over");
+    public static final List<String> SHOOTER_SOUNDS = List.of("pistol", "shotgun", "pump", "pump_shut", "case", "shell", "reload", "fills",
+            "loaded", "shell_in", "empty", "change", "into_stone", "into_wood", "into_iron", "into_earth", "struck_rags", "torn", "hit",
+            "hit_head", "down", "step_stone", "step_earth", "step_wood", "step_water", "jump", "land", "dash", "slide", "climb", "shove",
+            "hurt", "heart", "fall", "friend_down", "up", "digs", "slab", "rise", "appears", "drags", "groan", "zombie", "grunt",
+            "zombie_dies", "body", "whisper", "ghost", "ghost_dies", "cold_fire", "cold_hit", "air_tomb", "air_yard", "far_tomb",
+            "far_yard", "fire", "thud", "gate", "creaks", "door", "beyond", "shrine", "shrine_hums", "lid", "ammo", "take", "coins",
+            "wave", "clear", "tick", "go", "over");
+
+    /** Those of {@link #SHOOTER_SOUNDS} that go on as long as what they are the sound of is there. */
+    public static final List<String> SHOOTER_HELD = List.of("cold_fire", "air_tomb", "air_yard", "fire", "beyond", "shrine_hums");
 
     /**
      * The interface: a button clicked, the keyboard's or the controller's
@@ -381,33 +391,75 @@ public final class SoundKeys {
         return switch (s) {
             case "pistol" -> "Looter-shooter: a pistol fired";
             case "shotgun" -> "Looter-shooter: a shotgun fired";
-            case "reload" -> "Looter-shooter: a reload begun";
-            case "loaded" -> "Looter-shooter: a reload done";
+            case "pump" -> "Looter-shooter: a shotgun's pump drawn back";
+            case "pump_shut" -> "Looter-shooter: a shotgun's pump pushed home";
+            case "case" -> "Looter-shooter: a pistol's case falls to the ground";
+            case "shell" -> "Looter-shooter: a shotgun's shell falls to the ground";
+            case "reload" -> "Looter-shooter: a pistol's empty glass falls out";
+            case "fills" -> "Looter-shooter: a full glass goes into a pistol";
+            case "loaded" -> "Looter-shooter: a pistol's bolt goes home";
+            case "shell_in" -> "Looter-shooter: a shell pushed into a shotgun";
             case "empty" -> "Looter-shooter: no ammo left";
-            case "shove" -> "Looter-shooter: a shove";
-            case "dash" -> "Looter-shooter: a dash in the air";
-            case "slide" -> "Looter-shooter: a slide";
-            case "climb" -> "Looter-shooter: pulling yourself up";
             case "change" -> "Looter-shooter: another gun taken in hand";
+            case "into_stone" -> "Looter-shooter: a shot goes into stone";
+            case "into_wood" -> "Looter-shooter: a shot goes into wood";
+            case "into_iron" -> "Looter-shooter: a shot meets iron";
+            case "into_earth" -> "Looter-shooter: a shot goes into earth";
+            case "struck_rags" -> "Looter-shooter: a shot goes into a zombie";
+            case "torn" -> "Looter-shooter: a shot goes through a ghost";
             case "hit" -> "Looter-shooter: your shot hits";
             case "hit_head" -> "Looter-shooter: your shot hits a head";
             case "down" -> "Looter-shooter: a monster falls to your shot";
+            case "step_stone" -> "Looter-shooter: a step on stone";
+            case "step_earth" -> "Looter-shooter: a step on earth";
+            case "step_wood" -> "Looter-shooter: a step on wood";
+            case "step_water" -> "Looter-shooter: a step in water";
+            case "jump" -> "Looter-shooter: a jump";
+            case "land" -> "Looter-shooter: landing";
+            case "dash" -> "Looter-shooter: a dash in the air";
+            case "slide" -> "Looter-shooter: a slide";
+            case "climb" -> "Looter-shooter: pulling yourself up";
+            case "shove" -> "Looter-shooter: a shove";
             case "hurt" -> "Looter-shooter: you are hit";
-            case "rise" -> "Looter-shooter: a monster comes up out of the ground";
-            case "zombie" -> "Looter-shooter: a zombie about to strike";
-            case "ghost" -> "Looter-shooter: a ghost about to throw";
-            case "take" -> "Looter-shooter: a gun picked up";
-            case "coins" -> "Looter-shooter: ammo and coins";
-            case "ammo" -> "Looter-shooter: a box of ammo opened";
-            case "wave" -> "Looter-shooter: more monsters are coming";
-            case "clear" -> "Looter-shooter: a room is cleared";
-            case "door" -> "Looter-shooter: a door rises";
-            case "shrine" -> "Looter-shooter: the shrine rises";
-            case "tick" -> "Looter-shooter: a second before a door takes you along";
-            case "go" -> "Looter-shooter: through the door";
+            case "heart" -> "Looter-shooter: your heart, when little is left of you";
             case "fall" -> "Looter-shooter: you are down";
             case "friend_down" -> "Looter-shooter: a friend is down";
             case "up" -> "Looter-shooter: somebody is up again";
+            case "digs" -> "Looter-shooter: one of the dead digs itself out";
+            case "slab" -> "Looter-shooter: a grave's slab pushed up";
+            case "rise" -> "Looter-shooter: a monster comes up through the floor";
+            case "appears" -> "Looter-shooter: a ghost comes out of the mist";
+            case "drags" -> "Looter-shooter: a zombie's step";
+            case "groan" -> "Looter-shooter: a zombie groans";
+            case "zombie" -> "Looter-shooter: a zombie about to strike";
+            case "grunt" -> "Looter-shooter: a zombie is hit";
+            case "zombie_dies" -> "Looter-shooter: a zombie's end";
+            case "body" -> "Looter-shooter: one of the dead falls to the ground";
+            case "whisper" -> "Looter-shooter: a ghost whispers";
+            case "ghost" -> "Looter-shooter: a ghost about to throw";
+            case "ghost_dies" -> "Looter-shooter: a ghost's end";
+            case "cold_fire" -> "Looter-shooter: a ghost's fire flies past";
+            case "cold_hit" -> "Looter-shooter: a ghost's fire breaks on something";
+            case "air_tomb" -> "Looter-shooter: the air of a tomb";
+            case "air_yard" -> "Looter-shooter: the wind over a graveyard";
+            case "far_tomb" -> "Looter-shooter: something far off in a tomb";
+            case "far_yard" -> "Looter-shooter: something far off in a graveyard";
+            case "fire" -> "Looter-shooter: an open fire";
+            case "thud" -> "Looter-shooter: something heavy falls shut";
+            case "gate" -> "Looter-shooter: a door's slab sinks into the floor";
+            case "creaks" -> "Looter-shooter: an iron gate swings open";
+            case "door" -> "Looter-shooter: a door rises";
+            case "beyond" -> "Looter-shooter: the draught through an open door";
+            case "shrine" -> "Looter-shooter: the shrine rises";
+            case "shrine_hums" -> "Looter-shooter: the shrine";
+            case "lid" -> "Looter-shooter: a box of ammo falls shut";
+            case "ammo" -> "Looter-shooter: a box of ammo opened";
+            case "take" -> "Looter-shooter: a gun picked up";
+            case "coins" -> "Looter-shooter: ammo and coins";
+            case "wave" -> "Looter-shooter: more monsters are coming";
+            case "clear" -> "Looter-shooter: a room is cleared";
+            case "tick" -> "Looter-shooter: a second before a door takes you along";
+            case "go" -> "Looter-shooter: through the door";
             case "over" -> "Looter-shooter: the run is over";
             default -> s;
         };
@@ -460,7 +512,8 @@ public final class SoundKeys {
     /** Whether a key names a sound that plays for as long as it is held rather than once: a song. */
     public static boolean isLooping(String key) {
         if (key == null) return false;
-        return key.split("/")[0].equals("music");
+        String[] parts = key.split("/");
+        return parts[0].equals("music") || parts.length == 2 && parts[0].equals(SHOOTER) && SHOOTER_HELD.contains(parts[1]);
     }
 
     /** Join key segments {@code [from, to)} with {@code sep}. */

@@ -54,17 +54,18 @@ public final class Paths {
 
     /** Those of a room; the last few are kept. For the largest rooms this takes seconds: not for a thread that must not wait. */
     public static Paths of(Layout room) {
+        Site site = room.site.same();
         synchronized (made) {
-            SoftReference<Paths> r = made.get(room.site);
+            SoftReference<Paths> r = made.get(site);
             Paths p = r == null ? null : r.get();
             if (p != null) return p;
         }
-        Paths p = new Paths(room.ground(), room.site.size().across > 300 ? 1.25 : room.site.size().across > 150 ? 0.8 : 0.5);
+        Paths p = new Paths(room.ground(), site.size().across > 300 ? 1.25 : site.size().across > 150 ? 0.8 : 0.5);
         synchronized (made) {
-            SoftReference<Paths> r = made.get(room.site);
+            SoftReference<Paths> r = made.get(site);
             Paths before = r == null ? null : r.get();
             if (before != null) return before;
-            made.put(room.site, new SoftReference<>(p));
+            made.put(site, new SoftReference<>(p));
         }
         return p;
     }

@@ -492,6 +492,7 @@ public final class Server implements AutoCloseable {
     private volatile ArenaHost arena;
     private boolean arenaMaking;
     private volatile boolean arenaWanted, arenaChallenge;
+    private volatile Site.Size arenaOnly;
     /** The accounts signed in as the arcade's own bots (with their PIN, {@link Vault#botPin}): no high scores for them. */
     private final java.util.Set<String> botAccounts = new java.util.HashSet<>();
     private final Jukebox jukebox = new Jukebox();
@@ -806,7 +807,7 @@ public final class Server implements AutoCloseable {
                 if (!arenaWanted || arena != null) return;
                 // (whoever is at its old game there gets up from it first)
                 for (Player p : players.values()) if (ARENA_CABINET.equals(p.cabinet)) getUp(p);
-                arena = new ArenaHost(gatehouse);
+                arena = new ArenaHost(gatehouse, arenaOnly);
                 arena.challenge(arenaChallenge);
                 broadcast(arenaState().encode(), null);
                 log("The looter-shooter is open at " + cabinetLabel() + ".");
@@ -884,6 +885,11 @@ public final class Server implements AutoCloseable {
     /** Turn the looter-shooter's switch on or off: while it is on, {@link #ARENA_CABINET} opens its room. */
     public void arena(boolean open) {
         arenaWanted = open;
+    }
+
+    /** For trying things out: every door of the runs leads to a room of this size (null: as it comes). From the next time it is opened. */
+    public void arenaOnly(Site.Size size) {
+        arenaOnly = size;
     }
 
     /** Whether the looter-shooter's runs that set out from now on are challenges: ammo has to be found, and points count for more. */

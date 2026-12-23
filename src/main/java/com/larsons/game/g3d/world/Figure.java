@@ -26,6 +26,18 @@ public final class Figure {
     public List<Worn> worn = List.of(), seen = List.of();
     /** Whether they are drawn at all, and whether they throw shadows. */
     public boolean shown = true, casts = true;
+    /** How much of them has crumbled away, 0 to 1, and the light at the edge of what is left (null: none). */
+    public float gone;
+    public float[] ember;
+    /**
+     * Somebody one sees through: the colour they shine in, which part of the model is their shroud (the red of its roughness picture says
+     * how much of it there is), and where in their own rest space a light burns in them, and how far that reaches.
+     */
+    public record Spirit(float r, float g, float b, Model.Part shroud, float x, float y, float z, float far) {}
+
+    /** What they are, if they are not solid (null: they are); how strongly they shine, and how strongly the light in them burns. */
+    public Spirit spirit;
+    public float shines = 1, burns = 1;
     /** A ball that everything of them is in: how high its middle is over where they stand, and how far it reaches, metres. */
     public float middle = 0.9f, reach = 1.5f;
     /** Where their bones begin among this frame's, and where they began among the last one's (less than 0: they are not in it). */

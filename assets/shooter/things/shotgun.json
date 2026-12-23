@@ -1,5 +1,15 @@
 {
  "name": "shotgun",
+ "held": {
+  "left": [0.0, 0.0185, 0.433],
+  "muzzle": [0.0, 0.08, 0.75],
+  "sight": [0.0, 0.1176, 0.668],
+  "feeds": [0.0, 0.007, 0.197],
+  "port": [-0.024, 0.043, 0.197],
+  "hangs": [0.0, 0.095, 0.057],
+  "back": 0.072,
+  "shines": [0.0, 0.0785, 0.178]
+ },
  "surfaces": {
   "gun iron": {
    "texture": "steel",
@@ -41,10 +51,11 @@
   },
   "gun light": {
    "spark": true,
-   "colour": [0.43415, 0.10702, 1.0],
+   "colour": [1.0, 1.0, 1.0],
    "strength": 11.0,
    "scale": 130.0,
-   "dark": 0.15
+   "dark": 0.15,
+   "dyed": true
   },
   "gun steel": {
    "texture": "steel",
@@ -66,7 +77,8 @@
   "gun strip": {
    "colour": [0, 0, 0],
    "rough": 1.0,
-   "glow": [0.43415, 0.10702, 1.0, 6.0]
+   "glow": [1.0, 1.0, 1.0, 6.0],
+   "dyed": true
   }
  }
 }

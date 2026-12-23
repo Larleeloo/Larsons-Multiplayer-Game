@@ -91,10 +91,20 @@ public final class Run {
     private volatile boolean challenge;
     private boolean hard;
     private volatile int number, playing;
+    /** For trying things out: every door leads to a room of this size (null: as it comes). */
+    private final Site.Size only;
 
-    /** {@code maker}: builds the next rooms, on threads that are in nobody's way. {@code gatehouse}: built already. */
     public Run(Layout gatehouse, Executor maker, long seed) {
+        this(gatehouse, maker, seed, null);
+    }
+
+    /**
+     * {@code maker}: builds the next rooms, on threads that are in nobody's way. {@code gatehouse}: built already. {@code only}:
+     * what every door leads to (null: as it comes).
+     */
+    public Run(Layout gatehouse, Executor maker, long seed, Site.Size only) {
         this.maker = maker;
+        this.only = only;
         random = new Random(seed);
         gate = new Arena(visits++, 0, gatehouse, -1, false, random.nextLong());
         prepare();
@@ -247,10 +257,15 @@ public final class Run {
         int n = 2 + (random.nextDouble() < 0.6 ? 1 : 0) + (at > 2 && random.nextDouble() < 0.25 ? 1 : 0);
         List<Next> all = new ArrayList<>();
         Site.Size last = null;
-        for (int i = 0; i < Math.min(n, number == 0 ? 3 : 4); i++) {
-            Site.Size size = size(at, Math.max(1, party), last);
+        n = Math.min(n, number == 0 ? 3 : 4);
+        int finished = random.nextInt(n);
+        for (int i = 0; i < n; i++) {
+            // (one door always leads to one of the rooms that are finished, and never twice to the same)
+            Site.Size here = room == null ? null : room.room.site.size();
+            Site.Size size = i != finished ? size(at, Math.max(1, party), last) : here == Site.Size.TOMB || here != Site.Size.GRAVEYARD && random.nextBoolean() ? Site.Size.GRAVEYARD : Site.Size.TOMB;
+            if (only != null) size = only;
             last = size;
-            Site site = new Site(size, random.nextInt(1 << 30), at >= FOUL_FROM && random.nextDouble() < FOUL);
+            Site site = size.finished() ? new Site(size, random.nextInt(4), false) : new Site(size, random.nextInt(1 << 30), at >= FOUL_FROM && random.nextDouble() < FOUL);
             all.add(new Next(more.get(i % more.size()), CompletableFuture.supplyAsync(() -> build(site), maker)));
         }
         next = all;

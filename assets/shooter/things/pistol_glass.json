@@ -1,0 +1,29 @@
+{
+ "name": "pistol_glass",
+ "surfaces": {
+  "gun brass": {
+   "texture": "brass",
+   "vary": 0.04,
+   "wear": 0.8,
+   "grime": 0.75,
+   "scale": 3.0,
+   "bump": 0.7,
+   "tint": [0.95, 0.9, 0.8],
+   "metres": 0.5
+  },
+  "gun glass": {
+   "glass": true,
+   "colour": [1, 1, 1],
+   "rough": 0.03,
+   "tint": 0.0
+  },
+  "gun light": {
+   "spark": true,
+   "colour": [1.0, 1.0, 1.0],
+   "strength": 11.0,
+   "scale": 130.0,
+   "dark": 0.15,
+   "dyed": true
+  }
+ }
+}
