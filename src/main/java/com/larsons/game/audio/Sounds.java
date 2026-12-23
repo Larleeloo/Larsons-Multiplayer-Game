@@ -61,6 +61,8 @@ public final class Sounds {
     private static final SoundMixer MIXER = new SoundMixer();
     /** What each key played as, until a choice or the pack changes ({@link #forget}). */
     private static final Map<String, Resolution> RESOLVED = new HashMap<>();
+    /** The takes of the sounds that have been heard, by their first one's file. */
+    private static final Map<Path, Takes> TAKES = new HashMap<>();
     private static final double[] CATEGORY = new double[SoundCategory.values().length];
 
     static {
@@ -165,6 +167,30 @@ public final class Sounds {
     }
 
     /**
+     * Play {@code key} from a place in the world, going round until it is
+     * stopped if it is to {@code loop} ({@link SoundMixer.Voice#placed}).
+     * What it is played at later is a share of {@link #level}. Null if there
+     * is nothing to play.
+     */
+    public static SoundMixer.Voice playPlaced(String key, boolean loop, double volumeScale, double side, double behind, double echo, double dull) {
+        if (!isEnabled() || key == null) return null;
+        Resolution r = resolved(key);
+        double own = level(key);
+        if (r.clip().isEmpty() || own <= 0) return null;
+        return MIXER.playPlaced(take(r), pitchFor(r.def()), own * volumeScale, loop, group(SoundKeys.categoryOf(key)), side, behind, own * echo, dull);
+    }
+
+    /** How loud {@code key} is when it is played as loud as it can be: what is set for it, and for all effects. */
+    public static double level(String key) {
+        return resolved(key).def().volume() * sfxVolume();
+    }
+
+    /** The room that sounds are heard in from now on, those that send something to its walls (null: none). */
+    public static void room(Echo.Room room) {
+        MIXER.room(room);
+    }
+
+    /**
      * Start {@code key} looping regardless of its own loop setting, for a
      * sound that lasts exactly as long as the state that started it — a
      * walk, a chest standing open. Returns the voice to stop, or {@code null}
@@ -223,8 +249,39 @@ public final class Sounds {
         double volume = def.volume() * volumeScale * (category == SoundCategory.MUSIC ? 1 : sfxVolume());
         if (volume <= 0) return null;
         double pitch = category == SoundCategory.MUSIC ? def.pitch() : pitchFor(def);
-        return MIXER.play(r.clip(), pitch, volume, pan, loop, group(category));
+        return MIXER.play(take(r), pitch, volume, pan, loop, group(category));
     }
+
+    /**
+     * One of the takes of a sound of the pack's: beside {@code pistol.mp3}
+     * there may be a {@code pistol_2.mp3}, a {@code pistol_3.mp3} and so on,
+     * the same thing recorded again - each time one of them is heard, never
+     * the same twice running.
+     */
+    private static PcmClip take(Resolution r) {
+        if (r.source() != Source.PACK) return r.clip();
+        Takes t;
+        synchronized (Sounds.class) {
+            t = TAKES.get(r.file());
+            if (t == null) {
+                List<PcmClip> all = new ArrayList<>(List.of(r.clip()));
+                for (Path p : SoundPack.takes(r.file())) {
+                    PcmClip c = SoundLoader.load(p);
+                    if (!c.isEmpty()) all.add(c);
+                }
+                TAKES.put(r.file(), t = new Takes(all.toArray(new PcmClip[0]), new int[]{-1}));
+            }
+        }
+        int n = t.all.length;
+        if (n == 1) return t.all[0];
+        int i = ThreadLocalRandom.current().nextInt(n - (t.last[0] < 0 ? 0 : 1));
+        if (t.last[0] >= 0 && i >= t.last[0]) i++;
+        t.last[0] = i;
+        return t.all[i];
+    }
+
+    /** Every take of a sound, and which of them was heard last. */
+    private record Takes(PcmClip[] all, int[] last) {}
 
     /**
      * Start a song {@link Music} has decoded for {@code key}: looping, in the
@@ -330,6 +387,7 @@ public final class Sounds {
         if (packGeneration != SoundPack.generation()) {
             packGeneration = SoundPack.generation();
             RESOLVED.clear();
+            TAKES.clear();
             CHANGES.incrementAndGet();
         }
         Resolution r = RESOLVED.get(key);

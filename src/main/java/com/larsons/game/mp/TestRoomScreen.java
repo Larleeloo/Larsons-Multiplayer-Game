@@ -4,6 +4,7 @@ import com.larsons.game.GameVersion;
 import com.larsons.game.audio.SoundKeys;
 import com.larsons.game.audio.Sounds;
 import com.larsons.game.g3d.Camera;
+import com.larsons.game.g3d.Model;
 import com.larsons.game.g3d.world.Bvh;
 import com.larsons.game.g3d.world.Lamp;
 import com.larsons.game.g3d.world.Quality;
@@ -18,6 +19,7 @@ import com.larsons.game.gfx.Window;
 import com.larsons.game.input.Action;
 import com.larsons.game.input.Input;
 import com.larsons.game.input.Pad;
+import com.larsons.game.shooter.Monster;
 import com.larsons.game.ui.Theme;
 import org.lwjgl.system.MemoryUtil;
 
@@ -41,12 +43,13 @@ import java.util.concurrent.CompletionException;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * The looter-shooter's test rooms: the tomb and the graveyard of its pictures, to walk round in while the game itself is
- * still being made, with the pictures to hold them against, and a speed test ({@link SpeedTest}) that says how
- * fast this computer draws them. Opened from the settings' Display page; the lobby carries on meanwhile.
+ * The looter-shooter's test rooms: its tomb and its graveyard, to walk round in and look at in peace, with the pictures
+ * they were made after to hold them against, and a speed test ({@link SpeedTest}) that says how fast this computer draws
+ * them. Opened from the looter-shooter's page and the settings' Display page; the lobby carries on meanwhile.
  *
- * <p>There is nothing to play here: one walks, looks, shoots at the walls, has it rain, changes the quality. The rooms
- * are drawn by {@link WorldRenderer}, as the game will be, not by the arcade's {@link Stage}.
+ * <p>There is nothing to play here: one walks, looks, shoots at the walls, has it rain, has one of the dead stand before
+ * them ({@link TestCrowd}), changes the quality. The rooms are drawn by {@link WorldRenderer}, as the game is, not by the
+ * arcade's {@link Stage}.
  */
 final class TestRoomScreen extends Screen {
 
@@ -82,7 +85,7 @@ final class TestRoomScreen extends Screen {
     private WorldRenderer world;
     private Scene entered;
 
-    private record Read(Place place, Scene scene, BufferedImage picture) {}
+    private record Read(Place place, Scene scene, BufferedImage picture, Model.Data[] dead) {}
 
     private CompletableFuture<Read> coming;
     private String failed;
@@ -99,6 +102,13 @@ final class TestRoomScreen extends Screen {
     private double flashing;
     private final Bvh.Hit hit = new Bvh.Hit();
 
+    // the dead: what they are made of (null: not read yet, or not in this copy), and those that are here
+    private TestCrowd.Kin kin;
+    private TestCrowd crowd;
+    /** Which of them stands before the player: none, a zombie, a ghost; and how many have so far. */
+    private Monster.Kind before;
+    private int stood;
+
     // the speed test: asked about, under way, or read out
     private SpeedTest test;
     private boolean asking, running;
@@ -108,7 +118,7 @@ final class TestRoomScreen extends Screen {
     private double drawing;
     private String report;
 
-    /** Whether this copy of the game has the test rooms: one made to share goes without them ({@code shareZip}). */
+    /** Whether this copy of the game has the test rooms' files. */
     static boolean there(Arcade arcade) {
         return Files.isDirectory(arcade.settings().assets.resolve("shooter").resolve("rooms"));
     }
@@ -158,6 +168,9 @@ final class TestRoomScreen extends Screen {
     }
 
     private void free() {
+        alone();
+        if (kin != null) kin.close();
+        kin = null;
         for (Scene s : scenes.values()) s.close();
         scenes.clear();
         if (world != null) world.close();
@@ -172,8 +185,16 @@ final class TestRoomScreen extends Screen {
         menu = false;
         failed = null;
         if (p == place) return;
+        alone();
         place = p;
         feet = null;
+    }
+
+    /** The dead go. */
+    private void alone() {
+        if (crowd != null) crowd.leave();
+        crowd = null;
+        before = null;
     }
 
     private void leaveRoom() {
@@ -200,6 +221,7 @@ final class TestRoomScreen extends Screen {
                 textures.upload();
                 scenes.put(r.place, r.scene);
                 if (r.picture != null && !pictures.containsKey(r.place)) pictures.put(r.place, Texture.of(r.picture, false));
+                if (r.dead != null) kin = TestCrowd.Kin.of(r.dead);
                 if (world != null) textures.show(world.quality);
             } catch (CompletionException e) {
                 failed = !there(arcade) ? "The looter-shooter's test rooms are not in this copy of the game."
@@ -213,12 +235,13 @@ final class TestRoomScreen extends Screen {
         if (!scenes.containsKey(place)) {
             Place p = place;
             Textures t = textures;
+            boolean first = kin == null;
             coming = CompletableFuture.supplyAsync(() -> {
                 try {
                     BufferedImage picture = null;
                     Path file = folder.resolve("pictures").resolve(p.room + ".jpg");
                     if (Files.isRegularFile(file)) picture = ImageIO.read(file.toFile());
-                    return new Read(p, Scene.load(folder.resolve("rooms"), p.room, folder.resolve("things"), t), picture);
+                    return new Read(p, Scene.load(folder.resolve("rooms"), p.room, folder.resolve("things"), t), picture, first ? TestCrowd.Kin.read(folder) : null);
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }
@@ -268,6 +291,11 @@ final class TestRoomScreen extends Screen {
         if (!asked) asAsked();
         s.update(dt);
         if (running) {
+            if (crowd == null && kin != null) {
+                crowd = new TestCrowd(kin, s, place);
+                crowd.gather();
+            }
+            if (crowd != null) crowd.update(dt, camera);
             count();
             return;
         }
@@ -290,13 +318,19 @@ final class TestRoomScreen extends Screen {
             s.lamps.remove(flash);
             flash = null;
         }
+        if (!posed) across += (arcade.lobby().fov - across) * Math.min(1, dt * 5);
+        see();
+        if (crowd != null) crowd.update(dt, camera);
+    }
+
+    /** The camera to the player's eyes. */
+    private void see() {
         if (posed) {
-            RoomFile f = s.room.file;
+            RoomFile f = scenes.get(place).room.file;
             camera.x = f.stand[0];
             camera.y = f.stand[1];
             camera.z = f.stand[2];
         } else {
-            across += (arcade.lobby().fov - across) * Math.min(1, dt * 5);
             camera.x = feet.x;
             camera.y = feet.ride + eyes + Math.sin(bob * 2) * 0.016 * bobbing;
             camera.z = feet.z;
@@ -305,10 +339,32 @@ final class TestRoomScreen extends Screen {
         camera.pitch = pitch;
     }
 
-    /** What the command line opens ({@code --open=}, {@code --camera=}): the menu, the speed test's question, the target picture, rain. */
+    /** One of the dead comes to stand before the player: a zombie, then a ghost, then nobody. */
+    private void another() {
+        stand(before == null ? Monster.Kind.ZOMBIE : before == Monster.Kind.ZOMBIE ? Monster.Kind.GHOST : null);
+        Sounds.play(SoundKeys.ui("tab"));
+    }
+
+    /** One of {@code kind} stands before the player; null: nobody does. */
+    private void stand(Monster.Kind kind) {
+        if (kin == null) return;
+        before = kind;
+        if (crowd == null) crowd = new TestCrowd(kin, scenes.get(place), place);
+        if (kind == null) {
+            crowd.leave();
+        } else {
+            crowd.stand(kind, ++stood, camera);
+        }
+    }
+
+    /**
+     * What the command line opens ({@code --open=}, {@code --camera=}): the menu, the speed test's question, the target picture,
+     * rain, a zombie or a ghost before the player.
+     */
     private void asAsked() {
         asked = true;
         String open = arcade.options().open() == null || running ? "" : arcade.options().open();
+        Monster.Kind comes = null;
         for (String o : open.split("\\+")) {
             switch (o) {
                 case "pause" -> menu = true;
@@ -316,24 +372,31 @@ final class TestRoomScreen extends Screen {
                 case "rain" -> raining = true;
                 case "bare" -> bare = true;
                 case "picture" -> held = true;
+                case "zombie" -> comes = Monster.Kind.ZOMBIE;
+                case "ghost" -> comes = Monster.Kind.GHOST;
                 default -> {}
             }
         }
         double[] c = arcade.options().camera();
-        if (c == null || running) return;
-        posed = false;
-        across = arcade.lobby().fov;
-        feet.x = c[0];
-        feet.z = c[2];
-        feet.y = feet.ride = c[1] - EYES;
-        yaw = Math.toRadians(c[3]);
-        pitch = Math.toRadians(c[4]);
+        if (c != null && !running) {
+            posed = false;
+            across = arcade.lobby().fov;
+            feet.x = c[0];
+            feet.z = c[2];
+            feet.y = feet.ride = c[1] - EYES;
+            yaw = Math.toRadians(c[3]);
+            pitch = Math.toRadians(c[4]);
+        }
+        if (comes == null) return;
+        see();
+        stand(comes);
     }
 
     /** The keys of these rooms alone. False: off to the other room. */
     private boolean keys(Input in) {
         if (in.pressed(Action.HIDE_HUD)) bare = !bare;
         if (in.pressed(GLFW_KEY_R) || in.padPressed(Pad.X)) raining = !raining;
+        if (in.pressed(GLFW_KEY_E) || in.padPressed(Pad.LB)) another();
         if (in.pressed(GLFW_KEY_G) || in.padPressed(Pad.Y)) {
             go(place.other());
             return false;
@@ -474,6 +537,7 @@ final class TestRoomScreen extends Screen {
             finish();
             return;
         }
+        alone();
         place = test.now().place();
         feet = null;
         test.begin();
@@ -507,6 +571,7 @@ final class TestRoomScreen extends Screen {
         running = false;
         arcade.pacer().setVsync(wasVsync);
         arcade.pacer().setTarget(wasTarget);
+        alone();
         feet = null;
     }
 
@@ -519,7 +584,8 @@ final class TestRoomScreen extends Screen {
                 "Graphics: " + win.gpu().describe().replace('\u2014', '-'),
                 "Computer: " + System.getProperty("os.name", "?") + " " + System.getProperty("os.version", "") + ", " + Runtime.getRuntime().availableProcessors()
                         + " processors, Java " + System.getProperty("java.version", "?"),
-                "Window: " + win.framebufferWidth() + " x " + win.framebufferHeight() + (win.fullscreen() ? ", full screen" : "")));
+                "Window: " + win.framebufferWidth() + " x " + win.framebufferHeight() + (win.fullscreen() ? ", full screen" : ""),
+                kin == null ? "On the way: nobody" : "On the way: " + TestCrowd.DEAD + " zombies and " + TestCrowd.GHOSTS + " ghosts in each room"));
         Path file = Path.of("logs", "speed-test.txt");
         try {
             Files.createDirectories(file.getParent());
@@ -596,11 +662,11 @@ final class TestRoomScreen extends Screen {
         boolean open = scenes.get(place).room.file.moon != null;
         List<String> lines = new ArrayList<>();
         if (in.usingPad()) {
-            lines.add("View (hold): the picture it is made after  \u00b7  RT: shoot  \u00b7  B (hold): crouch" + (open ? "  \u00b7  X: rain" : ""));
+            lines.add("View (hold): the picture it is made after  \u00b7  RT: shoot  \u00b7  B (hold): crouch  \u00b7  LB: a zombie, a ghost, nobody" + (open ? "  \u00b7  X: rain" : ""));
             lines.add("D-pad left / right: quality  \u00b7  Y: " + place.other().label.toLowerCase(Locale.ROOT) + "  \u00b7  Menu: speed test, leave");
         } else {
             lines.add(in.label(Action.PLAYERS) + " (hold): the picture it is made after  \u00b7  Click: shoot  \u00b7  " + in.label(Action.LOBBY_SPRINT) + ": run  \u00b7  "
-                    + in.label(Action.LOBBY_CROUCH) + ": crouch" + (open ? "  \u00b7  R: rain" : ""));
+                    + in.label(Action.LOBBY_CROUCH) + ": crouch  \u00b7  E: a zombie, a ghost, nobody" + (open ? "  \u00b7  R: rain" : ""));
             lines.add("1 to 4: Low to Ultra  \u00b7  G: " + place.other().label.toLowerCase(Locale.ROOT) + "  \u00b7  " + in.label(Action.HIDE_HUD) + ": hide this  \u00b7  "
                     + in.label(Action.PAUSE) + ": speed test, leave");
         }
@@ -616,7 +682,7 @@ final class TestRoomScreen extends Screen {
         float w = 440, bh = 44, gap = 10, h = 408, x = (ui.width() - w) / 2, y = Math.max(10, (ui.height() - h) / 2);
         ui.panel(x, y, w, h);
         Neon.centred(ui, ui.large, place.label, x + w / 2, y + 16, Theme.TITLE);
-        String line = "A test room of the looter-shooter, which is still being made";
+        String line = "To look round in; the looter-shooter itself is played in it too";
         ui.text(ui.tiny, line, x + (w - ui.tiny.width(line)) / 2, y + 52, Theme.HINT);
         float bx = x + 30, by = y + 80, bw = w - 60;
         if (ui.button("Carry on", bx, by, bw, bh)) menu = false;
@@ -644,7 +710,7 @@ final class TestRoomScreen extends Screen {
         ui.scrim();
         Window win = arcade.window();
         float w = Math.min(620, ui.width() - 40), x = (ui.width() - w) / 2, bw = w - 60, bx = x + 30;
-        String what = "The camera walks through both rooms at every quality and counts the frames. It takes about "
+        String what = "The camera walks through both rooms, with the dead coming toward it, at every quality, and counts the frames. It takes about "
                 + (int) Math.round(SpeedTest.LEGS.size() * (SpeedTest.SETTLE + SpeedTest.WALK) / 10 + 0.5) * 10 + " seconds, with nothing to do but watch.";
         String size = "The picture is as large as the window: now " + win.framebufferWidth() + " x " + win.framebufferHeight()
                 + (win.fullscreen() ? ", full screen." : ". Full screen tells more.");

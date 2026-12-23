@@ -21,6 +21,10 @@ public final class Scene implements AutoCloseable {
     public final List<Lamp> lamps = new ArrayList<>();
     /** Light in the air, just now. */
     public final Streaks streaks = new Streaks();
+    /** Dust, smoke and splinters in the air, just now. */
+    public final Puffs puffs = new Puffs();
+    /** Who stands on the ground just now, for the grass to bend away from: x, y, z and how wide, one after the other. */
+    public final List<float[]> feet = new ArrayList<>();
     /** The things the room was made with that float and turn or drift about, and where they do. */
     private record Floats(Thing thing, RoomFile.Stands at) {}
 

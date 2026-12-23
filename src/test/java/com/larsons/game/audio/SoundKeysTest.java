@@ -76,8 +76,9 @@ class SoundKeysTest {
     }
 
     @Test
-    void onlyTheSongsLoop() {
-        for (String key : arcadeKeys()) assertEquals(key.startsWith("music/"), SoundKeys.isLooping(key), key);
+    void onlyTheSongsLoopAndWhatIsHeardAllTheTimeInTheLooterShooter() {
+        for (String key : arcadeKeys()) assertEquals(key.startsWith("music/") || SoundKeys.SHOOTER_HELD.stream().anyMatch(s -> SoundKeys.shooter(s).equals(key)), SoundKeys.isLooping(key), key);
+        assertTrue(SoundKeys.SHOOTER_SOUNDS.containsAll(SoundKeys.SHOOTER_HELD));
     }
 
     @Test
@@ -117,7 +118,7 @@ class SoundKeysTest {
             assertEquals("looter_shooter/" + sound, SoundKeys.file(key));
             assertEquals(List.of(key), SoundKeys.chain(key));
             assertEquals(SoundCategory.WORLD, SoundKeys.categoryOf(key));
-            assertTrue(Files.isRegularFile(PACK.resolve(key + ".mp3")), key + " has its placeholder");
+            assertTrue(Files.isRegularFile(PACK.resolve(key + ".mp3")), key + " has its file");
         }
         assertEquals("feminine", SoundKeys.bodyOf(null));
         assertEquals("masculine", SoundKeys.bodyOf("masculine"));

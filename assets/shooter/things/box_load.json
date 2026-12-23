@@ -1,0 +1,36 @@
+{
+ "name": "box_load",
+ "surfaces": {
+  "box brass": {
+   "texture": "brass",
+   "vary": 0.05,
+   "wear": 0.8,
+   "grime": 0.7,
+   "scale": 2.5,
+   "bump": 0.7,
+   "tint": [0.95, 0.88, 0.76],
+   "metres": 0.5
+  },
+  "box dark": {
+   "colour": [0.01, 0.009, 0.009],
+   "rough": 0.95,
+   "metal": 0.0,
+   "alpha": 1.0,
+   "glow": [0.01, 0.009, 0.009, 0.0]
+  },
+  "box light": {
+   "spark": true,
+   "colour": [1, 1, 1],
+   "strength": 7.0,
+   "scale": 70.0,
+   "dark": 0.15,
+   "dyed": true
+  },
+  "box glass": {
+   "glass": true,
+   "colour": [1, 1, 1],
+   "rough": 0.03,
+   "tint": 0.0
+  }
+ }
+}

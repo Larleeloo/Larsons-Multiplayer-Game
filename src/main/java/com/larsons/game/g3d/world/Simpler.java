@@ -15,14 +15,24 @@ import static org.lwjgl.util.meshoptimizer.MeshOptimizer.*;
  * Simpler copies of what is far away. A gravestone a hundred steps off is a few pixels high, and nobody can tell its
  * five hundred triangles from fifty: so every piece of a room, and every thing, has copies of itself of which each is so
  * many centimetres off at most, and {@link WorldRenderer} draws the simplest that cannot be told from the original where
- * it stands. They share the corners of the original and are made as a room loads (by meshoptimizer), several at once.
+ * it stands. They share the corners of the original, all but a few, and are made as a room loads (by meshoptimizer), several at once.
  */
 final class Simpler {
 
     private Simpler() {}
 
-    /** One copy: its triangles (three corners each), and how far off it is at most, metres. */
-    record Level(int[] triangles, float off) {}
+    /**
+     * One copy: its triangles (three corners each), and how far off it is at most, metres. Some of its corners may be its own ({@link
+     * Relit}): corner {@code -1 - i} is as {@code own.get(i)} says.
+     */
+    record Level(int[] triangles, float off, List<Own> own) {
+        Level(int[] triangles, float off) {
+            this(triangles, off, List.of());
+        }
+    }
+
+    /** A corner where {@code corner} is, that looks {@code way} ({@link Shapes#way}) and has the marks of corner {@code like}, and lies as open. */
+    record Own(int corner, int way, int like) {}
 
     /** How far off each copy may be, metres; how many a piece has at most, itself counted. */
     private static final float[] OFF = {0.008f, 0.03f, 0.10f, 0.35f};
@@ -40,7 +50,12 @@ final class Simpler {
             // blades of grass, three triangles each: fewer of them
             return new Level[]{new Level(triangles, 0), new Level(blades(triangles, 2), 0.010f), new Level(blades(triangles, 4), 0.022f)};
         }
-        return of((v, k) -> corners.getFloat(v * Shapes.CORNER + k * 4), triangles);
+        Level[] all = of((v, k) -> corners.getFloat(v * Shapes.CORNER + k * 4), triangles);
+        if (all.length > 1) {
+            Relit r = new Relit(corners, triangles);
+            for (int i = 1; i < all.length; i++) all[i] = r.of(all[i]);
+        }
+        return all;
     }
 
     /** Where a corner is, along one of the three axes. */

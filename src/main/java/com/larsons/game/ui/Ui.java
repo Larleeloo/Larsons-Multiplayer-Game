@@ -28,14 +28,21 @@ public final class Ui implements AutoCloseable {
     private final Texture white;
     /** The look's own textures, made once: oak, parchment, a rivet, a round disc and a cog. */
     private final Texture wood, parchment, rivet, disc, cog;
-    /** The smallest: a label that would not otherwise fit, on two lines. */
-    public final Font tiny;
-    public final Font small;
-    /** What a gauge is called, on the HUD: small, but lettered like the rest. */
-    public final Font label;
-    public final Font body;
-    public final Font large;
-    public final Font title;
+    /**
+     * What everything is written in, from the smallest - a label that would not otherwise fit, on two lines - to a page's title.
+     * {@code label}: what a gauge is called, on the HUD: small, but lettered like the rest.
+     */
+    public record Letters(Font tiny, Font small, Font label, Font body, Font large, Font title) implements AutoCloseable {
+
+        @Override
+        public void close() {
+            for (Font f : new Font[]{tiny, small, label, body, large, title}) f.close();
+        }
+    }
+
+    /** What is written in just now ({@link #letters}). */
+    public Font tiny, small, label, body, large, title;
+    private final Letters own;
 
     private boolean clickTaken;
     /** The arcade's look ({@link #Ui(Window, Batch, boolean)}). */
@@ -65,12 +72,9 @@ public final class Ui implements AutoCloseable {
         // the small print stays plain, to be read; what is said larger is in serif, as inked
         // (in the arcade: plain throughout, the titles bold and square, as on a cabinet's marquee)
         String words = neon ? java.awt.Font.SANS_SERIF : java.awt.Font.SERIF;
-        tiny = new Font(12, false, s);
-        small = new Font(14, false, s);
-        label = new Font(words, 15, true, s);
-        body = new Font(words, neon ? 17 : 18, false, s);
-        large = new Font(words, neon ? 23 : 24, true, s);
-        title = new Font(neon ? java.awt.Font.MONOSPACED : java.awt.Font.SERIF, 56, true, s);
+        own = new Letters(new Font(12, false, s), new Font(14, false, s), new Font(words, 15, true, s), new Font(words, neon ? 17 : 18, false, s),
+                new Font(words, neon ? 23 : 24, true, s), new Font(neon ? java.awt.Font.MONOSPACED : java.awt.Font.SERIF, 56, true, s));
+        letters(null);
         int n = Medieval.TILE;
         wood = Texture.tiled(com.larsons.game.gfx.PixelData.of(Medieval.woodPixels(n, 7), n, n));
         parchment = Texture.tiled(com.larsons.game.gfx.PixelData.of(Medieval.parchmentPixels(n, 11), n, n));
@@ -124,6 +128,17 @@ public final class Ui implements AutoCloseable {
             }
         }
         return argb;
+    }
+
+    /** Write in {@code l} from now on; null: in its own letters again. */
+    public void letters(Letters l) {
+        if (l == null) l = own;
+        tiny = l.tiny;
+        small = l.small;
+        label = l.label;
+        body = l.body;
+        large = l.large;
+        title = l.title;
     }
 
     public Batch batch() { return batch; }
@@ -1105,12 +1120,7 @@ public final class Ui implements AutoCloseable {
 
     @Override
     public void close() {
-        tiny.close();
-        small.close();
-        label.close();
-        body.close();
-        large.close();
-        title.close();
+        own.close();
         wood.close();
         parchment.close();
         rivet.close();

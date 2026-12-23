@@ -23,9 +23,10 @@ lines and the **blackjack** tables deal to seven, all bet in tokens - its
 craps tables and big wheels still waiting for their games. The cabinets' own
 mini-games come later; for now each runs the same stand-in, Lucky Draw, so
 the wagers can be played for real. The first of them is being made: a
-**looter-shooter**. A first run of it can already be played from start to end
-in plain gray shapes, alone or up to sixteen together: clear a room, choose a
-door, and send home what you want to keep before you all go down.
+**looter-shooter**. It can already be played from start to end, alone or up to
+sixteen together: clear a room, choose a door, and send home what you want to
+keep before you all go down. A tomb and a graveyard of it are finished; its
+other rooms are still plain gray shapes.
 
 Built in Java on OpenGL 3.3, from the engine of
 [Larson's Game](https://github.com/Larleeloo/Larsons-Game), with its own
@@ -78,8 +79,8 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/blackjack-table.png" width="49%" alt="A blackjack table from behind the dealer while the dealer draws: five players on its stools leaning on the rail, their cards and chips on the felt in front of them, the dealer's cards by the chip rack, the shoe and the discard holder, two stools free">
 </p>
 <p align="center">
-  <img src="docs/arcade/looter-shooter-tomb.jpg" width="49%" alt="The looter-shooter's tomb: vaults and pillars of worn stone in torchlight, candles on the floor and in the walls' niches, moonlight falling through a hole in the roof onto a white sarcophagus, a mummy with glowing eyes beside it, wet flagstones and a gun with a purple glow floating over them">
-  <img src="docs/arcade/looter-shooter-graveyard.jpg" width="49%" alt="The looter-shooter's graveyard at night: a muddy path between gravestones to a chapel with lit stained glass, lanterns glowing in the ground fog, a ghost over a tomb, mummies coming up the path, a full moon behind drifting clouds">
+  <img src="docs/arcade/looter-shooter-tomb.jpg" width="49%" alt="The looter-shooter's tomb, a pistol that glows orange in hand: pillars and vaults of worn stone in firelight, moonlight falling through a hole in the roof onto a grave with a ghost before it, and zombies with amber eyes coming between the pillars">
+  <img src="docs/arcade/looter-shooter-graveyard.jpg" width="49%" alt="The looter-shooter's graveyard at night, a shotgun with blue crystals in hand: two zombies with glowing amber eyes at arm's length and two more on the wet path behind them, hooded statues that hold candles, a chapel with lit stained glass, and the moon between drifting clouds">
 </p>
 
 ## Contents
@@ -222,10 +223,12 @@ networking, characters and room. The models come from the
 - **Settings** like Larson's Game's: Display, Gameplay, Sound, Colour and
   Controls, from any screen (**F10**).
 - **The looter-shooter so far.** It is being made for cabinet 3, and what
-  there is of it can be tried from its own page: a first run from start to
-  end in plain gray shapes, for up to sixteen players (or bots), through room
-  after room with no last one; the first two rooms of its real pictures to
-  walk round in; and a speed test of how well this computer draws them.
+  there is of it can be played from its own page: a run for up to sixteen
+  players (or bots), through room after room with no last one. A tomb, a
+  graveyard, the zombie, the ghost, the pistol and the shotgun are finished,
+  sound and all; the other rooms are still plain gray. The two finished rooms
+  can be looked at in peace too, and a speed test says how well this computer
+  draws them.
 - **As close to real time as it gets.** The host runs the lobby 60 times a
   second; your own moves show the moment you make them (the game predicts
   them and corrects quietly if the host disagrees), and everyone else is
@@ -1131,14 +1134,16 @@ looter-shooter** in the lobby's menu (**Esc**), on the host's screen and under
 
 #### The first run
 
-The whole game from start to end, in plain gray shapes, to find out whether it
-is fun before it is made to look good. You meet in a gatehouse, choose a door,
-and go through room after room, each one laid out anew by the game and a
-little harder than the last. There is no last room: it goes on until
-everybody is down at once.
+The game from start to end, as far as it is made. You meet in a gatehouse,
+choose a door, and go through room after room, each a little harder than the
+last. There is no last room: it goes on until everybody is down at once. Two
+of the rooms, their monsters, the guns, the light and the sound are finished,
+to see what the whole game is going to be like: **a tomb** and **a
+graveyard**. One door of every room leads to one of them. The others are laid
+out anew by the game each time, in plain gray shapes, until they are made too.
 
 <p align="center">
-  <img src="docs/arcade/looter-shooter-run.jpg" width="80%" alt="In the middle of a run by moonlight, everything in plain gray: monsters coming from a crypt and between gravestones, two friends beside you, guns firing, and in the corner how many monsters are left">
+  <img src="docs/arcade/looter-shooter-run.jpg" width="80%" alt="In the middle of a run in the graveyard, a pistol with green crystals in hand: a zombie at arm's length, more of them and a ghost coming between the gravestones, a friend with a shotgun beside you, the chapel's lit windows mirrored in a pond, and in the corner how many monsters are left">
 </p>
 
 - **A room** sends its monsters in waves. Once the last one has fallen, two to
@@ -1147,13 +1152,15 @@ everybody is down at once.
   stand at one door it takes everybody along after ten seconds, or after three
   once all of you stand there, and there is no way back. A house, a hall and a
   field are there for everyone, a stadium for three or more, and five stadiums
-  for six or more. From the fourth room on, some have fog and mud.
+  for six or more. The tomb and the graveyard take any party. From the fourth
+  room on, some of the gray ones have fog and mud.
 - **Zombies** come on foot by the shortest way there is, up stairs and over
   whatever you could climb yourself, and bite; where they cannot get to you
-  they throw stones. **Ghosts** float, keep their distance and throw cold
-  fire, slow enough to step out of its way. Each of them shows what it is
-  about to do before it does it. A **shove** throws back whatever is in front
-  of you.
+  they throw stones. In the graveyard and the tomb they climb out of the
+  graves. **Ghosts** float, keep their distance and throw cold fire, slow
+  enough to step out of its way. Each of them shows what it is about to do
+  before it does it, and you hear where it is. A **shove** throws back
+  whatever is in front of you.
 - **Guns**: a pistol and a shotgun so far, no two alike. A gun's color says
   what it does: red is damage and fire rate, green is accuracy and kick, blue
   is handling, reload and magazine, and the brighter the better. You carry
@@ -1167,7 +1174,7 @@ everybody is down at once.
   when you run low arrows point to the nearest. Points count half as much
   again. It goes for the next run that sets out.
 
-  <img src="docs/arcade/looter-shooter-challenge.jpg" width="60%" alt="A challenge: a box of cartridges glowing blue under a thin beam of light, 46 ammo left, and arrows that point to two more boxes, 17 and 19 meters away">
+  <img src="docs/arcade/looter-shooter-challenge.jpg" width="60%" alt="A challenge in the tomb: a box of cartridges glowing blue on the flagstones, 14 rounds of ammo left, a zombie and a ghost on their way, and marks that point to more boxes and say how far they are">
 - **Down is not out.** You have 100 health, and it mends by itself up to 60
   after five quiet seconds. At none you are down for thirty seconds, and a
   friend who holds **E** beside you for three gets you up. If nobody comes you
@@ -1217,13 +1224,15 @@ you: a shotgun more than a pistol. Mud slows everyone.
 
 #### Its tomb and graveyard
 
-**The tomb** and **The graveyard** are the first two rooms the game will be
-played in. They can be walked round, with nothing to play in them yet.
+**The tomb** and **The graveyard** on the page lead into the two finished
+rooms with nothing to fight in them, to walk round and look at in peace: at
+the stone, the light, and - one at a time, right in front of you - the dead.
 
 | | Keyboard and mouse | Xbox controller |
 |---|---|---|
 | Walk, look, run, crouch | As in the lobby | As in the lobby |
 | Shoot (a mark in what is hit, its sparks and chips) | Click, or hold | RT |
+| A zombie to look at, then a ghost, then nobody | E | LB |
 | The picture the room is made after (hold) | Tab | View |
 | Rain, in the graveyard | R | X |
 | The other room | G | Y |
@@ -1237,15 +1246,12 @@ processor (a smaller picture, no mirrored floors, simpler shadows), and Ultra
 is for cards with time to spare. Until you pick one, the game goes by the name
 of your graphics card.
 
-**The speed test** walks through both rooms at each of the four, eight walks
-of eight seconds, and says how many frames a second each kept, how slow the
-slowest were, and which quality suits this computer (sixty a second or more
-in both rooms). Run it in full screen, with nothing else busy. It writes all
-of it to `logs/speed-test.txt`.
-
-The zip made to share leaves the tomb and the graveyard out while the game is
-being made (`./gradlew shareZip -Pshooter` puts them in, 65 MB more). The first
-run needs no such files, so friends can come along all the same.
+**The speed test** walks through both rooms at each of the four, eighteen
+zombies and five ghosts coming toward it: eight walks of eight seconds. It
+says how many frames a second each kept, how slow the slowest were, and which
+quality suits this computer (sixty a second or more in both rooms). Run it in
+full screen, with nothing else busy. It writes all of it to
+`logs/speed-test.txt`.
 
 ---
 
@@ -1329,7 +1335,7 @@ Run the IntelliJ profile **Build Game to Share (zip)** (or `./gradlew
 shareZip`). In under a minute the Run window prints where it is:
 
 ```
-build/distributions/Larsons-Arcade.zip     (about 140 MB)
+build/distributions/Larsons-Arcade.zip     (about 240 MB)
   Larsons-Arcade/
     larsons-arcade.jar        the game, LWJGL and its natives for Windows, macOS and Linux (x64 and ARM64)
     Play on Windows.bat       double-click to play (checks for Java 21, opens the download page if missing)
@@ -1337,6 +1343,7 @@ build/distributions/Larsons-Arcade.zip     (about 140 MB)
     Play on Linux.sh
     HOW TO PLAY.txt           installing Java, starting, hosting, port forwarding, controls, what to do if ...
     assets/models/            the arcade room, the cabinet, the two characters
+    assets/shooter/           the looter-shooter's rooms, monsters and guns
     assets/sounds/            the sounds, the music, and the jukebox's songs (assets/sounds/jukebox)
 ```
 
@@ -1403,6 +1410,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--screen=looter` | The looter-shooter's page. |
 | `--screen=shooter` | Hosts a lobby, opens the looter-shooter and goes into its gatehouse at once (`--open=pause` with its menu up, `--open=around` seen from outside). |
 | `--screen=tomb\|graveyard\|speedtest` | One of the looter-shooter's test rooms, or their speed test begun at once. |
+| `--room=tomb\|graveyard` | With `shooter`: every door leads to a room of that kind (or `house`, `hall`, `field`, `stadium`, `five`: the gray ones, of any size). |
 | `--bots=N` | With `lobby`, `server` or `shooter`: N players run by the game (up to 15). |
 | `--port=7777` | The port to host on. |
 | `--join=host:port` | With `lobby`: join that lobby instead of hosting. |
@@ -1431,7 +1439,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=watchpinball`, `--open=watchpinball:N` | In the lobby: watching pinball table 1 (or N) over its player's shoulder (the bots play a game now and then when nobody real is near). |
 | `--open=slots`, `--open=slots:N`, `+play` | In the lobby: walking into the casino to slot machine 1 (or N, 1 to 32) and sitting down on its stool; with `play`, Auto spinning until stopped. With `--bots=3` the bots take the machines beside it and play too. `--open=gift:600+slots+play` gives yourself tokens first. |
 | `--open=blackjack`, `--open=blackjack:N`, `+play` | In the lobby: walking into the casino to blackjack table 1 (or N, 1 to 4) and sitting down on a stool; with `play`, a bet each round (Same bet each round) and the hands played by the book. With `--bots=4` the bots come and sit down too, and rounds are dealt. `--open=gift:600+blackjack+play` gives yourself tokens first. |
-| `--open=pause\|speedtest\|rain\|picture\|bare` | In a test room: its menu, the speed test's question, rain, the picture it is made after, or no words on the screen; several joined by `+`. |
+| `--open=pause\|speedtest\|rain\|picture\|zombie\|ghost\|bare` | In a test room: its menu, the speed test's question, rain, the picture it is made after, a zombie or a ghost standing before you, or no words on the screen; several joined by `+`. |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on; in a test room, stood there. The casino is 100 m away along -z: its entrance's middle is at (0, 0, -86) and its own (x, z) is at (x, z - 100) (`--camera=0,1.75,-95,0,-3` looks from inside it out through its entrance). |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
 
@@ -1543,14 +1551,20 @@ boxes, its things to use and its two rooms and their doorway go to every
 player the same way.
 
 **The looter-shooter's rooms** (`assets/shooter/`) are made in the same
-repository's `looter_shooter/` folder: `tomb.py` and `graveyard.py` build them
-and render the pictures they are held against, and `to_game.py` writes them for
-the game - `rooms/<room>.shapes` (every corner and triangle, packed) with
-`<room>.json` (its lamps, flames, fog, sky, where one can walk, what each
-surface is made of), the monsters and guns that stand in them in `things/`,
-and each surface's colour, bumps and roughness in `surfaces/`. How light
-spreads through a room, and how dark its corners are, is worked out here, once,
-and kept beside it in `<room>.light`:
+repository's `looter_shooter/` folder: `tomb_hall.py` and `churchyard.py`
+build them, and `to_game.py` writes them for the game - `rooms/<room>.shapes`
+(every corner and triangle, packed) with `<room>.json` (its lamps, flames,
+fog, sky, how thick the grass grows, what each surface is made of); the guns,
+the shrine, the boxes of ammo and what stands about in the rooms in `things/`;
+and each surface's colour, bumps and roughness in `surfaces/`. The zombie and
+the ghost (`risen.py`, `wraith.py`) are in `monsters/`; they move by
+recordings from Carnegie Mellon University's motion capture database
+(mocap.cs.cmu.edu, created with funding from NSF EIA-0196217). What one walks on,
+runs into and shoots at in a room is much plainer than what one sees of it:
+`<room>.ground`, in `src/main/resources/shooter/`, because the host needs it
+whether or not anything is ever drawn. How light spreads through a room, and
+how dark its corners are, is worked out here, once, and kept beside the room in
+`<room>.light`:
 
 ```
 ./gradlew roomLight                  # every room (some minutes)
@@ -1729,7 +1743,19 @@ The tests run a host and players on real sockets on the test machine.
   corners darken by what stands round them. Rain, sparks, smoke and flames
   come after (`Particles`, `Rain`), then bloom and the tone curve. Each frame
   looks from a hair to the side of the last and is laid over it (`Settle`),
-  which is what keeps twigs and wet stones still.
+  which is what keeps twigs and wet stones still. Grass is only sown when a
+  room is read; the card makes its blades itself, bends them in the wind and
+  away from whoever stands in it, and leaves more of them out the farther off
+  they are (`Grass`).
+- **The looter-shooter's dead** walk, limp, run, strike and throw by
+  recordings of people, bent into what a dead man makes of them; the game sets
+  their feet where the ground is, lets their rags and shrouds swing (`Rags`),
+  bends them where they are hit, and when they fall works out each joint of
+  the fall itself (`Fall`, `Risen`, `Wraith`).
+- **Its sounds** are heard from where they are made: the mixer turns each to
+  the ear it comes to, softens it by how far off it is and dulls it by the wall
+  that stands between, and what goes to the room's walls comes back from them
+  (`audio/SoundMixer`, `audio/Echo`, `ShooterEars`).
 - **The looter-shooter's gray rooms** are made by the program, out of a size
   and a number (`shooter/Layout`: `Gatehouse`, `Indoors`, `Outdoors`), the same
   to the last bit on every computer: no file of them is sent or kept. What is
@@ -1886,10 +1912,9 @@ The tests run a host and players on real sockets on the test machine.
 ## What comes next
 
 - **The looter-shooter**, the first of the cabinets' own games: it can be
-  played from start to end in plain gray shapes. Next one piece of it is
-  finished as it is meant to look (the tomb, the graveyard, two guns, the
-  zombie and the ghost); then come the rest of the guns, items and a shop for
-  the coins, more rooms, more monsters and bosses, and its own sounds. It moves
+  played from start to end, and a tomb, a graveyard, two monsters and two guns
+  of it are finished. Next come the rest of the guns, items and a shop for the
+  coins; then more rooms, more monsters and bosses, and its music. It moves
   into cabinet 3 for good, with wagers, once it is done.
 - **The other mini-games**: walk up to a cabinet, press E, and play - alone or
   against the others in the lobby.
@@ -1905,5 +1930,4 @@ The tests run a host and players on real sockets on the test machine.
   one.
 - Real sounds for the skill crane and the pinball tables (those in
   `assets/sounds/claw_machine/` and `assets/sounds/pinball/` are placeholders
-  made in code, and so are the looter-shooter's in
-  `assets/sounds/looter_shooter/`, until the game has its own).
+  made in code).

@@ -84,6 +84,16 @@ public final class Textures implements AutoCloseable {
         for (CompletableFuture<Pictures> p : all.values()) if (p.isDone() && !p.isCompletedExceptionally()) p.join().upload(quality.slant);
     }
 
+    /** Put {@code most} of what has been read on the card and no more, so that nobody sees a frame wait for it all (the window's thread): whether that was all. */
+    public synchronized boolean upload(int most) {
+        for (CompletableFuture<Pictures> p : all.values()) {
+            if (!p.isDone() || p.isCompletedExceptionally() || !p.join().waits()) continue;
+            if (most-- <= 0) return false;
+            p.join().upload(quality.slant);
+        }
+        return true;
+    }
+
     /** Whether what was read is fine enough for {@code q}. */
     public boolean serves(Quality q) {
         return quality.halvings <= q.halvings;

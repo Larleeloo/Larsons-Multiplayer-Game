@@ -44,10 +44,12 @@ public final class Monster {
         }
     }
 
-    /** What it is doing: on its way, about to throw, about to strike, flying back from a shove, hurt, out, coming up, climbing. */
-    public static final int WALK = 0, THROW = 1, STRIKE = 2, FLOWN = 3, HURT = 4, DOWN = 5, RISE = 6, CLIMB = 7;
+    /** What it is doing: on its way, about to throw, about to strike, flying back from a shove, hurt, out, coming up, climbing, getting out of its grave. */
+    public static final int WALK = 0, THROW = 1, STRIKE = 2, FLOWN = 3, HURT = 4, DOWN = 5, RISE = 6, CLIMB = 7, GRAVE = 8;
     /** How long each lasts, ticks. */
-    public static final int THROWS = 40, STRIKES = 28, FLIES = 27, HURTS = 8, FALLS = 60, RISES = 45, STUNNED = 60;
+    public static final int THROWS = 40, STRIKES = 28, FLIES = 27, HURTS = 8, FALLS = 60, RISES = 45, GRAVES = 132, STUNNED = 60;
+    /** How deep down in its grave its feet are at first, and how far to the side of the middle of it gets out, metres. */
+    public static final double BURIED = 1.95, BESIDE = 0.98;
     /** How far it reaches when it strikes, and from how far away it throws, metres. */
     static final double REACH = 1.9, THROW_FAR = 17;
     /** So many at most strike, and so many throw, at one player at a time. */
@@ -71,7 +73,7 @@ public final class Monster {
 
     /** ... what it is doing ... */
     public static int state(int is) {
-        return is >> 3 & 7;
+        return is >> 3 & 15;
     }
 
     /** ... and whether it is another one than that before it in the same place. */
@@ -167,6 +169,36 @@ public final class Monster {
         stays = false;
     }
 
+    /** It gets out of the grave at (x, y, z) instead, the way {@code yaw} leads, to where the ground is {@code high}. */
+    void climbs(double x, double y, double z, double yaw, double high) {
+        put(x, y, z, yaw);
+        state = GRAVE;
+        left = GRAVES;
+        fromX = x;
+        fromY = this.y = y - BURIED;
+        fromZ = z;
+        toX = x + BESIDE * StrictMath.sin(yaw);
+        toY = high;
+        toZ = z + BESIDE * StrictMath.cos(yaw);
+    }
+
+    /** ... {@link #GRAVE}: its head and arms first, then up on the edge, then over it. */
+    private void out() {
+        left--;
+        double u = 1 - Math.max(0, left) / (double) GRAVES, up = smooth((u - 0.14) / 0.62), over = smooth((u - 0.66) / 0.30);
+        x = fromX + (toX - fromX) * over;
+        y = fromY + (toY - fromY) * (0.70 * up + 0.30 * over);
+        z = fromZ + (toZ - fromZ) * over;
+        if (left > 0) return;
+        state = WALK;
+        vx = vz = look = 0;
+    }
+
+    private static double smooth(double t) {
+        t = Math.max(0, Math.min(1, t));
+        return t * t * (3 - 2 * t);
+    }
+
     /** One tick. */
     void tick(Arena w, Random n, List<Monster> all) {
         if (kind == null) return;
@@ -205,6 +237,10 @@ public final class Monster {
             }
             case CLIMB -> {
                 climb();
+                return;
+            }
+            case GRAVE -> {
+                out();
                 return;
             }
             case THROW -> {
@@ -523,7 +559,10 @@ public final class Monster {
     /** Thrown back along (dx, dz) by a shove, and hurt by it. Whether that was the end of it. */
     boolean shoved(double dx, double dz, double harm) {
         if (kind == null || state == DOWN) return false;
-        if (kind != Kind.DUMMY) {
+        if (state == GRAVE) {
+            // (down again with it)
+            left = Math.min(GRAVES * 3 / 4, left + 40);
+        } else if (kind != Kind.DUMMY) {
             backX = dx;
             backZ = dz;
             state = FLOWN;
@@ -539,7 +578,7 @@ public final class Monster {
     boolean hurt(double by, double dx, double dz) {
         if (kind == null || state == DOWN) return false;
         health -= by;
-        if (kind != Kind.DUMMY) {
+        if (kind != Kind.DUMMY && state != GRAVE) {
             double push = Math.min(KNOCK_MOST, KNOCK * by / whole) / KNOCK_FADES;
             knockX += dx * push;
             knockZ += dz * push;

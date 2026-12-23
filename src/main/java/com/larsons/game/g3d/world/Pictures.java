@@ -104,6 +104,11 @@ public final class Pictures implements AutoCloseable {
         return bytes;
     }
 
+    /** Whether it has been read and is not on the card yet. */
+    boolean waits() {
+        return read != null;
+    }
+
     /** Put it on the card (the window's thread), smoothed at a slant up to {@code slant} times. */
     public void upload(int slant) {
         if (read == null) return;

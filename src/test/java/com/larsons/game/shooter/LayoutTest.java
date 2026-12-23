@@ -16,6 +16,7 @@ class LayoutTest {
         return switch (s.size()) {
             case GATEHOUSE -> new Gatehouse(s);
             case HOUSE, HALL -> new Indoors(s);
+            case TOMB, GRAVEYARD -> new Finished(s);
             default -> new Outdoors(s);
         };
     }

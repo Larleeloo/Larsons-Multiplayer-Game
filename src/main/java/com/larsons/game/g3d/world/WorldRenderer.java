@@ -39,7 +39,7 @@ public final class WorldRenderer implements AutoCloseable {
     private static final float SHARP = 0.14f;
 
     public final Quality quality;
-    private final Shader depth, seen, torn, moved, surface, ground, marked, sky, ghost, resolve, shrink, grow, finish;
+    private final Shader depth, seen, torn, blades, moved, surface, ground, grass, marked, sky, ghost, veil, resolve, shrink, grow, finish;
     private final Frame frame = new Frame();
     private final Lamps lamps = new Lamps();
     private final Shadows shadows;
@@ -51,6 +51,7 @@ public final class WorldRenderer implements AutoCloseable {
     private final Cards cards;
     private final People people;
     private final Streaks.Drawn streaks;
+    private final Puffs.Drawn puffs;
     private final Contact contact;
     private final Settle settle;
     private final Timers timers = new Timers();
@@ -99,6 +100,8 @@ public final class WorldRenderer implements AutoCloseable {
     private float[] above;                  // from the world to its picture from straight above (null: it has a roof)
     private final float[] aboveBox = new float[4], aboveTop = new float[2];
     private boolean overhead;               // that is what is being drawn: grass is not in the rain's way
+    private final float[] feet = new float[Grass.FEET * 4];     // who stands in the grass, and how many
+    private int trod;
     private int drawn;                      // triangles this frame
 
     public WorldRenderer(Quality q) {
@@ -106,12 +109,15 @@ public final class WorldRenderer implements AutoCloseable {
         depth = WorldShaders.depth();
         seen = WorldShaders.seen();
         torn = WorldShaders.seenTorn();
+        blades = WorldShaders.grassSeen();
+        grass = WorldShaders.grass(q);
         moved = WorldShaders.moved();
         surface = WorldShaders.surface(q);
         ground = WorldShaders.ground(q);
         marked = WorldShaders.marks(q);
         sky = WorldShaders.sky(q);
         ghost = WorldShaders.ghost(q);
+        veil = WorldShaders.veil(q);
         resolve = q.samples > 1 ? WorldShaders.resolve(Math.min(q.samples, glGetInteger(GL_MAX_COLOR_TEXTURE_SAMPLES))) : null;
         shrink = WorldShaders.shrink();
         grow = WorldShaders.grow();
@@ -130,6 +136,7 @@ public final class WorldRenderer implements AutoCloseable {
         cards = new Cards();
         people = new People(q);
         streaks = new Streaks.Drawn();
+        puffs = new Puffs.Drawn();
         contact = q.contact > 0 ? new Contact(q) : null;
         settle = new Settle(q);
         noise = Noise.texture();
@@ -594,6 +601,11 @@ public final class WorldRenderer implements AutoCloseable {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         depths(room.shapes, null);
         for (Thing t : things) depths(t.prop.shapes, t);
+        if (room.grass != null) {
+            trodden(s);
+            room.grass.look(planes, eye);
+            drawn += room.grass.draw(blades, quality, feet, trod);
+        }
         people.depths(figures, eye, shows);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, targets.main);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targets.depthFbo);
@@ -616,6 +628,7 @@ public final class WorldRenderer implements AutoCloseable {
         glDepthMask(false);
         surfaces(room.shapes, null, false);
         for (Thing t : things) surfaces(t.prop.shapes, t, false);
+        if (room.grass != null) drawn += room.grass.draw(grass, quality, feet, trod);
         people.surfaces(figures, eye, shows, false);
         if (marks.any()) {
             glEnable(GL_BLEND);
@@ -643,6 +656,7 @@ public final class WorldRenderer implements AutoCloseable {
         glDepthMask(true);
         glDisable(GL_BLEND);
         flames.draw();
+        people.spirits(figures, eye, shows);
         glDisable(GL_DEPTH_TEST);
 
         timers.begin("settle");
@@ -651,6 +665,7 @@ public final class WorldRenderer implements AutoCloseable {
         // what is in the air is another every frame: it goes over the picture come to rest, and is not kept
         timers.begin("air");
         glBindFramebuffer(GL_FRAMEBUFFER, targets.lightFbo);
+        puffs.draw(s.puffs, eye);
         particles.draw(time % 3600, 2 * tanX / w, 2 * tanY / h);
         streaks.draw(s.streaks, 2 * tanX / w, 2 * tanY / h);
         drops.draw(rain, above, aboveBox, aboveTop[0], aboveTop[1], 2 * tanX / w, 2 * tanY / h);
@@ -678,6 +693,17 @@ public final class WorldRenderer implements AutoCloseable {
         frames++;
         drawn += people.drawn;
         System.arraycopy(camera.viewProj(), 0, frame.lastViewProj, 0, 16);
+    }
+
+    /** Those of {@link Scene#feet} nearest to the eye, for the grass. */
+    private void trodden(Scene s) {
+        List<float[]> all = s.feet;
+        if (all.size() > Grass.FEET) {
+            all = new ArrayList<>(all);
+            all.sort((a, b) -> Float.compare(Math.abs(a[0] - eye[0]) + Math.abs(a[2] - eye[2]), Math.abs(b[0] - eye[0]) + Math.abs(b[2] - eye[2])));
+        }
+        trod = Math.min(Grass.FEET, all.size());
+        for (int i = 0; i < trod; i++) System.arraycopy(all.get(i), 0, feet, i * 4, 4);
     }
 
     /** The things that can be seen. */
@@ -873,6 +899,7 @@ public final class WorldRenderer implements AutoCloseable {
             if (t.rests()) continue;
             glBindVertexArray(t.prop.shapes.vao);
             moved.use();
+            moved.set("uThrough", 0);
             moved.setMatrix("uModel", t.matrix);
             moved.setMatrix("uWas", t.was);
             begin();
@@ -891,7 +918,7 @@ public final class WorldRenderer implements AutoCloseable {
         Shader with = null;
         for (Shapes.Part p : s.parts) {
             if (p.surface.clear() != clear || !inSight(p, thing)) continue;
-            Shader need = p.surface.ghost ? ghost : p.surface.ground ? ground : surface;
+            Shader need = p.surface.ghost ? ghost : p.surface.veil ? veil : p.surface.ground ? ground : surface;
             if (need != with) {
                 if (with == null) glBindVertexArray(s.vao);
                 with = need;
@@ -902,6 +929,10 @@ public final class WorldRenderer implements AutoCloseable {
                 float[] c = p.surface.colour;
                 ghost.set("uTint", c[0], c[1], c[2]);
                 ghost.set("uGlow", p.surface.strength, 0, 0, 0);
+            } else if (p.surface.veil) {
+                float[] c = p.surface.colour, d = thing == null ? UNDYED : thing.dye;
+                veil.set("uTint", c[0] * d[0], c[1] * d[1], c[2] * d[2]);
+                veil.set("uGlow", p.surface.strength, 0, 0, 0);
             } else {
                 made(with, p, thing);
             }
@@ -915,7 +946,7 @@ public final class WorldRenderer implements AutoCloseable {
                     add(c, i);
                 }
                 // (a copy lies a little beside the original, which is what its shadows were drawn from)
-                if (!p.surface.ghost) with.set("uOff", off);
+                if (!p.surface.clear() || p.surface.glass) with.set("uOff", off);
                 flush();
             }
         }
@@ -1045,7 +1076,7 @@ public final class WorldRenderer implements AutoCloseable {
 
     @Override
     public void close() {
-        for (Shader s : new Shader[]{depth, seen, torn, moved, surface, ground, marked, sky, ghost, resolve, shrink, grow, finish}) if (s != null) s.close();
+        for (Shader s : new Shader[]{depth, seen, torn, blades, moved, surface, ground, grass, marked, sky, ghost, veil, resolve, shrink, grow, finish}) if (s != null) s.close();
         if (targets != null) targets.close();
         frame.close();
         lamps.close();
@@ -1058,6 +1089,7 @@ public final class WorldRenderer implements AutoCloseable {
         cards.close();
         people.close();
         streaks.close();
+        puffs.close();
         if (contact != null) contact.close();
         settle.close();
         timers.close();

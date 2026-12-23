@@ -18,6 +18,7 @@ import com.larsons.game.core.Watchdog;
 import com.larsons.game.g3d.Renderer;
 import com.larsons.game.g3d.world.Quality;
 import com.larsons.game.gfx.Batch;
+import com.larsons.game.gfx.Font;
 import com.larsons.game.gfx.Window;
 import com.larsons.game.input.Action;
 import com.larsons.game.input.Bindings;
@@ -29,6 +30,7 @@ import com.larsons.game.net.Jukebox;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Server;
 import com.larsons.game.net.Session;
+import com.larsons.game.shooter.Site;
 import com.larsons.game.ui.Theme;
 import com.larsons.game.ui.Ui;
 
@@ -82,6 +84,7 @@ public final class Arcade implements AutoCloseable, Host {
     private final Rumble rumble = new Rumble();
     private Screen screen;
     private LobbyScreen lobbyScreen;
+    private Ui.Letters shooterLetters;
 
     private Server server;
     private Session session;
@@ -123,16 +126,18 @@ public final class Arcade implements AutoCloseable, Host {
      * opened at the start, or the player held looking at themselves, crouching,
      * looking down: several joined by {@code +}; {@code cabinet}: sat at the nearest cabinet), {@code
      * --pin=NNNNNN} (sign in as {@code --name} with it by itself, making the account if there is none),
+     * {@code --room=tomb} (or any other size of {@link Site.Size}: every door of the looter-shooter leads to a room of that kind),
      * {@code --shot=<png>} and {@code --frames=N} (a picture after N frames, then close).
      */
     public record Options(String screen, int port, String look, String name, String view, double[] camera,
-                          int bots, String shot, int frames, String join, String open, String pin) {
+                          int bots, String shot, int frames, String join, String open, String pin, Site.Size room) {
 
         public static Options parse(String[] args) {
             String screen = "launch", look = null, name = null, view = null, shot = null, join = null, open = null,
                     pin = null;
             int port = -1, bots = 0, frames = 150;
             double[] camera = null;
+            Site.Size room = null;
             for (String a : args) {
                 String v = a.contains("=") ? a.substring(a.indexOf('=') + 1) : "";
                 if (a.startsWith("--screen=")) screen = v;
@@ -146,6 +151,9 @@ public final class Arcade implements AutoCloseable, Host {
                 else if (a.startsWith("--join=")) join = v;
                 else if (a.startsWith("--open=")) open = v;
                 else if (a.startsWith("--pin=")) pin = v.strip();
+                else if (a.startsWith("--room=")) {
+                    for (Site.Size s : Site.Size.values()) if (s != Site.Size.GATEHOUSE && s.name().equalsIgnoreCase(v.strip())) room = s;
+                }
                 else if (a.startsWith("--camera=")) {
                     String[] p = v.split(",");
                     if (p.length == 5) {
@@ -154,7 +162,7 @@ public final class Arcade implements AutoCloseable, Host {
                     }
                 }
             }
-            return new Options(screen, port, look, name, view, camera, bots, shot, frames, join, open, pin);
+            return new Options(screen, port, look, name, view, camera, bots, shot, frames, join, open, pin, room);
         }
 
         private static int parseInt(String s, int fallback) {
@@ -542,6 +550,7 @@ public final class Arcade implements AutoCloseable, Host {
             server = Server.start(config, stage.world(), vault);
             server.jukeboxFolder(SoundPack.root());
             server.arenaChallenge(lobby.challenge);
+            server.arenaOnly(options.room());
             lobby.hostPort = config.port();
             lobby.save();
             if (!quietly) Sounds.play(SoundKeys.ui("round_start"));
@@ -829,6 +838,16 @@ public final class Arcade implements AutoCloseable, Host {
         return ui;
     }
 
+    /** What the looter-shooter is written in while one plays: the game's own typeface, which looks the same on every computer. */
+    Ui.Letters shooterLetters() {
+        if (shooterLetters == null) {
+            float s = window.scale();
+            shooterLetters = new Ui.Letters(Font.own("Inter-Medium", 12, s), Font.own("Inter-Medium", 14, s), Font.own("Inter-SemiBold", 15, s),
+                    Font.own("Inter-Medium", 17, s), Font.own("Inter-SemiBold", 23, s), Font.own("InterDisplay-SemiBold", 48, s));
+        }
+        return shooterLetters;
+    }
+
     public FramePacer pacer() {
         return pacer;
     }
@@ -909,6 +928,7 @@ public final class Arcade implements AutoCloseable, Host {
         assets.close();
         renderer.close();
         ui.close();
+        if (shooterLetters != null) shooterLetters.close();
         batch.close();
         window.close();
     }

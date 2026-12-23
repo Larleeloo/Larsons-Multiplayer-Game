@@ -179,6 +179,19 @@ public final class SoundPack {
         return found;
     }
 
+    /** What lies beside a sound's file as more takes of it: {@code pistol_2.mp3} beside {@code pistol.mp3}, {@code pistol_3.mp3}, as far as they go. */
+    static List<Path> takes(Path file) {
+        String name = file.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        List<Path> out = new ArrayList<>();
+        if (dot < 0) return out;
+        for (int i = 2; ; i++) {
+            Path p = file.resolveSibling(name.substring(0, dot) + "_" + i + name.substring(dot));
+            if (!Files.isRegularFile(p)) return out;
+            out.add(p);
+        }
+    }
+
     /** The file name a creator should give {@code key}, e.g. {@code player/feminine/walk.mp3}. */
     public static String fileNameFor(String key) {
         return SoundKeys.preferredFile(key);
@@ -370,11 +383,11 @@ public final class SoundPack {
                 the clown shoes' honk (`player/footstep_clown.mp3`, made in code), the
                 air hockey table's puck and goals (`air_hockey/`, made in code by
                 `tools/sounds/air_hockey.py`), the claw machine's motors, claw and
-                prizes (`claw_machine/`, made in code by `tools/sounds/claw_machine.py`),
-                the pinball tables' flippers, bumpers and tunes (`pinball/`, made in
-                code by `tools/sounds/pinball.py`) and the looter-shooter's shots and
-                moves (`looter_shooter/`, made in code by
-                `tools/sounds/looter_shooter.py`) are placeholders too.
+                prizes (`claw_machine/`, made in code by `tools/sounds/claw_machine.py`)
+                and the pinball tables' flippers, bumpers and tunes (`pinball/`, made in
+                code by `tools/sounds/pinball.py`) are placeholders too. The
+                looter-shooter's (`looter_shooter/`) are made in code as well
+                (`tools/sounds/looter_shooter.py`), but as they are meant to stay.
 
                 ## Naming
 
@@ -393,8 +406,13 @@ public final class SoundPack {
                 first; one folder up covers both: `player/masculine/land.mp3` is
                 his landing, `player/land.mp3` both bodies'.
 
-                A held sound (a song) plays for as long as it is wanted; anything
-                else plays once as it starts.
+                There may be several takes of a sound, which are the same thing
+                recorded again: `looter_shooter/step_stone.mp3`, `step_stone_2.mp3`,
+                `step_stone_3.mp3` and so on. Each time one of them is heard, never
+                the same one twice running.
+
+                A held sound (a song, a fire) plays for as long as it is wanted;
+                anything else plays once as it starts.
 
                 `%s` lists the exact name of every sound in the arcade, by
                 category.

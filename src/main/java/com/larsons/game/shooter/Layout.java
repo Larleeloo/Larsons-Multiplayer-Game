@@ -11,11 +11,12 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * A room of the looter-shooter, as it is built: what there is to walk on and to hide behind, where a party comes in, where
- * doors may rise, and where its lamps hang. In gray shapes so far, and every one of them made by the program out of the
- * room's {@link Site}, the same to the last bit on every computer ({@link Maker}): so a room takes no files, and nobody
- * has to be sent one. The host and each player compare {@link Ground#sum}.
+ * doors may rise, and where its lamps hang. Most are in gray shapes so far, and made by the program out of the room's {@link
+ * Site}, the same to the last bit on every computer ({@link Maker}): so such a room takes no files, and nobody has to be sent
+ * one. The host and each player compare {@link Ground#sum}.
  *
- * <p>There are three makers of them: {@link Gatehouse}, {@link Indoors} and {@link Outdoors}.
+ * <p>There are three makers of them: {@link Gatehouse}, {@link Indoors} and {@link Outdoors}. The first rooms that look the way
+ * all are to look in the end come from the workshop instead: {@link Finished}.
  */
 public abstract class Layout {
 
@@ -41,6 +42,8 @@ public abstract class Layout {
     public final List<double[]> starts = new ArrayList<>();
     /** Straw men to shoot at: x, y, z and the way they face. */
     public final List<double[]> dummies = new ArrayList<>();
+    /** Where the dead come up from, if not from just anywhere: x, y, z and the way the grave lies. */
+    public final List<double[]> graves = new ArrayList<>();
     /** Where the chest with what was sent home stands (null: there is none in this room): x, y, z and the way it faces. */
     public double[] chest;
     private Ground ground;
@@ -75,6 +78,7 @@ public abstract class Layout {
             Layout l = switch (site.size()) {
                 case GATEHOUSE -> new Gatehouse(site);
                 case HOUSE, HALL -> new Indoors(site);
+                case TOMB, GRAVEYARD -> new Finished(site);
                 default -> new Outdoors(site);
             };
             synchronized (made) {
@@ -109,7 +113,12 @@ public abstract class Layout {
         add(wood, "wood", Kind.WOOD);
         add(rubble, "rubble", Kind.STONE);
         add(roof, "roof", Kind.STONE);
-        ground = new Ground(parts);
+        done(new Ground(parts));
+    }
+
+    /** ... and this is what it is to walk on. */
+    final void done(Ground g) {
+        ground = g;
     }
 
     private void add(Maker m, String name, Kind kind) {

@@ -4,8 +4,8 @@ LARSON'S ARCADE - HOW TO PLAY
 Larson's Arcade is a multiplayer lobby in a big retro arcade: walk around
 it with friends, chat, wave and dance, change your look at the mirror, and
 wager tokens at the cabinets. The cabinets' own games come in later
-versions (for now they all run the same quick one, Lucky Draw, and a first
-piece of the looter-shooter can be tried: see below). It is still
+versions (for now they all run the same quick one, Lucky Draw, and the
+looter-shooter can be played as far as it is made: see below). It is still
 in development, so anything that feels odd, confusing, slow or broken is
 exactly what Larson wants to hear.
 
@@ -16,7 +16,7 @@ together, everyone needs the same version: the lobby says so if not.
 WHAT YOU NEED
 -------------
 - Windows 10 or 11, macOS 11 (Big Sur) or newer, or Linux.
-- About 250 MB of free disk space.
+- About 350 MB of free disk space.
 - 4 GB of memory (RAM) or more.
 - A graphics chip from the last ten years or so (it needs OpenGL 3.3).
 - Java 21 or newer (free, see step 1).
@@ -296,11 +296,15 @@ THE ARCADE
 
 THE LOOTER-SHOOTER, SO FAR
 --------------------------
-Cabinet 3's own game is being made. Its plain gray room can be tried while
+Cabinet 3's own game is being made. As far as it goes it can be played while
 the host has it open: sit down at Arcade cabinet 3, or press Esc in the
 lobby and choose "The looter-shooter". (To try it by yourself: "Looter-
-shooter" on the front screen, then "Go in".) Up to 16 of you run about in
-it and shoot at gray monsters; nobody is ever out.
+shooter" on the front screen, then "Go in".) Up to 16 of you go through
+room after room, each a little harder than the last: beat the monsters, take
+the guns they leave, then stand at a door together. After every fifth room a
+shrine sends home what you want to keep. Whoever is down can be helped up;
+when everybody is down at once, the run is over. A tomb and a graveyard are
+finished, the other rooms are still plain gray.
   W A S D, mouse       move, look            (controller: the two sticks)
   Shift (hold)         sprint                (click the left stick)
   Space                jump, and climb what you jump at             (A)
@@ -308,8 +312,13 @@ it and shoot at gray monsters; nobody is ever out.
   C or Ctrl (hold)     crouch; in a sprint: slide                   (B)
   Left mouse           shoot                                        (RT)
   Right mouse (hold)   aim                                          (LT)
-  V                    shove them all away   (click the right stick)
-  1, 2                 the light gun, the heavy one with a scope    (Y)
+  R                    reload                                       (X)
+  V                    shove back what is in front of you
+                                             (click the right stick)
+  1, 2, 3              your guns                                    (Y)
+  E                    take a gun, open the chest or the shrine
+  E (hold)             help a friend up                       (X, hold)
+  Tab (hold)           everybody's score                         (View)
   O (hold)             look at yourself                    (D-pad down)
   Esc                  its menu, and the way back to the arcade  (Menu)
 If it is slow, choose Low or Medium at the foot of its page.

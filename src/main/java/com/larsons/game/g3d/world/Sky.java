@@ -173,7 +173,8 @@ final class Sky implements AutoCloseable {
                 if (uSky.w == 0.0) return uSkyColour.rgb;
                 float up = clamp(d.y, 0.0, 1.0);
                 vec3 c = vec3(0.0300, 0.0675, 0.1275) * pow(1.0 - up, 2.2) + vec3(0.004, 0.009, 0.022);
-                if (d.y < 0.0) return c * (0.35 * uSkyColour.w);
+                // (under the horizon it is soon dark: between two stones that do not quite meet, one looks into the earth)
+                if (d.y < 0.0) return c * (0.35 * uSkyColour.w * exp(40.0 * min(d.y + 0.02, 0.0)));
                 // (the clouds lie flat overhead, and bend down to a horizon ten times as far off as they are high)
                 float m = d.y > 0.2 ? d.y : 0.10 + 2.5 * d.y * d.y, f = 0.0, k = 1.0, s = 1.0;
                 vec2 p = vec2(-d.z, d.x) / m + vec2(0.0, uWeather.w);

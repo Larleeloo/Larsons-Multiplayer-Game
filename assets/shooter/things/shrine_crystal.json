@@ -1,0 +1,19 @@
+{
+ "name": "shrine_crystal",
+ "surfaces": {
+  "shrine gem": {
+   "glass": true,
+   "colour": [0.75, 1.0, 0.92],
+   "rough": 0.05,
+   "tint": 0.5
+  },
+  "shrine core": {
+   "spark": true,
+   "colour": [1, 1, 1],
+   "strength": 9.0,
+   "scale": 16.0,
+   "dark": 0.15,
+   "dyed": true
+  }
+ }
+}

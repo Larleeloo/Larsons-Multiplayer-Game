@@ -7,6 +7,7 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,7 @@ final class People implements AutoCloseable {
         }
     }
 
-    private final Shader depth, seen, cut, surface, moved;
+    private final Shader depth, seen, cut, surface, moved, spirit, shroud;
     /** Everybody's bones, this frame's and the last one's in turn. */
     private final int[] buffer = new int[2], texture = new int[2];
     private long frame;
@@ -63,6 +64,8 @@ final class People implements AutoCloseable {
         cut = WorldShaders.personSeen(true);
         surface = WorldShaders.person(q);
         moved = WorldShaders.personMoved();
+        spirit = WorldShaders.spirit(q);
+        shroud = WorldShaders.shroudSeen();
         for (int i = 0; i < 2; i++) {
             buffer[i] = glGenBuffers();
             glBindBuffer(GL_TEXTURE_BUFFER, buffer[i]);
@@ -164,15 +167,18 @@ final class People implements AutoCloseable {
             Shader s = pass == 0 ? seen : cut;
             boolean begun = false;
             for (Figure f : some) {
+                if (f.spirit != null) continue;
                 float most = off(f, eye) * shows;
                 for (Figure.Worn w : f.seen) {
                     Model.Material m = made(f, w);
-                    if (m != null && (m.blend || m.mask != (pass == 1)) || m == null && pass == 1) continue;
+                    boolean mask = m != null && m.mask;
+                    if (m != null && m.blend || (mask || f.gone > 0) != (pass == 1)) continue;
                     if (!begun) s.use();
                     begun = true;
                     if (pass == 1) {
-                        s.set("uSkin", 0, 0, 0, m.src.alphaCutoff);
-                        Glsl.bind(Glsl.COLOUR, GL_TEXTURE_2D, m.baseTexture == 0 ? white : m.baseTexture);
+                        s.set("uSkin", 0, 0, 0, mask ? m.src.alphaCutoff : 0);
+                        gone(s, f);
+                        Glsl.bind(Glsl.COLOUR, GL_TEXTURE_2D, m == null || m.baseTexture == 0 ? white : m.baseTexture);
                     }
                     who(s, f, w);
                     draw(w.part(), most);
@@ -186,7 +192,7 @@ final class People implements AutoCloseable {
         boolean begun = false;
         for (Figure f : some) {
             float far = off(f, eye), most = far * shows;
-            if (clear && far > SMALL) continue;
+            if (f.spirit != null || clear && far > SMALL) continue;
             for (Figure.Worn w : f.seen) {
                 Model.Material m = made(f, w);
                 if ((m != null && m.blend) != clear) continue;
@@ -196,10 +202,69 @@ final class People implements AutoCloseable {
                     bones();
                     begun = true;
                 }
-                made(m, w.tint());
+                made(surface, m, w.tint());
+                gone(surface, f);
                 who(surface, f, w);
                 draw(w.part(), most);
             }
+        }
+    }
+
+    /**
+     * Those the camera sees whom one sees through ({@link Figure.Spirit}), the farthest first. Of each: every layer of their shroud,
+     * faintly; what is in it, all but solid; and of the shroud the nearest layer once more, which hides a good part of all that.
+     */
+    void spirits(List<Figure> some, float[] eye, float shows) {
+        List<Figure> all = new ArrayList<>();
+        for (Figure f : some) if (f.spirit != null) all.add(f);
+        if (all.isEmpty()) return;
+        all.sort((f, g) -> Float.compare(off(g, eye), off(f, eye)));
+        bones();
+        glEnable(GL_BLEND);
+        for (Figure f : all) {
+            Figure.Spirit s = f.spirit;
+            float most = off(f, eye) * shows;
+            spirit.use();
+            spirit.set("uSpirit", s.r(), s.g(), s.b(), f.shines);
+            spirit.set("uHeart", s.x(), s.y(), s.z(), s.far());
+            // (none of the shadows and mirrors that are looked for in the picture of what is solid)
+            spirit.set("uSways", 1f);
+            spirit.set("uOff", 0f);
+            gone(spirit, f);
+            glDepthMask(false);
+            glBlendFunc(GL_ONE, GL_ONE);
+            layer(f, 0, most);
+            glDepthMask(true);
+            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            layer(f, 2, most);
+            glColorMask(false, false, false, false);
+            shroud.use();
+            gone(shroud, f);
+            for (Figure.Worn w : f.seen) {
+                if (w.part() != s.shroud()) continue;
+                Model.Material m = made(f, w);
+                Glsl.bind(Glsl.ROUGH, GL_TEXTURE_2D, m == null || m.roughnessTexture == 0 ? white : m.roughnessTexture);
+                who(shroud, f, w);
+                draw(w.part(), most);
+            }
+            glColorMask(true, true, true, true);
+            glDepthMask(false);
+            spirit.use();
+            layer(f, 1, most);
+        }
+        glDepthMask(true);
+        glDisable(GL_BLEND);
+    }
+
+    /** One of a spirit's three ({@code uAs} in {@link Glsl#SHROUD}). */
+    private void layer(Figure f, int as, float most) {
+        spirit.set("uAs", as, f.burns, 0, 0);
+        for (Figure.Worn w : f.seen) {
+            if ((w.part() == f.spirit.shroud()) != (as < 2)) continue;
+            made(spirit, made(f, w), w.tint());
+            spirit.set("uStrip", 0, 0, 0, 2);
+            who(spirit, f, w);
+            draw(w.part(), most);
         }
     }
 
@@ -219,6 +284,7 @@ final class People implements AutoCloseable {
                     begun = true;
                 }
                 moved.set("uFirst", f.before);
+                moved.set("uThrough", f.spirit == null ? 0 : 1);
                 who(moved, f, w);
                 draw(w.part(), most);
             }
@@ -237,6 +303,12 @@ final class People implements AutoCloseable {
         return m >= 0 && m < f.model.materials.size() ? f.model.materials.get(m) : null;
     }
 
+    /** How much of them has crumbled away. */
+    private static void gone(Shader s, Figure f) {
+        float[] c = f.ember;
+        s.set("uGone", f.gone, c == null ? 0 : c[0], c == null ? 0 : c[1], c == null ? 0 : c[2]);
+    }
+
     /** Whose bones, and which shapes of the part's are blended in. */
     private void who(Shader s, Figure f, Figure.Worn w) {
         boolean shaped = w.shapes() != null && w.shapes().length > 0 && w.part().morphTexture != 0;
@@ -248,27 +320,27 @@ final class People implements AutoCloseable {
     }
 
     /** What {@code m} is, coloured as picked ({@code tint}; null: as it was made). */
-    private void made(Model.Material m, float[] tint) {
+    private void made(Shader s, Model.Material m, float[] tint) {
         if (m == null) {
-            surface.set("uBase", 0.5f, 0.5f, 0.5f, 1);
-            surface.set("uDye", 0, 0, 0, 0);
-            surface.set("uTint", 1f, 1f, 1f);
-            surface.set("uSkin", 0.8f, 0, 0, 0);
-            surface.set("uGlow", 0, 0, 0, 0);
-            surface.set("uStrip", 0, 0, 0, 0);
+            s.set("uBase", 0.5f, 0.5f, 0.5f, 1);
+            s.set("uDye", 0, 0, 0, 0);
+            s.set("uTint", 1f, 1f, 1f);
+            s.set("uSkin", 0.8f, 0, 0, 0);
+            s.set("uGlow", 0, 0, 0, 0);
+            s.set("uStrip", 0, 0, 0, 0);
             Glsl.bind(Glsl.COLOUR, GL_TEXTURE_2D, white);
             Glsl.bind(Glsl.ROUGH, GL_TEXTURE_2D, even);
             return;
         }
         float[] base = m.src.baseColor, own = m.natural, c = tint != null ? tint : own != null ? own : ONE;
-        surface.set("uBase", base[0], base[1], base[2], base[3]);
-        if (own != null) surface.set("uDye", (c[0] - own[0]) * m.dye, (c[1] - own[1]) * m.dye, (c[2] - own[2]) * m.dye, 1);
-        else surface.set("uDye", 0, 0, 0, 0);
-        surface.set("uTint", c[0], c[1], c[2]);
-        surface.set("uSkin", m.src.roughness, m.src.metallic, m.normalTexture == 0 ? 0 : m.src.normalScale, m.mask ? m.src.alphaCutoff : m.blend ? 0.004f : 0);
+        s.set("uBase", base[0], base[1], base[2], base[3]);
+        if (own != null) s.set("uDye", (c[0] - own[0]) * m.dye, (c[1] - own[1]) * m.dye, (c[2] - own[2]) * m.dye, 1);
+        else s.set("uDye", 0, 0, 0, 0);
+        s.set("uTint", c[0], c[1], c[2]);
+        s.set("uSkin", m.src.roughness, m.src.metallic, m.normalTexture == 0 ? 0 : m.src.normalScale, m.mask ? m.src.alphaCutoff : m.blend ? 0.004f : 0);
         float k = m.src.emissiveStrength;
-        surface.set("uGlow", m.src.emissive[0] * k, m.src.emissive[1] * k, m.src.emissive[2] * k, m.emissiveTexture == 0 ? 0 : 1);
-        surface.set("uStrip", 0, 0, 0, m.blend ? 2 : 0);
+        s.set("uGlow", m.src.emissive[0] * k, m.src.emissive[1] * k, m.src.emissive[2] * k, m.emissiveTexture == 0 ? 0 : 1);
+        s.set("uStrip", 0, 0, 0, m.blend ? 2 : 0);
         Glsl.bind(Glsl.COLOUR, GL_TEXTURE_2D, m.baseTexture == 0 ? white : m.baseTexture);
         Glsl.bind(Glsl.BUMPS, GL_TEXTURE_2D, m.normalTexture == 0 ? flat : m.normalTexture);
         Glsl.bind(Glsl.ROUGH, GL_TEXTURE_2D, m.roughnessTexture == 0 ? even : m.roughnessTexture);
@@ -329,7 +401,7 @@ final class People implements AutoCloseable {
 
     @Override
     public void close() {
-        for (Shader s : new Shader[]{depth, seen, cut, surface, moved}) s.close();
+        for (Shader s : new Shader[]{depth, seen, cut, surface, moved, spirit, shroud}) s.close();
         for (Copies c : copies.values()) {
             if (c.vao == 0) continue;
             glDeleteVertexArrays(c.vao);

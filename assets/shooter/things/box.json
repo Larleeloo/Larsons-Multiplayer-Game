@@ -1,0 +1,35 @@
+{
+ "name": "box",
+ "hangs": [0.0, 0.247, -0.176],
+ "surfaces": {
+  "box wood": {
+   "texture": "walnut",
+   "vary": 0.16,
+   "wear": 0.55,
+   "grime": 0.6,
+   "scale": 1.5,
+   "rough": 0.92,
+   "tint": [1.1, 0.95, 0.82],
+   "metres": 0.8
+  },
+  "box iron": {
+   "texture": "iron",
+   "vary": 0.08,
+   "wear": 0.7,
+   "grime": 0.5,
+   "scale": 1.6,
+   "tint": [0.8, 0.8, 0.86],
+   "metres": 1.0
+  },
+  "box brass": {
+   "texture": "brass",
+   "vary": 0.05,
+   "wear": 0.8,
+   "grime": 0.7,
+   "scale": 2.5,
+   "bump": 0.7,
+   "tint": [0.95, 0.88, 0.76],
+   "metres": 0.5
+  }
+ }
+}

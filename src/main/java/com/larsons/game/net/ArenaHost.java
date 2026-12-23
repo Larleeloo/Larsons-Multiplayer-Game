@@ -4,6 +4,7 @@ import com.larsons.game.shooter.Arena;
 import com.larsons.game.shooter.Layout;
 import com.larsons.game.shooter.Motion;
 import com.larsons.game.shooter.Run;
+import com.larsons.game.shooter.Site;
 import com.larsons.game.shooter.Stash;
 
 import java.util.Map;
@@ -36,9 +37,9 @@ final class ArenaHost {
     private volatile boolean running = true;
     private volatile double tickMs, worstMs;
 
-    /** {@code gatehouse}: where the parties meet, built already. */
-    ArenaHost(Layout gatehouse) {
-        run = new Run(gatehouse, maker, System.nanoTime());
+    /** {@code gatehouse}: where the parties meet, built already. {@code only}: what every door leads to (null: as it comes). */
+    ArenaHost(Layout gatehouse, Site.Size only) {
+        run = new Run(gatehouse, maker, System.nanoTime(), only);
         thread = new Thread(this::run, "arena");
         thread.setDaemon(true);
         thread.setPriority(Thread.MAX_PRIORITY);

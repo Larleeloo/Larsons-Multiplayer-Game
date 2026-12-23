@@ -388,6 +388,7 @@ class RunTest {
         double[] at = a.room.starts.get(0);
         Body b = a.body(0);
         b.stand(at[0], at[1], at[2], at[3]);
+        p.keys[0].yaw = (float) at[3];
         int[] ammo = new int[3];
         for (int i = 0; i < 3; i++) {
             p.hero(i).coins = 0;

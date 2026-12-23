@@ -1,69 +1,116 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.g3d.Model;
 import com.larsons.game.g3d.world.Prop;
+import com.larsons.game.g3d.world.RoomFile;
 import com.larsons.game.g3d.world.Shaper;
+import com.larsons.game.g3d.world.Textures;
 import com.larsons.game.shooter.Door;
 import com.larsons.game.shooter.Gun;
 import com.larsons.game.shooter.Monster;
+import com.larsons.game.util.Json;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * What stands about in the looter-shooter's rooms and what is held in them, as gray stand-ins put together here: its guns, its
- * monsters, the doors that rise, the shrine, the chest. One set of them serves every room of a run ({@link ShooterLook} is a
- * room itself).
+ * What stands about in the looter-shooter's rooms and what is held in them: its guns, its monsters, the doors, the shrine, boxes of
+ * ammo, the chest. What the workshop has finished is read from its files ({@code assets/shooter}); gray shapes put together here
+ * stand in for the rest, and for a file that is missing. One set of them serves every room of a run ({@link ShooterLook} is a room
+ * itself).
  */
 final class ShooterProps {
 
     /**
      * A gun as it is held. In its own axes (x to the left, y up, z the way it shoots, from the middle of the right palm):
      * where the left palm goes, where its shots come out, how high the eye looks over it, and whether it is held out in both
-     * hands rather than against the shoulder. {@code feeds}: where the left hand puts what it is loaded with.
+     * hands rather than against the shoulder. {@code feeds}: where the left hand puts what it is loaded with; {@code port}:
+     * where it throws out what is spent. What moves on it (null: nothing does): {@code slides}, its bolt or its pump, which
+     * goes {@code back} so many metres; {@code hammer}, which turns about {@code hangs}; {@code magazine}, whose neck goes into
+     * it at {@code feeds}. {@code round}: what it shoots, or null. {@code shines}: where its light is.
      */
-    record Held(Prop prop, double[] left, double[] muzzle, double sight, boolean small, double[] feeds) {}
+    record Held(Gun.Kind kind, Prop prop, Prop slides, Prop hammer, Prop magazine, Prop round, boolean small, double[] left, double[] muzzle, double sight, double[] feeds, double[] port,
+                double[] hangs, double back, double[] shines) {}
 
     final Map<Gun.Kind, Held> guns = new EnumMap<>(Gun.Kind.class);
     final Map<Monster.Kind, Prop> monsters = new EnumMap<>(Monster.Kind.class);
     /** The doors, by what there is more of behind them ({@link Door#more}). */
     final Prop[] doors = new Prop[3];
-    final Prop shrine, crystal, chest, stone, box;
+    /** What a finished room's own doors are full of once they are open, and what hangs in that light to say what there is more of ({@link Door#more}). */
+    final Prop veil;
+    final Prop[] signs = new Prop[3];
+    /** The shrine, and what hangs in the air so high over it ({@link #middle}): a crystal, and the rings that turn round that. */
+    final Prop shrine, crystal, rings;
+    final double middle;
+    /** A box of ammo: the case, its lid, what stands in it, and where its lid hangs. */
+    final Prop box, boxLid, boxLoad;
+    final double[] boxHangs;
+    final Prop chest, stone;
+    /** The zombies and the ghosts out of the workshop; null: they are not there, and gray ones stand in for them. */
+    Risen.Kin risen;
+    Wraith.Kin wraith;
+    private Model.Data coming, drifting;
     private final List<Prop> all = new ArrayList<>();
 
     /** How high a door is, and how much of its frame stands to each side of its middle, metres. */
     static final double DOOR_HIGH = 3.62, DOOR_WIDE = 1.62;
     /** The colour of what there is more of behind a door, as light: guns, ammo, coins. */
-    static final double[][] MORE = {{0.72, 0.24, 1.0}, {0.12, 0.62, 1.0}, {1.0, 0.56, 0.08}};
+    static final double[][] MORE = {{0.72, 0.24, 1.0}, {0.12, 0.62, 1.0}, {1.0, 0.45, 0.09}};
+    /** The signs of these, as the workshop calls them. */
+    private static final String[] SIGNS = {"guns", "ammo", "coins"};
     /** The shrine's own light. */
     static final double[] BLESSED = {0.20, 1.0, 0.62};
 
-    /** All of them (any thread). */
-    ShooterProps() throws IOException {
-        guns.put(Gun.Kind.PISTOL, pistol());
-        guns.put(Gun.Kind.SHOTGUN, shotgun());
-        for (Held h : guns.values()) all.add(h.prop);
+    /** All of them (any thread). {@code folder}: where the workshop's things are; {@code textures}: what they are made of. */
+    ShooterProps(Path folder, Textures textures) throws IOException {
+        Path things = folder.resolve("things");
+        coming = made(folder, "risen");
+        drifting = made(folder, "wraith");
+        for (Held h : List.of(gun(folder, textures, Gun.Kind.PISTOL, "bolt", "glass", "case", true), gun(folder, textures, Gun.Kind.SHOTGUN, "pump", null, "shell", false))) guns.put(h.kind, h);
+        for (Held h : guns.values()) for (Prop p : new Prop[]{h.prop, h.slides, h.hammer, h.magazine, h.round}) if (p != null) all.add(p);
         monsters.put(Monster.Kind.ZOMBIE, zombie());
         monsters.put(Monster.Kind.GHOST, ghost());
         monsters.put(Monster.Kind.DUMMY, strawMan());
         all.addAll(monsters.values());
         for (int i = 0; i < doors.length; i++) all.add(doors[i] = door(i));
-        all.add(shrine = shrine());
-        all.add(crystal = crystal());
+        for (int i = 0; i < signs.length; i++) all.add(signs[i] = Prop.load(things, "sign_" + SIGNS[i], textures));
+        all.add(veil = veil());
+        all.add(shrine = Prop.load(things, "shrine", textures));
+        all.add(crystal = Prop.load(things, "shrine_crystal", textures));
+        all.add(rings = Prop.load(things, "shrine_rings", textures));
+        middle = Json.num(shrine.says, "middle", 1.3);
         all.add(chest = chest());
         all.add(stone = stone());
-        all.add(box = box());
+        all.add(box = Prop.load(things, "box", textures));
+        all.add(boxLid = Prop.load(things, "box_lid", textures));
+        all.add(boxLoad = Prop.load(things, "box_load", textures));
+        boxHangs = place(box.says, "hangs");
     }
 
     /** Put them on the card (the window's thread). */
     void upload() {
         for (Prop p : all) p.upload();
+        if (coming != null) risen = new Risen.Kin(Model.upload(coming));
+        if (drifting != null) wraith = new Wraith.Kin(Model.upload(drifting));
+        coming = drifting = null;
+    }
+
+    private static Model.Data made(Path folder, String monster) throws IOException {
+        Path file = folder.resolve("monsters").resolve(monster + ".glb");
+        return Files.isRegularFile(file) ? Model.read(file) : null;
     }
 
     void close() {
         for (Prop p : all) p.close();
+        if (risen != null) risen.model.close();
+        if (wraith != null) wraith.model.close();
+        risen = null;
+        wraith = null;
     }
 
     /** A map of these: a name and what belongs to it, one after the other. */
@@ -71,7 +118,24 @@ final class ShooterProps {
         return ShooterLook.map(all);
     }
 
-    // ---- the guns: dark steel, and what says what they do in their own colour
+    // ---- the guns
+
+    /** A gun out of the workshop (3D-Modeling, {@code looter_shooter/guns.py}), in as many things as it has parts that move; where it is not there, a gray one. */
+    private static Held gun(Path folder, Textures textures, Gun.Kind kind, String slides, String magazine, String round, boolean small) throws IOException {
+        Path in = folder.resolve("things");
+        String name = kind.label;
+        if (!Files.isRegularFile(in.resolve(name + ".shapes"))) return small ? pistol() : shotgun();
+        Prop body = Prop.load(in, name, textures);
+        Map<String, Object> at = Json.asObject(body.says.get("held"));
+        return new Held(kind, body, Prop.load(in, name + "_" + slides, textures), Prop.load(in, name + "_hammer", textures), magazine == null ? null : Prop.load(in, name + "_" + magazine, textures),
+                Prop.load(in, round, textures), small, place(at, "left"), place(at, "muzzle"), place(at, "sight")[1], place(at, "feeds"), place(at, "port"), place(at, "hangs"), Json.num(at, "back", 0), place(at, "shines"));
+    }
+
+    private static double[] place(Map<String, Object> at, String what) {
+        return Json.asArray(at.get(what)).stream().mapToDouble(v -> ((Number) v).doubleValue()).toArray();
+    }
+
+    // dark steel, and what says what they do in their own colour
 
     private static Map<String, Object> steel() {
         return map("surfaces", map(
@@ -99,7 +163,8 @@ final class ShooterProps {
         // its sights
         s.of("body").box(0.0075, 0.0765, -0.036, 0.0050, 0.0080, 0.0070, 0.0010).box(-0.0075, 0.0765, -0.036, 0.0050, 0.0080, 0.0070, 0.0010).box(0, 0.0755, 0.151, 0.0035, 0.0070, 0.0070, 0.0010);
         s.of("dot").ball(0, 0.0780, 0.1470, 0.0013, 0.0013, 0.0013).ball(0.0075, 0.0780, -0.0398, 0.0011, 0.0011, 0.0011).ball(-0.0075, 0.0780, -0.0398, 0.0011, 0.0011, 0.0011);
-        return new Held(s.prop(), new double[]{0.020, -0.028, 0.012}, new double[]{0, 0.060, 0.170}, 0.0805, true, new double[]{0.0, -0.105, -0.030});
+        return new Held(Gun.Kind.PISTOL, s.prop(), null, null, null, null, true, new double[]{0.020, -0.028, 0.012}, new double[]{0, 0.060, 0.170}, 0.0805, new double[]{0.0, -0.105, -0.030},
+                new double[]{-0.014, 0.060, 0.060}, new double[3], 0, new double[]{0, 0.060, 0.060});
     }
 
     private static Held shotgun() throws IOException {
@@ -122,7 +187,8 @@ final class ShooterProps {
         for (int i = 0; i < 6; i++) s.of("inlay").box(0, 0.0840, 0.235 + i * 0.066, 0.0060, 0.0014, 0.0480, 0.0004);
         s.of("body").box(0, 0.0870, 0.672, 0.0050, 0.0090, 0.0080, 0.0012);
         s.of("dot").ball(0, 0.0935, 0.6700, 0.0026, 0.0026, 0.0026);
-        return new Held(s.prop(), new double[]{0, 0.006, 0.415}, new double[]{0, 0.064, 0.710}, 0.0975, false, new double[]{0.0, -0.005, 0.140});
+        return new Held(Gun.Kind.SHOTGUN, s.prop(), null, null, null, null, false, new double[]{0, 0.006, 0.415}, new double[]{0, 0.064, 0.710}, 0.0975, new double[]{0.0, -0.005, 0.140},
+                new double[]{-0.024, 0.050, 0.100}, new double[3], 0, new double[]{0, 0.050, 0.100});
     }
 
     // ---- the monsters
@@ -207,42 +273,49 @@ final class ShooterProps {
         s.of("steps").box(0, 0.02, 0.45, 2 * w - 0.40, 0.06, 0.80, 0.015);
         s.of("veil").box(0, 1.40, 0.04, 2 * w - 0.94, 2.80, 0.02, 0);
         // what there is more of: a sign of light over it
-        s.of("light");
+        says(s.of("light"), more, 3.02, 0.455);
+        return s.prop();
+    }
+
+    /** What there is more of, as a sign about (0, {@code y}, {@code z}): a gun, cartridges, coins. */
+    private static void says(Shaper s, int more, double y, double z) {
         switch (more) {
-            case Door.GUNS -> s.box(0.02, 3.055, 0.455, 0.40, 0.085, 0.020, 0.008).from(0.155, 2.955, 0.455, 0, 0, -16).box(0, 0, 0, 0.080, 0.170, 0.020, 0.008).plain();
+            case Door.GUNS -> s.box(0.02, y + 0.035, z, 0.40, 0.085, 0.020, 0.008).from(0.155, y - 0.065, z, 0, 0, -16).box(0, 0, 0, 0.080, 0.170, 0.020, 0.008).plain();
             case Door.AMMO -> {
-                for (int i = -1; i <= 1; i++) s.box(i * 0.145, 2.985, 0.455, 0.085, 0.190, 0.020, 0.006).ball(i * 0.145, 3.085, 0.455, 0.042, 0.080, 0.010);
+                for (int i = -1; i <= 1; i++) s.box(i * 0.145, y - 0.035, z, 0.085, 0.190, 0.020, 0.006).ball(i * 0.145, y + 0.065, z, 0.042, 0.080, 0.010);
             }
             default -> {
-                for (int i = -1; i <= 1; i++) s.post(i * 0.165, 3.02 + (i == 0 ? 0.045 : -0.025), 0.448, i * 0.165, 3.02 + (i == 0 ? 0.045 : -0.025), 0.466, 0.085, 0.085, 0);
+                for (int i = -1; i <= 1; i++) s.post(i * 0.165, y + (i == 0 ? 0.045 : -0.025), z - 0.007, i * 0.165, y + (i == 0 ? 0.045 : -0.025), z + 0.011, 0.085, 0.085, 0);
             }
         }
-        return s.prop();
     }
 
-    /** What the shrine is made of. */
-    private static Map<String, Object> blessed() {
-        return map("surfaces", map("stone", hewn(), "light", map("colour", List.of(0.0, 0.0, 0.0), "rough", 1.0, "glow", List.of(BLESSED[0], BLESSED[1], BLESSED[2], 5.0))));
-    }
+    /** The arch of a finished room's door ({@code doorway} in 3D-Modeling's {@code looter_shooter/graves.py}): so wide, upright so high, and then two bows that meet. */
+    private static final double ARCH_WIDE = 2.40, ARCH_SPRING = 2.10, ARCH_RISE = 2.28;
 
-    /** Two low steps with four small lights round them: one can walk over it. */
-    private static Prop shrine() throws IOException {
-        Shaper s = new Shaper("shrine", blessed());
-        s.of("stone").post(0, -0.30, 0, 0, 0.08, 0, 1.05, 1.05, 0).post(0, 0.08, 0, 0, 0.15, 0, 0.72, 0.72, 0);
-        s.of("light").post(0, 0.150, 0, 0, 0.154, 0, 0.52, 0.52, 0).of("stone").post(0, 0.150, 0, 0, 0.160, 0, 0.46, 0.46, 0);
-        for (int i = 0; i < 4; i++) {
-            double a = Math.PI / 4 + i * Math.PI / 2, x = Math.sin(a) * 0.88, z = Math.cos(a) * 0.88;
-            s.of("stone").post(x, 0, z, x, 0.42, z, 0.075, 0.055, 0).of("light").ball(x, 0.47, z, 0.045, 0.065, 0.045);
+    /** The light such a door is full of: a sheet in its arch, through which one looks down a passage that only the graphics card knows of. */
+    private static Prop veil() throws IOException {
+        double half = ARCH_WIDE / 2, bow = (half * half + ARCH_RISE * ARCH_RISE) / ARCH_WIDE;
+        int across = 12, up = 24;
+        float[] at = new float[(across + 1) * (up + 1) * 3], way = new float[at.length], marks = new float[at.length / 3 * 4];
+        int[] of = new int[across * up * 6];
+        for (int j = 0, v = 0; j <= up; j++) {
+            double y = (ARCH_SPRING + ARCH_RISE) * j / up, over = y - ARCH_SPRING, wide = over <= 0 ? half : Math.max(0, half - bow + Math.sqrt(Math.max(0, bow * bow - over * over)));
+            for (int i = 0; i <= across; i++, v++) {
+                double x = (i * 2.0 / across - 1) * wide;
+                at[v * 3] = (float) x;
+                at[v * 3 + 1] = (float) y;
+                way[v * 3 + 2] = 1;
+            }
         }
-        return s.prop();
-    }
-
-    /** ... and what turns in the air over it. */
-    private static Prop crystal() throws IOException {
-        Shaper s = new Shaper("crystal", blessed());
-        s.of("light").post(0, -0.26, 0, 0, 0.0, 0, 0.004, 0.135, 0).post(0, 0.0, 0, 0, 0.40, 0, 0.135, 0.004, 0);
-        s.of("stone").post(0, -0.018, 0, 0, 0.018, 0, 0.150, 0.150, 0);
-        return s.prop();
+        for (int j = 0, t = 0; j < up; j++) {
+            for (int i = 0; i < across; i++) {
+                int v = j * (across + 1) + i;
+                for (int k : new int[]{v, v + 1, v + across + 2, v, v + across + 2, v + across + 1}) of[t++] = k;
+            }
+        }
+        RoomFile f = RoomFile.made("veil", map("casts", false, "surfaces", map("veil", map("colour", List.of(1.0, 1.0, 1.0), "veil", true, "strength", 0.20, "casts", false))));
+        return Prop.made(f.shape("veil", "veil", at, way, marks, of));
     }
 
     private static Prop chest() throws IOException {
@@ -254,26 +327,6 @@ final class ShooterProps {
         s.of("light").box(0, 0.592, 0.004, 1.250, 0.022, 0.730, 0.004);
         for (int i = -1; i <= 1; i++) s.of("iron").box(i * 0.44, 0.30, 0, 0.075, 0.575, 0.745, 0.010).post(i * 0.44 - 0.037, 0.615, 0, i * 0.44 + 0.037, 0.615, 0, 0.362, 0.362, 0);
         s.of("iron").box(0, 0.585, 0.375, 0.150, 0.185, 0.030, 0.012).of("light").box(0, 0.565, 0.392, 0.022, 0.050, 0.004, 0.001);
-        return s.prop();
-    }
-
-    /** A box of ammo: iron and brass, a row of cartridges standing in it, with the light of the door behind which there is more of it. */
-    private static Prop box() throws IOException {
-        double[] c = MORE[Door.AMMO];
-        Shaper s = new Shaper("box", map("surfaces", map(
-                "iron", map("colour", List.of(0.105, 0.115, 0.135), "rough", 0.42, "metal", 0.8, "hit", "metal"),
-                "brass", map("colour", List.of(0.62, 0.42, 0.16), "rough", 0.30, "metal", 1.0, "hit", "metal"),
-                "light", map("colour", List.of(0.0, 0.0, 0.0), "rough", 1.0, "glow", List.of(c[0], c[1], c[2], 6.0)))));
-        s.of("iron").box(0, 0.135, 0, 0.60, 0.25, 0.34, 0.018).box(0, 0.020, 0, 0.64, 0.04, 0.38, 0.010);
-        for (int i = -1; i <= 1; i += 2) s.of("brass").box(i * 0.215, 0.140, 0, 0.050, 0.262, 0.354, 0.008);
-        // (its seam, all round)
-        s.of("light").box(0, 0.206, 0, 0.606, 0.016, 0.346, 0.003);
-        for (int i = -2; i <= 2; i++) {
-            for (int k = -1; k <= 1; k += 2) {
-                double x = i * 0.098, z = k * 0.070;
-                s.of("brass").post(x, 0.22, z, x, 0.345, z, 0.034, 0.034, 0).of("light").post(x, 0.345, z, x, 0.356, z, 0.031, 0.031, 0).of("iron").post(x, 0.356, z, x, 0.415, z, 0.032, 0.010, 0);
-            }
-        }
         return s.prop();
     }
 

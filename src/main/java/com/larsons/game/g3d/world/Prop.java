@@ -4,6 +4,7 @@ import com.larsons.game.util.Json;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Map;
 
 /**
  * Something that can stand anywhere, any number of times - a gun, an urn, a monster: its shapes on the card and what
@@ -19,6 +20,8 @@ public final class Prop implements AutoCloseable {
 
     /** Whether it throws shadows: a ghost does not. */
     final boolean casts;
+    /** What its file says of it beside its shapes. */
+    public final Map<String, Object> says;
 
     /** Read {@code <folder>/<name>.shapes} and {@code .json} (any thread). */
     public static Prop load(Path folder, String name, Textures textures) throws IOException {
@@ -34,6 +37,7 @@ public final class Prop implements AutoCloseable {
 
     private Prop(RoomFile f, Textures textures) throws IOException {
         name = f.name;
+        says = f.json;
         // how open its corners lie, in its own folds: what is round it where it stands is the picture's business (Contact)
         int nv = 0, nt = 0;
         for (RoomFile.Shape s : f.shapes) {
@@ -58,6 +62,11 @@ public final class Prop implements AutoCloseable {
             r = Math.max(r, x * x + y * y + z * z);
         }
         reach = (float) Math.sqrt(r);
+    }
+
+    /** How far its farthest corner is from its own middle, metres. */
+    public float reach() {
+        return reach;
     }
 
     /** Put its shapes on the card (the window's thread); its textures go with {@link Textures#upload}. */

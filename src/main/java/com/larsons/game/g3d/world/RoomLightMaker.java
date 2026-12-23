@@ -10,6 +10,8 @@ import java.util.stream.IntStream;
 final class RoomLightMaker {
 
     private static final float FAR = 80;
+    /** Less light than this from a lamp is hardly any ({@link #direct}). */
+    private static final float SELDOM = 0.03f;
 
     private final RoomFile room;
     private final Sky sky;
@@ -107,7 +109,7 @@ final class RoomLightMaker {
                 what[k] = -1;
                 if (!rays.hit(ox, oy, oz, d[0], d[1], d[2], FAR, h)) {
                     sky.at(d[0], d[1], d[2], light);
-                    for (int c = 0; c < 3; c++) met[k * 3 + c] = light[c];
+                    for (int c = 0; c < 3; c++) met[k * 3 + c] = light[c] * room.sky.lights();
                     continue;
                 }
                 if (h.back) inside++;
@@ -122,7 +124,7 @@ final class RoomLightMaker {
                 at[k * 6 + 5] = nz;
                 shade[k] = corner(h, 1);
                 if (mud != null) mud[k] = (byte) Math.round(share(h) * 255);
-                direct(x, y, z, nx, ny, nz, s, light);
+                direct(x, y, z, nx, ny, nz, (i * 0.6180339887498949 + p * 0.7548776662466927) % 1, s, light);
                 back(h, y, colour(h, c0), light);
                 for (int c = 0; c < 3; c++) met[k * 3 + c] = light[c];
             }
@@ -249,8 +251,11 @@ final class RoomLightMaker {
         return out;
     }
 
-    /** What lamps and moon shine onto a place, over pi. */
-    private void direct(float x, float y, float z, float nx, float ny, float nz, Bvh.Hit h, float[] out) {
+    /**
+     * What lamps and moon shine onto a place, over pi. A lamp that hardly lights it is only looked after now and then ({@code luck},
+     * 0 to 1, says when) and counts for so much more when it is: over the many places a grid point sees it comes to the same.
+     */
+    private void direct(float x, float y, float z, float nx, float ny, float nz, double luck, Bvh.Hit h, float[] out) {
         out[0] = out[1] = out[2] = 0;
         for (Lamp l : lamps) {
             float dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz;
@@ -261,8 +266,13 @@ final class RoomLightMaker {
             float cos = nx * dx + ny * dy + nz * dz;
             if (cos <= 0) continue;
             cos *= l.toward(dx, dy, dz);
-            float v = (float) (l.watts * Lamp.WATTS * cos / Math.max(d2, 0.01f) / Math.PI);
-            if (v < 1e-5f || rays.blocked(x, y, z, dx, dy, dz, d - (l.cone == Lamp.LANTERN ? l.near() : 0.02f), h)) continue;
+            float v = (float) (l.watts * room.bounce * Lamp.WATTS * cos / Math.max(d2, 0.01f) / Math.PI);
+            if (v < SELDOM) {
+                luck = (luck + 0.6180339887498949) % 1;
+                if (luck * SELDOM >= v) continue;
+                v = SELDOM;
+            }
+            if (rays.blocked(x, y, z, dx, dy, dz, d - (l.cone == Lamp.LANTERN ? l.near() : 0.02f), h)) continue;
             out[0] += l.r * v;
             out[1] += l.g * v;
             out[2] += l.b * v;
