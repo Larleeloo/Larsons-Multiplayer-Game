@@ -9,19 +9,21 @@ import java.util.concurrent.CompletableFuture;
  * How somebody plays whom the program runs ({@code mp/Bot}), so that the looter-shooter can be tried without fifteen
  * friends, and so that a computer can play hundreds of runs to find out how hard it is. They shoot at what they see, not
  * all too well, step aside of what is thrown at them, keep out of reach, shove what comes too near, help up whoever is
- * down, take the better gun, and go where the player goes whom they follow. They press the keys anyone has, and know no
- * more of the others than their own copy of the room shows.
+ * down, take the better gun, fetch ammo where it lies about, and go where the player goes whom they follow. They press the
+ * keys anyone has, and know no more of the others than their own copy of the room shows.
  */
 public final class Wits {
 
-    /** What they are after: nothing, a friend who is down, a gun, a door, whom they follow, a monster they do not see. */
-    private static final int NOTHING = 0, FRIEND = 1, GUN = 2, DOOR = 3, FOLLOW = 4, HUNT = 5;
+    /** What they are after: nothing, a friend who is down, a gun, a door, whom they follow, a monster they do not see, a box of ammo. */
+    private static final int NOTHING = 0, FRIEND = 1, GUN = 2, DOOR = 3, FOLLOW = 4, HUNT = 5, AMMO = 6;
     /** From how far they take on a monster, metres. */
     private static final double SEES = 45;
     /** What is so much higher or lower is on another floor, metres. */
     private static final double FLOOR = 1.8;
     /** So long at most they pick from what lies about once a room is cleared, seconds; then they go to a door. */
     private static final double LOOKS_ROUND = 25;
+    /** With less ammo than this they fetch some even in a fight; with less than that when there is nobody to fight. */
+    private static final int SHORT = 60, ENOUGH = 280;
 
     private final Random random;
     /** How far off they aim at worst, radians; how quick they are to turn; how often they go for the head; how much of what is thrown they see come. */
@@ -111,7 +113,7 @@ public final class Wits {
         if (goal != NOTHING) {
             double dx = goalX - b.x, dz = goalZ - b.z;
             // (what is to be taken or helped up has to be within a hand's reach, and before their eyes)
-            boolean reach = goal == GUN || goal == FRIEND;
+            boolean reach = goal == GUN || goal == FRIEND || goal == AMMO;
             if (dx * dx + dz * dz > near * near || Math.abs(goalY - b.y) > (reach ? 1.2 : FLOOR)) {
                 walk(p, b, dt);
                 mx = wayX2;
@@ -121,8 +123,8 @@ public final class Wits {
         if (foe >= 0) {
             fight(p, b, dt);
             step(p, b, dt);
-            // (to a friend one goes through whatever is there)
-            double k = goal == FRIEND ? 0.8 : goal == NOTHING ? 0 : 0.2;
+            // (to a friend one goes through whatever is there, and to ammo when there is none left)
+            double k = goal == FRIEND ? 0.8 : goal == AMMO ? 0.7 : goal == NOTHING ? 0 : 0.2;
             mx = mx * k + wayFX * (1 - k);
             mz = mz * k + wayFZ * (1 - k);
         } else {
@@ -208,12 +210,13 @@ public final class Wits {
         }
         if (goal != NOTHING) return;
         boolean over = phase == Arena.CLEAR;
+        if (b.ammo < SHORT && (!over || since < LOOKS_ROUND) && box(p, b, 1e9, true)) return;
         // (the others are not kept waiting for ever for a gun that cannot be had)
         double far = over ? since < LOOKS_ROUND ? 30 : 0 : foe < 0 ? 12 : 0;
         int meant = p.meant();
         for (int i = 0; i < Arena.THINGS; i++) {
             Loot l = p.loot(i);
-            if (l == null || since < 0.5 || !better(b, l.gun())) continue;
+            if (l == null || l.box() || since < 0.5 || !better(b, l.gun())) continue;
             double d = Math.hypot(l.x() - b.x, l.z() - b.z);
             if (d >= far || nearer(p, -1, l.x(), l.z(), d)) continue;
             far = d;
@@ -222,6 +225,8 @@ public final class Wits {
             to(GUN, l.x(), l.y(), l.z(), meant == 0 || meant == Arena.LOOT + i ? 0.9 : 0.15);
         }
         if (goal != NOTHING) return;
+        // (once it is over they take along what they can carry)
+        if (foe < 0 && b.ammo < (over ? Hands.POUCH * 0.9 : ENOUGH) && box(p, b, over ? since < LOOKS_ROUND ? 60 : 0 : 35, false)) return;
         boolean led = leader >= 0 && leader != p.number && p.player(leader, spot);
         double away = led ? Math.hypot(spot.x - b.x, spot.z - b.z) : 0;
         boolean floors = led && Math.abs(spot.y - b.y) > FLOOR;
@@ -251,6 +256,21 @@ public final class Wits {
                 to(HUNT, spot.x, spot.y, spot.z, 1.5);
             }
         }
+    }
+
+    /** Go for the nearest box of ammo that is less than {@code far} away, unless somebody else is nearer to it - but not if they {@code lack} it. */
+    private boolean box(Play p, Body b, double far, boolean lack) {
+        boolean any = false;
+        for (int i = 0; i < Arena.THINGS; i++) {
+            Loot l = p.loot(i);
+            if (l == null || !l.box()) continue;
+            double d = Math.hypot(l.x() - b.x, l.z() - b.z) + 3 * Math.abs(l.y() - b.y);
+            if (d >= far || !lack && nearer(p, -1, l.x(), l.z(), d)) continue;
+            far = d;
+            any = true;
+            to(AMMO, l.x(), l.y(), l.z(), 0.4);
+        }
+        return any;
     }
 
     private void to(int what, double x, double y, double z, double near) {

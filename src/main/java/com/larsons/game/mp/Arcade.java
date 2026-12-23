@@ -541,6 +541,7 @@ public final class Arcade implements AutoCloseable, Host {
             Vault vault = Vault.open(SaveFolder.hostFolder());
             server = Server.start(config, stage.world(), vault);
             server.jukeboxFolder(SoundPack.root());
+            server.arenaChallenge(lobby.challenge);
             lobby.hostPort = config.port();
             lobby.save();
             if (!quietly) Sounds.play(SoundKeys.ui("round_start"));

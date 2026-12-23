@@ -491,7 +491,7 @@ public final class Server implements AutoCloseable {
     /** The looter-shooter while its switch is on (null: off); whether its room is being made. The UDP thread reads it too. */
     private volatile ArenaHost arena;
     private boolean arenaMaking;
-    private volatile boolean arenaWanted;
+    private volatile boolean arenaWanted, arenaChallenge;
     /** The accounts signed in as the arcade's own bots (with their PIN, {@link Vault#botPin}): no high scores for them. */
     private final java.util.Set<String> botAccounts = new java.util.HashSet<>();
     private final Jukebox jukebox = new Jukebox();
@@ -777,7 +777,7 @@ public final class Server implements AutoCloseable {
         if (vaultDirty && tick % 30 == 0) saveVault(false);
         if (arenaWanted != (arena != null)) arenaSwitch();
         ArenaHost a = arena;
-        if (a != null && tick % 30 == 0 && (a.room() != arenaRoom || a.playing() != arenaPlaying)) broadcast(arenaState().encode(), null);
+        if (a != null && tick % 30 == 0 && (a.room() != arenaRoom || a.playing() != arenaPlaying || arenaChallenge != arenaSaid)) broadcast(arenaState().encode(), null);
     }
 
     // ------------------------------------------------------------------ the looter-shooter
@@ -807,6 +807,7 @@ public final class Server implements AutoCloseable {
                 // (whoever is at its old game there gets up from it first)
                 for (Player p : players.values()) if (ARENA_CABINET.equals(p.cabinet)) getUp(p);
                 arena = new ArenaHost(gatehouse);
+                arena.challenge(arenaChallenge);
                 broadcast(arenaState().encode(), null);
                 log("The looter-shooter is open at " + cabinetLabel() + ".");
             }));
@@ -822,12 +823,14 @@ public final class Server implements AutoCloseable {
         ArenaHost a = arena;
         arenaRoom = a == null ? 0 : a.room();
         arenaPlaying = a == null ? 0 : a.playing();
-        return a == null ? new Protocol.ArenaState(false, ARENA_CABINET, 0, 0, new int[0])
-                : new Protocol.ArenaState(true, ARENA_CABINET, arenaRoom, arenaPlaying, a.in());
+        arenaSaid = arenaChallenge;
+        return a == null ? new Protocol.ArenaState(false, arenaSaid, ARENA_CABINET, 0, 0, new int[0])
+                : new Protocol.ArenaState(true, arenaSaid, ARENA_CABINET, arenaRoom, arenaPlaying, a.in());
     }
 
-    /** What the lobby was told last: which room the party is in, and how many are in it. */
+    /** What the lobby was told last: which room the party is in, how many are in it, and whether the next run is a challenge. */
     private int arenaRoom, arenaPlaying;
+    private boolean arenaSaid;
 
     /** {@code p} goes into the looter-shooter's gatehouse. */
     private void enterArena(Player p) {
@@ -881,6 +884,17 @@ public final class Server implements AutoCloseable {
     /** Turn the looter-shooter's switch on or off: while it is on, {@link #ARENA_CABINET} opens its room. */
     public void arena(boolean open) {
         arenaWanted = open;
+    }
+
+    /** Whether the looter-shooter's runs that set out from now on are challenges: ammo has to be found, and points count for more. */
+    public void arenaChallenge(boolean on) {
+        arenaChallenge = on;
+        ArenaHost a = arena;
+        if (a != null) a.challenge(on);
+    }
+
+    public boolean arenaChallenge() {
+        return arenaChallenge;
     }
 
     /** Whether the looter-shooter's room is open. */

@@ -28,7 +28,7 @@ class WaysTest {
         Scene(Site site, long seed) {
             room = Layout.of(site);
             paths = Paths.of(room);
-            arena = new Arena(1, 1, room, -1, seed);
+            arena = new Arena(1, 1, room, -1, false, seed);
             arena.join(new Hero(0, "Ann", new Stash(), Pretend.guest(w -> {})));
             arena.seat(0).state = Arena.UP;
         }

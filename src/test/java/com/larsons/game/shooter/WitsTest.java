@@ -89,6 +89,30 @@ class WitsTest {
     }
 
     @Test
+    void theyFetchAmmoWhenTheyHaveNextToNone() {
+        int all = 4;
+        Pretend p = new Pretend(Site.GATEHOUSE, 0, all, 0.03, 0.004, 0.01, i -> {
+            Wits w = new Wits(i + 90);
+            return (play, t) -> {
+                Keys k = w.think(play, 1 / 60.0);
+                w.taken();
+                return k;
+            };
+        });
+        p.run(1);
+        // (up the stairs, on the gallery, and at the yard's far end)
+        double[][] at = {{0, 2.7, 17}, {21, 3.3, 24}, {64, 0.02, 5}};
+        for (double[] o : at) p.arena.put(Loot.box(o[0], o[1], o[2], 25));
+        for (int i = 0; i < all; i++) {
+            p.arena.body(i).ammo = 5;
+            p.arena.body(i).creep = Hands.NEVER;
+        }
+        p.run(25);
+        assertEquals(0, p.arena.boxes(), "they left some");
+        for (int i = 0; i < all; i++) assertEquals(80, p.arena.body(i).ammo);
+    }
+
+    @Test
     void theyGoWhereSomebodyLeadsThemUpAndDown() {
         int all = 6;
         Pretend p = new Pretend(Site.GATEHOUSE, 0, all, 0.03, 0.004, 0.01, i -> {

@@ -100,6 +100,11 @@ final class ArenaHost {
         return run.playing();
     }
 
+    /** Whether the runs that set out from now on are challenges ({@link Run#challenge(boolean)}). */
+    void challenge(boolean on) {
+        run.challenge(on);
+    }
+
     /** It ends, and everybody in it goes home as if they had left: what comes home with them has been told by the time this returns. */
     void close() {
         running = false;

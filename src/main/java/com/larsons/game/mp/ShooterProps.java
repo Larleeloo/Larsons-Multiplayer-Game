@@ -30,7 +30,7 @@ final class ShooterProps {
     final Map<Monster.Kind, Prop> monsters = new EnumMap<>(Monster.Kind.class);
     /** The doors, by what there is more of behind them ({@link Door#more}). */
     final Prop[] doors = new Prop[3];
-    final Prop shrine, crystal, chest, stone;
+    final Prop shrine, crystal, chest, stone, box;
     private final List<Prop> all = new ArrayList<>();
 
     /** How high a door is, and how much of its frame stands to each side of its middle, metres. */
@@ -54,6 +54,7 @@ final class ShooterProps {
         all.add(crystal = crystal());
         all.add(chest = chest());
         all.add(stone = stone());
+        all.add(box = box());
     }
 
     /** Put them on the card (the window's thread). */
@@ -253,6 +254,26 @@ final class ShooterProps {
         s.of("light").box(0, 0.592, 0.004, 1.250, 0.022, 0.730, 0.004);
         for (int i = -1; i <= 1; i++) s.of("iron").box(i * 0.44, 0.30, 0, 0.075, 0.575, 0.745, 0.010).post(i * 0.44 - 0.037, 0.615, 0, i * 0.44 + 0.037, 0.615, 0, 0.362, 0.362, 0);
         s.of("iron").box(0, 0.585, 0.375, 0.150, 0.185, 0.030, 0.012).of("light").box(0, 0.565, 0.392, 0.022, 0.050, 0.004, 0.001);
+        return s.prop();
+    }
+
+    /** A box of ammo: iron and brass, a row of cartridges standing in it, with the light of the door behind which there is more of it. */
+    private static Prop box() throws IOException {
+        double[] c = MORE[Door.AMMO];
+        Shaper s = new Shaper("box", map("surfaces", map(
+                "iron", map("colour", List.of(0.105, 0.115, 0.135), "rough", 0.42, "metal", 0.8, "hit", "metal"),
+                "brass", map("colour", List.of(0.62, 0.42, 0.16), "rough", 0.30, "metal", 1.0, "hit", "metal"),
+                "light", map("colour", List.of(0.0, 0.0, 0.0), "rough", 1.0, "glow", List.of(c[0], c[1], c[2], 6.0)))));
+        s.of("iron").box(0, 0.135, 0, 0.60, 0.25, 0.34, 0.018).box(0, 0.020, 0, 0.64, 0.04, 0.38, 0.010);
+        for (int i = -1; i <= 1; i += 2) s.of("brass").box(i * 0.215, 0.140, 0, 0.050, 0.262, 0.354, 0.008);
+        // (its seam, all round)
+        s.of("light").box(0, 0.206, 0, 0.606, 0.016, 0.346, 0.003);
+        for (int i = -2; i <= 2; i++) {
+            for (int k = -1; k <= 1; k += 2) {
+                double x = i * 0.098, z = k * 0.070;
+                s.of("brass").post(x, 0.22, z, x, 0.345, z, 0.034, 0.034, 0).of("light").post(x, 0.345, z, x, 0.356, z, 0.031, 0.031, 0).of("iron").post(x, 0.356, z, x, 0.415, z, 0.032, 0.010, 0);
+            }
+        }
         return s.prop();
     }
 

@@ -20,6 +20,7 @@
     assets/sounds/looter_shooter/ghost.mp3        a ghost about to throw: thin voices, air
     assets/sounds/looter_shooter/take.mp3         a gun picked up: a clack, a small chime
     assets/sounds/looter_shooter/coins.mp3        ammo and coins come in: a few coins
+    assets/sounds/looter_shooter/ammo.mp3         a box of ammo opened: its catch, cartridges by the handful
     assets/sounds/looter_shooter/wave.mp3         more monsters are coming: a low horn
     assets/sounds/looter_shooter/clear.mp3        a room is cleared: three notes, rising
     assets/sounds/looter_shooter/door.mp3         a door rises: stone on stone, a deep note at the end
@@ -276,6 +277,18 @@ def coins(rng):
     return fade(norm(out, 0.40), 0.04)
 
 
+def ammo(rng):
+    out = np.zeros(int(0.74 * SR))
+    place(out, clack(rng, 760), 0.0, 0.8)
+    place(out, thump(0.12, 170, 90, 0.07), 0.01, 0.6)
+    # (heavier than coins, and more of them)
+    for i, at in enumerate((0.10, 0.135, 0.180, 0.205, 0.255, 0.300, 0.355, 0.430)):
+        f = 1450 + 210 * ((i * 5) % 7)
+        place(out, modal(0.14, [(f, 1.0, 0.055), (f * 1.83, 0.55, 0.035), (f * 3.1, 0.25, 0.02)]), at, 0.55 - 0.045 * i)
+    place(out, bell(880.0, 0.45, 0.2), 0.12, 0.20)
+    return fade(norm(out, 0.52), 0.05)
+
+
 def wave(rng):
     d = 1.25
     x = voice(rng, d, 98, 98, 0.6, ((220, 1.0, 110), (520, 0.5, 160), (1100, 0.10, 260)), 0.05)
@@ -358,7 +371,7 @@ def over(rng):
 
 
 SOUNDS = {f.__name__: f for f in (pistol, shotgun, reload, loaded, empty, shove, dash, slide, climb, change, hit, hit_head, down, hurt,
-                                  rise, zombie, ghost, take, coins, wave, clear, door, shrine, tick, go, fall, friend_down, up, over)}
+                                  rise, zombie, ghost, take, coins, ammo, wave, clear, door, shrine, tick, go, fall, friend_down, up, over)}
 
 
 def main():

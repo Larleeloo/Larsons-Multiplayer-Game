@@ -138,6 +138,9 @@ public final class DedicatedServer {
                                                   the same to everyone in the lobby
                               looter on|off       open the looter-shooter at cabinet 3 (it is
                                                   still being made), or close it again
+                              looter challenge on|off
+                                                  its next runs are challenges: ammo does not come back
+                                                  by itself, it has to be found
                               stop                close the lobby (quit, exit too)""");
                     case "players", "who", "list" -> {
                         var ps = server.players();
@@ -207,8 +210,14 @@ public final class DedicatedServer {
                         else give(server, null, n);
                     }
                     case "looter" -> {
-                        if (rest.equalsIgnoreCase("on") || rest.equalsIgnoreCase("off")) server.arena(rest.equalsIgnoreCase("on"));
-                        else System.out.println("looter on|off - the looter-shooter is " + (server.arenaWanted() ? "on" : "off"));
+                        String[] parts = rest.toLowerCase(Locale.ROOT).split("\\s+");
+                        String last = parts[parts.length - 1];
+                        boolean set = last.equals("on") || last.equals("off");
+                        if (set && parts.length == 1) server.arena(last.equals("on"));
+                        else if (set && parts.length == 2 && parts[0].equals("challenge")) server.arenaChallenge(last.equals("on"));
+                        else System.out.println("looter on|off, looter challenge on|off");
+                        System.out.println("The looter-shooter is " + (server.arenaWanted() ? "on" : "off") + ", its next run "
+                                + (server.arenaChallenge() ? "a challenge: ammo has to be found." : "an ordinary one."));
                     }
                     case "say" -> server.say(rest);
                     case "kick" -> {

@@ -107,7 +107,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 15;
+    public static final int VERSION = 16;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -157,24 +157,25 @@ public final class Protocol {
     // ------------------------------------------------------------------ the looter-shooter
 
     /**
-     * The looter-shooter as the host keeps it: whether its switch is on, the cabinet that opens it, which room its party is in
-     * (0: none is on its way), how many are in that room, and who is in it at all: for each place the player's id (0: nobody).
+     * The looter-shooter as the host keeps it: whether its switch is on, whether the next run is to be a challenge, the cabinet
+     * that opens it, which room its party is in (0: none is on its way), how many are in that room, and who is in it at all: for
+     * each place the player's id (0: nobody).
      */
-    public record ArenaState(boolean open, String cabinet, int room, int playing, int[] in) {
+    public record ArenaState(boolean open, boolean challenge, String cabinet, int room, int playing, int[] in) {
         public byte[] encode() {
-            Wire.Writer w = new Wire.Writer(64).bool(open).str(cabinet, 64).i16(room).u8(playing).u8(in.length);
+            Wire.Writer w = new Wire.Writer(64).bool(open).bool(challenge).str(cabinet, 64).i16(room).u8(playing).u8(in.length);
             for (int id : in) w.u8(id);
             return frame(S_ARENA, w);
         }
 
         public static ArenaState decode(Wire.Reader r) {
-            boolean open = r.bool();
+            boolean open = r.bool(), challenge = r.bool();
             String cabinet = r.str(64);
             int room = r.u16(), playing = r.u8();
             int[] in = new int[r.u8()];
             if (in.length > MAX_PLAYERS) throw new Wire.Malformed("a room of " + in.length + " places");
             for (int i = 0; i < in.length; i++) in[i] = r.u8();
-            return new ArenaState(open, cabinet, room, playing, in);
+            return new ArenaState(open, challenge, cabinet, room, playing, in);
         }
 
         /** The place of player {@code id} in it; -1: they are not in it. */

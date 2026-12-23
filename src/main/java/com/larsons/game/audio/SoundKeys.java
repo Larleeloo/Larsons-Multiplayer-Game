@@ -109,7 +109,7 @@ public final class SoundKeys {
      * up again, and the end of a run.
      */
     public static final List<String> SHOOTER_SOUNDS = List.of("pistol", "shotgun", "reload", "loaded", "empty", "shove", "dash",
-            "slide", "climb", "change", "hit", "hit_head", "down", "hurt", "rise", "zombie", "ghost", "take", "coins", "wave",
+            "slide", "climb", "change", "hit", "hit_head", "down", "hurt", "rise", "zombie", "ghost", "take", "coins", "ammo", "wave",
             "clear", "door", "shrine", "tick", "go", "fall", "friend_down", "up", "over");
 
     /**
@@ -398,6 +398,7 @@ public final class SoundKeys {
             case "ghost" -> "Looter-shooter: a ghost about to throw";
             case "take" -> "Looter-shooter: a gun picked up";
             case "coins" -> "Looter-shooter: ammo and coins";
+            case "ammo" -> "Looter-shooter: a box of ammo opened";
             case "wave" -> "Looter-shooter: more monsters are coming";
             case "clear" -> "Looter-shooter: a room is cleared";
             case "door" -> "Looter-shooter: a door rises";

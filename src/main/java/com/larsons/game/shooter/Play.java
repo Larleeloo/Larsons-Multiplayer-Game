@@ -27,7 +27,7 @@ public final class Play {
     }
 
     /** Something that has just happened, to be shown and heard. */
-    public sealed interface Event permits Fired, Hit, Hurt, Shoved, Gained, Took {}
+    public sealed interface Event permits Fired, Hit, Hurt, Shoved, Gained, Took, Opened {}
 
     /** The player in place {@code who} fired a gun of this kind from their eyes at (x, y, z). */
     public record Fired(int who, Gun.Kind gun, double x, double y, double z, List<Pellet> pellets) implements Event {}
@@ -52,6 +52,9 @@ public final class Play {
 
     /** The gun that lay there is theirs now, in slot {@code slot}. */
     public record Took(int slot) implements Event {}
+
+    /** The player in place {@code who} has opened a box of ammo, and this is what this player gets out of it. */
+    public record Opened(int who, int ammo) implements Event {}
 
     /** Inputs kept to be played again (four seconds of them); how many each packet says once more; how many ticks a frame may bring. */
     private static final int KEPT = 256, AGAIN = 3, AT_ONCE = 8;
@@ -342,6 +345,10 @@ public final class Play {
             case Arena.TOOK -> {
                 int slot = r.u8();
                 if (k >= 0) event(new Took(slot));
+            }
+            case Arena.BOX -> {
+                int who = r.u8(), ammo = r.u16();
+                if (k >= 0) event(new Opened(who, ammo));
             }
             default -> throw new Wire.Malformed("news of kind " + what);
         }

@@ -51,6 +51,8 @@ final class ShooterHud {
     /** How far off a name and a sign are still written, metres; and how many of the last monsters are pointed out. */
     private static final double NAMES = 90, SIGNS = 34;
     static final int LAST = 5;
+    /** In a challenge: with less ammo than this the nearest boxes of it are pointed out, and so many of them. */
+    private static final int SCARCE = 100, BOXES = 3;
 
     private final Ui ui;
     private final List<double[]> hurts = new ArrayList<>();
@@ -310,6 +312,7 @@ final class ShooterHud {
                 if (at[2] == 0) ui.diamond(at[0], at[1], 6, Theme.withAlpha(AMBER, clear(play, c, spot.x, spot.y + k.tall * 0.7, spot.z) ? 0.9f : 0.55f));
             }
         }
+        if (play.place.challenge() && play.stands() && play.now().ammo < SCARCE) boxes(play, c);
         if (play.phase() != Arena.CLEAR) return;
         for (Door d : play.doors()) {
             if (d.gate() == Run.UNPLACED) continue;
@@ -320,6 +323,36 @@ final class ShooterHud {
         }
         double[] at = play.shrine();
         if (at != null) way(c, at[0], at[1] + 1.6, at[2], BLESSED, false);
+    }
+
+    /** Where the nearest boxes of ammo are, and how far off. */
+    private void boxes(Play play, Camera c) {
+        Body b = play.now();
+        double least = 0;
+        for (int n = 0; n < BOXES; n++) {
+            // (the next nearest after the last one)
+            Loot next = null;
+            double most = 1e9;
+            for (int i = 0; i < Arena.THINGS; i++) {
+                Loot l = play.loot(i);
+                double d = l == null || !l.box() ? 0 : far(c, l.x(), l.y(), l.z());
+                if (d <= least || d >= most) continue;
+                most = d;
+                next = l;
+            }
+            if (next == null) return;
+            least = most;
+            float[] at = way(c, next.x(), next.y() + 0.85, next.z(), MORE[Door.AMMO], true);
+            float a = at[2] == 1 || clear(play, c, next.x(), next.y() + 0.4, next.z()) ? 0.95f : 0.6f;
+            cartridges(at[0] - 9, at[1] - 8, Theme.withAlpha(MORE[Door.AMMO], a));
+            String say = (int) Math.round(Math.hypot(next.x() - b.x, next.z() - b.z)) + " m";
+            shadowed(ui.small, say, at[0] - ui.small.width(say) / 2, at[1] + 11, Theme.withAlpha(PALE, a));
+        }
+    }
+
+    /** Three cartridges in a row, their sign for ammo. */
+    private void cartridges(float x, float y, float[] c) {
+        for (int i = 0; i < 3; i++) ui.rounded(x + i * 6.5f, y, 4.5f, 15, 2, c);
     }
 
     /**
@@ -463,13 +496,14 @@ final class ShooterHud {
         }
         // what it has come to
         Pack.Stat me = play.stat(play.number);
-        String[] names = {"Score", "Coins"}, values = {count(me.score), count(me.coins)};
+        boolean hard = play.place.challenge();
+        String[] names = {"Score", "Coins", "Challenge"}, values = {count(me.score), count(me.coins), "\u00d7 " + Arena.CHALLENGE};
         float rw = 158, rx = w - 20 - rw;
-        glass(rx, 18, rw, 56);
-        for (int i = 0; i < 2; i++) {
+        glass(rx, 18, rw, hard ? 78 : 56);
+        for (int i = 0; i < (hard ? 3 : 2); i++) {
             float ry = 24 + i * 22;
-            ui.text(ui.small, names[i], rx + 14, ry + 1, FAINT);
-            ui.text(ui.body, values[i], rx + rw - 14 - ui.body.width(values[i]), ry - 2, i == 1 ? GOLD : WHITE);
+            ui.text(ui.small, names[i], rx + 14, ry + 1, i == 2 ? AMBER : FAINT);
+            ui.text(ui.body, values[i], rx + rw - 14 - ui.body.width(values[i]), ry - 2, i == 1 ? GOLD : i == 2 ? AMBER : WHITE);
         }
         if (waits > 0) top("The others are in room " + waits + ": you join them at their next door", 18);
     }
@@ -562,11 +596,7 @@ final class ShooterHud {
         String per = g.kind.ammo == 1 ? "1 ammo a shot" : g.kind.ammo + " ammo a shot", all = String.valueOf(b.ammo);
         float aw = ui.large.width(all);
         ui.text(ui.large, all, x + w - 14 - aw, ty + 2, none ? RED : b.ammo < 60 ? AMBER : PALE);
-        // three cartridges
-        for (int i = 0; i < 3; i++) {
-            float bx = x + w - 14 - aw - 26 + i * 6.5f;
-            ui.rounded(bx, ty + 8, 4.5f, 15, 2, Theme.withAlpha(none ? RED : GOLD, 0.9f));
-        }
+        cartridges(x + w - 14 - aw - 26, ty + 8, Theme.withAlpha(none ? RED : GOLD, 0.9f));
         ui.text(ui.tiny, per, x + w - 14 - ui.tiny.width(per), ty + 32, FAINT);
         if (gained < GAINS && (ammo > 0 || coins > 0)) {
             float a = (float) Math.min(1, (GAINS - gained) * 2.5), gy = y - 26 - (float) (6 * Math.min(1, gained * 4));
