@@ -5,12 +5,14 @@ import com.larsons.game.g3d.world.RoomFile;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -88,6 +90,33 @@ class ShooterModelsTest {
         weighs(8_000, "box", "box_lid", "box_load");
         for (String s : List.of("ledger", "leaf", "wing")) weighs(3_000, s);
         for (String s : List.of("sign_guns", "sign_ammo", "sign_coins", "shell", "case")) weighs(1_500, s);
+    }
+
+    /** (Light on a corner that faces no way is no number at all, and the picture once went black from the tip of a ghost's finger that had some.) */
+    @Test
+    void everyCornerSaysWhichWayItFaces() throws IOException {
+        for (Path p : List.of(FOLDER.resolve("monsters").resolve("risen.glb"), FOLDER.resolve("monsters").resolve("wraith.glb"),
+                Path.of("assets", "models", "lobby_masculine.glb"), Path.of("assets", "models", "lobby_feminine.glb"))) {
+            for (Gltf.Mesh m : Gltf.load(p).meshes) for (Gltf.Primitive q : m.primitives) face(q.normals, p + ", " + m.name);
+        }
+        for (String folder : List.of("things", "rooms")) {
+            List<Path> all;
+            try (Stream<Path> in = Files.list(FOLDER.resolve(folder))) {
+                all = in.filter(f -> f.toString().endsWith(".shapes")).toList();
+            }
+            assertFalse(all.isEmpty(), folder);
+            for (Path p : all) {
+                String name = p.getFileName().toString().replace(".shapes", "");
+                for (RoomFile.Shape s : RoomFile.read(FOLDER.resolve(folder), name).shapes) face(s.ways, folder + "/" + name + ", " + s.name);
+            }
+        }
+    }
+
+    private static void face(float[] ways, String what) {
+        for (int i = 0; i < ways.length; i += 3) {
+            double l = Math.sqrt(ways[i] * ways[i] + ways[i + 1] * ways[i + 1] + ways[i + 2] * ways[i + 2]);
+            assertTrue(l > 0.5 && l < 1.5, what + ": corner " + i / 3 + " faces the way " + ways[i] + ", " + ways[i + 1] + ", " + ways[i + 2]);
+        }
     }
 
     /** What is drawn as one thing, out of these files, has no more than {@code most} triangles. */

@@ -51,6 +51,10 @@ class LayoutTest {
                 assertEquals(16, l.starts.size());
                 assertTrue(l.gates.size() >= 3, s + ": " + l.gates.size() + " gates");
                 assertTrue(l.lamps.size() >= 2 && g.triangles.length / 3 < 200_000);
+                for (Ground.Part p : l.parts) {
+                    float[] w = p.ways();
+                    for (int k = 0; k < w.length; k += 3) assertEquals(1, Math.sqrt(w[k] * w[k] + w[k + 1] * w[k + 1] + w[k + 2] * w[k + 2]), 0.01, s + ", " + p.name() + ": a corner that faces no way");
+                }
                 // (outdoors there is a puddle here and there in a fair one too)
                 if (s.foul() || size.roofed()) assertEquals(s.foul(), l.parts.stream().anyMatch(p -> p.name().equals("mud")), s + ": mud");
                 assertEquals(size.roofed(), l.parts.stream().anyMatch(p -> p.name().equals("roof") || p.name().equals("floor")), s + ": a floor and a roof");

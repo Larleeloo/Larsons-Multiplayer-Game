@@ -310,6 +310,12 @@ final class WorldShaders {
                 layout(location = 0) out vec4 oLight;
                 """ + (q.close > 0 ? Glsl.CLOSE : "") + (q.mirror > 0 ? Glsl.MIRRORS : "") + """
 
+                // which way a place faces, unit length: the way other, where its corners do not say (of two triangles back to back each
+                // cancels out what the other says)
+                vec3 faces(vec3 way, vec3 other) {
+                    float l = dot(way, way);
+                    return l > 1e-12 ? way * inversesqrt(l) : other;
+                }
                 #ifdef GRASS
                 // a lamp behind a blade shines through it
                 vec3 through(vec3 colour, vec3 V, vec3 L) {
@@ -323,14 +329,14 @@ final class WorldShaders {
                 #ifdef PERSON
                     // (the inside of cloth, seen from within; but a sliver turned over in a crease, whose normal is its neighbours', is
                     // lit as they are)
-                    vec3 way = normalize(vWay);
+                    vec3 way = faces(vWay, V);
                     if (!gl_FrontFacing && dot(way, V) < 0.0) way = -way;
                 #elif defined(GRASS)
-                    vec3 way = normalize(vWay);
+                    vec3 way = faces(vWay, V);
                 #else
                     if (uStrip.x > 0.0 && torn(vUv, vMarks)) discard;
                     float side = gl_FrontFacing ? 1.0 : -1.0;
-                    vec3 way = normalize(vWay) * side;
+                    vec3 way = faces(vWay * side, V);
                 #endif
                 #ifdef MARK
                     vec2 lies = vMarks.zw;
@@ -338,7 +344,7 @@ final class WorldShaders {
                 #else
                     vec2 lies = vOpen.xy;
                 #endif
-                    Made m = surface(vOwn, normalize(vOwnWay), vAt, way, vUv, vMarks, lies.x);
+                    Made m = surface(vOwn, faces(vOwnWay, vec3(0.0, 1.0, 0.0)), vAt, way, vUv, vMarks, lies.x);
                 #ifdef MARK
                     if (covers < 0.004) discard;
                 #endif

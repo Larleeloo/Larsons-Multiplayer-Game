@@ -82,6 +82,10 @@ final class Glsl {
             float metres(float depth) {
                 return uClip.x * uClip.y / (uClip.y - depth * (uClip.y - uClip.x));
             }
+            // whether that is light at all: a sum gone wrong somewhere - something divided by nothing - is no number, and whatever it is mixed
+            // with is none after that. So none of it may be kept from one frame for the next, or it spreads until everything is black.
+            // (told by its bits, which are those of 1e5 or more: compilers take it that everything is a number, and turn a comparison round)
+            bool real(vec4 c) { return all(lessThan(floatBitsToUint(c) & 0x7FFFFFFFu, uvec4(0x47C35000u))); }
             // three whole numbers made one that says nothing of them
             uint mixed(uvec3 v) {
                 v = v * 1664525u + 1013904223u;
