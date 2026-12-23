@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * Puts a thing together out of simple shapes - boxes with their edges taken off, round posts, balls - where no model of it
- * has been made yet: the stand-ins of the looter-shooter's plain room. Everything it makes is a plain surface.
+ * has been made yet: the stand-ins in the looter-shooter's gray rooms. Everything it makes is a plain surface.
  */
 public final class Shaper {
 
@@ -197,8 +197,8 @@ public final class Shaper {
         return Prop.made(file());
     }
 
-    /** ... as it would stand in its file. */
-    RoomFile file() {
+    /** ... as it would stand in its file: to be part of a room, say. */
+    public RoomFile file() {
         heaps.forEach((surface, h) -> file.shape(surface, surface, Arrays.copyOf(h.places, h.corners * 3), Arrays.copyOf(h.ways, h.corners * 3),
                 Arrays.copyOf(h.triangles, h.count)));
         heaps.clear();

@@ -10,8 +10,8 @@ import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.Predictor;
 import com.larsons.game.lobby.World;
 import com.larsons.game.pinball.Pinball;
-import com.larsons.game.shooter.PlainRoom;
 import com.larsons.game.shooter.Play;
+import com.larsons.game.shooter.Trip;
 import com.larsons.game.tokens.Owned;
 
 import java.util.ArrayDeque;
@@ -22,7 +22,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Being in a lobby, as the game's own thread sees it: signing in, who is here
@@ -216,10 +215,11 @@ public final class Session implements AutoCloseable {
     private List<Protocol.JukeboxSong> jukeboxSongs = List.of(), listing;
     private int jukeboxListings;
 
-    /** The looter-shooter's room as the host last told it; the player's side of it, once they are in and their copy of it is made. */
+    /** The looter-shooter as the host last told it; the player's way through it while they are in it (null: they are not). */
     private Protocol.ArenaState arena;
-    private CompletableFuture<PlainRoom> making;
-    private Play play;
+    private Trip trip;
+    /** What was said of it before the player was known to be in: the host's lobby and its rooms do not wait for each other. */
+    private final List<java.util.function.Consumer<Trip>> early = new ArrayList<>();
     private String arenaTrouble;
 
     private Session(Client client) {
@@ -252,8 +252,8 @@ public final class Session implements AutoCloseable {
         for (Client.Event e : client.poll()) take(e);
         enterArena();
         if (me == null || world == null) return;
-        if (play != null) {
-            // in the looter-shooter's room: here they stand where they stood, and nothing need be said
+        if (trip != null) {
+            // in the looter-shooter: here they stand where they stood, and nothing need be said
             ticks = 0;
             sent.clear();
             others.advance(dt);
@@ -274,55 +274,62 @@ public final class Session implements AutoCloseable {
         others.advance(dt);
     }
 
-    // ------------------------------------------------------------------ the looter-shooter's room
+    // ------------------------------------------------------------------ the looter-shooter
 
-    /** Into the looter-shooter's room or out of it, as the host has it: the room made (on another thread), then the player's side of it. */
+    /** Into the looter-shooter or out of it, as the host has it, and on from room to room. */
     private void enterArena() {
         int place = arena == null || !arena.open() ? -1 : arena.place(myId);
         if (place < 0) {
-            if (play != null || making != null) client.arena(null);
-            play = null;
-            making = null;
+            if (trip != null) {
+                client.arena(null);
+                early.clear();
+            }
+            trip = null;
             return;
         }
-        if (play != null && play.number == place) return;
-        if (making == null) {
-            int size = arena.size(), seed = arena.seed();
-            making = CompletableFuture.supplyAsync(() -> PlainRoom.of(size, seed));
+        if (trip == null || trip.number != place) {
+            Trip t = trip = new Trip(place, client::sendArena);
+            client.arena((data, at) -> t.received(data, at / 1e9));
+            for (var e : early) e.accept(t);
+            early.clear();
         }
-        if (!making.isDone()) return;
-        PlainRoom room;
-        try {
-            room = making.join();
-        } catch (RuntimeException e) {
-            room = null;
-        }
-        if (room == null || room.ground.sum() != arena.sum()) {
-            // (cannot be, with the same version of the game on both ends; but walking on other ground than the host's is no use)
-            arenaTrouble = "This computer's copy of the room is not the host's.";
-            making = null;
-            client.getUp();
-            arena = null;
-            return;
-        }
-        Play p = new Play(room, place, client::sendArena);
-        client.arena((data, at) -> p.received(data, at / 1e9));
-        play = p;
+        trip.update();
+        String trouble = trip.trouble();
+        if (trouble == null) return;
+        // (cannot be, with the same version of the game on both ends; but walking on other ground than the host's is no use)
+        arenaTrouble = trouble;
+        client.getUp();
+        arena = null;
     }
 
-    /** The looter-shooter's room as the host last told it: whether it is open, at which cabinet, and who is in it (null: not told). */
+    private void tell(java.util.function.Consumer<Trip> what) {
+        if (trip != null) what.accept(trip);
+        else if (early.size() < 64) early.add(what);
+    }
+
+    /** The looter-shooter as the host last told it: whether it is open, at which cabinet, and who is in it (null: not told). */
     public Protocol.ArenaState arena() {
         return arena;
     }
 
-    /** The player's side of the looter-shooter's room; null while they are not in it, or their copy of it is still being made. */
-    public Play play() {
-        return play;
+    /** The player's way through the looter-shooter; null while they are not in it. */
+    public Trip trip() {
+        return trip;
     }
 
-    /** Whether the host has the player in the looter-shooter's room. */
+    /** The player's side of the room they are in there; null while they are in none, or their copy of it is still being made. */
+    public Play play() {
+        return trip == null ? null : trip.play();
+    }
+
+    /** Whether the host has the player in the looter-shooter. */
     public boolean inArena() {
         return arena != null && arena.open() && arena.place(myId) >= 0;
+    }
+
+    /** Ask something of the chest at home there ({@code shooter/Run}: {@code SEND_GUN} and so on), and which. */
+    public void askArena(int what, int which) {
+        client.askArena(what, which);
     }
 
     /** Why the player could not go into it, once (null: nothing went wrong). */
@@ -340,6 +347,10 @@ public final class Session implements AutoCloseable {
     private void take(Client.Event e) {
         switch (e) {
             case Client.ArenaChanged a -> arena = a.state();
+            case Client.ArenaPlaced a -> tell(t -> t.place(a.place()));
+            case Client.ArenaDoorsTold a -> tell(t -> t.doors(a.doors().visit(), a.doors().doors(), a.doors().shrine()));
+            case Client.ArenaStashTold a -> tell(t -> t.stash(a.stash()));
+            case Client.ArenaEnded a -> tell(t -> t.over(a.over()));
             case Client.SignInAsked a -> {
                 prompt = a.prompt();
                 if (auto != null) send(autoCreating, auto.name(), auto.pin());

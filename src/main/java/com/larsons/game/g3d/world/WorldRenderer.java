@@ -400,7 +400,7 @@ public final class WorldRenderer implements AutoCloseable {
         float[] planes = planes(matrix);
         begin();
         for (Shapes.Part p : s.parts) {
-            if (p.surface.clear() || overhead && p.surface.sways) continue;
+            if (p.surface.clear() || !p.surface.casts || overhead && p.surface.sways) continue;
             for (Shapes.Chunk c : p.chunks) if (near(c, at, reach) && sees(planes, c)) add(c, 0);
         }
         flush();
@@ -903,7 +903,7 @@ public final class WorldRenderer implements AutoCloseable {
                 ghost.set("uTint", c[0], c[1], c[2]);
                 ghost.set("uGlow", p.surface.strength, 0, 0, 0);
             } else {
-                made(with, p);
+                made(with, p, thing);
             }
             for (int i = 0; i < levels.size(); i++) {
                 List<Shapes.Chunk> some = levels.get(i);
@@ -921,8 +921,8 @@ public final class WorldRenderer implements AutoCloseable {
         }
     }
 
-    /** What {@code p} is made of, for the shader {@code to}. */
-    private void made(Shader to, Shapes.Part p) {
+    /** What {@code p} is made of, for the shader {@code to}; {@code thing}: what it is part of (null: the room). */
+    private void made(Shader to, Shapes.Part p, Thing thing) {
         Surface s = p.surface;
         boolean plain = p.pictures == null;
         to.set("uLay", s.scale / s.metres, s.vary, s.bump, s.rough);
@@ -942,12 +942,14 @@ public final class WorldRenderer implements AutoCloseable {
         to.set("uStrip", s.fray, s.crease, s.uv ? 1 : 0, s.glass ? 2 : plain ? 1 : 0);
         to.set("uAge", s.wet, s.moss, s.dust, s.grime);
         to.set("uMore", s.wear, s.low, 1 - s.blend, s.metal);
-        float[] c = plain ? s.colour : s.tint;
+        float[] c = plain ? s.colour : s.tint, d = s.dyed && thing != null ? thing.dye : UNDYED;
         if (s.glass) to.set("uTint", 0f, 0f, 0f);
-        else to.set("uTint", c[0], c[1], c[2]);
-        to.set("uGlow", s.glow[0], s.glow[1], s.glow[2], s.spark ? s.sparkScale : 0);
+        else to.set("uTint", c[0] * d[0], c[1] * d[1], c[2] * d[2]);
+        to.set("uGlow", s.glow[0] * d[0], s.glow[1] * d[1], s.glow[2] * d[2], s.spark ? s.sparkScale : 0);
         to.set("uGlowMore", s.sparkDark, s.ripples ? 1 : 0, s.shine, s.ruled);
     }
+
+    private static final float[] UNDYED = {1, 1, 1};
 
     private void full() {
         glBindVertexArray(empty);

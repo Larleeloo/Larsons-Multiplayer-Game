@@ -5,6 +5,10 @@ import com.larsons.game.hockey.Rink;
 import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.pinball.Pinball;
+import com.larsons.game.shooter.Door;
+import com.larsons.game.shooter.Over;
+import com.larsons.game.shooter.Place;
+import com.larsons.game.shooter.Stash;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -103,7 +107,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 14;
+    public static final int VERSION = 15;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -139,6 +143,9 @@ public final class Protocol {
     // --- the looter-shooter's room ({@code shooter/Arena}): which it is and who is in it (TCP, host to players); then the
     // player's input and the host's word on its world, by TCP where UDP does not get through, and by UDP
     public static final int S_ARENA = 50, C_ARENA_KEYS = 51, S_ARENA_WORLD = 52, U_ARENA_KEYS = 53, U_ARENA_WORLD = 54;
+    // --- where in it the player is to go, what is behind the doors there, what they have at home, how a run ended (TCP, host
+    // to player), and what they ask of their chest at home (player to host)
+    public static final int S_ARENA_PLACE = 55, S_ARENA_DOORS = 56, S_ARENA_STASH = 57, S_ARENA_OVER = 58, C_ARENA_ASK = 59;
     /** What a player asks a claw machine ({@link #C_CRANE}): a play (the tokens taken as it starts). */
     public static final int CRANE_PLAY = 1;
     /** What a player asks a pinball table ({@link #C_PINBALL}): a game (the tokens taken as it starts). */
@@ -147,16 +154,15 @@ public final class Protocol {
     /** Who sent a chat line: a player's id, or the host itself. */
     public static final int FROM_HOST = 0;
 
-    // ------------------------------------------------------------------ the looter-shooter's room
+    // ------------------------------------------------------------------ the looter-shooter
 
     /**
-     * The looter-shooter's room as the host keeps it: whether its switch is on, the cabinet that opens it, how large it is
-     * and the number it is made out of ({@code shooter/PlainRoom}), what the host's copy comes to ({@code Ground.sum}),
-     * and who is in it: for each place the player's id (0: nobody).
+     * The looter-shooter as the host keeps it: whether its switch is on, the cabinet that opens it, which room its party is in
+     * (0: none is on its way), how many are in that room, and who is in it at all: for each place the player's id (0: nobody).
      */
-    public record ArenaState(boolean open, String cabinet, int size, int seed, int sum, int[] in) {
+    public record ArenaState(boolean open, String cabinet, int room, int playing, int[] in) {
         public byte[] encode() {
-            Wire.Writer w = new Wire.Writer(64).bool(open).str(cabinet, 64).i16(size).i32(seed).i32(sum).u8(in.length);
+            Wire.Writer w = new Wire.Writer(64).bool(open).str(cabinet, 64).i16(room).u8(playing).u8(in.length);
             for (int id : in) w.u8(id);
             return frame(S_ARENA, w);
         }
@@ -164,11 +170,11 @@ public final class Protocol {
         public static ArenaState decode(Wire.Reader r) {
             boolean open = r.bool();
             String cabinet = r.str(64);
-            int size = r.u16(), seed = r.i32(), sum = r.i32();
+            int room = r.u16(), playing = r.u8();
             int[] in = new int[r.u8()];
             if (in.length > MAX_PLAYERS) throw new Wire.Malformed("a room of " + in.length + " places");
             for (int i = 0; i < in.length; i++) in[i] = r.u8();
-            return new ArenaState(open, cabinet, size, seed, sum, in);
+            return new ArenaState(open, cabinet, room, playing, in);
         }
 
         /** The place of player {@code id} in it; -1: they are not in it. */
@@ -183,6 +189,47 @@ public final class Protocol {
             for (int id : in) if (id != 0) n++;
             return n;
         }
+    }
+
+    public static byte[] arenaPlace(Place p) {
+        Wire.Writer w = new Wire.Writer(32);
+        p.write(w);
+        return frame(S_ARENA_PLACE, w);
+    }
+
+    /** What is behind the doors of room {@code visit}, and where a shrine stands in it (null: nowhere). */
+    public record ArenaDoors(int visit, List<Door> doors, double[] shrine) {
+        public byte[] encode() {
+            Wire.Writer w = new Wire.Writer(64).i16(visit).u8(doors.size());
+            for (Door d : doors) d.write(w);
+            w.bool(shrine != null);
+            if (shrine != null) for (double v : shrine) w.f32((float) v);
+            return frame(S_ARENA_DOORS, w);
+        }
+
+        public static ArenaDoors decode(Wire.Reader r) {
+            int visit = r.u16(), n = r.u8();
+            List<Door> doors = new ArrayList<>();
+            for (int i = 0; i < n; i++) doors.add(Door.read(r));
+            return new ArenaDoors(visit, List.copyOf(doors), r.bool() ? new double[]{r.f32(), r.f32(), r.f32(), r.f32()} : null);
+        }
+    }
+
+    public static byte[] arenaStash(Stash s) {
+        Wire.Writer w = new Wire.Writer(128);
+        s.write(w);
+        return frame(S_ARENA_STASH, w);
+    }
+
+    public static byte[] arenaOver(Over o) {
+        Wire.Writer w = new Wire.Writer(512);
+        o.write(w);
+        return frame(S_ARENA_OVER, w);
+    }
+
+    /** What a player asks of their chest at home ({@code shooter/Run}: {@code SEND_GUN} and so on), and which. */
+    public static byte[] arenaAsk(int what, int which) {
+        return frame(C_ARENA_ASK, new Wire.Writer(4).u8(what).u8(which));
     }
 
     // ------------------------------------------------------------------ messages

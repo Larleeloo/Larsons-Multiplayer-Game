@@ -58,11 +58,11 @@ class BindingsTest {
     @Test
     void aKeyMayBeOneThingInTheLobbyAndAnotherInTheLooterShooter() {
         Bindings b = new Bindings().scope(Action::arcade);
-        Bind v = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_V), t = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_T), h = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_H);
+        Bind v = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_V), t = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_T), h = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_H), q = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_Q);
         assertTrue(b.keys(Action.VIEW_TOGGLE).contains(v) && b.keys(Action.SHOOTER_SHOVE).contains(v), "the view there, a shove here");
         // what is given to one of the shooter's is taken from the shooter's alone ...
-        assertNull(b.set(Action.SHOOTER_JUMP, 0, Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_E)), "E is only the lobby's");
-        assertTrue(b.keys(Action.PLAY).contains(Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_E)));
+        assertNull(b.set(Action.SHOOTER_JUMP, 0, q), "Q is only the lobby's");
+        assertTrue(b.keys(Action.EMOTE_WHEEL).contains(q));
         assertEquals(Action.SHOOTER_SHOVE, b.set(Action.SHOOTER_JUMP, 0, v));
         assertTrue(b.keys(Action.VIEW_TOGGLE).contains(v) && b.keys(Action.SHOOTER_SHOVE).isEmpty());
         // ... or from what both use; and what both use takes it from either

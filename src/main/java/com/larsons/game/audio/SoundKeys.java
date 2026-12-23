@@ -101,12 +101,16 @@ public final class SoundKeys {
             "saved", "skill_shot", "nudge", "warning", "tilt", "start", "ball_over", "bonus", "game_over");
 
     /**
-     * The looter-shooter, each heard from where it is ({@code mp/ShooterCast}): its two test guns, a shove, and what a
-     * player does and has done to them - a dash, a slide, pulling oneself up, the other gun, a shot that hits, one in the
-     * head, a monster down, being hit.
+     * The looter-shooter, what is in the room heard from where it is ({@code mp/ShooterCast}): its two kinds of guns, a
+     * reload begun and done, a trigger pulled in vain, a shove, and what a player does and has done to them - a dash, a
+     * slide, pulling oneself up, another gun in hand, a shot that hits, one in the head, a monster down, being hit; a monster
+     * that comes up, a zombie and a ghost about to strike or throw; a gun and coins taken; more monsters, the room cleared, its
+     * doors and the shrine rising, the last seconds before a door and the way through it; oneself and a friend down, somebody
+     * up again, and the end of a run.
      */
-    public static final List<String> SHOOTER_SOUNDS = List.of("shot_light", "shot_heavy", "shove", "dash", "slide",
-            "climb", "change", "hit", "hit_head", "down", "hurt");
+    public static final List<String> SHOOTER_SOUNDS = List.of("pistol", "shotgun", "reload", "loaded", "empty", "shove", "dash",
+            "slide", "climb", "change", "hit", "hit_head", "down", "hurt", "rise", "zombie", "ghost", "take", "coins", "wave",
+            "clear", "door", "shrine", "tick", "go", "fall", "friend_down", "up", "over");
 
     /**
      * The interface: a button clicked, the keyboard's or the controller's
@@ -375,17 +379,35 @@ public final class SoundKeys {
 
     private static String shooterName(String s) {
         return switch (s) {
-            case "shot_light" -> "Looter-shooter: the light test gun fired";
-            case "shot_heavy" -> "Looter-shooter: the heavy test gun fired";
+            case "pistol" -> "Looter-shooter: a pistol fired";
+            case "shotgun" -> "Looter-shooter: a shotgun fired";
+            case "reload" -> "Looter-shooter: a reload begun";
+            case "loaded" -> "Looter-shooter: a reload done";
+            case "empty" -> "Looter-shooter: no ammo left";
             case "shove" -> "Looter-shooter: a shove";
             case "dash" -> "Looter-shooter: a dash in the air";
             case "slide" -> "Looter-shooter: a slide";
             case "climb" -> "Looter-shooter: pulling yourself up";
-            case "change" -> "Looter-shooter: the other gun taken in hand";
+            case "change" -> "Looter-shooter: another gun taken in hand";
             case "hit" -> "Looter-shooter: your shot hits";
             case "hit_head" -> "Looter-shooter: your shot hits a head";
             case "down" -> "Looter-shooter: a monster falls to your shot";
             case "hurt" -> "Looter-shooter: you are hit";
+            case "rise" -> "Looter-shooter: a monster comes up out of the ground";
+            case "zombie" -> "Looter-shooter: a zombie about to strike";
+            case "ghost" -> "Looter-shooter: a ghost about to throw";
+            case "take" -> "Looter-shooter: a gun picked up";
+            case "coins" -> "Looter-shooter: ammo and coins";
+            case "wave" -> "Looter-shooter: more monsters are coming";
+            case "clear" -> "Looter-shooter: a room is cleared";
+            case "door" -> "Looter-shooter: a door rises";
+            case "shrine" -> "Looter-shooter: the shrine rises";
+            case "tick" -> "Looter-shooter: a second before a door takes you along";
+            case "go" -> "Looter-shooter: through the door";
+            case "fall" -> "Looter-shooter: you are down";
+            case "friend_down" -> "Looter-shooter: a friend is down";
+            case "up" -> "Looter-shooter: somebody is up again";
+            case "over" -> "Looter-shooter: the run is over";
             default -> s;
         };
     }

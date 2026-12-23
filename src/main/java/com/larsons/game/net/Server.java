@@ -22,11 +22,18 @@ import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
 import com.larsons.game.pinball.Pinball;
 import com.larsons.game.pinball.PinballTable;
-import com.larsons.game.shooter.PlainRoom;
 import com.larsons.game.tokens.LuckyDraw;
 import com.larsons.game.hockey.AirHockey;
 import com.larsons.game.hockey.Rink;
 import com.larsons.game.hockey.Table;
+import com.larsons.game.shooter.Door;
+import com.larsons.game.shooter.Layout;
+import com.larsons.game.shooter.Over;
+import com.larsons.game.shooter.Paths;
+import com.larsons.game.shooter.Place;
+import com.larsons.game.shooter.Run;
+import com.larsons.game.shooter.Site;
+import com.larsons.game.shooter.Stash;
 import com.larsons.game.tokens.Match;
 import com.larsons.game.tokens.Owned;
 import com.larsons.game.tokens.Reward;
@@ -769,6 +776,8 @@ public final class Server implements AutoCloseable {
         if (tick % 15 == 0) updateRoster();
         if (vaultDirty && tick % 30 == 0) saveVault(false);
         if (arenaWanted != (arena != null)) arenaSwitch();
+        ArenaHost a = arena;
+        if (a != null && tick % 30 == 0 && (a.room() != arenaRoom || a.playing() != arenaPlaying)) broadcast(arenaState().encode(), null);
     }
 
     // ------------------------------------------------------------------ the looter-shooter
@@ -776,7 +785,7 @@ public final class Server implements AutoCloseable {
     /** The cabinet that opens the looter-shooter's room while its switch is on. */
     public static final String ARENA_CABINET = "cabinet_03";
 
-    /** The switch was turned: its room is made (on another thread: it takes a moment) and opened, or everybody is let out and it goes. */
+    /** The switch was turned: its gatehouse is made (on another thread: it takes a moment) and opened, or everybody is let out and it goes. */
     private void arenaSwitch() {
         if (!arenaWanted) {
             ArenaHost a = arena;
@@ -784,21 +793,22 @@ public final class Server implements AutoCloseable {
             arena = null;
             a.close();
             broadcast(arenaState().encode(), null);
-            log("The looter-shooter's room is closed.");
+            log("The looter-shooter is closed.");
             return;
         }
         if (arenaMaking) return;
         arenaMaking = true;
         Thread.ofPlatform().daemon().name("arena-making").start(() -> {
-            PlainRoom room = PlainRoom.of(ArenaHost.SIZE, ArenaHost.SEED);
+            Layout gatehouse = Layout.of(Site.GATEHOUSE);
+            Paths.of(gatehouse);
             events.add(new Command(() -> {
                 arenaMaking = false;
                 if (!arenaWanted || arena != null) return;
                 // (whoever is at its old game there gets up from it first)
                 for (Player p : players.values()) if (ARENA_CABINET.equals(p.cabinet)) getUp(p);
-                arena = new ArenaHost(room);
+                arena = new ArenaHost(gatehouse);
                 broadcast(arenaState().encode(), null);
-                log("The looter-shooter's room is open at " + cabinetLabel() + ".");
+                log("The looter-shooter is open at " + cabinetLabel() + ".");
             }));
         });
     }
@@ -810,34 +820,58 @@ public final class Server implements AutoCloseable {
 
     private Protocol.ArenaState arenaState() {
         ArenaHost a = arena;
-        return a == null ? new Protocol.ArenaState(false, ARENA_CABINET, 0, 0, 0, new int[0])
-                : new Protocol.ArenaState(true, ARENA_CABINET, a.room.size, a.room.seed, arenaSum(a), a.in());
+        arenaRoom = a == null ? 0 : a.room();
+        arenaPlaying = a == null ? 0 : a.playing();
+        return a == null ? new Protocol.ArenaState(false, ARENA_CABINET, 0, 0, new int[0])
+                : new Protocol.ArenaState(true, ARENA_CABINET, arenaRoom, arenaPlaying, a.in());
     }
 
-    private PlainRoom summed;
-    private int sum;
+    /** What the lobby was told last: which room the party is in, and how many are in it. */
+    private int arenaRoom, arenaPlaying;
 
-    private int arenaSum(ArenaHost a) {
-        if (summed != a.room) {
-            summed = a.room;
-            sum = a.room.ground.sum();
-        }
-        return sum;
-    }
-
-    /** {@code p} goes into the looter-shooter's room. */
+    /** {@code p} goes into the looter-shooter's gatehouse. */
     private void enterArena(Player p) {
-        ArenaHost a = arena;
-        boolean in = a.join(p.id, p.token, w -> {
-            InetSocketAddress to = p.udp;
-            if (p.udpOk && to != null && udp != null) {
-                sendUdp(new Wire.Writer(w.length() + 8).i32(Protocol.MAGIC).u8(Protocol.U_ARENA_WORLD).bytes(w.array(), 0, w.length()), to);
-            } else if (p.link.queued() < 6) {        // a slow line gets fewer, rather than a growing backlog
-                p.link.send(Protocol.frame(Protocol.S_ARENA_WORLD, w));
+        Account account = p.account;
+        boolean in = arena.join(p.id, p.token, p.name, account.stash(), new Run.Guest() {
+            @Override
+            public void send(Wire.Writer w) {
+                InetSocketAddress to = p.udp;
+                if (p.udpOk && to != null && udp != null) {
+                    sendUdp(new Wire.Writer(w.length() + 8).i32(Protocol.MAGIC).u8(Protocol.U_ARENA_WORLD).bytes(w.array(), 0, w.length()), to);
+                } else if (p.link.queued() < 6) {        // a slow line gets fewer, rather than a growing backlog
+                    p.link.send(Protocol.frame(Protocol.S_ARENA_WORLD, w));
+                }
+            }
+
+            @Override
+            public void place(Place place) {
+                p.link.send(Protocol.arenaPlace(place));
+            }
+
+            @Override
+            public void doors(int visit, List<Door> doors, double[] shrine) {
+                p.link.send(new Protocol.ArenaDoors(visit, doors, shrine).encode());
+            }
+
+            @Override
+            public void stash(Stash stash) {
+                p.link.send(Protocol.arenaStash(stash));
+                Runnable keep = () -> {
+                    account.stash(stash);
+                    vaultChanged();
+                };
+                // (the accounts are the lobby's thread's; that thread itself comes by here when the whole thing closes)
+                if (Thread.currentThread() == tickThread) keep.run();
+                else events.add(new Command(keep));
+            }
+
+            @Override
+            public void over(Over over) {
+                p.link.send(Protocol.arenaOver(over));
             }
         });
         if (!in) {
-            p.link.send(Protocol.chat(Protocol.FROM_HOST, "The room is full."));
+            p.link.send(Protocol.chat(Protocol.FROM_HOST, "The gatehouse is full."));
             return;
         }
         p.cabinet = ARENA_CABINET;
@@ -1313,6 +1347,10 @@ public final class Server implements AutoCloseable {
             case Protocol.C_ARENA_KEYS -> {
                 ArenaHost a = arena;
                 if (a != null) a.received(p.id, p.token, r.rest());
+            }
+            case Protocol.C_ARENA_ASK -> {
+                ArenaHost a = arena;
+                if (a != null) a.ask(p.id, r.u8(), r.u8());
             }
             case Protocol.C_SIGN_IN -> { /* signed in already */ }
             default -> { /* a newer player's message: not for this host */ }
@@ -3080,6 +3118,7 @@ public final class Server implements AutoCloseable {
 
     /** Tell everyone, close every connection and let the ports go (on the tick thread, as it ends). */
     private void shutDown() {
+        // (a run cut short: half the coins come home, as when somebody leaves it)
         if (arena != null) arena.close();
         byte[] bye = Protocol.reject("The host closed the lobby.");
         // a round cut short by the lobby closing: everyone's stake back

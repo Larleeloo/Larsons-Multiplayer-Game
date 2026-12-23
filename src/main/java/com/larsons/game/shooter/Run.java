@@ -1,0 +1,505 @@
+package com.larsons.game.shooter;
+
+import com.larsons.game.net.Wire;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
+
+/**
+ * The looter-shooter on the host: the gatehouse, where a party meets, and the run it sets out on from there, through room
+ * after room with no last one, until everyone is down at once. Each room is an {@link Arena}. While one is played those
+ * behind its doors are chosen and built, so that nobody waits at a door; whoever comes meanwhile waits in the gatehouse and
+ * joins the others at the next one.
+ *
+ * <p>It runs on a thread of its own ({@link #tick} sixty times a second), apart from the arcade's lobby, so that neither
+ * holds up the other. {@link #join}, {@link #leave}, {@link #received} and {@link #ask} may be called from any thread.
+ */
+public final class Run {
+
+    /** After every so many rooms there is a shrine to send things home from. */
+    static final int SHRINE = 5;
+    /** From this room on one in about three has fog and mud. */
+    private static final int FOUL_FROM = 4;
+    private static final double FOUL = 0.35;
+    /** When everyone is down: so long until they are back in the gatehouse. */
+    private static final int LOST_FOR = 9 * Motion.RATE;
+    /** Of the coins on a player this share comes home when a run ends. */
+    private static final double COINS_HOME = 0.5;
+
+    /** What a player asks for at the chest or at a shrine: send this gun home, or ammo, or the coins, or all of it; take a gun along, or ammo. */
+    public static final int SEND_GUN = 0, SEND_AMMO = 1, SEND_COINS = 2, SEND_ALL = 3, TAKE_GUN = 4, TAKE_AMMO = 5;
+    /** So much ammo goes at a time; and from how far away one can ask, metres. */
+    public static final int AMMO_STEP = 100;
+    public static final double CHEST_REACH = 3.5;
+
+    /** The way to a player: the packets of the room they are in, and what must not get lost. Called on the run's thread. */
+    public interface Guest extends Arena.Line {
+        /** They are somewhere else now. */
+        void place(Place place);
+
+        /**
+         * What is behind the doors of the room {@code visit} they are in; a door at gate {@link #UNPLACED} has not risen. {@code
+         * shrine}: where one stands (x, y, z, and the way it faces), null: there is none.
+         */
+        void doors(int visit, List<Door> doors, double[] shrine);
+
+        /** What they have at home has changed: it is to be kept, and shown to them. */
+        void stash(Stash stash);
+
+        /** Everyone is down: this is how it went. */
+        void over(Over over);
+    }
+
+    /** Where a door will be is not settled yet. */
+    public static final int UNPLACED = 255;
+
+    /** What may be behind a door: chosen, and being built. */
+    private static final class Next {
+        final int more;
+        final CompletableFuture<Built> built;
+
+        Next(int more, CompletableFuture<Built> built) {
+            this.more = more;
+            this.built = built;
+        }
+
+        boolean ready() {
+            return built.isDone() && !built.isCompletedExceptionally();
+        }
+    }
+
+    private record Built(Layout layout, Paths paths) {}
+
+    private final Executor maker;
+    private final Random random;
+    private final Hero[] heroes = new Hero[Arena.SEATS];
+    private final ConcurrentLinkedQueue<Runnable> asked = new ConcurrentLinkedQueue<>();
+    private final Arena gate;
+    /** The room the party is in (null: no run is going), and how many ticks the run has gone on. */
+    private Arena room;
+    private int visits, ticks;
+    private List<Next> next = List.of();
+    /** The doors have been told as they are to be, and where they rose. */
+    private boolean told, risen;
+    private volatile int number, playing;
+
+    /** {@code maker}: builds the next rooms, on threads that are in nobody's way. {@code gatehouse}: built already. */
+    public Run(Layout gatehouse, Executor maker, long seed) {
+        this.maker = maker;
+        random = new Random(seed);
+        gate = new Arena(visits++, 0, gatehouse, -1, random.nextLong());
+        prepare();
+    }
+
+    // ---- from any thread
+
+    /** Somebody takes place {@code number}, with {@code stash} at home: they come into the gatehouse. */
+    public void join(int number, String name, Stash stash, Guest guest) {
+        asked.add(() -> {
+            Hero h = heroes[number] = new Hero(number, name, new Stash(stash), guest);
+            gate.join(h);
+            place(h, gate);
+            guest.stash(new Stash(h.stash));
+        });
+    }
+
+    /** They leave the game. */
+    public void leave(int number) {
+        asked.add(() -> {
+            Hero h = heroes[number];
+            if (h == null) return;
+            boolean out = room != null && room.seat(number) != null;
+            (out ? room : gate).leave(number);
+            if (out) home(h);
+            else back(h);
+            h.guest.stash(new Stash(h.stash));
+            heroes[number] = null;
+        });
+    }
+
+    /** What the computer of the player in place {@code number} sent. */
+    public void received(int number, byte[] data) {
+        asked.add(() -> {
+            Wire.Reader r = new Wire.Reader(data);
+            int visit = r.u16();
+            // (what was still on its way from the last room is dropped)
+            if (visit == gate.visit) gate.received(number, r);
+            else if (room != null && visit == room.visit) room.received(number, r);
+        });
+    }
+
+    /** They ask for something of their chest's: {@link #SEND_GUN} and so on, and which. */
+    public void ask(int number, int what, int which) {
+        asked.add(() -> {
+            Hero h = heroes[number];
+            if (h != null && trade(h, what, which)) h.guest.stash(new Stash(h.stash));
+        });
+    }
+
+    /** Which room the party is in; 0: there is no run going. */
+    public int number() {
+        return number;
+    }
+
+    /** How many are in it. */
+    public int playing() {
+        return playing;
+    }
+
+    // ---- its own thread
+
+    public void tick() {
+        idle();
+        if (gate.count() > 0) gate.tick();
+        if (room != null) {
+            room.tick();
+            ticks++;
+        }
+        doors();
+        Arena a = room != null ? room : gate;
+        int door = a.gone();
+        if (door >= 0) go(a, door);
+        if (room != null && room.count() == 0) {
+            finish();
+        } else if (room != null && room.phase() == Arena.LOST) {
+            if (room.since() == 1) over();
+            if (room.since() > LOST_FOR) {
+                for (Hero h : heroes) if (h != null && room.seat(h.number) != null) move(h, room, gate);
+                finish();
+            }
+        }
+        playing = room == null ? 0 : room.count();
+    }
+
+    /** With nobody in it: only who comes and goes. */
+    public void idle() {
+        for (Runnable r; (r = asked.poll()) != null; ) {
+            try {
+                r.run();
+            } catch (Wire.Malformed ignored) {
+                // a stray or broken packet: dropped
+            }
+        }
+    }
+
+    private void place(Hero h, Arena a) {
+        h.guest.place(new Place(a.visit, a.number, a.room.site, sum(a.room)));
+        if (told) h.guest.doors(a.visit, a.doors(), a.shrine());
+    }
+
+    private Layout summed;
+    private int sum;
+
+    /** What a room's ground comes to; worked out once, for the whole party. */
+    private int sum(Layout l) {
+        if (summed != l) {
+            summed = l;
+            sum = l.ground().sum();
+        }
+        return sum;
+    }
+
+    private void move(Hero h, Arena from, Arena to) {
+        from.leave(h.number);
+        if (to == gate) h.empty();
+        to.join(h);
+        place(h, to);
+    }
+
+    /** There is no run any more: the gatehouse's doors are up again. */
+    private void finish() {
+        room = null;
+        number = 0;
+        prepare();
+    }
+
+    // ---- what is behind the doors
+
+    /** Choose what comes after the room the party is in, and have it built. */
+    private void prepare() {
+        int at = number + 1, party = 0;
+        for (Hero h : heroes) if (h != null) party++;
+        List<Integer> more = new ArrayList<>(List.of(Door.GUNS, Door.AMMO, Door.COINS));
+        Collections.shuffle(more, random);
+        int n = 2 + (random.nextDouble() < 0.6 ? 1 : 0) + (at > 2 && random.nextDouble() < 0.25 ? 1 : 0);
+        List<Next> all = new ArrayList<>();
+        Site.Size last = null;
+        for (int i = 0; i < Math.min(n, number == 0 ? 3 : 4); i++) {
+            Site.Size size = size(at, Math.max(1, party), last);
+            last = size;
+            Site site = new Site(size, random.nextInt(1 << 30), at >= FOUL_FROM && random.nextDouble() < FOUL);
+            all.add(new Next(more.get(i % more.size()), CompletableFuture.supplyAsync(() -> build(site), maker)));
+        }
+        next = all;
+        told = risen = false;
+        (room != null ? room : gate).doors(List.of());
+        // (nobody sets out from the gatehouse while the others are in the middle of a run)
+        if (room != null) {
+            gate.doors(List.of());
+            for (Hero h : heroes) if (h != null && gate.seat(h.number) != null) h.guest.doors(gate.visit, List.of(), null);
+        }
+    }
+
+    /** How large a room may be: the smallest are there for everyone, the largest take a party. Not twice the same if it can be helped. */
+    private Site.Size size(int at, int party, Site.Size not) {
+        Site.Size[] all = {Site.Size.HOUSE, Site.Size.HALL, Site.Size.FIELD, Site.Size.STADIUM, Site.Size.FIVE};
+        double[] often = {at < 3 ? 3 : 2, 3, 2.2, 1.2, 0.8};
+        for (int tries = 0; ; tries++) {
+            double sum = 0;
+            for (int i = 0; i < all.length; i++) if (party >= all[i].players) sum += often[i];
+            double pick = random.nextDouble() * sum;
+            for (int i = 0; i < all.length; i++) {
+                if (party < all[i].players) continue;
+                pick -= often[i];
+                if (pick < 0 && (all[i] != not || tries > 4)) return all[i];
+                if (pick < 0) break;
+            }
+        }
+    }
+
+    /** That room, or one like it: one in which something went wrong - too few doors one gets to, or a pit without a way out - is passed over. */
+    private static Built build(Site site) {
+        for (int i = 0; ; i++) {
+            Layout l = Layout.of(site);
+            Paths p = Paths.of(l);
+            if (i > 6 || fit(l, p)) return new Built(l, p);
+            site = new Site(site.size(), site.number() + 7919, site.foul());
+        }
+    }
+
+    static boolean fit(Layout l, Paths p) {
+        double[] s = l.starts.get(0);
+        int start = p.at(s[0], s[1], s[2]);
+        if (start < 0) return false;
+        boolean[] go = p.from(start);
+        for (double[] o : l.starts) {
+            int q = p.at(o[0], o[1], o[2]);
+            if (q < 0 || !go[q]) return false;
+        }
+        int doors = 0, one = -1;
+        for (Layout.Gate g : l.gates) {
+            int q = p.at(g.x() + 1.4 * StrictMath.sin(g.yaw()), g.y(), g.z() + 1.4 * StrictMath.cos(g.yaw()));
+            if (q < 0 || !go[q]) continue;
+            doors++;
+            one = q;
+        }
+        if (doors < Math.min(3, l.gates.size())) return false;
+        boolean[] back = p.to(one);
+        int shut = 0;
+        for (int i = 0; i < go.length; i++) if (go[i] && !back[i]) shut++;
+        return shut * p.cell * p.cell < 6;
+    }
+
+    /** As soon as they are all chosen, tell the players, so that their computers can build them too; and again when they have risen. */
+    private void doors() {
+        Arena a = room != null ? room : gate;
+        boolean up = a.phase() == Arena.CLEAR || a == gate;
+        if (!told) {
+            for (Next n : next) if (!n.ready()) return;
+            List<Door> l = new ArrayList<>();
+            for (int i = 0; i < next.size(); i++) l.add(new Door(a == gate ? i : UNPLACED, next.get(i).built.join().layout.site, next.get(i).more));
+            // (in the gatehouse the middle gate is used last)
+            if (a == gate && l.size() == 2) l.set(1, new Door(2, l.get(1).to(), l.get(1).more()));
+            a.doors(l);
+            told = true;
+            if (up && a != gate) a.rise();
+            risen = up;
+        } else if (up && !risen) {
+            risen = true;
+        } else {
+            return;
+        }
+        for (Hero h : heroes) if (h != null && a.seat(h.number) != null) h.guest.doors(a.visit, a.doors(), a.shrine());
+    }
+
+    /** Through door {@code i} of {@code from}: the whole party, and whoever has been waiting in the gatehouse. */
+    private void go(Arena from, int i) {
+        Next n = i < next.size() ? next.get(i) : null;
+        if (n == null || !n.ready()) {
+            from.hold();
+            return;
+        }
+        if (from == gate) ticks = 0;
+        Arena to = new Arena(visits++ & 0xFFFF, number + 1, n.built.join().layout, n.more, random.nextLong());
+        if (visits == 1 << 16) visits = 1;
+        List<Hero> all = new ArrayList<>();
+        for (Hero h : heroes) if (h != null) all.add(h);
+        Arena before = room;
+        room = to;
+        number = to.number;
+        told = false;
+        for (Hero h : all) {
+            Arena was = before != null && before.seat(h.number) != null ? before : gate;
+            if (was == gate) {
+                h.setOut();
+                h.stash.runs++;
+            }
+            h.health = Math.max(h.health, Hero.RETURNS);
+            move(h, was, to);
+        }
+        prepare();
+    }
+
+    // ---- the end of it
+
+    /** Everyone is down: what each of them did, and what of it comes home. */
+    private void over() {
+        List<Over.Row> rows = new ArrayList<>();
+        for (Hero h : heroes) {
+            if (h == null || room.seat(h.number) == null) continue;
+            boolean best = h.score > h.stash.score && h.score > 0;
+            int kills = h.kills, coins = home(h);
+            rows.add(new Over.Row(h.number, h.name, h.score, kills, h.heads, h.downs, h.helped, coins, best));
+        }
+        rows.sort(Comparator.comparingInt((Over.Row r) -> -r.score()).thenComparingInt(Over.Row::place));
+        Over o = new Over(number - 1, ticks / Motion.RATE, List.copyOf(rows));
+        for (Hero h : heroes) {
+            if (h == null || room.seat(h.number) == null) continue;
+            h.guest.over(o);
+            h.guest.stash(new Stash(h.stash));
+        }
+    }
+
+    /** The run is over for {@code h}: half their coins come home, the rest is lost. How many that were. */
+    private int home(Hero h) {
+        int coins = (int) Math.floor(h.coins * COINS_HOME);
+        h.stash.coins += coins;
+        h.stash.score = Math.max(h.stash.score, h.score);
+        h.stash.kills += h.kills;
+        h.coins = h.kills = 0;
+        return coins;
+    }
+
+    /** They leave from the gatehouse: what they had taken along goes back into the chest. */
+    private void back(Hero h) {
+        Body b = h.hands;
+        for (int i = 0; i < Hands.GUNS; i++) if (b.guns[i] != null && !b.guns[i].equals(Gun.BASIC) && h.stash.guns.size() < Stash.GUNS) h.stash.guns.add(b.guns[i]);
+        h.stash.ammo = Math.min(Hands.POUCH, h.stash.ammo + Math.max(0, b.ammo - Hands.START));
+        h.stash.coins += h.coins;
+    }
+
+    // ---- the chest
+
+    /** Whether {@code h} may send things home from where they are, and take things along. */
+    private boolean trade(Hero h, int what, int which) {
+        boolean out = room != null && room.seat(h.number) != null;
+        Arena a = out ? room : gate;
+        Arena.Seat s = a.seat(h.number);
+        if (s == null || !s.stands()) return false;
+        double[] at = out ? a.shrine() : a.room.chest;
+        Body b = s.body;
+        if (at == null || Math.hypot(at[0] - b.x, at[2] - b.z) > CHEST_REACH + 1) return false;
+        Stash t = h.stash;
+        switch (what) {
+            case SEND_GUN -> {
+                return which >= 0 && which < Hands.GUNS && send(b, t, which);
+            }
+            case SEND_AMMO -> {
+                int n = Math.min(AMMO_STEP, Math.min(b.ammo, Hands.POUCH - t.ammo));
+                b.ammo -= n;
+                t.ammo += n;
+                return n > 0;
+            }
+            case SEND_COINS -> {
+                int n = h.coins;
+                t.coins += n;
+                h.coins = 0;
+                return n > 0;
+            }
+            case SEND_ALL -> {
+                // (but for the gun in hand, and the ammo one begins with)
+                boolean any = h.coins > 0;
+                t.coins += h.coins;
+                h.coins = 0;
+                for (int i = 0; i < Hands.GUNS; i++) if (i != b.gun) any |= send(b, t, i);
+                int n = Math.max(0, Math.min(b.ammo - Hands.START, Hands.POUCH - t.ammo));
+                b.ammo -= n;
+                t.ammo += n;
+                return any || n > 0;
+            }
+            case TAKE_GUN -> {
+                if (out || which < 0 || which >= t.guns.size()) return false;
+                int to = 0;
+                while (to < Hands.GUNS && b.guns[to] != null) to++;
+                Gun g = t.guns.get(which);
+                if (to == Hands.GUNS) {
+                    // for the one in hand
+                    to = b.gun;
+                    if (b.guns[to].equals(Gun.BASIC)) t.guns.remove(which);
+                    else t.guns.set(which, b.guns[to]);
+                    b.change = g.change();
+                    b.raised = b.reload = b.wait = 0;
+                } else {
+                    t.guns.remove(which);
+                }
+                b.guns[to] = g;
+                b.loaded[to] = g.magazine;
+                return true;
+            }
+            case TAKE_AMMO -> {
+                if (out) return false;
+                int n = Math.min(AMMO_STEP, Math.min(t.ammo, Hands.POUCH - b.ammo));
+                b.ammo += n;
+                t.ammo -= n;
+                return n > 0;
+            }
+            default -> {
+                return false;
+            }
+        }
+    }
+
+    /** The gun in slot {@code i} goes home; whoever sends their last one is given what everyone is given. */
+    private static boolean send(Body b, Stash t, int i) {
+        Gun g = b.guns[i];
+        if (g == null || g.equals(Gun.BASIC) || t.guns.size() >= Stash.GUNS) return false;
+        t.guns.add(g);
+        b.guns[i] = null;
+        b.loaded[i] = 0;
+        if (i != b.gun) return true;
+        b.raised = b.reload = b.wait = 0;
+        for (int k = 0; k < Hands.GUNS; k++) {
+            if (b.guns[k] == null) continue;
+            b.gun = k;
+            b.change = b.guns[k].change();
+            return true;
+        }
+        b.guns[i] = Gun.BASIC;
+        b.loaded[i] = Gun.BASIC.magazine;
+        b.change = Gun.BASIC.change();
+        return true;
+    }
+
+    // ---- for whoever measures it
+
+    Arena gate() {
+        return gate;
+    }
+
+    Arena room() {
+        return room;
+    }
+
+    Hero hero(int number) {
+        return heroes[number];
+    }
+
+    public int ticks() {
+        return ticks;
+    }
+
+    /** Bytes of the packets sent in the room and in the gatehouse. */
+    long sentBytes() {
+        return gate.sentBytes() + (room == null ? 0 : room.sentBytes());
+    }
+
+    int sent() {
+        return gate.sent() + (room == null ? 0 : room.sent());
+    }
+}

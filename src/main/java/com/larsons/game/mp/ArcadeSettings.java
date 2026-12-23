@@ -252,8 +252,8 @@ public final class ArcadeSettings {
                 return;
             }
             y += 42;
-            y += Neon.note(ui, "The plain room to play in, the first two rooms to walk round in, and the speed test. The"
-                    + " lobby carries on meanwhile.", x, y, w) + 14;
+            y += Neon.note(ui, "The game so far, in gray shapes, the first two finished rooms to walk round in, and the speed"
+                    + " test. The lobby carries on meanwhile.", x, y, w) + 14;
         }
 
         var gpu = window.gpu();

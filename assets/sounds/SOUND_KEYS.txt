@@ -94,17 +94,35 @@ The things played on in the room itself: the air hockey table's puck off the mal
   pinball/ball_over.mp3                          Pinball: a ball over                             pinball/ball_over
   pinball/bonus.mp3                              Pinball: the bonus counted (each step of it)     pinball/bonus
   pinball/game_over.mp3                          Pinball: the game over                           pinball/game_over
-  looter_shooter/shot_light.mp3                  Looter-shooter: the light test gun fired         looter_shooter/shot_light
-  looter_shooter/shot_heavy.mp3                  Looter-shooter: the heavy test gun fired         looter_shooter/shot_heavy
+  looter_shooter/pistol.mp3                      Looter-shooter: a pistol fired                   looter_shooter/pistol
+  looter_shooter/shotgun.mp3                     Looter-shooter: a shotgun fired                  looter_shooter/shotgun
+  looter_shooter/reload.mp3                      Looter-shooter: a reload begun                   looter_shooter/reload
+  looter_shooter/loaded.mp3                      Looter-shooter: a reload done                    looter_shooter/loaded
+  looter_shooter/empty.mp3                       Looter-shooter: no ammo left                     looter_shooter/empty
   looter_shooter/shove.mp3                       Looter-shooter: a shove                          looter_shooter/shove
   looter_shooter/dash.mp3                        Looter-shooter: a dash in the air                looter_shooter/dash
   looter_shooter/slide.mp3                       Looter-shooter: a slide                          looter_shooter/slide
   looter_shooter/climb.mp3                       Looter-shooter: pulling yourself up              looter_shooter/climb
-  looter_shooter/change.mp3                      Looter-shooter: the other gun taken in hand      looter_shooter/change
+  looter_shooter/change.mp3                      Looter-shooter: another gun taken in hand        looter_shooter/change
   looter_shooter/hit.mp3                         Looter-shooter: your shot hits                   looter_shooter/hit
   looter_shooter/hit_head.mp3                    Looter-shooter: your shot hits a head            looter_shooter/hit_head
   looter_shooter/down.mp3                        Looter-shooter: a monster falls to your shot     looter_shooter/down
   looter_shooter/hurt.mp3                        Looter-shooter: you are hit                      looter_shooter/hurt
+  looter_shooter/rise.mp3                        Looter-shooter: a monster comes up out of the ground looter_shooter/rise
+  looter_shooter/zombie.mp3                      Looter-shooter: a zombie about to strike         looter_shooter/zombie
+  looter_shooter/ghost.mp3                       Looter-shooter: a ghost about to throw           looter_shooter/ghost
+  looter_shooter/take.mp3                        Looter-shooter: a gun picked up                  looter_shooter/take
+  looter_shooter/coins.mp3                       Looter-shooter: ammo and coins                   looter_shooter/coins
+  looter_shooter/wave.mp3                        Looter-shooter: more monsters are coming         looter_shooter/wave
+  looter_shooter/clear.mp3                       Looter-shooter: a room is cleared                looter_shooter/clear
+  looter_shooter/door.mp3                        Looter-shooter: a door rises                     looter_shooter/door
+  looter_shooter/shrine.mp3                      Looter-shooter: the shrine rises                 looter_shooter/shrine
+  looter_shooter/tick.mp3                        Looter-shooter: a second before a door takes you along looter_shooter/tick
+  looter_shooter/go.mp3                          Looter-shooter: through the door                 looter_shooter/go
+  looter_shooter/fall.mp3                        Looter-shooter: you are down                     looter_shooter/fall
+  looter_shooter/friend_down.mp3                 Looter-shooter: a friend is down                 looter_shooter/friend_down
+  looter_shooter/up.mp3                          Looter-shooter: somebody is up again             looter_shooter/up
+  looter_shooter/over.mp3                        Looter-shooter: the run is over                  looter_shooter/over
 
 
 MUSIC
