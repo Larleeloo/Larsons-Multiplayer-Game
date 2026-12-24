@@ -11,7 +11,8 @@ middle one for new things to do, the first for a big change.
 
 ## 0.20.1
 
-**The screen no longer goes black when a ghost is about.**
+**The screen no longer goes black when a ghost is about, and nobody slides out
+of the room.**
 
 - **In the rooms that are still plain gray** the picture could turn black from
   the tip of a ghost's finger on, a little more with every frame. Four tiny
@@ -19,6 +20,10 @@ middle one for new things to do, the first for a big change.
   out as no number at all, and the game mixed that into every picture after it.
   They have a direction now. And should a sum ever go wrong like that again,
   somewhere else, it costs one dot for one frame and no longer spreads.
+- **Whoever slid over the edge of an open grave** could vanish from the room, and
+  the run could not go on without them. The game asked how steep the edge is,
+  and something upright has no answer to that. It takes such an edge for level
+  now, wherever there is one.
 
 ## 0.20.0
 

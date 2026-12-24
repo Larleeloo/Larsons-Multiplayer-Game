@@ -188,7 +188,7 @@ class ArenaRoomTest {
         assertEquals(ann.play().place, bob.play().place);
         assertNull(ann.trip().trouble());
         // and beat something; the others in the lobby can see how far they are
-        run(60, () -> on.getAsBoolean() && ann.play().stat(ann.trip().number).coins >= 6 && cat.arena().room() == 1, all);
+        run(60, () -> on.getAsBoolean() && ann.play().stat(ann.trip().number).coins >= 6 && ann.play().stat(ann.trip().number).score > 0 && cat.arena().room() == 1, all);
         assertEquals(2, cat.arena().playing());
         // the host closes the game in the middle of it
         int coins = ann.play().stat(ann.trip().number).coins;
