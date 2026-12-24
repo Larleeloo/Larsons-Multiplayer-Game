@@ -80,7 +80,9 @@ final class Settle implements AutoCloseable {
                             if (x * y != 0) continue;
                 #endif
                             ivec2 q = clamp(p + ivec2(x, y), ivec2(0), most);
-                            vec3 c = squeezed(texelFetch(uPicture, q, 0).rgb);
+                            vec4 seen = texelFetch(uPicture, q, 0);
+                            if (!real(seen)) continue;      // (its neighbours stand in for it)
+                            vec3 c = squeezed(seen.rgb);
                             // (what is in the middle of this pixel now lies a little to one side in the picture)
                             vec2 d = vec2(x, y) - uGrain.xy;
                             float w = exp(-2.29 * dot(d, d)), z = texelFetch(uDepth, q, 0).r;
@@ -95,8 +97,8 @@ final class Settle implements AutoCloseable {
                             }
                         }
                     }
-                    vec3 now = sum / total;
-                    mean /= count;
+                    vec3 now = sum / max(total, 1e-6);
+                    mean /= max(count, 1.0);
                     if (uFogMore.y > 0.5) {
                         // how far the nearest of it has gone since the last frame: as it says itself, or as this pixel does (at a
                         // rim the nearest may not), and what says nothing stands still, and only the eye has moved
@@ -110,14 +112,14 @@ final class Settle implements AutoCloseable {
                         }
                         vec2 was = vScreen - moved;
                         if (was == clamp(was, vec2(0.0), vec2(1.0))) {
-                            vec3 h = kept(was), wide = sqrt(max(square / count - mean * mean, 0.0));
+                            vec3 h = kept(was), wide = sqrt(max(square / max(count, 1.0) - mean * mean, 0.0));
                             float far = length(moved * uScreen.xy);
                             // no brighter, darker or more coloured than what is round it now
                             vec3 off = h - mean, of = abs(off) / (wide * mix(1.7, 1.1, min(far, 1.0)) + 0.0005);
                             h = mean + off / max(max(of.x, max(of.y, of.z)), 1.0);
                             float differs = abs(now.x - h.x) / max(max(now.x, h.x), 0.12);
                             float keep = min(mix(0.86, 0.95, sq(1.0 - differs)), uFogMore.y / (uFogMore.y + 1.0));
-                            now = mix(now, h, keep);
+                            if (real(vec4(h, 1.0))) now = mix(now, h, keep);
                         }
                     }
                     oKept = vec4(now, 1.0);

@@ -3,6 +3,7 @@ package com.larsons.game.shooter;
 import com.larsons.game.net.Wire;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Random;
 
 import static com.larsons.game.shooter.Course.keys;
@@ -169,6 +170,26 @@ class MotionTest {
         double fast = c.body.speed();
         c.run(60, 0, 1, SOUTH, Keys.SPRINT | Keys.CROUCH);
         assertTrue(c.body.speed() > fast + 2 && c.body.speed() <= Motion.SLIDE_MOST + 1e-6, "from " + fast + " to " + c.body.speed());
+    }
+
+    @Test
+    void theUpperEdgeOfSomethingUprightIsNoSlope() {
+        // a floor, and a sheet that stands five centimetres out of it from side to side
+        float[] places = {-20, 0, -20, 20, 0, -20, 20, 0, 20, -20, 0, 20, -20, -1, 0, 20, -1, 0, 20, 0.05f, 0, -20, 0.05f, 0};
+        Ground g = new Ground(List.of(new Ground.Part("floor", Ground.Kind.EARTH, places, new float[places.length], new int[]{0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7})));
+        for (double yaw : new double[]{0, 0.5, -1.2, SOUTH, 2}) {
+            for (int crouch : new int[]{0, Keys.CROUCH}) {
+                Course c = new Course(g, -4.5 * Math.sin(yaw), -4.5 * Math.cos(yaw), yaw).run(40, 0, 1, yaw, Keys.SPRINT);
+                double fast = c.body.speed();
+                for (int i = 0; i < 50; i++) {
+                    c.run(1, 0, 1, yaw, Keys.SPRINT | crouch);
+                    assertTrue(c.body.speed() > fast - 0.4, "along " + yaw + ", tick " + i + ": " + c.body);
+                }
+                assertEquals(crouch != 0, c.body.slide > 0);
+                assertTrue(c.body.x * Math.sin(yaw) + c.body.z * Math.cos(yaw) > 1.5, "over it: " + c.body);
+                assertEquals(0.05, c.highest, 0.01);
+            }
+        }
     }
 
     @Test
@@ -352,7 +373,8 @@ class MotionTest {
 
     @Test
     void wanderersNeverFallOutNorStayStuck() {
-        Site.Size[] sizes = {Site.Size.HOUSE, Site.Size.HOUSE, Site.Size.HALL, Site.Size.HALL, Site.Size.FIELD, Site.Size.FIELD, Site.Size.STADIUM, Site.Size.FIVE, Site.Size.GATEHOUSE};
+        Site.Size[] sizes = {Site.Size.HOUSE, Site.Size.HOUSE, Site.Size.HALL, Site.Size.HALL, Site.Size.FIELD, Site.Size.FIELD, Site.Size.STADIUM, Site.Size.FIVE, Site.Size.GATEHOUSE,
+                Site.Size.TOMB, Site.Size.GRAVEYARD};
         for (int i = 0; i < sizes.length; i++) {
             Layout l = Layout.of(sizes[i] == Site.Size.GATEHOUSE ? Site.GATEHOUSE : new Site(sizes[i], 400 + i, i % 2 == 1));
             // (from anywhere one gets to)
@@ -386,8 +408,8 @@ class MotionTest {
             }
             Motion.step(g, c.feel, b, keys(side, ahead, yaw, buttons | (n.nextInt(25) == 0 ? Keys.JUMP : 0)), null);
             assertTrue(b.y > g.lowest && b.x > g.minX && b.x < g.maxX && b.z > g.minZ && b.z < g.maxZ, () -> l.site + ": out of the room: " + b);
-            // whatever is overhead is seen from below: one is inside of nothing
-            if (b.climb == 0 && g.rays.hit((float) b.x, (float) b.y + 0.6f, (float) b.z, 0, 1, 0, 100, h)) assertFalse(h.back, () -> l.site + ": inside something: " + b);
+            // whatever is overhead is seen from below: one is inside of nothing (under the eaves of a finished room there is only what one walks on)
+            if (b.climb == 0 && !l.site.size().finished() && g.rays.hit((float) b.x, (float) b.y + 0.6f, (float) b.z, 0, 1, 0, 100, h)) assertFalse(h.back, () -> l.site + ": inside something: " + b);
             if (t % 600 == 0) {
                 assertTrue(t == 0 || x1 - x0 > 1 || z1 - z0 > 1, () -> l.site + ": stuck: " + b);
                 x0 = x1 = b.x;

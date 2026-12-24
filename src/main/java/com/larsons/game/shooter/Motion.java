@@ -126,8 +126,11 @@ public final class Motion {
         double slopeX = 0, slopeZ = 0;                      // how much it rises, a metre along x and along z
         if (s.ground && g.under(f, s.x, s.z, s.y + 0.05, s.y - 0.1, FOOT)) {
             kind = g.kind(f.triangle);
-            slopeX = -f.nx / f.ny;
-            slopeZ = -f.nz / f.ny;
+            // (on the upper edge of something upright there is no slope at all, and on what is only a bump it does not matter)
+            if (!f.steep) {
+                slopeX = -f.nx / f.ny;
+                slopeZ = -f.nz / f.ny;
+            }
         }
 
         if (low) {

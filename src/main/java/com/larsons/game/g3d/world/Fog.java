@@ -117,7 +117,8 @@ final class Fog implements AutoCloseable {
                         vec4 was = uLastViewProj * vec4(uEye.xyz + ray * m, 1.0);
                         vec3 s = vec3(was.xy / was.w * 0.5 + 0.5, pow(clamp(was.w / uFogGrid.w, 0.0, 1.0), 1.0 / FOG_POWER));
                         if (was.w > 0.0 && all(greaterThan(s.xy, vec2(0.0))) && all(lessThan(s, vec3(1.0)))) {
-                            now = mix(now, textureLod(uFog, s, 0.0), uFogMore.z);
+                            vec4 old = textureLod(uFog, s, 0.0);
+                            if (real(old)) now = mix(now, old, uFogMore.z);
                         }
                     }
                     return now;
