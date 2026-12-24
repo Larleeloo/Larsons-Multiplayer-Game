@@ -101,9 +101,13 @@ public final class SoundKeys {
             "saved", "skill_shot", "nudge", "warning", "tilt", "start", "ball_over", "bonus", "game_over");
 
     /**
-     * The looter-shooter, what is in a room heard from where it is ({@code mp/ShooterEars}). Its two guns: a shot of each, the pump
-     * drawn and pushed home, what they throw out, what is taken out of them and put in, a trigger pulled in vain, another one in
-     * hand; what a shot goes into, wall or monster, and that it has hit. What a player does and has done to them: steps on stone,
+     * The looter-shooter, what is in a room heard from where it is ({@code mp/ShooterEars}). Its seven guns: a shot of each, a rocket
+     * on its way, the pump and the bolt drawn and pushed home, what they throw out, what is taken out of them and put in, a trigger
+     * pulled in vain, another one in hand, and each kind of ammo as it is turned to; what a shot goes into, wall or monster, and that it
+     * has hit. Fire, ice and lightning: beside a shot, where they strike, and on whom they take hold: one that catches fire and burns,
+     * freezes, thaws, falls to pieces; an overshield struck and broken. What goes off, plain and with each kind of ammo; a grenade's
+     * pin, its throw, its bounces and its fuse; what one carries as it is picked up and used, a gun that a monster leaves behind, what
+     * is bought and what is sent home. What a player does and has done to them: steps on stone,
      * earth, wood and in water, jumping and landing, a dash, a slide, pulling oneself up, a shove, being hit, one's heart when
      * there is little of one left, oneself and a friend down, somebody up again. The dead: how they come up out of earth, stone or
      * mist, how they groan and whisper on their way, strike or throw, are hit, die and fall; a ghost's fire in the air and as it
@@ -111,8 +115,12 @@ public final class SoundKeys {
      * open one, the shrine as it rises and as it stands. What is found in it. And how a run goes: more monsters, the room cleared,
      * the last seconds before a door and the way through it, the end.
      */
-    public static final List<String> SHOOTER_SOUNDS = List.of("pistol", "shotgun", "pump", "pump_shut", "case", "shell", "reload", "fills",
-            "loaded", "shell_in", "empty", "change", "into_stone", "into_wood", "into_iron", "into_earth", "struck_rags", "torn", "hit",
+    public static final List<String> SHOOTER_SOUNDS = List.of("pistol", "smg", "machine_gun", "lmg", "shotgun", "sniper", "rocket", "rocket_flies",
+            "pump", "pump_shut", "bolt_back", "bolt_shut", "case", "shell", "reload", "fills", "loaded", "shell_in", "magazine_out", "magazine_in",
+            "box_in", "belt", "rocket_in", "empty", "change", "load_kinetic", "load_fire", "load_ice", "load_electric", "fire_shot", "ice_shot",
+            "electric_shot", "hit_fire", "hit_ice", "hit_electric", "catches", "burning", "freezes", "thaws", "shatters", "ice", "shield_hit",
+            "shield_breaks", "blast", "blast_kinetic", "blast_fire", "blast_ice", "blast_electric", "pin", "throws", "bounce", "fuse", "pick",
+            "powers", "heals", "shields", "find", "buys", "sends", "into_stone", "into_wood", "into_iron", "into_earth", "struck_rags", "torn", "hit",
             "hit_head", "down", "step_stone", "step_earth", "step_wood", "step_water", "jump", "land", "dash", "slide", "climb", "shove",
             "hurt", "heart", "fall", "friend_down", "up", "digs", "slab", "rise", "appears", "drags", "groan", "zombie", "grunt",
             "zombie_dies", "body", "whisper", "ghost", "ghost_dies", "cold_fire", "cold_hit", "air_tomb", "air_yard", "far_tomb",
@@ -120,7 +128,7 @@ public final class SoundKeys {
             "wave", "clear", "tick", "go", "over");
 
     /** Those of {@link #SHOOTER_SOUNDS} that go on as long as what they are the sound of is there. */
-    public static final List<String> SHOOTER_HELD = List.of("cold_fire", "air_tomb", "air_yard", "fire", "beyond", "shrine_hums");
+    public static final List<String> SHOOTER_HELD = List.of("rocket_flies", "burning", "cold_fire", "air_tomb", "air_yard", "fire", "beyond", "shrine_hums");
 
     /**
      * The interface: a button clicked, the keyboard's or the controller's
@@ -390,7 +398,54 @@ public final class SoundKeys {
     private static String shooterName(String s) {
         return switch (s) {
             case "pistol" -> "Looter-shooter: a pistol fired";
+            case "smg" -> "Looter-shooter: a submachine gun fired";
+            case "machine_gun" -> "Looter-shooter: a machine gun fired";
+            case "lmg" -> "Looter-shooter: a light machine gun fired";
             case "shotgun" -> "Looter-shooter: a shotgun fired";
+            case "sniper" -> "Looter-shooter: a sniper rifle fired";
+            case "rocket" -> "Looter-shooter: a rocket fired";
+            case "rocket_flies" -> "Looter-shooter: a rocket flies past";
+            case "bolt_back" -> "Looter-shooter: a gun's bolt drawn back";
+            case "bolt_shut" -> "Looter-shooter: a gun's bolt goes home";
+            case "magazine_out" -> "Looter-shooter: a magazine taken out";
+            case "magazine_in" -> "Looter-shooter: a magazine pushed in";
+            case "box_in" -> "Looter-shooter: a light machine gun's box pushed in";
+            case "belt" -> "Looter-shooter: a light machine gun's belt laid in";
+            case "rocket_in" -> "Looter-shooter: a rocket pushed into its launcher";
+            case "load_kinetic" -> "Looter-shooter: changing to kinetic ammo";
+            case "load_fire" -> "Looter-shooter: changing to fire ammo";
+            case "load_ice" -> "Looter-shooter: changing to ice ammo";
+            case "load_electric" -> "Looter-shooter: changing to electric ammo";
+            case "fire_shot" -> "Looter-shooter: beside a shot of fire";
+            case "ice_shot" -> "Looter-shooter: beside a shot of ice";
+            case "electric_shot" -> "Looter-shooter: beside a shot of electricity";
+            case "hit_fire" -> "Looter-shooter: fire strikes";
+            case "hit_ice" -> "Looter-shooter: ice strikes";
+            case "hit_electric" -> "Looter-shooter: electricity strikes";
+            case "catches" -> "Looter-shooter: a monster catches fire";
+            case "burning" -> "Looter-shooter: a monster burns";
+            case "freezes" -> "Looter-shooter: a monster freezes";
+            case "thaws" -> "Looter-shooter: a frozen monster thaws";
+            case "shatters" -> "Looter-shooter: a frozen monster falls to pieces";
+            case "ice" -> "Looter-shooter: a lump of ice falls to the ground";
+            case "shield_hit" -> "Looter-shooter: an overshield is struck";
+            case "shield_breaks" -> "Looter-shooter: an overshield breaks";
+            case "blast" -> "Looter-shooter: a grenade goes off";
+            case "blast_kinetic" -> "Looter-shooter: a kinetic grenade or rocket goes off";
+            case "blast_fire" -> "Looter-shooter: a fire grenade or rocket goes off";
+            case "blast_ice" -> "Looter-shooter: an ice grenade or rocket goes off";
+            case "blast_electric" -> "Looter-shooter: an electric grenade or rocket goes off";
+            case "pin" -> "Looter-shooter: a grenade's pin drawn";
+            case "throws" -> "Looter-shooter: a grenade thrown";
+            case "bounce" -> "Looter-shooter: a grenade bounces";
+            case "fuse" -> "Looter-shooter: a grenade about to go off";
+            case "pick" -> "Looter-shooter: an item picked up";
+            case "powers" -> "Looter-shooter: a powerup used";
+            case "heals" -> "Looter-shooter: health used";
+            case "shields" -> "Looter-shooter: a shield used";
+            case "find" -> "Looter-shooter: a gun is left behind";
+            case "buys" -> "Looter-shooter: something bought";
+            case "sends" -> "Looter-shooter: something sent home";
             case "pump" -> "Looter-shooter: a shotgun's pump drawn back";
             case "pump_shut" -> "Looter-shooter: a shotgun's pump pushed home";
             case "case" -> "Looter-shooter: a pistol's case falls to the ground";

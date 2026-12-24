@@ -2,7 +2,7 @@ package com.larsons.game.shooter;
 
 /**
  * Where a party meets before a run and comes back to after it: a hall with the gate in it, the chest with what was sent home,
- * and straw men to try a gun on. Out of its back door is a yard with something for each move: stairs, slopes, ledges to
+ * the machine that sells guns and ammo, and straw men to try them on. Out of its back door is a yard with something for each move: stairs, slopes, ledges to
  * climb, gaps to dash across, beams to slide under, rubble, mud, a house.
  */
 final class Gatehouse extends Layout {
@@ -56,7 +56,7 @@ final class Gatehouse extends Layout {
         stone.block(54.5, 0, 40, 71.5, 4, 40.6, true);
         lamps.add(new Lamp(63, 4.6, 22, 1.2, 0.3));
         lamps.add(new Lamp(63, 4.6, 34, 1.2, 0.3));
-        sign(63, 3.2, HZ + 0.4, "Straw men: try your gun on them");
+        sign(63, 3.2, HZ + 0.4, "Straw men: try your guns and ammo on them");
 
         for (int i = -1; i <= 1; i++) gates.add(new Gate(HX1, 0.02, i * 6, -Math.PI / 2));
         for (int i = 0; i < 16; i++) starts.add(new double[]{61.4 - i / 4 * 1.5, 0.02, new double[]{-0.75, 0.75, -2.25, 2.25}[i % 4], Math.PI / 2});
@@ -64,6 +64,9 @@ final class Gatehouse extends Layout {
         // (what one runs into there: a little smaller than what one sees)
         wood.block(chest[0] - 0.60, 0, chest[2] - 0.33, chest[0] + 0.60, 0.60, chest[2] + 0.33, true);
         sign(64, 2.5, -HZ + 1.1, "What you sent home");
+        shop = new double[]{58, 0.02, -HZ + 0.45, 0};
+        unseen.block(shop[0] - 1.45, 0, -HZ, shop[0] + 1.45, 2.3, -HZ + 0.78, true);
+        sign(shop[0], 3.15, shop[2] + 0.2, "Guns and ammo for your coins");
         sign(HX0 - t, 3, 0, "The yard: something for each move");
         // out in the yard
         double[][] at = {{40, 5, 0}, {8, 5, 22}, {-22, 5, 20}, {8, 5, -24}, {-14, 5, -46}, {22, 5, -44}, {-40, 5, -2}};

@@ -39,7 +39,7 @@ class GunTest {
             assertEquals(k.spread / 2, white.spread, 1e-9);
             assertEquals(0xFFFFFF, white.rgb());
             // and the dullest there can be still shoots
-            assertTrue(black.damage > 0 && black.rate > 0 && black.magazine > 0 && black.reload < 5);
+            assertTrue(black.damage > 0 && black.rate > 0 && black.magazine > 0 && black.reload < 6);
             assertTrue(white.worth() > mid.worth() * 3 && mid.worth() > black.worth() * 2);
         }
     }
@@ -56,7 +56,7 @@ class GunTest {
             assertEquals(g, Gun.parse(g.text()));
         }
         assertNull(Gun.of(0));
-        assertNull(Gun.of(7));
+        assertNull(Gun.of(8));
         assertNull(Gun.parse(null));
         assertNull(Gun.parse("not a gun"));
         // whatever comes in, no gun is better than a white one
@@ -68,19 +68,25 @@ class GunTest {
     void laterRoomsHaveBrighterGuns() {
         Random n = new Random(5);
         double[] bright = new double[3];
-        int shotguns = 0, many = 4000;
+        int many = 4000;
+        int[] kinds = new int[Gun.Kind.values().length];
         int[] rooms = {1, 10, 30};
         for (int r = 0; r < 3; r++) {
             for (int i = 0; i < many; i++) {
                 Gun g = Gun.find(n, rooms[r]);
                 bright[r] += g.bright() / many;
-                if (g.kind == Gun.Kind.SHOTGUN) shotguns++;
+                kinds[g.kind.ordinal()]++;
             }
         }
         assertEquals(0.36, bright[0], 0.03);
         assertEquals(0.55, bright[1], 0.03);
         assertEquals(0.69, bright[2], 0.03);
-        assertEquals(0.55, shotguns / (3.0 * many), 0.03);
+        double all = 0;
+        for (Gun.Kind k : Gun.Kind.values()) {
+            assertEquals(k.common, kinds[k.ordinal()] / (3.0 * many), 0.015, k.label);
+            all += k.common;
+        }
+        assertEquals(1, all, 1e-9);
     }
 
     @Test

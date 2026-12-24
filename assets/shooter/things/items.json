@@ -1,0 +1,92 @@
+{
+ "name": "items",
+ "surfaces": {
+  "item iron": {
+   "texture": "steel",
+   "vary": 0.05,
+   "wear": 1.0,
+   "grime": 0.5,
+   "scale": 3.0,
+   "bump": 0.7,
+   "tint": [0.62, 0.62, 0.66],
+   "rough": 0.92,
+   "metres": 0.6
+  },
+  "item brass": {
+   "texture": "brass",
+   "vary": 0.04,
+   "wear": 0.8,
+   "grime": 0.75,
+   "scale": 3.0,
+   "bump": 0.7,
+   "tint": [0.95, 0.9, 0.8],
+   "metres": 0.5
+  },
+  "item walnut": {
+   "texture": "walnut",
+   "uv": true,
+   "vary": 0.03,
+   "wear": 0.3,
+   "grime": 0.6,
+   "scale": 2.2,
+   "rough": 0.72,
+   "tint": [0.95, 0.88, 0.85],
+   "metres": 0.8
+  },
+  "item glass": {
+   "glass": true,
+   "colour": [1, 1, 1],
+   "rough": 0.03,
+   "tint": 0.0
+  },
+  "item light": {
+   "spark": true,
+   "colour": [1.0, 1.0, 1.0],
+   "strength": 11.0,
+   "scale": 130.0,
+   "dark": 0.15,
+   "dyed": true
+  },
+  "item bore": {
+   "colour": [0.004, 0.004, 0.004],
+   "rough": 0.9,
+   "metal": 0.0,
+   "alpha": 1.0,
+   "glow": [0.004, 0.004, 0.004, 0.0]
+  },
+  "item strip": {
+   "colour": [0, 0, 0],
+   "rough": 1.0,
+   "glow": [1.0, 1.0, 1.0, 6.0],
+   "dyed": true
+  },
+  "item fire": {
+   "spark": true,
+   "colour": [1.0, 0.25415, 0.02315],
+   "strength": 11.0,
+   "scale": 130.0,
+   "dark": 0.15
+  },
+  "item ice": {
+   "spark": true,
+   "colour": [0.21223, 0.65837, 1.0],
+   "strength": 11.0,
+   "scale": 130.0,
+   "dark": 0.15
+  },
+  "item electric": {
+   "spark": true,
+   "colour": [1.0, 0.7454, 0.06848],
+   "strength": 11.0,
+   "scale": 130.0,
+   "dark": 0.15
+  },
+  "item kinetic": {
+   "spark": true,
+   "colour": [0.80695, 0.77582, 0.7011],
+   "strength": 11.0,
+   "scale": 130.0,
+   "dark": 0.15
+  }
+ }
+}

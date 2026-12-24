@@ -1,5 +1,6 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.g3d.world.Bvh;
 import com.larsons.game.g3d.world.Room;
 import com.larsons.game.g3d.world.RoomFile;
 import com.larsons.game.g3d.world.Scene;
@@ -32,6 +33,8 @@ final class ShooterLook {
     final Scene scene;
     /** What a finished room was built with that can move: the slabs over its graves, what closes its gates. Empty in a gray one. */
     final List<Fixed> fixed;
+    /** So many of the triangles one can run into in a gray room are to be seen, the first ones ({@link Layout#UNSEEN}). */
+    final int seen;
     /** What a slab and a gate's leaf are called in its files. */
     static final String SLAB = "ledger", LEAF = "leaf", WING = "wing";
 
@@ -60,6 +63,7 @@ final class ShooterLook {
         this.room = room;
         this.scene = scene;
         fixed = scene.things.stream().map(t -> new Fixed(t, t.matrix.clone())).toList();
+        seen = Integer.MAX_VALUE;
     }
 
     /** Whether it is one of the finished ones, with textures and all. */
@@ -78,6 +82,34 @@ final class ShooterLook {
             best = f;
         }
         return best;
+    }
+
+    /**
+     * What of {@link #fixed} is met first, less than {@code far} metres from (x, y, z) along (dx, dy, dz) (null: nothing). Where, and which way
+     * that faces, is then in {@code hit}.
+     */
+    Fixed meets(double x, double y, double z, double dx, double dy, double dz, double far, Bvh.Hit hit) {
+        Fixed first = null;
+        double t = far, nx = 0, ny = 0, nz = 0;
+        for (Fixed f : fixed) {
+            float[] m = f.thing.matrix;
+            double ox = x - m[12], oy = y - m[13], oz = z - m[14];
+            if (!f.thing.shown || ox * ox + oy * oy + oz * oz > 49 + far * far) continue;
+            // (in its own axes)
+            if (!f.thing.prop.rays.hit((float) (ox * m[0] + oy * m[1] + oz * m[2]), (float) (ox * m[4] + oy * m[5] + oz * m[6]), (float) (ox * m[8] + oy * m[9] + oz * m[10]),
+                    (float) (dx * m[0] + dy * m[1] + dz * m[2]), (float) (dx * m[4] + dy * m[5] + dz * m[6]), (float) (dx * m[8] + dy * m[9] + dz * m[10]), (float) t, hit)) continue;
+            first = f;
+            t = hit.t;
+            nx = hit.nx * m[0] + hit.ny * m[4] + hit.nz * m[8];
+            ny = hit.nx * m[1] + hit.ny * m[5] + hit.nz * m[9];
+            nz = hit.nx * m[2] + hit.ny * m[6] + hit.nz * m[10];
+        }
+        if (first == null) return null;
+        hit.t = (float) t;
+        hit.nx = (float) nx;
+        hit.ny = (float) ny;
+        hit.nz = (float) nz;
+        return first;
     }
 
     /** In gray. */
@@ -119,7 +151,13 @@ final class ShooterLook {
         }
         RoomFile f = RoomFile.made("room", json);
         // (first what there is to walk on, in the order the ground has it: a shot is told by it what it has met)
-        for (Ground.Part p : room.parts) f.shape(p.name(), surfaces.containsKey(p.name()) ? p.name() : like(p.kind()), p.places(), p.ways(), p.triangles());
+        int n = 0;
+        for (Ground.Part p : room.parts) {
+            if (p.name().equals(Layout.UNSEEN)) continue;
+            f.shape(p.name(), surfaces.containsKey(p.name()) ? p.name() : like(p.kind()), p.places(), p.ways(), p.triangles());
+            n += p.triangles().length / 3;
+        }
+        seen = n;
         if (!hang.isEmpty()) {
             Shaper s = new Shaper("lamps", map("surfaces", surfaces));
             for (Layout.Lamp l : hang) {

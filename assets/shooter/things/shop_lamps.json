@@ -1,0 +1,13 @@
+{
+ "name": "shop_lamps",
+ "casts": false,
+ "surfaces": {
+  "shop lamp": {
+   "colour": [0, 0, 0],
+   "rough": 1.0,
+   "glow": [1, 1, 1, 7.0],
+   "dyed": true,
+   "casts": false
+  }
+ }
+}

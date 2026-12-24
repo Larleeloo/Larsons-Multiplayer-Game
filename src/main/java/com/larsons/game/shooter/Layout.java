@@ -33,7 +33,8 @@ public abstract class Layout {
     static final double GATE_WIDE = 3.6, GATE_DEEP = 3;
 
     public final Site site;
-    /** What it is made of, by name: {@code floor}, {@code hills}, {@code stone}, {@code wood}, {@code rubble}, {@code mud}, {@code roof}. */
+    /** What it is made of, by name: {@code floor}, {@code hills}, {@code stone}, {@code wood}, {@code rubble}, {@code mud}, {@code roof}; and last {@link
+     * #UNSEEN}. */
     public final List<Ground.Part> parts = new ArrayList<>();
     public final List<Sign> signs = new ArrayList<>();
     public final List<Gate> gates = new ArrayList<>();
@@ -46,9 +47,13 @@ public abstract class Layout {
     public final List<double[]> graves = new ArrayList<>();
     /** Where the chest with what was sent home stands (null: there is none in this room): x, y, z and the way it faces. */
     public double[] chest;
+    /** ... and where one can buy things (null: nowhere). */
+    public double[] shop;
     private Ground ground;
+    /** What stands in for something that comes from the workshop: one runs into it, but it is not to be drawn. */
+    public static final String UNSEEN = "unseen";
 
-    final Maker stone = new Maker(), wood = new Maker(), rubble = new Maker(), floor = new Maker(), mud = new Maker(), roof = new Maker(), hills = new Maker();
+    final Maker stone = new Maker(), wood = new Maker(), rubble = new Maker(), floor = new Maker(), mud = new Maker(), roof = new Maker(), hills = new Maker(), unseen = new Maker();
 
     private static final int KEPT = 12;
     private static final Map<Site, java.lang.ref.SoftReference<Layout>> made = new LinkedHashMap<>(16, 0.75f, true) {
@@ -113,6 +118,7 @@ public abstract class Layout {
         add(wood, "wood", Kind.WOOD);
         add(rubble, "rubble", Kind.STONE);
         add(roof, "roof", Kind.STONE);
+        add(unseen, UNSEEN, Kind.WOOD);
         done(new Ground(parts));
     }
 

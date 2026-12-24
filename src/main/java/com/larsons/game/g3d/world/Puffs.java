@@ -10,14 +10,14 @@ import static org.lwjgl.opengl.GL33C.*;
 
 /**
  * What hangs and tumbles in the air for a moment, with the room's light on it: dust out of a grave, smoke at a muzzle, splinters
- * of stone. Whoever plays the game moves it all and fills it in anew every frame, as with {@link Streaks}, which are light
- * themselves.
+ * of stone, the burning clouds of a blast. Whoever plays the game moves it all and fills it in anew every frame, as with
+ * {@link Streaks}, which are light themselves.
  */
 public final class Puffs {
 
     private static final int NUMBERS = 12;
     /** The most that are drawn in one frame. */
-    static final int MOST = 1024;
+    static final int MOST = 2048;
 
     private float[] all = new float[64 * NUMBERS];
     private int count;
@@ -35,9 +35,17 @@ public final class Puffs {
         put(x, y, z, wide, turn, thick, own, 0, r, g, b, glow);
     }
 
-    /** A splinter, {@code wide} metres to each side. */
-    public void chip(double x, double y, double z, double wide, double turn, double r, double g, double b, double own) {
-        put(x, y, z, wide, turn, 1, own, 1, r, g, b, 0);
+    /** A splinter, {@code wide} metres to each side; {@code glow}: how much light of its colour it gives off besides. */
+    public void chip(double x, double y, double z, double wide, double turn, double r, double g, double b, double own, double glow) {
+        put(x, y, z, wide, turn, 1, own, 1, r, g, b, glow);
+    }
+
+    /**
+     * A cloud that burns, hiding {@code thick} of what is behind it: soot with fire in it, of this colour, paler where it is hotter. {@code heat}, 1:
+     * all of it burns; less: only in its cracks; 0: it has burnt out, and is black smoke.
+     */
+    public void fire(double x, double y, double z, double wide, double turn, double thick, double r, double g, double b, double own, double heat) {
+        put(x, y, z, wide, turn, thick, own, 2, r, g, b, heat);
     }
 
     private void put(double... numbers) {
@@ -57,12 +65,13 @@ public final class Puffs {
         Drawn() {
             shader = Glsl.link("world puffs", "#define SHADE 1\n#define FOG_POWER 1.6\n", Glsl.FRAME + """
                     layout(location = 0) in vec4 aAt;       // where, and how wide
-                    layout(location = 1) in vec4 aHow;      // how it is turned, how thick, which shape; w: 1 a splinter
-                    layout(location = 2) in vec4 aColour;   // w: how much light it gives off
+                    layout(location = 1) in vec4 aHow;      // how it is turned, how thick, which shape; w: 1 a splinter, 2 a cloud that burns
+                    layout(location = 2) in vec4 aColour;   // w: how much light it gives off, or how hot it still is
                     out vec2 vAt;
                     out float vDepth;
                     out vec3 vLight;
                     flat out vec3 vHow;
+                    flat out vec4 vFire;
                     """ + Glsl.LIGHT + Glsl.SOFT + Particles.AROUND + """
                     // the moon's light in the air at a place, from everywhere on the whole
                     vec3 moonAt(vec3 at) {
@@ -91,7 +100,12 @@ public final class Puffs {
                         vec3 at = aAt.xyz + (side * (c.x * k - c.y * s) + top * (c.x * s + c.y * k)) * aAt.w;
                         gl_Position = uSteady * vec4(at, 1.0);
                         // (each corner has the light of its own place: so a cloud is bright toward a lamp and dark on the other side)
-                        vLight = aColour.rgb * ((around(at, gl_Position) + moonAt(at)) * 2.2 + aColour.w);
+                        bool burns = aHow.w > 1.5;
+                        // (and right beside a strong one it does not let all of that through)
+                        vec3 light = (around(at, gl_Position) + moonAt(at)) * 2.2;
+                        light /= 1.0 + max(light.r, max(light.g, light.b)) * (burns ? 0.55 : 0.28);
+                        vLight = (burns ? vec3(0.060, 0.055, 0.050) : aColour.rgb) * (light + (burns ? 0.0 : aColour.w));
+                        vFire = aColour;
                         vAt = c;
                         vHow = aHow.yzw;
                         vDepth = gl_Position.w;
@@ -101,13 +115,28 @@ public final class Puffs {
                     in float vDepth;
                     in vec3 vLight;
                     flat in vec3 vHow;
+                    flat in vec4 vFire;
                     uniform sampler3D uNoise;
                     uniform sampler2D uDepth;
                     layout(location = 0) out vec4 oLight;
                     void main() {
                         vec2 screen = gl_FragCoord.xy * uScreen.zw;
                         float behind = metres(textureLod(uDepth, screen, 0.0).r) - vDepth, a, bright = 1.0;
-                        if (vHow.z > 0.5) {
+                        vec3 fire = vec3(0.0);
+                        if (vHow.z > 1.5) {
+                            vec2 own = vec2(vHow.y * 7.31, vHow.y * 3.17);
+                            float big = texture(uNoise, vec3(vAt * 0.085 + own, own.y * 0.3)).r, small = texture(uNoise, vec3(vAt * 0.24 - own, own.x)).r, fine = texture(uNoise, vec3(vAt * 0.62 + own.yx, own.x * 1.7)).r;
+                            float n = big * 0.55 + small * 0.30 + fine * 0.15, r = length(vAt);
+                            a = vHow.x * smoothstep(0.0, 0.8, 1.22 - r * 1.25 + (n - 0.5) * 3.0) * smoothstep(1.0, 0.70, r);
+                            a *= clamp(behind * 3.5, 0.0, 1.0) * clamp(vDepth * 1.5 - 0.3, 0.0, 1.0);
+                            // it is hottest within, and where it is thickest; what cools first is what the air has got at
+                            float hot = clamp(vFire.w * (1.45 - 0.55 * r) - 0.55 * (1.0 - vFire.w) + (n - 0.5) * 2.1, 0.0, 1.25);
+                            float most = max(vFire.r, max(vFire.g, vFire.b));
+                            vec3 c = vFire.rgb / max(most, 1e-5);
+                            c = mix(c * c, mix(c, pow(c, vec3(0.40)), smoothstep(0.55, 1.15, hot)), smoothstep(0.10, 0.60, hot));
+                            fire = c * (most * hot * hot * hot);
+                            bright = 0.55 + 0.9 * n;
+                        } else if (vHow.z > 0.5) {
                             // three edges, no two splinters alike, and two faces that stand differently in the light
                             if (behind < 0.0) discard;
                             float t = vHow.y * 6.2832;
@@ -125,7 +154,7 @@ public final class Puffs {
                         }
                         if (a <= 0.002) discard;
                         vec4 fog = fogTo(screen, vDepth);
-                        oLight = vec4((vLight * bright * fog.a + fog.rgb) * a, a);
+                        oLight = vec4(((vLight * bright + fire) * fog.a + fog.rgb) * a, a);
                     }
                     """);
             vao = glGenVertexArrays();

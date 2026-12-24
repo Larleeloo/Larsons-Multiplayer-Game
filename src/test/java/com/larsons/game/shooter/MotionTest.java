@@ -222,37 +222,37 @@ class MotionTest {
     void aGunIsReloadedWhenItIsEmptyAndAmmoLeavesThePocketThen() {
         Gun g = Gun.BASIC;
         Course c = new Course(0, 0, 0);
-        assertEquals(Hands.START, c.body.ammo);
+        assertEquals(Hands.START, c.body.ammo[0]);
         int ticks = (int) Math.ceil(g.magazine * 60 / g.rate) - 1;
         c.run(ticks, 0, 0, 0, Keys.FIRE);
         assertEquals(g.magazine, c.body.shots, "the button held: as fast as it goes");
         assertEquals(0, c.body.loaded[0]);
-        assertEquals(Hands.START, c.body.ammo);
+        assertEquals(Hands.START, c.body.ammo[0]);
         c.run(g.reloads() + 22, 0, 0, 0, 0);
         assertEquals(g.magazine, c.body.loaded[0], "nobody has to ask for it");
-        assertEquals(Hands.START - g.magazine * g.kind.ammo, c.body.ammo);
+        assertEquals(Hands.START - g.magazine * g.kind.ammo, c.body.ammo[0]);
         // asked for earlier: only what is missing. A shot breaks it off, as long as there is one
         c.run(1, 0, 0, 0, Keys.FIRE).run(20, 0, 0, 0, 0).run(5, 0, 0, 0, Keys.RELOAD);
         assertTrue(c.body.reload > 0 && c.body.loaded[0] == g.magazine - 1);
         c.run(1, 0, 0, 0, Keys.FIRE);
         assertEquals(0, c.body.reload);
         c.run(20, 0, 0, 0, 0);
-        int ammo = c.body.ammo, left = c.body.loaded[0];
+        int ammo = c.body.ammo[0], left = c.body.loaded[0];
         c.run(1, 0, 0, 0, Keys.RELOAD).run(g.reloads(), 0, 0, 0, 0);
-        assertEquals(ammo - (g.magazine - left) * g.kind.ammo, c.body.ammo);
+        assertEquals(ammo - (g.magazine - left) * g.kind.ammo, c.body.ammo[0]);
         assertEquals(g.magazine, c.body.loaded[0]);
     }
 
     @Test
     void whoeverHasNoAmmoLeftFindsAFewShotsMore() {
         Course c = new Course(0, 0, 0);
-        c.body.ammo = 0;
+        c.body.ammo[0] = 0;
         c.body.loaded[0] = 0;
         c.run(60, 0, 0, 0, 0);
-        assertEquals(5, c.body.ammo, "five a second");
+        assertEquals(5, c.body.ammo[0], "five a second");
         c.run(60 * 40, 0, 0, 0, 0);
         assertEquals(1, c.body.loaded[0], "in the gun as soon as it was enough for a shot");
-        assertEquals(Hands.CREEPS_UNDER, c.body.ammo, "and no more than that");
+        assertEquals(Hands.CREEPS_UNDER, c.body.ammo[0], "and no more than that");
         c.run(1, 0, 0, 0, Keys.RELOAD).run(Gun.BASIC.reloads(), 0, 0, 0, 0);
         assertEquals(Gun.BASIC.magazine, c.body.loaded[0]);
     }
@@ -352,6 +352,13 @@ class MotionTest {
             }
             all[t] = keys(side, ahead, yaw, n.nextInt(12) == 0 ? n.nextInt(256) : Keys.SPRINT | (t / 90 % 2) * Keys.CROUCH);
             all[t].gun = t / 400 % 3;
+            // (and now and then something out of their pockets)
+            if (n.nextInt(9) == 0) all[t].ask = 1 + n.nextInt(60);
+        }
+        for (Body o : new Body[]{a.body, b.body}) {
+            for (int i = 0; i < Item.KINDS && i < Hands.SLOTS - 1; i++) o.bag[i] = Slot.of(Item.of(i * 5 % Item.KINDS), Item.STACK);
+            o.bag[Hands.SLOTS - 1] = Slot.of(HEAVY, 3, Ammo.ICE);
+            java.util.Arrays.fill(o.ammo, 250);
         }
         Body copy = b.body;
         for (Keys k : all) {
@@ -359,7 +366,7 @@ class MotionTest {
             Motion.step(b.ground, b.feel, copy, k, null);
             Wire.Writer w = new Wire.Writer();
             copy.write(w, n.nextInt(5) == 0);
-            Body read = Body.read(new Wire.Reader(w.toBytes()), copy.guns);
+            Body read = Body.read(new Wire.Reader(w.toBytes()), copy);
             assertTrue(copy.same(read));
             copy = read;            // (every tick through a packet: nothing that matters is left behind)
             assertEquals(a.body.x, copy.x);

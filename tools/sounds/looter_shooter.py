@@ -114,6 +114,72 @@ def shotgun(rng, k):
     return fade(x, 0, 0.35)
 
 
+@sound(5, -14)
+def smg(rng, k):
+    # small and quick, and gone before the next one: eleven of them a second
+    x = shot(rng, 0.85, 0.0011, ((60, -16), (160, -1), (800, 0), (2600, -4), (7000, -6), (13000, -8), (20000, -20)),
+             ((60, 0.26), (300, 0.31), (1500, 0.16), (6000, 0.11), (16000, 0.07)), 1.7, (235, 88, 0.12, 0.30), (0.24, 1.1, -3.2), 1.9)
+    place(x, clack(rng, 900, 1.2, 0.2), 0.016, 0.04)
+    place(x, clack(rng, 1250, 1.3, 0.2), 0.050 * rng.uniform(0.95, 1.05), 0.045)
+    return fade(x, 0, 0.25)
+
+
+@sound(5, -12.5)
+def machine_gun(rng, k):
+    # a rifle's crack with some weight behind it
+    x = shot(rng, 1.15, 0.0014, ((45, -12), (120, 2), (700, 0), (2400, -4), (6500, -4), (12500, -7), (20000, -19)),
+             ((60, 0.40), (300, 0.47), (1500, 0.23), (6000, 0.16), (16000, 0.10)), 1.8, (205, 62, 0.17, 0.5), (0.36, 1.5, -3.2), 2.2)
+    place(x, clack(rng, 560, 1.0, 0.3), 0.022, 0.035)
+    place(x, clack(rng, 840, 1.1, 0.3), 0.066 * rng.uniform(0.95, 1.05), 0.045)
+    return fade(x, 0, 0.3)
+
+
+@sound(5, -11.5)
+def lmg(rng, k):
+    # the heavy one: it hammers, and its belt rattles along
+    x = shot(rng, 1.35, 0.0019, ((35, -9), (95, 4), (520, 1), (2000, -5), (5600, -4), (12000, -9), (20000, -21)),
+             ((50, 0.55), (200, 0.56), (900, 0.38), (3000, 0.22), (16000, 0.11)), 1.7, (165, 48, 0.24, 0.8), (0.42, 1.6, -4.4), 2.5)
+    place(x, clack(rng, 380, 0.9, 0.6), 0.024, 0.05)
+    place(x, clack(rng, 520, 1.0, 0.5), 0.070 * rng.uniform(0.95, 1.05), 0.055)
+    for _ in range(3):
+        place(x, struck(rng, "brass", rng.uniform(1500, 2600), 11000, 8, longer=0.16), rng.uniform(0.03, 0.10), 0.018)
+    return fade(x, 0, 0.35)
+
+
+@sound(3, -7.5)
+def sniper(rng, k):
+    # a long barrel: the crack of what flies faster than sound, and a boom that goes on rolling
+    x = shot(rng, 2.7, 0.0030, ((25, -8), (60, 5), (300, 2), (1400, -3), (4600, -1), (11000, -7), (20000, -20)),
+             ((40, 0.95), (120, 0.82), (400, 0.74), (1500, 0.42), (6000, 0.25), (16000, 0.16)), 1.45, (140, 34, 0.50, 1.3), (0.62, 2.5, -6.0), 3.0)
+    place(x, tap(rng, 5200, 1.3, 0.020), 0, 0.5)
+    place(x, tap(rng, 2400, 1.2, 0.030), 0.0045, 0.35)
+    place(x, shine(rng, 1.2, 930, 0.002), 0.02)
+    return fade(x, 0, 0.6)
+
+
+@sound(2, -10)
+def rocket(rng, k):
+    # what throws it out of its tube, and then its own fire takes over and is gone
+    x = np.zeros(count(2.3))
+    place(x, shot(rng, 1.7, 0.0042, ((25, -6), (60, 5), (260, 2), (900, -4), (3000, -9), (9000, -18), (20000, -34)),
+                  ((40, 0.60), (150, 0.55), (600, 0.42), (3000, 0.22), (16000, 0.10)), 1.2, (110, 36, 0.42, 1.1), (0.35, 1.4, -8.0), 2.2), 0, 1.0)
+    d = 1.9
+    roar = unit(painted(rng, d, lambda f, t: over(f, (60, -12), (140, -2), (320, 0), (900, -3), (2600, -6), (7000, -12), (15000, -28)), 512))
+    place(x, roar * (1 + 0.35 * np.clip(drift(rng, d, 38), -1.6, 1.8)) * np.interp(t_of(d), (0, 0.05, 0.25, 0.7, d), (0, 0.9, 1, 0.42, 0)), 0.05, 0.60)
+    place(x, gust(rng, 1.2, (0, 900), (0.2, 2800), (1, 700), wide=1.1, peak=0.12), 0.05, 0.32)
+    return fade(x, 0, 0.5)
+
+
+@sound(1, -21, loops=True)
+def rocket_flies(rng, k):
+    # its fire, as it goes past
+    d = 3.8
+    x = unit(painted(rng, d, lambda f, t: over(f, (50, -14), (130, -3), (330, 0), (900, -2), (2600, -5), (7000, -11), (15000, -28)), 512))
+    x = x * np.clip(1 + 0.18 * drift(rng, d, 27), 0.05, 3)
+    x += 0.20 * unit(painted(rng, d, lambda f, t: over(f, (40, -8), (90, 0), (220, -8), (900, -40)), 4096)) * np.clip(1 + 0.2 * drift(rng, d, 9), 0.05, 3)
+    return round_again(x, 0.8)
+
+
 #: How long after its start a pump is all the way back, or home
 ARRIVES = 0.09
 
@@ -189,6 +255,96 @@ def loaded(rng, k):
     place(x, clack(rng, 600, 1.2, 0.8), 0.052, 1.0)
     place(x, clack(rng, 1500, 1.5, 0.1), 0.064, 0.5)
     return fade(x, 0, 0.05)
+
+
+@sound(2, -22)
+def magazine_out(rng, k):
+    # the catch, and a box of iron with a glass in it slides out into the hand
+    x = np.zeros(count(0.50))
+    place(x, clack(rng, 860, 1.2, 0.4), 0.0, 0.7)
+    place(x, scrape(rng, 0.13, 900, 5200), 0.020, 0.26)
+    place(x, struck(rng, "glass", 1350, 8000, 16, longer=0.18, tilt=1), 0.07, 0.14)
+    place(x, clack(rng, 520, 0.9, 0.7), 0.140, 0.6)
+    place(x, cloth(rng, 0.28), 0.08, 0.12)
+    return fade(x, 0, 0.08)
+
+
+@sound(2, -20)
+def magazine_in(rng, k):
+    # it finds its well, and the heel of a hand drives it home
+    x = np.zeros(count(0.58))
+    place(x, clack(rng, 900, 1.0, 0.3), 0.004, 0.28)
+    place(x, scrape(rng, 0.085, 800, 4600), 0.006, 0.26)
+    place(x, clack(rng, 430, 1.0, 1.1), ARRIVES, 1.0)
+    place(x, tap(rng, 250, 0.9, 0.055), ARRIVES, 0.6)
+    place(x, struck(rng, "glass", 1180, 7000, 18, longer=0.07, tilt=1), ARRIVES + 0.002, 0.20)
+    place(x, clack(rng, 1150, 1.4, 0.2), ARRIVES + 0.019, 0.45)
+    place(x, shine(rng, 0.45, 1240, 0.003), ARRIVES + 0.02)
+    return fade(x, 0, 0.12)
+
+
+@sound(2, -21)
+def bolt_back(rng, k):
+    x = np.zeros(count(0.30))
+    place(x, tap(rng, 1900, 1.0, 0.014), 0.0, 0.30)
+    place(x, scrape(rng, ARRIVES - 0.004, 850, 5400), 0.004, 0.30)
+    place(x, clack(rng, 560, 1.0, 0.7), ARRIVES, 1.0)
+    place(x, clack(rng, 1100, 1.3, 0.2), ARRIVES + 0.010, 0.45)
+    return fade(x, 0, 0.05)
+
+
+@sound(2, -20)
+def bolt_shut(rng, k):
+    x = np.zeros(count(0.34))
+    place(x, scrape(rng, ARRIVES - 0.012, 1000, 6200), 0.010, 0.26)
+    place(x, clack(rng, 470, 1.1, 1.0), ARRIVES, 1.0)
+    place(x, clack(rng, 1320, 1.5, 0.2), ARRIVES + 0.015, 0.55)
+    place(x, struck(rng, "iron", rng.uniform(1500, 1700), 7000, 6, longer=0.30), ARRIVES, 0.08)
+    return fade(x, 0, 0.06)
+
+
+@sound(1, -19)
+def box_in(rng, k):
+    # the light machine gun's box: as heavy as a full bucket
+    x = np.zeros(count(0.70))
+    place(x, clack(rng, 640, 0.9, 0.5), 0.0, 0.40)
+    place(x, scrape(rng, 0.085, 500, 3200), 0.004, 0.32)
+    place(x, clack(rng, 290, 0.9, 1.5), ARRIVES, 1.0)
+    place(x, struck(rng, "iron", 235, 3600, 24, longer=0.13, tilt=1), ARRIVES, 0.45)
+    place(x, tap(rng, 160, 0.8, 0.08), ARRIVES, 0.7)
+    place(x, struck(rng, "glass", 900, 6000, 18, longer=0.08, tilt=1), ARRIVES + 0.004, 0.22)
+    place(x, clack(rng, 980, 1.3, 0.3), ARRIVES + 0.032, 0.5)
+    place(x, shine(rng, 0.55, 880, 0.004), ARRIVES + 0.03)
+    return fade(x, 0, 0.14)
+
+
+@sound(1, -21)
+def belt(rng, k):
+    # its belt laid across, one link after the other, and the lid down on it
+    x = np.zeros(count(0.62))
+    own = [notes(rng, rng.uniform(1300, 2100), 11000, 12) for _ in range(5)]
+    for i in range(8):
+        at = 0.010 + 0.031 * i * rng.uniform(0.92, 1.08)
+        place(x, struck(rng, "brass", own[rng.integers(5)], longer=0.06, tilt=0.5), at, rng.uniform(0.25, 0.5))
+        place(x, tap(rng, 2300, 1.2, 0.012), at, 0.45)
+    place(x, clack(rng, 360, 1.0, 1.1), 0.330, 1.0)
+    place(x, clack(rng, 1200, 1.4, 0.2), 0.347, 0.5)
+    return fade(x, 0, 0.10)
+
+
+@sound(2, -20)
+def rocket_in(rng, k):
+    # a rocket slides down its tube, past three teeth, and sits
+    x = np.zeros(count(0.66))
+    place(x, scrape(rng, ARRIVES, 380, 2600, 0.4), 0.0, 0.42)
+    for i in range(3):
+        place(x, clack(rng, 1050 - 90 * i, 1.2, 0.2), 0.018 + 0.024 * i, 0.28)
+    place(x, clack(rng, 250, 0.9, 1.5), ARRIVES, 1.0)
+    place(x, struck(rng, "iron", 170, 2600, 22, longer=0.22, tilt=1), ARRIVES, 0.45)
+    place(x, tap(rng, 150, 0.8, 0.09), ARRIVES, 0.6)
+    place(x, clack(rng, 760, 1.2, 0.4), ARRIVES + 0.045, 0.5)
+    place(x, shine(rng, 0.5, 740, 0.004), ARRIVES + 0.04)
+    return fade(x, 0, 0.14)
 
 
 @sound(4, -23)
@@ -585,6 +741,270 @@ def into_earth(rng, k):
     place(x, grit(rng, 0.5, ((0, 420), (0.1, 260), (0.25, 110), (0.5, 10)), 600, 3600, 0.010), 0.01, 0.30)
     place(x, gust(rng, 0.35, (0, 1500), (1, 400), wide=1.4, peak=0.08), 0.004, 0.35)
     return fade(x, 0, 0.15)
+
+
+# ------------------------------------------------------------------------------------------------ fire, ice, lightning
+
+
+def flares(rng, d, hz, peak=0.15, flaps=26, crackles=60, deep=0.5):
+    """Fire that flares up: a rush about `hz` that is loudest after `peak` of it and flaps so often a second, `deep` of a roar under it, and
+    so many crackles a second."""
+    flap = np.clip(1 + 0.45 * drift(rng, d, flaps), 0.1, 2.2)
+    x = gust(rng, d, (0, hz * 0.7), (peak, hz * 1.6), (1, hz * 0.6), wide=1.5, peak=peak) * flap
+    x += deep * gust(rng, d, (0, 90), (peak, 150), (1, 80), wide=0.9, peak=peak * 1.3) * flap
+    k = np.linspace(0, 1, len(x))
+    x += 0.5 * crumbs(rng, d, crackles, lambda r: tap(r, 3500 * 2 ** r.uniform(-1.4, 1.2), 0.8, 0.0075 * 2 ** r.uniform(-1.2, 1.2))) * np.interp(k, (0, peak, 1), (0.3, 1, 0.4))
+    return x
+
+
+def frost(rng, d, rate, lo=2400, hi=8000, long=1.0):
+    """Ice that grows, or gives: many small cracks, each a tick of glass."""
+    return crumbs(rng, d, rate, lambda r: struck(r, "glass", r.uniform(lo, hi), 15500, 6, longer=long * r.uniform(0.05, 0.20)), 24, 1.6)
+
+
+def zaps(rng, d, push, snaps=18, hz=117):
+    """Lightning that jumps across and holds on: with every swing of the current (`hz` a second) it tears the air anew, never as hard as the
+    last time, lets go and catches again; as strong as `push` says (points (share, 0 to 1)), and so often a second there is a loud snap in it."""
+    k = np.linspace(0, 1, count(d))
+    at = np.cumsum(hz * (1 + 0.03 * drift(rng, d, 30))) / SR
+    each = rng.uniform(0.25, 1, int(at[-1]) + 2)[at.astype(int)]
+    x = shaped(rng.standard_normal(len(k)), (200, -50), (900, -16), (2600, -2), (5200, 0), (9000, -4), (16000, -16))
+    x = unit(x * each * np.exp(-6.5 * (at % 1)) * np.clip(0.8 + 1.4 * drift(rng, d, 11), 0, 1.7))
+    x += 0.9 * crumbs(rng, d, snaps, lambda r: tap(r, r.uniform(2600, 7000), 1.5, r.uniform(0.004, 0.014)), 12, 1.6)
+    return x * np.interp(k, *zip(*push))
+
+
+@sound(3, -20)
+def fire_shot(rng, k):
+    # beside a shot that is loaded with fire: it breathes out
+    x = np.zeros(count(0.55))
+    place(x, flares(rng, 0.48, 460, 0.10, 34, 70, 0.7), 0.004, 1.0)
+    return fade(x, 0.002, 0.18)
+
+
+@sound(3, -21)
+def ice_shot(rng, k):
+    # ... with ice: glass, and cold air
+    x = np.zeros(count(0.50))
+    place(x, struck(rng, "glass", rng.uniform(1700, 2300), 14000, 22, longer=0.16, tilt=-0.5), 0.002, 0.55)
+    place(x, frost(rng, 0.35, ((0, 420), (0.08, 160), (0.35, 20))), 0.002, 0.55)
+    place(x, gust(rng, 0.42, (0, 7200), (1, 3000), wide=0.9, peak=0.08), 0.004, 0.40)
+    return fade(x, 0, 0.15)
+
+
+@sound(3, -20)
+def electric_shot(rng, k):
+    # ... with lightning
+    x = np.zeros(count(0.42))
+    place(x, zaps(rng, 0.34, ((0, 1), (0.3, 0.8), (1, 0)), 40), 0.0, 1.0)
+    place(x, tap(rng, 3600, 1.5, 0.022), 0, 0.9)
+    return fade(x, 0, 0.10)
+
+
+@sound(3, -19)
+def hit_fire(rng, k):
+    # it goes up where it strikes
+    x = np.zeros(count(0.75))
+    place(x, tap(rng, 520, 1.3, 0.06), 0, 0.8)
+    place(x, flares(rng, 0.68, 420, 0.09, 26, 110, 0.6), 0.003, 1.0)
+    place(x, gust(rng, 0.45, (0, 5200), (1, 2600), wide=0.8, peak=0.10), 0.006, 0.22)
+    return fade(x, 0, 0.22)
+
+
+@sound(3, -19)
+def hit_ice(rng, k):
+    # water that is ice before it has run down
+    x = np.zeros(count(0.70))
+    place(x, tap(rng, 3400, 1.3, 0.018), 0, 0.9)
+    place(x, struck(rng, "glass", rng.uniform(1200, 1700), 14000, 30, longer=0.14, tilt=0.3), 0, 0.8)
+    place(x, frost(rng, 0.60, ((0, 520), (0.09, 260), (0.25, 90), (0.6, 8))), 0.004, 0.75)
+    place(x, gust(rng, 0.40, (0, 6800), (1, 3300), wide=0.8, peak=0.06), 0.004, 0.25)
+    return fade(x, 0, 0.18)
+
+
+@sound(3, -19)
+def hit_electric(rng, k):
+    x = np.zeros(count(0.60))
+    place(x, tap(rng, 4400, 1.6, 0.016), 0, 1.0)
+    place(x, zaps(rng, 0.52, ((0, 1), (0.2, 0.8), (0.55, 0.5), (1, 0)), 50), 0.0, 1.0)
+    return fade(x, 0, 0.12)
+
+
+@sound(2, -16)
+def catches(rng, k):
+    # somebody stands in flames
+    x = np.zeros(count(1.25))
+    place(x, knock(95, 44, 0.30), 0.0, 0.8)
+    place(x, flares(rng, 1.15, 340, 0.12, 22, 120, 1.0), 0.0, 1.0)
+    return fade(squash(x, 1.2), 0.004, 0.40)
+
+
+@sound(1, -24, loops=True)
+def burning(rng, k):
+    # ... and burns: cloth, and what is under it. It flaps as they run, and spits
+    d = 8.0
+    roar = unit(painted(rng, d, lambda f, t: over(f, (40, -14), (100, -2), (210, 0), (600, -8), (1900, -17), (5000, -29), (13000, -44)), 1024))
+    hiss = unit(painted(rng, d, lambda f, t: over(f, (800, -30), (2700, -6), (5400, 0), (9500, -5), (15000, -20)), 512))
+    x = 0.18 * roar * np.clip(1 + 0.42 * drift(rng, d, 9), 0.1, 2.4) + 0.04 * hiss * np.clip(1 + 0.9 * drift(rng, d, 4), 0.1, 3)
+    busy = np.exp(1.2 * drift(rng, d, 3))
+    often = lambda much: [(t, much * float(busy[min(len(busy) - 1, int(t * SR))])) for t in np.linspace(0, d, 200)]
+    place(x, crumbs(rng, d, often(52), lambda r: tap(r, 3500 * 2 ** r.uniform(-1.4, 1.2), 0.8, 0.0075 * 2 ** r.uniform(-1.2, 1.2)), 50, 0.9), 0, 1.24)
+    place(x, crumbs(rng, d, often(90), lambda r: tap(r, 3500 * 2 ** r.uniform(0.2, 1.7), 0.7, 0.002 * 2 ** r.uniform(-1, 1)), 40, 1.6), 0, 0.085)
+    return round_again(x, 0.9)
+
+
+@sound(2, -16)
+def freezes(rng, k):
+    # ice runs over it, faster and faster, and then nothing moves any more
+    x = np.zeros(count(1.15))
+    place(x, frost(rng, 0.50, ((0, 60), (0.25, 320), (0.42, 900), (0.5, 200)), 1900, 7000), 0.0, 0.75)
+    place(x, gust(rng, 0.55, (0, 2600), (1, 7500), wide=0.8, peak=0.75), 0.0, 0.35)
+    place(x, struck(rng, "glass", rng.uniform(520, 640), 9000, 34, longer=0.18, tilt=0.8), 0.42, 0.9)
+    place(x, struck(rng, "stone", 380, 5200, 20, longer=1.1), 0.42, 0.7)
+    place(x, tap(rng, 170, 0.8, 0.09), 0.42, 0.8)
+    # (it settles)
+    place(x, creak(rng, 0.36, ((0, 60), (1, 22)), struck(rng, "glass", 900, 7000, 14, longer=0.10), 0.3, ((0, 0.6), (1, 0))), 0.55, 0.16)
+    return fade(x, 0.004, 0.25)
+
+
+@sound(2, -19)
+def thaws(rng, k):
+    # it gives: two cracks, lumps that slide off, water
+    x = np.zeros(count(1.10))
+    for at, g in ((0.0, 1.0), (0.085 * rng.uniform(0.8, 1.2), 0.8), (0.21 * rng.uniform(0.9, 1.1), 0.45)):
+        place(x, struck(rng, "glass", rng.uniform(800, 1200), 10000, 24, longer=0.13, tilt=0.4), at, g)
+        place(x, tap(rng, 2300, 1.3, 0.022), at, 0.8 * g)
+    place(x, frost(rng, 0.6, ((0, 420), (0.12, 260), (0.6, 14)), 1700, 6000), 0.004, 0.45)
+    for _ in range(12):
+        place(x, drop(rng, 420 * 6 ** rng.uniform(), 0.05 * rng.uniform(0.5, 1.5), 1.3), 0.15 + 0.75 * rng.uniform(), 0.30 * rng.uniform(0.2, 1))
+    return fade(x, 0, 0.25)
+
+
+@sound(2, -13)
+def shatters(rng, k):
+    # one that was frozen through falls to pieces
+    x = np.zeros(count(1.75))
+    place(x, knock(150, 58, 0.22), 0, 0.8)
+    place(x, tap(rng, 2600, 1.6, 0.045), 0, 1.2)
+    place(x, struck(rng, "stone", 420, 7500, 26, longer=1.3), 0, 0.7)
+    for at, hz, g in ((0.0, 560, 1.0), (0.016, 830, 0.8), (0.041, 1250, 0.6), (0.075, 1700, 0.4)):
+        place(x, struck(rng, "glass", hz * rng.uniform(0.92, 1.08), 14500, 34, longer=0.24, tilt=0.2), at, g)
+    # and the pieces come down
+    place(x, crumbs(rng, 1.5, ((0, 420), (0.10, 300), (0.32, 160), (0.8, 40), (1.5, 3)), lambda r: struck(r, "glass", r.uniform(1000, 4600), 14000, 9, longer=r.uniform(0.07, 0.30)), 30, 1.3), 0.01, 0.42)
+    place(x, gust(rng, 0.8, (0, 5000), (1, 1400), wide=1.2, peak=0.05), 0.006, 0.35)
+    return fade(squash(x, 1.3), 0, 0.4)
+
+
+@sound(5, -25)
+def ice(rng, k):
+    # one of the lumps on the ground
+    x = np.zeros(count(0.50))
+    own = notes(rng, rng.uniform(1050, 1700), 12000, 30)
+    for at, g in bounces(rng, 0.11, 0.6, 4):
+        place(x, struck(rng, "glass", own, longer=0.05, tilt=0.6), at, 0.8 * g)
+        place(x, tap(rng, 2100, 1.4, 0.014), at, 0.9 * g)
+        place(x, tap(rng, 420, 0.8, 0.020), at, 0.35 * g)
+    return fade(x, 0, 0.1)
+
+
+@sound(4, -18)
+def shield_hit(rng, k):
+    # panes in lead: they are struck, hum, and hold
+    x = np.zeros(count(0.95))
+    place(x, tap(rng, 3000, 1.4, 0.016), 0, 0.8)
+    place(x, struck(rng, "glass", notes(rng, rng.uniform(700, 820), 10500, 26), longer=0.36, tilt=0.8), 0, 0.9)
+    place(x, tap(rng, 330, 0.8, 0.05), 0, 0.5)
+    hz = 311.13 * rng.choice((1.0, 1.122, 0.944))
+    place(x, ring(0.9, [(hz, 1, 0.75), (hz * 1.006, 0.8, 0.7), (hz * 1.5, 0.6, 0.6), (hz * 2.997, 0.3, 0.4), (hz * 4.01, 0.15, 0.3)], 0.006, rng), 0.002, 0.34)
+    return fade(x, 0, 0.3)
+
+
+@sound(2, -13)
+def shield_breaks(rng, k):
+    # ... until they do not: all of them at once, and the light in them goes out
+    x = np.zeros(count(1.9))
+    place(x, tap(rng, 2600, 1.6, 0.045), 0, 1.2)
+    place(x, tap(rng, 210, 0.9, 0.10), 0, 0.8)
+    for at, hz, g in ((0.0, 760, 1.0), (0.013, 1050, 0.9), (0.031, 1500, 0.7), (0.060, 2100, 0.5), (0.105, 2700, 0.35)):
+        place(x, struck(rng, "glass", hz * rng.uniform(0.94, 1.06), 15000, 34, longer=0.24, tilt=0.1), at, g)
+    place(x, crumbs(rng, 1.6, ((0, 420), (0.10, 320), (0.35, 170), (0.9, 40), (1.6, 3)), lambda r: struck(r, "glass", r.uniform(1500, 5600), 15000, 9, longer=r.uniform(0.07, 0.30)), 30, 1.3), 0.01, 0.50)
+    t = t_of(1.2)
+    f = 155.56 * (0.42 + 1.58 * np.exp(-t / 0.22))
+    hums = sum(a * np.sin(2 * np.pi * np.cumsum(f * m) / SR) for m, a in ((1, 1.0), (1.006, 0.8), (2, 0.5), (3, 0.3), (4.02, 0.15)))
+    place(x, hums * np.exp(-t / 0.28) * np.clip(t / 0.03, 0, 1), 0.03, 0.08)
+    return fade(squash(x, 1.25), 0, 0.4)
+
+
+# ------------------------------------------------------------------------------------------------ what goes off
+
+
+def falls(rng, d, much, stuff=(1200, 5200)):
+    """What was thrown up comes down again: grit first, then stones."""
+    x = grit(rng, d, ((0, 0), (0.12, much), (0.5, 0.7 * much), (d, 0)), *stuff, 0.010)
+    return x + 0.6 * crumbs(rng, d, ((0, 0), (0.25, 0.05 * much), (0.7, 0.05 * much), (d, 0)), lambda r: struck(r, "stone", r.uniform(260, 900), 5200, 12, longer=0.8), 16, 1.6)
+
+
+def bursts(rng, d, deep=1.0, hot=1.0, bright=0.0, rolls=1.0):
+    """Something goes off a few metres away: `deep`, how much of it one feels, `hot`, how much gas rushes after it, `bright` dB more or less
+    of what is high in it, `rolls`, how much of it goes on."""
+    x = np.zeros(count(d))
+    place(x, shot(rng, min(d, 2.8), 0.0065, ((20, -4), (48, 6), (220, 3), (900, -2 + bright), (3200, -5 + bright), (9000, -11 + bright), (20000, -26 + bright)),
+                  ((30, 1.3), (90, 1.05), (300, 0.90), (1200, 0.55), (5000, 0.34), (16000, 0.20)), 1.5 * hot, (118, 29, 0.72, 1.5 * deep), (0.75 * rolls, 2.7, -8.0 + bright), 3.0), 0, 1.0)
+    # (it is not one blow but several, as it is thrown back)
+    for at, g in ((0.034, 0.5), (0.081, 0.35)):
+        place(x, tap(rng, 130, 1.3, 0.16), at * rng.uniform(0.85, 1.2), g * deep)
+    return x
+
+
+@sound(3, -7)
+def blast(rng, k):
+    x = bursts(rng, 3.2)
+    place(x, falls(rng, 2.2, 260), 0.10, 0.13)
+    return fade(squash(x, 1.2), 0, 0.9)
+
+
+@sound(2, -8)
+def blast_fire(rng, k):
+    # ... and all of it burns
+    x = bursts(rng, 3.3, 1.0, 1.2, -3)
+    place(x, flares(rng, 2.6, 300, 0.10, 17, 150, 1.4), 0.03, 0.62)
+    place(x, falls(rng, 2.0, 120), 0.15, 0.08)
+    return fade(squash(x, 1.2), 0, 1.0)
+
+
+@sound(2, -9)
+def blast_ice(rng, k):
+    # ... and is ice, up to the walls, before one has blinked
+    x = 0.62 * bursts(rng, 3.0, 0.8, 0.7, 2, 0.7)
+    place(x, tap(rng, 3600, 1.5, 0.05), 0, 0.8)
+    for at, hz, g in ((0.0, 480, 0.8), (0.022, 760, 0.7), (0.055, 1200, 0.5), (0.11, 1700, 0.35)):
+        place(x, struck(rng, "glass", hz * rng.uniform(0.93, 1.07), 14500, 36, longer=0.26, tilt=0.2), at, 0.55 * g)
+    place(x, frost(rng, 2.0, ((0, 700), (0.15, 900), (0.45, 420), (1.0, 120), (2.0, 6)), 1500, 7000, 1.4), 0.01, 0.36)
+    place(x, gust(rng, 1.6, (0, 6500), (0.3, 4200), (1, 1800), wide=1.0, peak=0.07), 0.01, 0.30)
+    return fade(squash(x, 1.2), 0, 0.7)
+
+
+@sound(2, -8.5)
+def blast_electric(rng, k):
+    # ... lightning, indoors
+    x = 0.66 * bursts(rng, 3.0, 0.9, 0.8, 4, 0.9)
+    place(x, tap(rng, 4200, 1.7, 0.06), 0, 1.2)
+    # (thunder tears before it rolls)
+    place(x, crumbs(rng, 0.35, ((0, 420), (0.12, 260), (0.35, 40)), lambda r: tap(r, r.uniform(1500, 6500), 1.6, r.uniform(0.006, 0.022)), 20, 1.3), 0.0, 0.85)
+    place(x, zaps(rng, 1.9, ((0, 1), (0.1, 0.8), (0.4, 0.4), (0.7, 0.25), (1, 0)), 40), 0.02, 0.42)
+    return fade(squash(x, 1.2), 0, 0.8)
+
+
+@sound(2, -8)
+def blast_kinetic(rng, k):
+    # ... no fire in it, only air: everything is pushed away, and it comes back
+    x = np.zeros(count(2.6))
+    place(x, bursts(rng, 2.6, 1.4, 0.35, -8, 0.6), 0, 0.8)
+    place(x, knock(82, 27, 0.95, 0.05), 0.0, 1.3)
+    place(x, gust(rng, 0.70, (0, 900), (0.3, 420), (1, 120), wide=1.3, peak=0.07), 0.0, 1.0)
+    place(x, gust(rng, 0.85, (0, 160), (1, 520), wide=1.1, peak=0.65), 0.42, 0.34)
+    place(x, falls(rng, 1.6, 150), 0.15, 0.10)
+    return fade(squash(x, 1.3), 0, 0.7)
 
 
 # ------------------------------------------------------------------------------------------------ the dead
@@ -1004,6 +1424,186 @@ def coins(rng, k):
             place(x, tap(rng, 6500, 0.9, 0.004), at, 0.3 * g)
             at, gap, g = at + gap, gap * 0.54, g * 0.6
     return fade(x, 0, 0.2)
+
+
+# ------------------------------------------------------------------------------------------------ what one carries
+
+
+def turns(rng, hz):
+    """The ring at a gun's side that is turned to another glass: two teeth of brass, and the glass that comes to lie before the bolt."""
+    x = np.zeros(count(0.62))
+    place(x, scrape(rng, 0.075, 1500, 7000, 0.5), 0.0, 0.16)
+    place(x, clack(rng, 1150, 1.3, 0.2, "brass"), 0.030, 0.45)
+    place(x, clack(rng, 820, 1.2, 0.5, "brass"), 0.082, 0.9)
+    place(x, struck(rng, "glass", hz, 9000, 18, longer=0.10, tilt=1), 0.084, 0.22)
+    return x
+
+
+@sound(1, -21)
+def load_kinetic(rng, k):
+    x = turns(rng, 1180)
+    place(x, knock(150, 74, 0.26), 0.086, 0.55)
+    place(x, shine(rng, 0.45, 660, 0.05), 0.09)
+    return fade(x, 0, 0.14)
+
+
+@sound(1, -21)
+def load_fire(rng, k):
+    x = turns(rng, 1320)
+    place(x, flares(rng, 0.46, 520, 0.22, 30, 60, 0.4), 0.085, 0.46)
+    return fade(x, 0, 0.14)
+
+
+@sound(1, -21)
+def load_ice(rng, k):
+    x = turns(rng, 1760)
+    place(x, frost(rng, 0.40, ((0, 60), (0.12, 420), (0.4, 20))), 0.085, 0.40)
+    place(x, ring(0.5, [(1975.5, 0.6, 0.5), (2959.9, 0.5, 0.42), (4434.9, 0.3, 0.3)], 0.02, rng), 0.09, 0.10)
+    return fade(x, 0, 0.14)
+
+
+@sound(1, -21)
+def load_electric(rng, k):
+    x = turns(rng, 1480)
+    place(x, zaps(rng, 0.38, ((0, 0.3), (0.3, 1), (1, 0)), 40), 0.085, 0.40)
+    return fade(x, 0, 0.12)
+
+
+@sound(2, -20)
+def pick(rng, k):
+    # something small of glass and brass goes into a pouch
+    x = np.zeros(count(0.85))
+    place(x, struck(rng, "glass", rng.uniform(1500, 1750), 10500, 18, longer=0.36, tilt=0.6), 0.0, 0.60)
+    place(x, clack(rng, 1500, 1.2, 0.2, "brass"), 0.004, 0.45)
+    place(x, cloth(rng, 0.30), 0.04, 0.35)
+    place(x, clack(rng, 760, 1.0, 0.5), 0.15, 0.25)
+    for at, hz, g in ((0.02, 880.0, 0.8), (0.085, 1318.5, 1.0)):
+        place(x, ring(0.6, [(hz, 1, 0.5), (hz * 2.004, 0.35, 0.35), (hz * 3.01, 0.12, 0.25)], 0.003, rng), at, 0.13 * g)
+    return fade(x, 0, 0.25)
+
+
+@sound(2, -21)
+def find(rng, k):
+    # one of the dead has left a gun behind: iron on the floor, and it wakes and hangs in its light
+    x = np.zeros(count(1.9))
+    place(x, clack(rng, 420, 0.9, 1.0), 0.0, 0.55)
+    place(x, struck(rng, "wood", 210, 1500, 16, longer=0.5), 0.002, 0.40)
+    place(x, clack(rng, 700, 1.1, 0.4), 0.085, 0.26)
+    place(x, gust(rng, 0.8, (0, 500), (1, 3600), wide=0.9, peak=0.6), 0.10, 0.12)
+    for at, hz in ((0.16, 440.0), (0.25, 659.26), (0.34, 987.77)):
+        place(x, ring(1.4, [(hz, 1, 1.3), (hz * 1.0035, 0.7, 1.2), (hz * 2.003, 0.30, 0.8), (hz * 3.01, 0.10, 0.5)], 0.012, rng), at, 0.16)
+    return fade(x, 0, 0.7)
+
+
+@sound(2, -18)
+def powers(rng, k):
+    # a stopper drawn, and what was in the glass goes through one from the feet up
+    x = np.zeros(count(1.6))
+    place(x, tap(rng, 620, 0.7, 0.035), 0.0, 0.9)
+    place(x, struck(rng, "glass", 1900, 9000, 16, longer=0.34, tilt=0.7), 0.004, 0.35)
+    place(x, gust(rng, 0.75, (0, 300), (0.7, 2600), (1, 4800), wide=1.1, peak=0.62), 0.04, 0.50)
+    place(x, tap(rng, 70, 0.6, 0.30), 0.06, 0.5)
+    for i, hz in enumerate((293.66, 440.0, 659.26, 880.0, 1318.5)):
+        place(x, ring(1.1, [(hz, 1, 0.95), (hz * 1.004, 0.7, 0.9), (hz * 2.003, 0.35, 0.6), (hz * 3.01, 0.12, 0.4)], 0.008, rng), 0.09 + 0.062 * i, 0.20 - 0.018 * i)
+    return fade(x, 0, 0.5)
+
+
+@sound(1, -18)
+def heals(rng, k):
+    # warmth, and a breath that goes all the way down
+    x = np.zeros(count(2.2))
+    place(x, tap(rng, 560, 0.7, 0.035), 0.0, 0.7)
+    place(x, struck(rng, "glass", 1600, 8000, 14, longer=0.30, tilt=1), 0.004, 0.25)
+    b = throat(rng, 1.0, ((0, 100), (1, 100)), mouth(1.0, (0, "ih", 0.5), (0.6, "uh", 0.8), (1, "uh", 0.4)), voice=0, breath=1, wide=1.4, strength=((0, 0), (0.6, 1), (0.8, 0.5), (1, 0)))
+    place(x, unit(b), 0.05, 0.16)
+    for at, hz, g in ((0.10, 220.0, 0.9), (0.10, 293.66, 1.0), (0.24, 369.99, 0.9), (0.38, 440.0, 0.9), (0.52, 587.33, 0.8), (0.70, 880.0, 0.35)):
+        place(x, ring(1.7, [(hz, 1, 1.5), (hz * 1.003, 0.8, 1.4), (hz * 2.002, 0.22, 0.8), (hz * 3.0, 0.07, 0.5)], 0.035, rng), at, 0.18 * g)
+    return fade(x, 0, 0.9)
+
+
+@sound(1, -17)
+def shields(rng, k):
+    # panes that come to stand round one, each a little higher, and shut
+    x = np.zeros(count(1.8))
+    for i, hz in enumerate((622.25, 739.99, 932.33, 1108.73, 1244.5, 1479.98, 1864.66)):
+        at = 0.055 * i * rng.uniform(0.93, 1.07)
+        place(x, struck(rng, "glass", notes(rng, hz, 11000, 14), longer=0.30, tilt=1.4), at, 0.36)
+        place(x, tap(rng, 3600, 1.1, 0.008), at, 0.22)
+    place(x, tap(rng, 120, 0.9, 0.16), 0.42, 0.9)
+    place(x, struck(rng, "glass", 466.16, 9000, 26, longer=0.40, tilt=1), 0.42, 0.6)
+    place(x, ring(1.3, [(155.56, 1, 1.1), (156.5, 0.8, 1.1), (233.08, 0.8, 1.0), (311.13, 0.6, 0.9), (466.16, 0.35, 0.8), (622.25, 0.15, 0.6)], 0.03, rng), 0.42, 0.30)
+    return fade(x, 0, 0.6)
+
+
+@sound(2, -22)
+def pin(rng, k):
+    # a pin of brass drawn from a glass that hums
+    x = np.zeros(count(0.42))
+    place(x, clack(rng, 1300, 1.2, 0.2, "brass"), 0.0, 0.5)
+    place(x, scrape(rng, 0.075, 2600, 9000, 0.4), 0.012, 0.26)
+    place(x, struck(rng, "brass", rng.uniform(2900, 3300), 13000, 16, longer=0.10, tilt=0.6), 0.088, 0.4)
+    place(x, clack(rng, 900, 1.3, 0.3), 0.094, 0.8)
+    place(x, shine(rng, 0.32, 1650, 0.005), 0.10)
+    return fade(x, 0, 0.10)
+
+
+@sound(3, -20)
+def throws(rng, k):
+    # an arm, as fast as it goes
+    x = np.zeros(count(0.46))
+    place(x, gust(rng, 0.30, (0, 380), (0.5, 1500), (1, 700), wide=1.1, peak=0.45), 0.0, 1.0)
+    place(x, cloth(rng, 0.30), 0.0, 0.5)
+    return fade(x, 0.004, 0.10)
+
+
+@sound(4, -20)
+def bounce(rng, k):
+    # a ball of brass and thick glass on stone
+    x = np.zeros(count(0.45))
+    place(x, struck(rng, "brass", notes(rng, rng.uniform(820, 980), 9000, 14), longer=0.26, tilt=0.6), 0, 0.7)
+    place(x, struck(rng, "glass", rng.uniform(1500, 1900), 9500, 12, longer=0.22, tilt=0.6), 0, 0.45)
+    place(x, tap(rng, 1500, 1.3, 0.020), 0, 0.8)
+    place(x, knock(210, 95, 0.06), 0, 0.6)
+    return fade(x, 0, 0.12)
+
+
+@sound(1, -25)
+def fuse(rng, k):
+    # once with every beat of its light
+    x = np.zeros(count(0.16))
+    place(x, struck(rng, "glass", 2350, 9500, 8, longer=0.10, tilt=1), 0, 0.7)
+    place(x, tap(rng, 3800, 0.9, 0.006), 0, 0.5)
+    return fade(x, 0, 0.04)
+
+
+@sound(1, -17)
+def buys(rng, k):
+    # coins counted out on walnut, the latch of a glass door, and it is one's own
+    x = np.zeros(count(1.6))
+    for i in range(7):
+        own = notes(rng, 2515 * 2 ** rng.uniform(-0.25, 0.45), 15200, 16)
+        at, gap, g = 0.052 * i + rng.uniform(0, 0.02), 0.075 * rng.uniform(0.8, 1.2), rng.uniform(0.6, 1)
+        for _ in range(3):
+            place(x, struck(rng, "brass", own, longer=0.51, tilt=0.7), at, g)
+            place(x, tap(rng, 6500, 0.9, 0.004), at, 0.3 * g)
+            at, gap, g = at + gap, gap * 0.54, g * 0.6
+    place(x, clack(rng, 980, 1.2, 0.4, "brass"), 0.56, 0.8)
+    place(x, struck(rng, "wood", 240, 1900, 20, longer=0.6), 0.575, 0.6)
+    for at, hz in ((0.62, 587.33), (0.70, 880.0)):
+        place(x, ring(0.8, [(hz, 1, 0.8), (hz * 1.004, 0.7, 0.7), (hz * 2.003, 0.3, 0.5)], 0.006, rng), at, 0.10)
+    return fade(x, 0, 0.35)
+
+
+@sound(2, -20)
+def sends(rng, k):
+    # taken up by the light of the shrine, or put down in the chest at home
+    x = np.zeros(count(1.2))
+    place(x, clack(rng, 620, 1.0, 0.6), 0.0, 0.5)
+    place(x, struck(rng, "wood", 230, 1700, 18, longer=0.5), 0.003, 0.4)
+    place(x, gust(rng, 0.7, (0, 500), (1, 4200), wide=0.9, peak=0.55), 0.03, 0.30)
+    for i, hz in enumerate((392.0, 587.33, 880.0)):
+        place(x, ring(0.8, [(hz, 1, 0.7), (hz * 1.004, 0.7, 0.65), (hz * 2.003, 0.25, 0.4)], 0.014, rng), 0.08 + 0.07 * i, 0.16)
+    return fade(x, 0, 0.4)
 
 
 def toll(rng, hz, bright=1.33, cracked=0.04, lasts=13.0, d=4.6):

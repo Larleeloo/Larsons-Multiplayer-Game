@@ -95,17 +95,64 @@ The things played on in the room itself: the air hockey table's puck off the mal
   pinball/bonus.mp3                              Pinball: the bonus counted (each step of it)     pinball/bonus
   pinball/game_over.mp3                          Pinball: the game over                           pinball/game_over
   looter_shooter/pistol.mp3                      Looter-shooter: a pistol fired                   looter_shooter/pistol
+  looter_shooter/smg.mp3                         Looter-shooter: a submachine gun fired           looter_shooter/smg
+  looter_shooter/machine_gun.mp3                 Looter-shooter: a machine gun fired              looter_shooter/machine_gun
+  looter_shooter/lmg.mp3                         Looter-shooter: a light machine gun fired        looter_shooter/lmg
   looter_shooter/shotgun.mp3                     Looter-shooter: a shotgun fired                  looter_shooter/shotgun
+  looter_shooter/sniper.mp3                      Looter-shooter: a sniper rifle fired             looter_shooter/sniper
+  looter_shooter/rocket.mp3                      Looter-shooter: a rocket fired                   looter_shooter/rocket
+  looter_shooter/rocket_flies.mp3                Looter-shooter: a rocket flies past (held)       looter_shooter/rocket_flies
   looter_shooter/pump.mp3                        Looter-shooter: a shotgun's pump drawn back      looter_shooter/pump
   looter_shooter/pump_shut.mp3                   Looter-shooter: a shotgun's pump pushed home     looter_shooter/pump_shut
+  looter_shooter/bolt_back.mp3                   Looter-shooter: a gun's bolt drawn back          looter_shooter/bolt_back
+  looter_shooter/bolt_shut.mp3                   Looter-shooter: a gun's bolt goes home           looter_shooter/bolt_shut
   looter_shooter/case.mp3                        Looter-shooter: a pistol's case falls to the ground looter_shooter/case
   looter_shooter/shell.mp3                       Looter-shooter: a shotgun's shell falls to the ground looter_shooter/shell
   looter_shooter/reload.mp3                      Looter-shooter: a pistol's empty glass falls out looter_shooter/reload
   looter_shooter/fills.mp3                       Looter-shooter: a full glass goes into a pistol  looter_shooter/fills
   looter_shooter/loaded.mp3                      Looter-shooter: a pistol's bolt goes home        looter_shooter/loaded
   looter_shooter/shell_in.mp3                    Looter-shooter: a shell pushed into a shotgun    looter_shooter/shell_in
+  looter_shooter/magazine_out.mp3                Looter-shooter: a magazine taken out             looter_shooter/magazine_out
+  looter_shooter/magazine_in.mp3                 Looter-shooter: a magazine pushed in             looter_shooter/magazine_in
+  looter_shooter/box_in.mp3                      Looter-shooter: a light machine gun's box pushed in looter_shooter/box_in
+  looter_shooter/belt.mp3                        Looter-shooter: a light machine gun's belt laid in looter_shooter/belt
+  looter_shooter/rocket_in.mp3                   Looter-shooter: a rocket pushed into its launcher looter_shooter/rocket_in
   looter_shooter/empty.mp3                       Looter-shooter: no ammo left                     looter_shooter/empty
   looter_shooter/change.mp3                      Looter-shooter: another gun taken in hand        looter_shooter/change
+  looter_shooter/load_kinetic.mp3                Looter-shooter: changing to kinetic ammo         looter_shooter/load_kinetic
+  looter_shooter/load_fire.mp3                   Looter-shooter: changing to fire ammo            looter_shooter/load_fire
+  looter_shooter/load_ice.mp3                    Looter-shooter: changing to ice ammo             looter_shooter/load_ice
+  looter_shooter/load_electric.mp3               Looter-shooter: changing to electric ammo        looter_shooter/load_electric
+  looter_shooter/fire_shot.mp3                   Looter-shooter: beside a shot of fire            looter_shooter/fire_shot
+  looter_shooter/ice_shot.mp3                    Looter-shooter: beside a shot of ice             looter_shooter/ice_shot
+  looter_shooter/electric_shot.mp3               Looter-shooter: beside a shot of electricity     looter_shooter/electric_shot
+  looter_shooter/hit_fire.mp3                    Looter-shooter: fire strikes                     looter_shooter/hit_fire
+  looter_shooter/hit_ice.mp3                     Looter-shooter: ice strikes                      looter_shooter/hit_ice
+  looter_shooter/hit_electric.mp3                Looter-shooter: electricity strikes              looter_shooter/hit_electric
+  looter_shooter/catches.mp3                     Looter-shooter: a monster catches fire           looter_shooter/catches
+  looter_shooter/burning.mp3                     Looter-shooter: a monster burns (held)           looter_shooter/burning
+  looter_shooter/freezes.mp3                     Looter-shooter: a monster freezes                looter_shooter/freezes
+  looter_shooter/thaws.mp3                       Looter-shooter: a frozen monster thaws           looter_shooter/thaws
+  looter_shooter/shatters.mp3                    Looter-shooter: a frozen monster falls to pieces looter_shooter/shatters
+  looter_shooter/ice.mp3                         Looter-shooter: a lump of ice falls to the ground looter_shooter/ice
+  looter_shooter/shield_hit.mp3                  Looter-shooter: an overshield is struck          looter_shooter/shield_hit
+  looter_shooter/shield_breaks.mp3               Looter-shooter: an overshield breaks             looter_shooter/shield_breaks
+  looter_shooter/blast.mp3                       Looter-shooter: a grenade goes off               looter_shooter/blast
+  looter_shooter/blast_kinetic.mp3               Looter-shooter: a kinetic grenade or rocket goes off looter_shooter/blast_kinetic
+  looter_shooter/blast_fire.mp3                  Looter-shooter: a fire grenade or rocket goes off looter_shooter/blast_fire
+  looter_shooter/blast_ice.mp3                   Looter-shooter: an ice grenade or rocket goes off looter_shooter/blast_ice
+  looter_shooter/blast_electric.mp3              Looter-shooter: an electric grenade or rocket goes off looter_shooter/blast_electric
+  looter_shooter/pin.mp3                         Looter-shooter: a grenade's pin drawn            looter_shooter/pin
+  looter_shooter/throws.mp3                      Looter-shooter: a grenade thrown                 looter_shooter/throws
+  looter_shooter/bounce.mp3                      Looter-shooter: a grenade bounces                looter_shooter/bounce
+  looter_shooter/fuse.mp3                        Looter-shooter: a grenade about to go off        looter_shooter/fuse
+  looter_shooter/pick.mp3                        Looter-shooter: an item picked up                looter_shooter/pick
+  looter_shooter/powers.mp3                      Looter-shooter: a powerup used                   looter_shooter/powers
+  looter_shooter/heals.mp3                       Looter-shooter: health used                      looter_shooter/heals
+  looter_shooter/shields.mp3                     Looter-shooter: a shield used                    looter_shooter/shields
+  looter_shooter/find.mp3                        Looter-shooter: a gun is left behind             looter_shooter/find
+  looter_shooter/buys.mp3                        Looter-shooter: something bought                 looter_shooter/buys
+  looter_shooter/sends.mp3                       Looter-shooter: something sent home              looter_shooter/sends
   looter_shooter/into_stone.mp3                  Looter-shooter: a shot goes into stone           looter_shooter/into_stone
   looter_shooter/into_wood.mp3                   Looter-shooter: a shot goes into wood            looter_shooter/into_wood
   looter_shooter/into_iron.mp3                   Looter-shooter: a shot meets iron                looter_shooter/into_iron

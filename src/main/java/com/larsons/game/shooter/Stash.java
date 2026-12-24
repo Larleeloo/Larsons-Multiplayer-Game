@@ -4,25 +4,37 @@ import com.larsons.game.net.Wire;
 import com.larsons.game.util.Json;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 
 /**
- * What a player has waiting for them at home, and how far they have got: guns, ammo and coins they sent back from a shrine,
- * safe until they take them along again. It is kept with their account on the host.
+ * What a player has waiting for them at home, and how far they have got: guns, items, ammo and coins they sent back from a
+ * shrine, safe until they take them along again. It is kept with their account on the host. What the shop in the gatehouse has
+ * for them is in here too, but only until they come back the next time.
  */
 public final class Stash {
 
-    /** The most guns it holds. */
-    public static final int GUNS = 10;
+    /** The most guns it holds, and stacks of items. */
+    public static final int GUNS = 10, ITEMS = 10;
+    /** So many guns the shop has at a time. */
+    public static final int OFFERS = 6;
 
     public final List<Gun> guns = new ArrayList<>();
-    public int ammo, coins;
+    /** Up to three of one item in each. */
+    public final List<Slot> items = new ArrayList<>();
+    /** Ammo of each kind. */
+    public final int[] ammo = new int[Ammo.KINDS];
+    public int coins;
+    /** What the shop has for them (null: sold). */
+    public final Gun[] offers = new Gun[OFFERS];
     /** The farthest room they cleared, their best score, how often they set out, and what they have beaten in all. */
     public int room, score, runs, kills;
-    /** Guns and other things a newer version of the game wrote here, which this one does not know: kept as they were. */
-    private List<Object> strange = List.of();
+    /** Guns, items and other things a newer version of the game wrote here, which this one does not know: kept as they were. */
+    private List<Object> strange = List.of(), stranger = List.of();
     private Map<String, Object> unknown = Map.of();
 
     public Stash() {}
@@ -35,25 +47,52 @@ public final class Stash {
         if (o != this) {
             guns.clear();
             guns.addAll(o.guns);
+            items.clear();
+            items.addAll(o.items);
         }
-        ammo = o.ammo;
+        System.arraycopy(o.ammo, 0, ammo, 0, ammo.length);
+        System.arraycopy(o.offers, 0, offers, 0, offers.length);
         coins = o.coins;
         room = o.room;
         score = o.score;
         runs = o.runs;
         kills = o.kills;
         strange = o.strange;
+        stranger = o.stranger;
         unknown = o.unknown;
         return this;
     }
 
     public boolean empty() {
-        return guns.isEmpty() && ammo == 0 && coins == 0;
+        return guns.isEmpty() && items.isEmpty() && Arrays.stream(ammo).allMatch(n -> n == 0) && coins == 0;
     }
 
     /** Whether they have never set out, so that there is nothing to keep. */
     public boolean untouched() {
-        return empty() && runs == 0 && strange.isEmpty() && unknown.isEmpty();
+        return empty() && runs == 0 && strange.isEmpty() && stranger.isEmpty() && unknown.isEmpty();
+    }
+
+    /** Six guns for the shop, as good as those in the farthest room they have been to. */
+    void restock(Random random) {
+        for (int i = 0; i < OFFERS; i++) offers[i] = Gun.find(random, Math.max(1, room));
+    }
+
+    /** As many as there is room for of {@code n} more of {@code item}: that many. */
+    int gets(Item item, int n) {
+        int left = n;
+        for (int i = 0; i < items.size() && left > 0; i++) {
+            Slot l = items.get(i);
+            int more = l.item() != item ? 0 : Math.min(left, Item.STACK - l.count());
+            if (more <= 0) continue;
+            items.set(i, Slot.of(item, l.count() + more));
+            left -= more;
+        }
+        while (left > 0 && items.size() < ITEMS) {
+            int more = Math.min(left, Item.STACK);
+            items.add(Slot.of(item, more));
+            left -= more;
+        }
+        return n - left;
     }
 
     // ---- in an account
@@ -64,7 +103,12 @@ public final class Stash {
         for (Gun a : guns) g.add(a.text());
         g.addAll(strange);
         j.put("guns", g);
-        j.put("ammo", ammo);
+        // (what there was before there were four kinds of ammo is kinetic)
+        for (int i = 0; i < ammo.length; i++) if (i == 0 || ammo[i] > 0) j.put(NAMES[i], ammo[i]);
+        List<Object> all = new ArrayList<>();
+        for (Slot l : items) all.add(l.item().text() + ":" + l.count());
+        all.addAll(stranger);
+        if (!all.isEmpty()) j.put("items", all);
         j.put("coins", coins);
         j.put("room", room);
         j.put("score", score);
@@ -73,7 +117,8 @@ public final class Stash {
         return j;
     }
 
-    private static final java.util.Set<String> KNOWN = java.util.Set.of("guns", "ammo", "coins", "room", "score", "runs", "kills");
+    private static final String[] NAMES = {"ammo", "fire", "ice", "electric"};
+    private static final Set<String> KNOWN = Set.of("guns", "ammo", "fire", "ice", "electric", "items", "coins", "room", "score", "runs", "kills");
 
     /** Out of what {@link #json} made; an empty one of anything else. */
     @SuppressWarnings("unchecked")
@@ -90,7 +135,18 @@ public final class Stash {
             }
             s.strange = List.copyOf(strange);
         }
-        s.ammo = Math.max(0, Math.min(Hands.POUCH, (int) Json.num(j, "ammo", 0)));
+        if (j.get("items") instanceof List<?> l) {
+            List<Object> strange = new ArrayList<>();
+            for (Object one : l) {
+                String[] t = String.valueOf(one).split(":", 2);
+                Item i = Item.parse(t[0]);
+                int n = t.length < 2 || !t[1].matches("[1-9]") ? 0 : Integer.parseInt(t[1]);
+                if (i == null || n == 0) strange.add(one);
+                else s.gets(i, n);
+            }
+            s.stranger = List.copyOf(strange);
+        }
+        for (int i = 0; i < s.ammo.length; i++) s.ammo[i] = Math.max(0, Math.min(Hands.POUCH, (int) Json.num(j, NAMES[i], 0)));
         s.coins = Math.max(0, (int) Json.num(j, "coins", 0));
         s.room = Math.max(0, (int) Json.num(j, "room", 0));
         s.score = Math.max(0, (int) Json.num(j, "score", 0));
@@ -107,7 +163,11 @@ public final class Stash {
     public void write(Wire.Writer w) {
         w.u8(guns.size());
         for (Gun g : guns) w.i64(g.code);
-        w.i32(ammo).i32(coins).i32(room).i32(score).i32(runs).i32(kills);
+        w.u8(items.size());
+        for (Slot l : items) Slot.write(w, l);
+        for (int n : ammo) w.i16(n);
+        for (Gun g : offers) w.i64(g == null ? 0 : g.code);
+        w.i32(coins).i32(room).i32(score).i32(runs).i32(kills);
     }
 
     public static Stash read(Wire.Reader r) {
@@ -117,7 +177,13 @@ public final class Stash {
             Gun g = Gun.of(r.i64());
             if (g != null && s.guns.size() < GUNS) s.guns.add(g);
         }
-        s.ammo = r.i32();
+        n = r.u8();
+        for (int i = 0; i < n; i++) {
+            Slot l = Slot.read(r);
+            if (l != null && l.item() != null && s.items.size() < ITEMS) s.items.add(l);
+        }
+        for (int i = 0; i < s.ammo.length; i++) s.ammo[i] = r.u16();
+        for (int i = 0; i < OFFERS; i++) s.offers[i] = Gun.of(r.i64());
         s.coins = r.i32();
         s.room = r.i32();
         s.score = r.i32();

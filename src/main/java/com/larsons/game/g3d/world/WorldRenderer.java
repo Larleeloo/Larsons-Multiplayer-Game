@@ -52,6 +52,8 @@ public final class WorldRenderer implements AutoCloseable {
     private final People people;
     private final Streaks.Drawn streaks;
     private final Puffs.Drawn puffs;
+    private final Stains.Drawn stains;
+    private final Bubbles.Drawn bubbles;
     private final Contact contact;
     private final Settle settle;
     private final Timers timers = new Timers();
@@ -137,6 +139,8 @@ public final class WorldRenderer implements AutoCloseable {
         people = new People(q);
         streaks = new Streaks.Drawn();
         puffs = new Puffs.Drawn();
+        stains = new Stains.Drawn();
+        bubbles = new Bubbles.Drawn();
         contact = q.contact > 0 ? new Contact(q) : null;
         settle = new Settle(q);
         noise = Noise.texture();
@@ -403,7 +407,7 @@ public final class WorldRenderer implements AutoCloseable {
     private void casters(float[] matrix, float[] at, float reach) {
         depth.setMatrix("uMatrix", matrix);
         Shapes s = scene.room.shapes;
-        glBindVertexArray(s.vao);
+        glBindVertexArray(s.vao());
         float[] planes = planes(matrix);
         begin();
         for (Shapes.Part p : s.parts) {
@@ -430,7 +434,7 @@ public final class WorldRenderer implements AutoCloseable {
             float dx = m[0] - at[0], dy = m[1] - at[1], dz = m[2] - at[2], far = reach + t.prop.reach;
             if (dx * dx + dy * dy + dz * dz > far * far || !sees(planes, m, t.prop.reach)) continue;
             depth.setMatrix("uModel", t.matrix);
-            glBindVertexArray(t.prop.shapes.vao);
+            glBindVertexArray(t.prop.shapes.vao());
             begin();
             for (Shapes.Part p : t.prop.shapes.parts) if (!p.surface.clear()) for (Shapes.Chunk c : p.chunks) add(c, c.level(off));
             flush();
@@ -638,6 +642,7 @@ public final class WorldRenderer implements AutoCloseable {
             marks.draw();
             glDisable(GL_BLEND);
         }
+        stains.draw(s.stains);
         if (out) {
             timers.begin("sky");
             sky.use();
@@ -667,6 +672,7 @@ public final class WorldRenderer implements AutoCloseable {
         glBindFramebuffer(GL_FRAMEBUFFER, targets.lightFbo);
         puffs.draw(s.puffs, eye);
         particles.draw(time % 3600, 2 * tanX / w, 2 * tanY / h);
+        bubbles.draw(s.bubbles, 2 * tanY / h);
         streaks.draw(s.streaks, 2 * tanX / w, 2 * tanY / h);
         drops.draw(rain, above, aboveBox, aboveTop[0], aboveTop[1], 2 * tanX / w, 2 * tanY / h);
 
@@ -790,8 +796,9 @@ public final class WorldRenderer implements AutoCloseable {
         float[] planes = planes(matrix), m = new float[3];
         boolean any = false;
         for (Thing t : scene.things) {
+            if (!t.shown || !t.casts) continue;
             t.middle(m);
-            any |= t.shown && t.casts && sees(planes, m, t.prop.reach);
+            any |= sees(planes, m, t.prop.reach);
         }
         for (Figure f : scene.figures) any |= f.casts && people.sees(planes, f);
         if (!any) return begun;
@@ -866,7 +873,7 @@ public final class WorldRenderer implements AutoCloseable {
 
     /** The depth of {@code s} as the camera sees it; {@code thing}: whose shapes they are (null: the room's). */
     private void depths(Shapes s, Thing thing) {
-        glBindVertexArray(s.vao);
+        glBindVertexArray(s.vao());
         seen.use();
         seen.setMatrix("uModel", thing == null ? still : thing.matrix);
         begin();
@@ -897,7 +904,7 @@ public final class WorldRenderer implements AutoCloseable {
         Glsl.bind(Glsl.DEPTH, GL_TEXTURE_2D, targets.depth);
         for (Thing t : things) {
             if (t.rests()) continue;
-            glBindVertexArray(t.prop.shapes.vao);
+            glBindVertexArray(t.prop.shapes.vao());
             moved.use();
             moved.set("uThrough", 0);
             moved.setMatrix("uModel", t.matrix);
@@ -920,7 +927,7 @@ public final class WorldRenderer implements AutoCloseable {
             if (p.surface.clear() != clear || !inSight(p, thing)) continue;
             Shader need = p.surface.ghost ? ghost : p.surface.veil ? veil : p.surface.ground ? ground : surface;
             if (need != with) {
-                if (with == null) glBindVertexArray(s.vao);
+                if (with == null) glBindVertexArray(s.vao());
                 with = need;
                 with.use();
                 with.setMatrix("uModel", thing == null ? still : thing.matrix);
@@ -935,6 +942,7 @@ public final class WorldRenderer implements AutoCloseable {
                 veil.set("uGlow", p.surface.strength, 0, 0, 0);
             } else {
                 made(with, p, thing);
+                if (with == surface) taken(with, thing == null ? NOTHING : thing.taken, NOTHING);
             }
             for (int i = 0; i < levels.size(); i++) {
                 List<Shapes.Chunk> some = levels.get(i);
@@ -980,7 +988,13 @@ public final class WorldRenderer implements AutoCloseable {
         to.set("uGlowMore", s.sparkDark, s.ripples ? 1 : 0, s.shine, s.ruled);
     }
 
-    private static final float[] UNDYED = {1, 1, 1};
+    private static final float[] UNDYED = {1, 1, 1}, NOTHING = new float[4];
+
+    /** What has hold of somebody or something ({@link Figure#taken}), and the light along their edges. */
+    static void taken(Shader to, float[] taken, float[] aura) {
+        to.set("uTaken", taken[0], taken[1], taken[2], taken[3]);
+        to.set("uAura", aura[0], aura[1], aura[2], aura[3]);
+    }
 
     private void full() {
         glBindVertexArray(empty);
@@ -1090,6 +1104,8 @@ public final class WorldRenderer implements AutoCloseable {
         people.close();
         streaks.close();
         puffs.close();
+        stains.close();
+        bubbles.close();
         if (contact != null) contact.close();
         settle.close();
         timers.close();

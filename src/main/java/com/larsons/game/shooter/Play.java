@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 /**
  * One player's side of a room of the looter-shooter, without the drawing: whoever shows it to them - or plays it for them,
  * a bot - calls {@link #update} once a frame with what they ask for, and then looks at {@link #drawn}, {@link #player},
- * {@link #monster}, {@link #bolts}, {@link #loot}, {@link #stat} and {@link #event}. The next room is another one of these
+ * {@link #monster}, {@link #bolts}, {@link #charges}, {@link #loot}, {@link #stat} and {@link #event}. The next room is another one of these
  * ({@link Trip}).
  *
  * <p>The player's own body is played here at once, tick by tick, ahead of the host ({@link Motion}); each packet of the
@@ -27,19 +27,29 @@ public final class Play {
     }
 
     /** Something that has just happened, to be shown and heard. */
-    public sealed interface Event permits Fired, Hit, Hurt, Shoved, Gained, Took, Opened {}
+    public sealed interface Event permits Fired, Launched, Burst, Hit, Hurt, Shoved, Used, Gained, Took, Opened {}
 
-    /** The player in place {@code who} fired a gun of this kind from their eyes at (x, y, z). */
-    public record Fired(int who, Gun.Kind gun, double x, double y, double z, List<Pellet> pellets) implements Event {}
-
-    /** ... along (dx, dy, dz): it went {@code went} metres and met monster {@code monster} or triangle {@code triangle} (-1: not). */
-    public record Pellet(double dx, double dy, double dz, double went, int monster, boolean head, int triangle, double nx, double ny, double nz) {}
+    /** The player in place {@code who} fired a gun of this kind, loaded with that, from their eyes at (x, y, z). (A rocket has no pellets: {@link Launched}.) */
+    public record Fired(int who, Gun.Kind gun, Ammo loads, double x, double y, double z, List<Pellet> pellets) implements Event {}
 
     /**
-     * The host's word that a shot or a shove of this player's hit monster {@code monster}: in the head, and for the last time? How
-     * much it did, and what share of its health is left.
+     * ... along (dx, dy, dz): it went {@code went} metres and met monster {@code monster} or triangle {@code triangle} (-1: not).
+     * What goes through a monster is in the list once for that, and once more for how it goes on.
      */
-    public record Hit(int monster, boolean head, boolean down, int harm, double left) implements Event {}
+    public record Pellet(double dx, double dy, double dz, double went, int monster, boolean head, int triangle, double nx, double ny, double nz) {}
+
+    /** A grenade or a rocket of somebody's is on its way ({@link #charges}) ... */
+    public record Launched(Charge charge) implements Event {}
+
+    /** ... and goes off, where it is now. */
+    public record Burst(Charge charge) implements Event {}
+
+    /**
+     * The host's word that something of this player's hit monster {@code monster}: in the head, and for the last time? Did its
+     * overshield take some of it ({@code shield}), and is that gone now ({@code broke})? {@code burn}: it was the fire still burning
+     * on it. How much it did, and what share of its health is left.
+     */
+    public record Hit(int monster, boolean head, boolean down, boolean shield, boolean broke, boolean burn, int harm, double left) implements Event {}
 
     /** This player was hit, by what came from (x, z). */
     public record Hurt(double x, double z) implements Event {}
@@ -47,14 +57,17 @@ public final class Play {
     /** The player in place {@code who} gave a shove. */
     public record Shoved(int who) implements Event {}
 
-    /** A monster has fallen, and this is this player's share of what it had on it. */
-    public record Gained(int ammo, int coins) implements Event {}
+    /** The player in place {@code who} has used a powerup, and it works from now on. */
+    public record Used(int who, Item item) implements Event {}
 
-    /** The gun that lay there is theirs now, in slot {@code slot}. */
-    public record Took(int slot) implements Event {}
+    /** A monster has fallen, and this is this player's share of what it had on it: so much ammo of that kind, and so many coins. */
+    public record Gained(Ammo kind, int ammo, int coins) implements Event {}
+
+    /** What lay there is theirs now: a gun ({@code item} is null) or an item, in hand {@code hand} or, where that is -1, in slot {@code slot} of the bag. */
+    public record Took(int hand, int slot, Item item) implements Event {}
 
     /** The player in place {@code who} has opened a box of ammo, and this is what this player gets out of it. */
-    public record Opened(int who, int ammo) implements Event {}
+    public record Opened(int who, Ammo kind, int ammo) implements Event {}
 
     /** Inputs kept to be played again (four seconds of them); how many each packet says once more; how many ticks a frame may bring. */
     private static final int KEPT = 256, AGAIN = 3, AT_ONCE = 8;
@@ -74,15 +87,17 @@ public final class Play {
     private final Pack.Stat[] stats = new Pack.Stat[Arena.SEATS];
     private final Loot[] loot = new Loot[Arena.THINGS];
     private final int[] shotsOf = new int[Arena.SEATS], doingOf = new int[Arena.SEATS];
+    private final Item[] usingOf = new Item[Arena.SEATS];
     private final Keys[] inputs = new Keys[KEPT];
     private final Body[] after = new Body[KEPT];
     private final Body now = new Body(), before = new Body(), again = new Body(), shown = new Body();
     private final List<Bolt> bolts = new ArrayList<>();
+    /** What flies of their own; what flies of the others', or is about to; and where those will have gone off. */
+    private final List<Charge> own = new ArrayList<>(), theirs = new ArrayList<>(), ends = new ArrayList<>(), shows = new ArrayList<>();
     private final ArrayDeque<Event> events = new ArrayDeque<>();
     private final Posts posts = new Posts();
     private final Shot shot = new Shot();
     private final Trail.Spot spot = new Trail.Spot();
-    private final double[] way = new double[3];
     private final Wire.Writer packet = new Wire.Writer(256);
 
     private record Arrived(byte[] data, double at) {}
@@ -99,11 +114,11 @@ public final class Play {
     private int seen, seenBefore;
     private double pace = 1;
     private double offX, offY, offZ;
-    private int corrections, packets, hits, downs, hurts;
+    private int corrections, differed, packets, hits, downs, hurts;
     private double worst, last;
     private long bytes;
-    /** The guns they carry, as the host said last. */
-    private final Gun[] guns = new Gun[Hands.GUNS];
+    /** Them with what they carry in hand and in the bag, as the host said last. */
+    private final Body carried = new Body();
     /** How far the room is ({@link Arena#phase}), which wave it is, how many monsters are left. */
     private int phase, waves, left;
     /** Quarters of a second until a door takes them along (0: none does), which one, and who waits where, four bits a door. */
@@ -188,7 +203,24 @@ public final class Play {
         int k = Math.floorMod(in.number, KEPT);
         inputs[k] = in;
         after[k].set(now);
-        if (now.shots != shots) fired(number, now.held(), now.shots, now.x, now.eyes(), now.z, now.yaw, now.pitch, now.aim(), seen);
+        // (in the order in which the host goes about it: {@link Arena})
+        for (int i = 0; i < own.size(); i++) {
+            Charge c = own.get(i);
+            if (!c.step(ground, feel, monsters, seen, shot)) continue;
+            own.remove(i--);
+            event(new Burst(c));
+        }
+        if (now.shots != shots) {
+            fired(number, now.held(), now.loads(), now.shots, now.x, now.eyes(), now.z, now.yaw, now.pitch, now.aim(), now.has(Item.AUTO_AIM), seen);
+            if (now.held().kind.launches()) {
+                double[] way = new double[3];
+                shot.aim(ground, feel, monsters, seen, now.x, now.eyes(), now.z, now.yaw, now.pitch, now.has(Item.AUTO_AIM));
+                shot.way(now.held(), now.shots, 0, now.aim(), way);
+                launch(Charge.fired(number, now, way));
+            }
+        }
+        if (now.threw != null) launch(Charge.thrown(number, now, now.threw));
+        if (now.used != null) event(new Used(number, now.used));
         if (now.shove == Hands.SHOVE_EVERY) event(new Shoved(number));
         double from = seenBefore / (double) Trail.TICK, to = seen / (double) Trail.TICK;
         for (Bolt b : bolts) {
@@ -198,22 +230,56 @@ public final class Play {
         }
         bolts.removeIf(b -> b.over || to > b.start + b.life + 2);
         others();
+        flying(to);
     }
 
-    /** What the others have done since the last tick: fire, shove. */
+    private void launch(Charge c) {
+        own.add(c);
+        event(new Launched(c));
+    }
+
+    /** What the others have thrown and fired, up to tick {@code to} of the host's: it flies past the monsters here, and goes off where it did. */
+    private void flying(double to) {
+        for (Charge c : theirs) {
+            if (!c.told && !c.over && to >= c.start) {
+                c.told = true;
+                event(new Launched(c));
+            }
+            while (!c.over && to >= c.start + c.age + 1) c.over = c.step(ground, feel, NOBODY, 0, shot);
+        }
+        for (int i = 0; i < ends.size(); i++) {
+            Charge e = ends.get(i);
+            if (to < e.start) continue;
+            ends.remove(i--);
+            theirs.removeIf(c -> c.who == e.who && c.number == e.number);
+            event(new Burst(e));
+        }
+        // (one of which no more is heard: whoever it was of is gone)
+        theirs.removeIf(c -> to > c.start + Charge.LONGEST + Motion.RATE);
+    }
+
+    private static final Trail[] NOBODY = {};
+
+    /** What the others have done since the last tick: fire, shove, use something. */
     private void others() {
         for (int i = 0; i < players.length; i++) {
             if (i == number || players[i].empty() || !players[i].at(seen, spot) || !Pack.there(spot.is)) {
                 shotsOf[i] = -1;
+                usingOf[i] = null;
                 continue;
             }
+            Item using = Pack.using(spot.is);
+            // (it works by the time they are done with it, all but)
+            if (using == null && usingOf[i] != null && !usingOf[i].grenade()) event(new Used(i, usingOf[i]));
+            usingOf[i] = using;
             int shots = Pack.shots(spot.is), doing = Pack.doing(spot.is);
             if (shotsOf[i] >= 0) {
                 int n = Math.min(3, shots - shotsOf[i] & 0xFF);
                 for (int s = n - 1; s >= 0; s--) {
                     double eye = (doing & Pack.SLIDING) != 0 ? Motion.SLIDE_EYE : (doing & Pack.CROUCHING) != 0 ? Motion.LOW_EYE : Motion.EYE;
-                    fired(i, MIDDLING[Math.min(MIDDLING.length - 1, Pack.gun(spot.is))], shots - s, spot.x, spot.y + eye, spot.z, spot.yaw, spot.pitch,
-                            (doing & Pack.AIMING) != 0 ? 1 : 0, seen);
+                    Gun g = MIDDLING[Math.min(MIDDLING.length - 1, Pack.gun(spot.is))];
+                    fired(i, stats[i].gun.kind == g.kind ? stats[i].gun : g, Pack.loads(spot.is), shots - s, spot.x, spot.y + eye, spot.z, spot.yaw, spot.pitch,
+                            (doing & Pack.AIMING) != 0 ? 1 : 0, stats[i].has(Item.AUTO_AIM), seen);
                 }
                 if ((doing & Pack.SHOVING) != 0 && (doingOf[i] & Pack.SHOVING) == 0) event(new Shoved(i));
             }
@@ -222,17 +288,16 @@ public final class Play {
         }
     }
 
-    /** How true the others' guns shoot is not said: shown is a middling one of the kind. */
+    /** For a gun of the others' of which no more is known yet than its kind. */
     private static final Gun[] MIDDLING = java.util.Arrays.stream(Gun.Kind.values()).map(k -> Gun.even(k, 0.5)).toArray(Gun[]::new);
 
-    private void fired(int who, Gun g, int number, double x, double y, double z, double yaw, double pitch, double aim, int seen) {
+    private void fired(int who, Gun g, Ammo loads, int number, double x, double y, double z, double yaw, double pitch, double aim, boolean finds, int seen) {
         List<Pellet> l = new ArrayList<>(g.kind.pellets);
-        for (int i = 0; i < g.kind.pellets; i++) {
-            Hands.way(g, number, i, yaw, pitch, aim, way);
-            shot.trace(ground, feel, monsters, seen, x, y, z, way);
-            l.add(new Pellet(way[0], way[1], way[2], shot.went, shot.monster, shot.head, shot.triangle, shot.nx, shot.ny, shot.nz));
+        if (!g.kind.launches()) {
+            shot.fire(ground, feel, monsters, seen, g, number, x, y, z, yaw, pitch, aim, finds,
+                    (o, way) -> l.add(new Pellet(way[0], way[1], way[2], o.went, o.monster, o.head, o.triangle, o.nx, o.ny, o.nz)));
         }
-        event(new Fired(who, g.kind, x, y, z, l));
+        event(new Fired(who, g.kind, loads, x, y, z, l));
     }
 
     private void event(Event e) {
@@ -252,12 +317,12 @@ public final class Play {
     private void take(Wire.Reader r, double at) {
         int tick = r.i32(), played = r.i32(), flags = r.u8();
         int is = r.u8(), many = r.u8(), go = r.u8(), to = r.u8() - 1, wait = r.u16();
-        Body mine = Body.read(r, guns);
+        Body mine = Body.read(r, carried);
         int n = r.u8(), first = r.u16();
         for (int i = 0; i < n; i++) news(r, (short) (first + i - heard) > 0 ? heard + (short) (first + i - heard) : -1, tick);
         clock.heard(tick, at);
         if (tick - got <= 0) return;                // (overtaken by a later one)
-        System.arraycopy(mine.guns, 0, guns, 0, guns.length);
+        carried.hands(mine);
         // (what is still in the air when a room is won does nobody any harm)
         if ((is & 15) != phase && (is & 15) == Arena.CLEAR) bolts.clear();
         phase = is & 15;
@@ -277,15 +342,15 @@ public final class Play {
             if (slot >= Arena.LYING) {
                 loot[slot - Arena.LYING] = pack.loot(a, r.i64());
             } else if (slot >= Arena.STATS) {
-                Pack.stat(a, r.i32(), r.u16(), stats[slot - Arena.STATS]);
+                Pack.stat(a, r.i64(), r.u16(), r.u8(), stats[slot - Arena.STATS]);
             } else if (slot >= Arena.SEATS) {
                 Trail t = monsters[slot - Arena.SEATS];
-                pack.monster(t, time, a, t.empty() || Monster.other((int) a, t.lastIs()));
+                pack.monster(t, time, a, r.u16(), t.empty() || Monster.other((int) a, t.lastIs()));
             } else {
-                int b = r.i32(), late = r.i8();
+                int b = r.i32(), more = r.u8(), late = r.i8();
                 Trail t = players[slot];
                 boolean anew = t.empty() || Pack.other(b, t.lastIs()) || t.far(pack.fromX((int) (a >>> 48)), pack.fromZ((int) (a >>> 16))) > 5;
-                pack.player(t, time + late * Trail.TICK / 8, a, b, anew);
+                pack.player(t, time + late * Trail.TICK / 8, a, b, more, anew);
             }
         }
         if ((flags & Arena.HELD) != 0) for (int i = 0; i < said.length; i++) said[i] |= r.i64();
@@ -316,12 +381,12 @@ public final class Play {
                 if (k >= 0) for (Bolt b : bolts) if (b.number == bolt) b.over = true;
             }
             case Arena.HIT -> {
-                r.u16();
                 int monster = r.u8(), how = r.u8(), harm = r.u16(), rest = r.u8();
                 if (k >= 0) {
-                    hits++;
-                    if ((how & 2) != 0) downs++;
-                    event(new Hit(monster, (how & 1) != 0, (how & 2) != 0, harm, rest / 255.0));
+                    if ((how & Arena.BURNT) == 0) hits++;
+                    if ((how & Monster.ENDED) != 0) downs++;
+                    event(new Hit(monster, (how & Arena.HEAD) != 0, (how & Monster.ENDED) != 0, (how & Monster.SHIELD_HIT) != 0, (how & Monster.SHIELD_GONE) != 0,
+                            (how & Arena.BURNT) != 0, harm, rest / 255.0));
                 }
             }
             case Arena.HURT -> {
@@ -331,6 +396,7 @@ public final class Play {
                     hurts++;
                     // (a bolt is shown to strike as it does; a blow is the host's to tell)
                     if (bolt == -1 && by < monsters.length && monsters[by].at(seen, spot)) event(new Hurt(spot.x, spot.z));
+                    if (by == Arena.YOURSELF) event(new Hurt(now.x + StrictMath.sin(now.yaw), now.z + StrictMath.cos(now.yaw)));
                     for (Bolt b : bolts) {
                         if (bolt == -1 || b.number != (bolt & 0xFFFF)) continue;
                         b.over = true;
@@ -339,16 +405,28 @@ public final class Play {
                 }
             }
             case Arena.GAIN -> {
+                Ammo kind = Ammo.of(r.u8());
                 int ammo = r.u16(), coins = r.u16();
-                if (k >= 0) event(new Gained(ammo, coins));
+                if (k >= 0) event(new Gained(kind, ammo, coins));
             }
             case Arena.TOOK -> {
-                int slot = r.u8();
-                if (k >= 0) event(new Took(slot));
+                int to = r.u8(), item = r.u8();
+                boolean bag = to >= Arena.INTO_BAG;
+                if (k >= 0) event(new Took(bag ? -1 : to, bag ? to - Arena.INTO_BAG : -1, Item.of(item)));
             }
             case Arena.BOX -> {
-                int who = r.u8(), ammo = r.u16();
-                if (k >= 0) event(new Opened(who, ammo));
+                int who = r.u8();
+                Ammo kind = Ammo.of(r.u8());
+                int ammo = r.u16();
+                if (k >= 0) event(new Opened(who, kind, ammo));
+            }
+            case Arena.LAUNCH -> {
+                Charge c = Charge.readStart(r, tick);
+                if (k >= 0 && c.who != number) theirs.add(c);
+            }
+            case Arena.BURST -> {
+                Charge c = Charge.readEnd(r, tick);
+                if (k >= 0 && c.who != number) ends.add(c);
             }
             default -> throw new Wire.Malformed("news of kind " + what);
         }
@@ -373,6 +451,7 @@ public final class Play {
             return;
         }
         if (after[k].same(mine)) return;
+        differed++;
         after[k].set(mine);
         again.set(mine);
         Body from = new Body(mine);
@@ -538,6 +617,22 @@ public final class Play {
         return bolts;
     }
 
+    /** What is in the air of what players have thrown and fired; where each is: {@link #place}. */
+    public List<Charge> charges() {
+        shows.clear();
+        shows.addAll(own);
+        for (Charge c : theirs) if (!c.over && moment() >= c.start * Trail.TICK) shows.add(c);
+        return shows;
+    }
+
+    /** Where {@code c} is to be shown now, into {@code out}. */
+    public void place(Charge c, double[] out) {
+        double a = Math.max(0, Math.min(1, c.who == number ? part : moment() / Trail.TICK - c.start - c.age + 1));
+        out[0] = c.wasX + (c.x - c.wasX) * a;
+        out[1] = c.wasY + (c.y - c.wasY) * a;
+        out[2] = c.wasZ + (c.z - c.wasZ) * a;
+    }
+
     /** What has happened since this was asked last, oldest first; null: nothing more. */
     public Event event() {
         return events.pollFirst();
@@ -548,6 +643,11 @@ public final class Play {
     /** How often the host's word differed from what was shown, by how much at most, and the last time, metres. */
     public int corrections() {
         return corrections;
+    }
+
+    /** ... and how often it differed in anything at all: what is in their hands and pockets as well, whatever they have picked up. */
+    int differed() {
+        return differed;
     }
 
     public double worst() {

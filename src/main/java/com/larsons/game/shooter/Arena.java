@@ -18,7 +18,7 @@ import java.util.Random;
  * agree to the last bit, or the host's word goes. All else a player sees is this world a moment ago, and each input says
  * which moment ({@link Keys#seen}). By that everything is judged: what they shoot at is put back to where they saw it, and
  * what is thrown at them strikes when it reaches them on their own screen. So a slow line costs nobody a hit, and nobody
- * is hit by what they had stepped away from.
+ * is hit by what they had stepped away from. A grenade and a rocket of theirs fly with their inputs too ({@link Charge}).
  *
  * <p>Thirty times a second each player gets one packet: themselves in full, and of the others and of all that lies about
  * what has changed since the last such packet they are known to have; what stays as it is costs nothing. What must not be
@@ -27,7 +27,7 @@ import java.util.Random;
 public final class Arena {
 
     /** Places for players, for monsters, and for what lies about; ticks from one packet to the next; and how long ago what a player saw may be, ticks. */
-    public static final int SEATS = 16, MONSTERS = 64, THINGS = 48, EVERY = 2, REWIND = 40;
+    public static final int SEATS = 16, MONSTERS = 64, THINGS = 64, EVERY = 2, REWIND = 40;
     /** Where in a packet's list each kind of thing begins: players, monsters, how the players are, what lies about. */
     static final int STATS = SEATS + MONSTERS, LYING = STATS + SEATS, SLOTS = LYING + THINGS;
     /** What {@link Keys#on} says: a friend to help up (and their place), or something that lies there (and its place). */
@@ -39,8 +39,15 @@ public final class Arena {
     /** Bolts are told to whoever is no farther from them than this, metres. */
     private static final double TOLD = 140;
 
-    /** What the news in a packet is of: a bolt thrown; one that struck somebody; a shot of yours that hit; you were hit; what you got; what you took; a box of ammo opened. */
-    static final int BOLT = 1, STRUCK = 2, HIT = 3, HURT = 4, GAIN = 5, TOOK = 6, BOX = 7;
+    /**
+     * What the news in a packet is of: a bolt thrown; one that struck somebody; something of yours that hit; you were hit; what you
+     * got; what you took; a box of ammo opened; a grenade or a rocket of somebody else's on its way, and where it went off.
+     */
+    static final int BOLT = 1, STRUCK = 2, HIT = 3, HURT = 4, GAIN = 5, TOOK = 6, BOX = 7, LAUNCH = 8, BURST = 9;
+    /** How something hit, as bits, beside {@link Monster#ENDED} and the two after that: in the head; it was a fire burning on. */
+    static final int HEAD = 1, BURNT = 16;
+    /** In {@link #TOOK}: not into a hand but into the bag, from here on; and in {@link #HURT}: by nobody but yourself. */
+    static final int INTO_BAG = 16, YOURSELF = 255;
 
     /**
      * How far the room is: waiting until everyone is in it; the fight; over, and the doors are up; everyone is down; or it is
@@ -63,8 +70,14 @@ public final class Arena {
     private static final double DANGER = 8.5, DANGER_MORE = 1.4, PARTY = 0.9;
     /** The most monsters at once: ever, for one player, for each one more; and one more every so many rooms. */
     private static final int CROWD = 60, CROWD_FIRST = 7, CROWD_EACH = 4, CROWD_ROOMS = 4;
-    /** Ammo and coins of a monster, for each point of danger, for the whole party, and how much more in each room; the chance of a gun. */
-    private static final double AMMO = 26, AMMO_MORE = 0.05, COINS = 4, COINS_MORE = 0.06, GUN = 0.035;
+    /** Ammo and coins of a monster, for each point of danger, for the whole party, and how much more in each room; the chance of a gun, and of an item. */
+    private static final double AMMO = 26, AMMO_MORE = 0.05, COINS = 4, COINS_MORE = 0.06, GUN = 0.035, ITEM = 0.10;
+    /** So much of the ammo is kinetic; the rest is as much of the one as of the other three. */
+    private static final double KINETIC = 0.4;
+    /** How often an item is this one or that, in the order of {@link Item}. */
+    private static final double[] OFTEN = {5, 5, 5, 5, 5, 5, 22, 10, 14, 6, 6, 6, 6};
+    /** Whoever lays something down does not pick it up again by walking for so long, ticks. */
+    private static final int LAID = 3 * Motion.RATE;
     /** In a challenge points count for so much more. */
     public static final double CHALLENGE = 1.5;
     /** ... and so much ammo lies in a room for each player, for each point of its danger ... */
@@ -74,8 +87,11 @@ public final class Arena {
     private static final int MOST_BOXES = 32;
     /** ... and when most of them have no more than this left and there is no box, one more turns up after so many ticks, with no less in it than that. */
     private static final int SCRAPES = 50, SCRAPES_AFTER = 8 * Motion.RATE, LAST = 90;
-    /** What a shove does, in the first room. */
-    private static final double SHOVE = 10;
+    /** What a shove does and what a grenade does right where it goes off, in the first room. */
+    private static final double SHOVE = 10, BLAST = 90;
+    /** How long an ice grenade freezes, ticks; and how far a kinetic one throws them back, times as far as a shove. */
+    private static final int FREEZES = 4 * Motion.RATE;
+    private static final double THROWS = 2;
 
     /** The way to a player's computer. Called on the arena's thread, with a packet that is used again afterwards. */
     public interface Line {
@@ -112,10 +128,12 @@ public final class Arena {
         int told;
         /** As the last packets said it, and in which packet that was new; and when their guns last changed. */
         long a;
-        int b, changed, gunsChanged;
-        private final Gun[] guns = new Gun[Hands.GUNS];
-        long statA;
-        int statB, statC, statChanged;
+        int b, c, changed, gunsChanged;
+        private final Body carried = new Body();
+        long statA, statB;
+        int statC, statD, statChanged;
+        /** What of theirs is in the air. */
+        final List<Charge> charges = new ArrayList<>();
         /** How they are, since when; ticks until they are out, or up again; and for how many ticks a friend has been at it. */
         int state = AWAY, left, helped;
         private Seat helps;
@@ -161,9 +179,12 @@ public final class Arena {
     private final List<Monster> monsters = new ArrayList<>();
     private final Trail[] trails = new Trail[MONSTERS];
     private final long[] now = new long[MONSTERS];
-    private final int[] changed = new int[MONSTERS];
+    private final int[] nowMore = new int[MONSTERS], changed = new int[MONSTERS];
     private final Loot[] loot = new Loot[THINGS];
     private final int[] lootChanged = new int[THINGS];
+    /** Who laid that down (null: nobody), and when. */
+    private final Seat[] laidBy = new Seat[THINGS];
+    private final int[] laidAt = new int[THINGS];
     private final List<Bolt> bolts = new ArrayList<>();
     private final List<Blow> blows = new ArrayList<>();
     private final Posts posts = new Posts();
@@ -179,8 +200,11 @@ public final class Arena {
 
     // how far the room is
     private int phase, since, arrived = -1;
+    /** A monster that is still to come, and whether it will have an overshield. */
+    private record Due(Monster.Kind kind, boolean shielded) {}
+
     /** What is still to come, in which order; how many of them come at a time, how many of these are still under way, for how long. */
-    private final ArrayDeque<Monster.Kind> coming = new ArrayDeque<>();
+    private final ArrayDeque<Due> coming = new ArrayDeque<>();
     private int wave, more, waits, waves, crowd, party = 1;
     /** What there is twice as much of here (-1: nothing). */
     private final int plenty;
@@ -218,7 +242,8 @@ public final class Arena {
         for (double[] g : room.graves) grave(g);
         for (int i = 0; i < room.dummies.size(); i++) {
             double[] d = room.dummies.get(i);
-            monster().come(Monster.Kind.DUMMY, d[0], d[1], d[2], d[3], 1, 1, random);
+            // (the last one has an overshield, to try electric ammo on)
+            monster().come(Monster.Kind.DUMMY, i > 0 && i == room.dummies.size() - 1, d[0], d[1], d[2], d[3], 1, 1, random);
         }
     }
 
@@ -266,7 +291,7 @@ public final class Arena {
         Seat s = new Seat(i, h, odd[i]);
         double[] at = room.starts.get(came++ % room.starts.size());
         s.body.hands(h.hands).stand(at[0], at[1], at[2], at[3]);
-        s.body.creep = challenge ? Hands.NEVER : 0;
+        s.body.creep = number == 0 ? Hands.FREE : challenge ? Hands.NEVER : 0;
         s.before.set(s.body);
         // (until something comes from them they look the way they were put)
         s.last.yaw = s.body.yaw;
@@ -284,7 +309,10 @@ public final class Arena {
         seats[number] = null;
         // (between two ticks: the packet of the last one is out, and somebody close by has it already)
         seatChanged[number] = tick + 1;
-        for (Monster m : monsters) if (m.after == s) m.after = null;
+        for (Monster m : monsters) {
+            if (m.after == s) m.after = null;
+            if (m.lit == s) m.lit = null;
+        }
         for (int i = 0; i < SEATS; i++) if (after[i] == s) after[i] = null;
         for (Seat o : seats) if (o != null && o.helps == s) o.helps = null;
     }
@@ -402,11 +430,16 @@ public final class Arena {
         Motion.step(ground, feel, b, in, posts.round(trails, seen, b));
         double from = s.seen / (double) Trail.TICK, to = seen / (double) Trail.TICK;
         s.seen = seen;
+        fly(s, seen);
         if (b.shots != shots) fire(s, seen);
+        if (b.threw != null) launch(s, Charge.thrown(s.number, b, b.threw));
+        if (b.used == Item.HEALTH) s.hero.health = Math.min(Hero.FULL, s.hero.health + Item.MENDS);
+        if (b.used == Item.SHIELD) s.hero.shield = Item.SHIELDS;
+        if (b.dropped != null) lay(s, b.dropped);
         if (b.shove == Hands.SHOVE_EVERY) shove(s, seen);
         use(s, in);
         if (!s.stands()) return;
-        open(s);
+        pick(s);
         for (Bolt o : bolts) {
             // (one that has struck somebody is gone, for the others too: they are told)
             if (!o.meets(s.before, b, from, to)) continue;
@@ -433,47 +466,79 @@ public final class Arena {
 
     // ---- what is done to the monsters
 
+    /** How much stronger the monsters are here than in the first room; what does not come out of a gun has to keep up with them. */
+    private double grown() {
+        return Monster.health(Monster.Kind.ZOMBIE, number, party) / Monster.Kind.ZOMBIE.health;
+    }
+
     private void fire(Seat s, int seen) {
         Body b = s.body;
         Gun g = b.held();
+        double each = g.damage * (b.has(Item.DAMAGE) ? Item.HARDER : 1);
         s.hero.shots++;
-        boolean any = false;
-        double wx = 0, wz = 0;
-        for (int i = 0; i < g.kind.pellets; i++) {
-            Hands.way(b, i, way);
-            shot.trace(ground, feel, trails, seen, b.x, b.eyes(), b.z, way);
-            int m = shot.monster;
-            if (m < 0) continue;
-            // (somebody was faster, and another has come up in its place meanwhile?)
-            trails[m].at(seen, spot);
-            if (Monster.other(spot.is, monsters.get(m).is())) continue;
-            harm[m] += g.damage * (shot.head ? g.kind.critical : 1);
-            if (shot.head) heads[m]++;
-            wx = way[0];
-            wz = way[2];
-            any = true;
+        if (g.kind.launches()) {
+            shot.aim(ground, feel, trails, seen, b.x, b.eyes(), b.z, b.yaw, b.pitch, b.has(Item.AUTO_AIM));
+            shot.way(g, b.shots, 0, b.aim(), way);
+            Charge c = Charge.fired(s.number, b, way);
+            c.harm = each;
+            c.more = b.has(Item.ELEMENT);
+            launch(s, c);
+            return;
         }
-        if (!any) return;
+        hitting = 0;
+        shot.fire(ground, feel, trails, seen, g, b.shots, b.x, b.eyes(), b.z, b.yaw, b.pitch, b.aim(), b.has(Item.AUTO_AIM), (o, way) -> {
+            int m = o.monster;
+            if (m < 0 || !here(m, seen)) return;
+            harm[m] += each * (o.head ? g.kind.critical : 1);
+            if (o.head) heads[m]++;
+            alongX = way[0];
+            alongZ = way[2];
+            hitting++;
+        });
+        if (hitting == 0) return;
         s.hero.hits++;
         for (Monster m : monsters) {
             int i = m.slot;
             if (harm[i] == 0) continue;
-            double much = harm[i], had = m.health;
+            double much = harm[i];
             int head = heads[i];
             harm[i] = heads[i] = 0;
-            boolean down = m.hurt(much, wx, wz);
-            if (had <= 0) continue;
-            s.tell(words.reset().u8(HIT).i16(b.shots).u8(i).u8((head > 0 ? 1 : 0) | (down ? 2 : 0)).i16((int) Math.min(65535, Math.round(much)))
-                    .u8((int) Math.ceil(255 * m.health / m.whole)));
-            if (down) fell(m, s, head * 2 >= g.kind.pellets);
+            if (!m.there() || m.state == Monster.DOWN) continue;
+            boolean more = b.has(Item.ELEMENT);
+            int how = m.hit(much, b.loads(), more || random.nextDouble() < Ammo.holds(g.kind), more, alongX, alongZ, s);
+            hit(s, m, much, how | (head > 0 ? HEAD : 0), head * 2 >= g.kind.pellets);
         }
+    }
+
+    /** Pellets of the shot that is being worked out that have hit something, and the way they went. */
+    private int hitting;
+    private double alongX, alongZ;
+
+    /** Whether the monster in place {@code m} is still the one that was there at {@code seen}: somebody may have been faster, and another has come up in its place. */
+    private boolean here(int m, double seen) {
+        return trails[m].at(seen, spot) && !Monster.other(spot.is, monsters.get(m).is());
+    }
+
+    /** {@code m} was hit for {@code much} by something of {@code s}'s, and this is how: they are told, and if that was the end of it everybody has something of it. */
+    private void hit(Seat s, Monster m, double much, int how, boolean head) {
+        s.tell(words.reset().u8(HIT).u8(m.slot).u8(how).i16((int) Math.min(65535, Math.round(much))).u8((int) Math.ceil(255 * m.health / m.whole)));
+        if ((how & Monster.ENDED) != 0) fell(m, s, head);
+    }
+
+    /** What has burnt on {@code m} did {@code much} to it, and maybe that was the end of it. {@code by}: who lit it (null: they are gone). */
+    void burnt(Monster m, Seat by, double much, boolean end) {
+        if (by == null || seats[by.number] != by) {
+            if (end) fell(m, null, false);
+            return;
+        }
+        hit(by, m, much, BURNT | (end ? Monster.ENDED : 0), false);
     }
 
     private void shove(Seat s, int seen) {
         Body b = s.body;
-        double fx = StrictMath.sin(b.yaw), fz = StrictMath.cos(b.yaw), does = SHOVE * Monster.health(Monster.Kind.ZOMBIE, number, party) / Monster.Kind.ZOMBIE.health;
+        double fx = StrictMath.sin(b.yaw), fz = StrictMath.cos(b.yaw), does = SHOVE * grown();
         for (Monster m : monsters) {
-            if (!m.there() || !trails[m.slot].at(seen, spot) || Monster.other(spot.is, m.is())) continue;
+            if (!m.there() || m.state == Monster.DOWN || !here(m.slot, seen)) continue;
             double dx = spot.x - b.x, dz = spot.z - b.z, far = Math.sqrt(dx * dx + dz * dz);
             if (far > Hands.SHOVE_REACH + m.kind.wide || Math.abs(spot.y - b.y) > 2) continue;
             if (far < 0.3) {
@@ -484,21 +549,100 @@ public final class Arena {
                 dz /= far;
                 if (dx * fx + dz * fz < 0.3) continue;
             }
-            if (m.state == Monster.DOWN) continue;
-            boolean down = m.shoved(dx, dz, does);
-            s.tell(words.reset().u8(HIT).i16(b.shots).u8(m.slot).u8(down ? 2 : 0).i16((int) Math.round(does)).u8((int) Math.ceil(255 * m.health / m.whole)));
-            if (down) fell(m, s, false);
+            hit(s, m, does, m.shoved(dx, dz, does), false);
         }
     }
 
-    /** That was the end of {@code m}: points for whoever did it, ammo and coins for everybody, and now and then a gun. */
+    // ---- what flies and goes off
+
+    /** Something of {@code s}'s is on its way: they know, the others are told. */
+    private void launch(Seat s, Charge c) {
+        c.start = tick;
+        s.charges.add(c);
+        c.writeStart(words.reset().u8(LAUNCH));
+        for (Seat o : seats) if (o != null && o != s && Math.hypot(o.body.x - c.x, o.body.z - c.z) < TOLD) o.tell(words);
+    }
+
+    /** A tick of what they have in the air. */
+    private void fly(Seat s, int seen) {
+        for (int i = 0; i < s.charges.size(); i++) {
+            Charge c = s.charges.get(i);
+            if (!c.step(ground, feel, trails, seen, shot)) continue;
+            s.charges.remove(i--);
+            burst(s, c, seen);
+        }
+    }
+
+    /** {@code c} goes off, among the monsters as {@code s} saw them. */
+    private void burst(Seat s, Charge c, int seen) {
+        c.writeEnd(words.reset().u8(BURST), tick);
+        for (Seat o : seats) if (o != null && o != s && Math.hypot(o.body.x - c.x, o.body.z - c.z) < TOLD) o.tell(words);
+        // (a little out of what it struck)
+        double x = c.x + c.nx * 0.15, y = c.y + c.ny * 0.15, z = c.z + c.nz * 0.15, blast = BLAST * grown();
+        boolean any = false;
+        for (Monster m : monsters) {
+            if (!m.there() || m.state == Monster.DOWN || !here(m.slot, seen)) continue;
+            double mx = spot.x, my = spot.y, mz = spot.z, dx = mx - x, dz = mz - z, flat = Math.sqrt(dx * dx + dz * dz);
+            double up = Math.max(my, Math.min(my + m.kind.tall, y)) - y, away = Math.hypot(Math.max(0, flat - m.kind.wide), up);
+            if (away > c.far() || !open(x, y, z, mx, my + m.kind.tall * 0.5, mz) && !open(x, y, z, mx, my + m.kind.tall * 0.9, mz)) continue;
+            // (right on top of it: on the way it came)
+            double l = flat < 0.05 ? Math.max(1e-6, Math.hypot(c.vx, c.vz)) : flat;
+            dx = (flat < 0.05 ? c.vx : dx) / l;
+            dz = (flat < 0.05 ? c.vz : dz) / l;
+            double part = c.left(away), much = (c.item == null ? c.harm : blast) * part;
+            int how;
+            switch (c.item == null ? Item.BLAST : c.item) {
+                case FIRE -> {
+                    much *= 0.25;
+                    how = m.hit(much, Ammo.FIRE, false, false, dx, dz, s);
+                    if (m.shield <= 0) m.burns(blast * 0.85 * part, s);
+                }
+                case ICE -> {
+                    much *= 0.3;
+                    how = m.hit(much, Ammo.ICE, false, false, dx, dz, s);
+                    m.freezes(FREEZES);
+                }
+                case ELECTRIC -> {
+                    much *= 0.6;
+                    how = m.strips() ? Monster.SHIELD_HIT | Monster.SHIELD_GONE : 0;
+                    how |= m.hit(much, Ammo.ELECTRIC, false, false, dx, dz, s);
+                }
+                case KINETIC -> {
+                    much *= 0.4;
+                    how = m.shoved(dx * THROWS, dz * THROWS, much);
+                }
+                default -> how = m.hit(much, c.loads, c.item == null, c.more, dx, dz, s);
+            }
+            hit(s, m, much, how, false);
+            any = true;
+        }
+        if (any && c.item == null) s.hero.hits++;
+        if (c.item != null || phase == GATE || !s.stands()) return;
+        // a rocket does not ask who fired it
+        Body b = s.body;
+        double away = Math.max(0, Math.hypot(Math.hypot(b.x - x, b.z - z), b.y + b.tall() / 2 - y) - 0.4);
+        if (away < Charge.CLOSE && open(x, y, z, b.x, b.y + b.tall() / 2, b.z)) hurt(s, Charge.SELF * (1 - away / Charge.CLOSE), YOURSELF, -1);
+    }
+
+    /** Whether nothing stands between two places. */
+    private boolean open(double x, double y, double z, double tx, double ty, double tz) {
+        double dx = tx - x, dy = ty - y, dz = tz - z, l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return l < 0.4 || !ground.rays.blocked((float) x, (float) y, (float) z, (float) (dx / l), (float) (dy / l), (float) (dz / l), (float) (l - 0.2), feel.ray);
+    }
+
+    // ---- what they leave behind
+
+    /** That was the end of {@code m}: points for whoever did it (null: they are gone), ammo and coins for everybody, now and then an item, and rarely a gun. */
     private void fell(Monster m, Seat by, boolean head) {
         if (m.kind == Monster.Kind.DUMMY || number == 0) return;
-        double d = m.kind.danger;
-        points(by, 10 * d * (1 + 0.1 * (number - 1)));
-        by.hero.kills++;
-        if (head) by.hero.heads++;
+        double d = m.danger;
+        if (by != null) {
+            points(by, 10 * d * (1 + 0.1 * (number - 1)));
+            by.hero.kills++;
+            if (head) by.hero.heads++;
+        }
         int n = Math.max(1, count());
+        Ammo kind = kind();
         double ammo = d * AMMO * (1 + AMMO_MORE * (number - 1)) * (1 + 0.06 * (n - 1)) / n * (0.7 + 0.6 * random.nextDouble()) * (plenty == Door.AMMO ? 2 : 1);
         double coins = d * COINS * (1 + COINS_MORE * (number - 1)) / n * (plenty == Door.COINS ? 2 : 1);
         if (challenge) {
@@ -507,23 +651,46 @@ public final class Arena {
             ammo = 0;
             int p = spilled < box || boxes() >= MOST_BOXES ? -1 : where(m);
             if (p >= 0) {
-                put(Loot.box(paths.x(p), paths.y(p), paths.z(p), box));
+                put(Loot.box(paths.x(p), paths.y(p), paths.z(p), box, kind));
                 spilled -= box;
             }
         }
         for (Seat s : seats) {
             if (s == null || s.state == AWAY) continue;
-            int a = Math.min(Hands.POUCH - s.body.ammo, by(ammo)), c = by(coins);
-            a = Math.max(0, a);
-            s.body.ammo += a;
+            int a = gain(s.body, kind, by(ammo)), c = by(coins);
             s.hero.coins += c;
-            s.tell(words.reset().u8(GAIN).i16(a).i16(c));
+            s.tell(words.reset().u8(GAIN).u8(kind.ordinal()).i16(a).i16(c));
         }
         if (random.nextDouble() < d * GUN * (plenty == Door.GUNS ? 2 : 1)) {
-            Gun g = Gun.find(random, number);
             int p = where(m);
-            if (p >= 0) put(new Loot(paths.x(p), paths.y(p), paths.z(p), g, g.magazine));
+            if (p >= 0) put(Loot.gun(paths.x(p), paths.y(p), paths.z(p), Gun.find(random, number)));
         }
+        if (random.nextDouble() < d * ITEM * (plenty == Door.ITEMS ? 2 : 1)) {
+            // (beside what else may have fallen there)
+            int at = where(m), p = at < 0 ? -1 : spot(paths.x(at), paths.y(at), paths.z(at), 0, 3, 0.1);
+            if (p < 0) p = at;
+            if (p >= 0) put(Loot.item(paths.x(p), paths.y(p), paths.z(p), item(random)));
+        }
+    }
+
+    /** One kind of ammo or another. */
+    private Ammo kind() {
+        return random.nextDouble() < KINETIC ? Ammo.KINETIC : Ammo.of(1 + random.nextInt(Ammo.KINDS - 1));
+    }
+
+    static Item item(Random random) {
+        double all = 0;
+        for (double o : OFTEN) all += o;
+        double pick = random.nextDouble() * all;
+        for (int i = 0; i < OFTEN.length; i++) if ((pick -= OFTEN[i]) < 0) return Item.of(i);
+        return Item.HEALTH;
+    }
+
+    /** {@code much} more of {@code kind} for {@code b}, or as much of that as there is room for: that much. */
+    private static int gain(Body b, Ammo kind, int much) {
+        int a = Math.max(0, Math.min(Hands.POUCH - b.ammo[kind.ordinal()], much));
+        b.ammo[kind.ordinal()] += a;
+        return a;
     }
 
     /** The place on the ground where {@code m} is, or the nearest one that one gets to; -1: there is none. */
@@ -549,14 +716,16 @@ public final class Arena {
         Hero h = s.hero;
         h.hurts++;
         h.taken += (int) Math.round(much);
-        h.health -= much;
+        double over = Math.min(h.shield, much);
+        h.shield -= over;
+        h.health -= much - over;
         s.hurtAt = tick;
         s.tell(words.reset().u8(HURT).u8(by).i16(bolt).u8((int) Math.min(255, Math.ceil(much))));
         if (h.health <= 0) down(s);
     }
 
     private void down(Seat s) {
-        s.hero.health = 0;
+        s.hero.health = s.hero.shield = 0;
         s.hero.downs++;
         s.state = DOWN;
         s.helped = 0;
@@ -576,72 +745,116 @@ public final class Arena {
         s.body.change = s.body.held().change();
     }
 
-    /** What their use button does here: help a friend up while it is held, or take what lies there. */
+    /** What their use button does here: help a friend up while it is held, or take what lies there; with the other one that goes into the bag. */
     private void use(Seat s, Keys in) {
         s.helps = null;
-        if (!s.stands() || !in.has(Keys.USE) || in.on == 0) return;
+        boolean stow = in.has(Keys.STOW);
+        if (!s.stands() || in.on == 0 || !stow && !in.has(Keys.USE)) return;
         if (in.on < LOOT) {
             int i = in.on - FRIEND;
             Seat o = i >= 0 && i < SEATS ? seats[i] : null;
-            if (o == null || o == s || o.state != DOWN || o.body.distance(s.body) > HELP_REACH + 0.5) return;
+            if (stow || o == null || o == s || o.state != DOWN || o.body.distance(s.body) > HELP_REACH + 0.5) return;
             s.helps = o;
             return;
         }
         // (pressed for this, not still held from something else)
-        if ((s.before.buttons & Keys.USE) != 0) return;
+        if ((s.before.buttons & (stow ? Keys.STOW : Keys.USE)) != 0) return;
         int i = in.on - LOOT;
         Loot l = i < THINGS ? loot[i] : null;
-        if (l == null || l.box() || Math.hypot(l.x() - s.body.x, l.z() - s.body.z) > Loot.REACH + 0.6 || Math.abs(l.y() - s.body.y) > 2.2) return;
+        if (l == null || l.gun() == null || Math.hypot(l.x() - s.body.x, l.z() - s.body.z) > Loot.REACH + 0.6 || Math.abs(l.y() - s.body.y) > 2.2) return;
         Body b = s.body;
-        int to = 0;
-        while (to < Hands.GUNS && b.guns[to] != null) to++;
-        loot[i] = null;
-        lootChanged[i] = tick;
-        if (to == Hands.GUNS) {
-            // three already: the one in hand stays here
-            to = b.gun;
-            put(new Loot(l.x(), l.y(), l.z(), b.guns[to], b.loaded[to]));
-            b.change = l.gun().change();
-            b.raised = b.reload = b.wait = 0;
+        Slot gun = Slot.of(l.gun(), Math.min(l.gun().magazine, l.loaded()), l.loads());
+        int to = stow ? b.room() : b.hand();
+        if (stow && to < 0) return;
+        Loot left = null;
+        if (stow) {
+            b.bag[to] = gun;
+        } else {
+            if (to < 0) {
+                // three already: the one in hand stays here
+                to = b.gun;
+                left = Loot.of(l.x(), l.y(), l.z(), Slot.of(b.guns[to], b.loaded[to], b.loads[to]));
+                b.change = l.gun().change();
+                b.raised = b.reload = b.wait = b.uses = 0;
+            }
+            b.hold(to, gun);
         }
-        b.guns[to] = l.gun();
-        b.loaded[to] = Math.min(l.gun().magazine, l.loaded());
-        s.tell(words.reset().u8(TOOK).u8(to));
+        // (it goes to another place in the list: who presses twice, before they have heard of the first time, does not mean that one)
+        if (left != null && free() >= 0) {
+            put(left);
+            left = null;
+        }
+        loot[i] = left;
+        laidBy[i] = null;
+        lootChanged[i] = tick;
+        s.tell(words.reset().u8(TOOK).u8(stow ? INTO_BAG + to : to).u8(255));
     }
 
-    /** Lay {@code l} down; if there is no room left, in place of the poorest gun that lies there. */
-    void put(Loot l) {
-        int at = 0;
+    /** What they walk over: a box of ammo opens for everybody, an item goes into their bag if there is room in it. */
+    private void pick(Seat s) {
         for (int i = 0; i < THINGS; i++) {
-            if (loot[i] == null) {
-                at = i;
-                break;
+            Loot l = loot[i];
+            if (l == null || l.gun() != null || !l.under(s.body)) continue;
+            if (l.box()) {
+                open(s, i, l);
+                continue;
             }
-            if (loot[at] != null && !loot[i].box() && (loot[at].box() || loot[i].gun().bright() < loot[at].gun().bright())) at = i;
+            int to = s.body.room(l.item());
+            if (to < 0 || laidBy[i] == s && tick - laidAt[i] < LAID) continue;
+            s.body.gets(l.item());
+            loot[i] = null;
+            lootChanged[i] = tick;
+            s.tell(words.reset().u8(TOOK).u8(INTO_BAG + to).u8(l.item().ordinal()));
+        }
+    }
+
+    /** {@code s} lays {@code l} down in front of them. */
+    private void lay(Seat s, Slot l) {
+        Body b = s.body;
+        int p = spot(b.x + 1.9 * StrictMath.sin(b.yaw), b.y, b.z + 1.9 * StrictMath.cos(b.yaw), 0, 3, 0.2);
+        if (p < 0) p = s.place;
+        int at = put(p < 0 ? Loot.of(b.x, b.y, b.z, l) : Loot.of(paths.x(p), paths.y(p), paths.z(p), l));
+        laidBy[at] = s;
+        laidAt[at] = tick;
+    }
+
+    /** An empty place in the list of what lies about; -1: there is none. */
+    private int free() {
+        for (int i = 0; i < THINGS; i++) if (loot[i] == null) return i;
+        return -1;
+    }
+
+    /** Lay {@code l} down; if there is no room left, in place of what is worth the least of all that lies there. Where in the list it is now. */
+    int put(Loot l) {
+        int at = free();
+        if (at < 0) {
+            at = 0;
+            for (int i = 1; i < THINGS; i++) if (worth(loot[i]) < worth(loot[at])) at = i;
         }
         loot[at] = l;
+        laidBy[at] = null;
         // (what lies there before the first tick is news too)
         lootChanged[at] = Math.max(1, tick);
+        return at;
+    }
+
+    private static double worth(Loot l) {
+        return l.box() ? 2 : l.item() != null ? 0.35 : l.gun().bright();
     }
 
     // ---- ammo that lies about
 
-    /** A box of ammo opens for {@code s} who comes by, and everybody gets what is in it - unless nobody has room for any of it. */
-    private void open(Seat s) {
-        for (int i = 0; i < THINGS; i++) {
-            Loot l = loot[i];
-            if (l == null || !l.box() || Math.hypot(l.x() - s.body.x, l.z() - s.body.z) > Loot.OPENS || Math.abs(l.y() - s.body.y) > 1.5) continue;
-            boolean room = false;
-            for (Seat o : seats) room |= o != null && o.state != AWAY && o.body.ammo < Hands.POUCH;
-            if (!room) return;
-            loot[i] = null;
-            lootChanged[i] = tick;
-            for (Seat o : seats) {
-                if (o == null || o.state == AWAY) continue;
-                int a = Math.max(0, Math.min(Hands.POUCH - o.body.ammo, l.loaded()));
-                o.body.ammo += a;
-                o.tell(words.reset().u8(BOX).u8(s.number).i16(a));
-            }
+    /** Box {@code i} opens for {@code s}, and everybody gets what is in it - unless nobody has room for any of it. */
+    private void open(Seat s, int i, Loot l) {
+        boolean room = false;
+        for (Seat o : seats) room |= o != null && o.state != AWAY && o.body.ammo[l.loads().ordinal()] < Hands.POUCH;
+        if (!room) return;
+        loot[i] = null;
+        lootChanged[i] = tick;
+        for (Seat o : seats) {
+            if (o == null || o.state == AWAY) continue;
+            int a = gain(o.body, l.loads(), l.loaded());
+            o.tell(words.reset().u8(BOX).u8(s.number).u8(l.loads().ordinal()).i16(a));
         }
     }
 
@@ -661,6 +874,7 @@ public final class Arena {
         box = (int) Math.max(15, Math.min(Loot.MOST, Math.round(all / n)));
         double[] s = room.starts.get(0);
         double start = room.site.size().start;
+        int first = random.nextInt(Ammo.KINDS);
         List<double[]> at = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             double[] best = null;
@@ -678,8 +892,20 @@ public final class Arena {
             }
             if (best == null) break;
             at.add(best);
-            put(Loot.box(best[0], best[1], best[2], box));
+            // (two in five are kinetic, and there is some of each other kind)
+            put(Loot.box(best[0], best[1], best[2], box, i % 5 < 2 ? Ammo.KINETIC : Ammo.of(1 + (first + i) % (Ammo.KINDS - 1))));
         }
+    }
+
+    /** Whether they have next to nothing left to shoot with, or nothing that would do for any gun of theirs. */
+    private static boolean dry(Body b) {
+        boolean shoots = false;
+        for (int i = 0; i < Hands.GUNS; i++) {
+            if (b.guns[i] == null) continue;
+            shoots |= b.loaded[i] > 0;
+            for (int a : b.ammo) shoots |= a >= b.guns[i].kind.ammo;
+        }
+        return !shoots || b.all() <= SCRAPES;
     }
 
     /** With next to nothing left to most of them and no box anywhere, one more turns up not far from them: it is a challenge, not the end. */
@@ -688,7 +914,7 @@ public final class Arena {
         for (Seat s : seats) {
             if (s == null || !s.stands()) continue;
             all++;
-            if (s.body.ammo <= SCRAPES) dry++;
+            if (dry(s.body)) dry++;
         }
         if (2 * dry <= all || boxes() > 0) {
             scrapes = 0;
@@ -701,7 +927,7 @@ public final class Arena {
             float far = flow.far(p);
             // (somewhere they have to run to, and sooner anywhere at all than nowhere)
             if (!within[p] || far == Float.MAX_VALUE || i < 300 && (far < start * 0.6 || far > start * 1.6)) continue;
-            put(Loot.box(paths.x(p), paths.y(p), paths.z(p), Math.max(box, LAST)));
+            put(Loot.box(paths.x(p), paths.y(p), paths.z(p), Math.max(box, LAST), Ammo.KINETIC));
             scrapes = 0;
             return;
         }
@@ -847,11 +1073,12 @@ public final class Arena {
         for (Seat s : seats) if (s != null) party++;
         double danger = (DANGER + DANGER_MORE * (number - 1)) * room.site.size().more * Math.pow(party, PARTY);
         double ghosts = Math.min(0.4, 0.2 + 0.02 * number);
-        List<Monster.Kind> all = new ArrayList<>();
+        List<Due> all = new ArrayList<>();
         while (danger > 0.4) {
             Monster.Kind k = random.nextDouble() < ghosts ? Monster.Kind.GHOST : Monster.Kind.ZOMBIE;
-            all.add(k);
-            danger -= k.danger;
+            boolean shielded = k == Monster.Kind.GHOST && number >= Monster.SHIELDS_FROM && random.nextDouble() < Monster.SHIELDED;
+            all.add(new Due(k, shielded));
+            danger -= shielded ? Monster.SHIELDED_DANGER : k.danger;
         }
         coming.addAll(all);
         wave = Math.max(3, (int) Math.ceil(all.size() / 3.0));
@@ -886,7 +1113,8 @@ public final class Arena {
             int p = lair();
             Monster m = p < 0 ? null : monster();
             if (m != null) {
-                m.come(coming.pollFirst(), paths.x(p), paths.y(p), paths.z(p), toward(p), number, party, random);
+                Due d = coming.pollFirst();
+                m.come(d.kind(), d.shielded(), paths.x(p), paths.y(p), paths.z(p), toward(p), number, party, random);
                 unearth(m);
                 more--;
             }
@@ -1003,11 +1231,10 @@ public final class Arena {
 
     /** A gun before {@code s}, where they can get to it. */
     private void gift(Seat s) {
-        Gun g = Gun.find(random, number);
         Body b = s.body;
         int p = spot(b.x + 1.8 * StrictMath.sin(b.yaw), b.y, b.z + 1.8 * StrictMath.cos(b.yaw), 0, 6, 0.4);
         if (p < 0) p = s.place;
-        if (p >= 0) put(new Loot(paths.x(p), paths.y(p), paths.z(p), g, g.magazine));
+        if (p >= 0) put(Loot.gun(paths.x(p), paths.y(p), paths.z(p), Gun.find(random, number)));
     }
 
     /** A place with {@code open} metres of level ground round it, from {@code near} to {@code far} metres from (x, y, z), nothing lying there; -1: there is none. */
@@ -1166,36 +1393,39 @@ public final class Arena {
         for (Monster m : monsters) {
             int i = m.slot, is = m.is();
             long p = is == 0 ? 0 : pack.monster(m.x, m.y, m.z, m.yaw, is);
-            if (p == now[i]) {
+            if (p == now[i] && is >> 8 == nowMore[i]) {
                 trails[i].rest(time);
                 continue;
             }
-            pack.monster(trails[i], time, p == 0 ? now[i] & ~0xFFL : p, Monster.other(is, (int) now[i]));
+            pack.monster(trails[i], time, p == 0 ? now[i] & ~0xFFL : p, is >> 8, Monster.other(is, (int) now[i]));
             now[i] = p;
+            nowMore[i] = is >> 8;
             changed[i] = tick;
         }
         for (int i = 0; i < SEATS; i++) {
             Seat s = seats[i];
             if (s == null) continue;
             long a = pack.player(s.body);
-            int b = Pack.hands(s.body, s.odd);
+            int b = Pack.hands(s.body, s.odd), c = Pack.more(s.body);
             // (one who is on the move but of whom nothing has come is not standing still)
             boolean moves = s.body.speed() > 0.01 || !s.body.ground;
-            if (a != s.a || b != s.b || moves) s.changed = tick;
+            if (a != s.a || b != s.b || c != s.c || moves) s.changed = tick;
             s.a = a;
             s.b = b;
-            for (int k = 0; k < Hands.GUNS; k++) {
-                if (s.guns[k] == s.body.guns[k]) continue;
-                s.guns[k] = s.body.guns[k];
+            s.c = c;
+            if (!s.carried.carries(s.body)) {
+                s.carried.hands(s.body);
                 s.gunsChanged = tick;
             }
-            a = Pack.stat((int) Math.ceil(s.hero.health), s.state, s.hero.second, s.left, s.helped, s.hero.score);
-            b = Pack.look(s.body.held());
-            int c = Math.min(65535, s.hero.coins);
-            if (a != s.statA || b != s.statB || c != s.statC) s.statChanged = tick;
+            a = Pack.stat(s.hero.health, s.state, s.hero.second, s.left, s.helped, s.body.boosts, s.hero.score);
+            long gun = s.body.held().code;
+            c = Math.min(65535, s.hero.coins);
+            int d = (int) Math.ceil(s.hero.shield);
+            if (a != s.statA || gun != s.statB || c != s.statC || d != s.statD) s.statChanged = tick;
             s.statA = a;
-            s.statB = b;
+            s.statB = gun;
             s.statC = c;
+            s.statD = d;
         }
     }
 
@@ -1276,13 +1506,13 @@ public final class Arena {
             w.u8(i);
             if (i < SEATS) {
                 Seat o = seats[i];
-                w.i64(o == null ? 0 : o.a).i32(o == null ? 0 : o.b);
+                w.i64(o == null ? 0 : o.a).i32(o == null ? 0 : o.b).u8(o == null ? 0 : o.c);
                 w.u8(o == null || Double.isNaN(o.offset) ? 0 : (int) Math.max(-127, Math.min(127, Math.rint((o.played + o.offset - tick) * 8))));
             } else if (i < STATS) {
-                w.i64(now[i - SEATS]);
+                w.i64(now[i - SEATS]).i16(nowMore[i - SEATS]);
             } else if (i < LYING) {
                 Seat o = seats[i - STATS];
-                w.i64(o == null ? 0 : o.statA).i32(o == null ? 0 : o.statB).i16(o == null ? 0 : o.statC);
+                w.i64(o == null ? 0 : o.statA).i64(o == null ? 0 : o.statB).i16(o == null ? 0 : o.statC).u8(o == null ? 0 : o.statD);
             } else {
                 Loot l = loot[i - LYING];
                 w.i64(l == null ? 0 : pack.loot(l)).i64(Pack.what(l));
@@ -1333,8 +1563,12 @@ public final class Arena {
 
     /** A monster more, right there: for whoever tries something. */
     Monster add(Monster.Kind k, double x, double y, double z) {
+        return add(k, false, x, y, z);
+    }
+
+    Monster add(Monster.Kind k, boolean shielded, double x, double y, double z) {
         Monster m = monster();
-        m.come(k, x, y, z, 0, Math.max(1, number), party, random);
+        m.come(k, shielded, x, y, z, 0, Math.max(1, number), party, random);
         return m;
     }
 

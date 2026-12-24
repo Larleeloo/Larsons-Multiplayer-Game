@@ -5,16 +5,19 @@ import java.util.Locale;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * One thing that can be pressed for an {@link Action}: a key, a mouse button,
- * or something on the gamepad - a button, a trigger, or a stick pushed one
+ * One thing that can be pressed for an {@link Action}: a key, a mouse button or
+ * its wheel turned one way, or something on the gamepad - a button, a trigger, or a stick pushed one
  * way ({@link Pad}).
  *
  * @param kind what it is on
- * @param code GLFW's key or mouse button, or the {@link Pad} input
+ * @param code GLFW's key or mouse button ({@link #WHEEL_UP} and {@link #WHEEL_DOWN} besides), or the {@link Pad} input
  */
 public record Bind(Kind kind, int code) {
 
     public enum Kind { KEY, MOUSE, PAD }
+
+    /** The mouse's wheel turned one notch away from the player and toward them: like buttons, after the last one GLFW knows, that are let go at once. */
+    public static final int WHEEL_UP = GLFW_MOUSE_BUTTON_LAST + 1, WHEEL_DOWN = WHEEL_UP + 1;
 
     public static Bind key(int key) { return new Bind(Kind.KEY, key); }
 
@@ -63,6 +66,8 @@ public record Bind(Kind kind, int code) {
                 case GLFW_MOUSE_BUTTON_LEFT -> "Left click";
                 case GLFW_MOUSE_BUTTON_RIGHT -> "Right click";
                 case GLFW_MOUSE_BUTTON_MIDDLE -> "Middle click";
+                case WHEEL_UP -> "Wheel up";
+                case WHEEL_DOWN -> "Wheel down";
                 default -> "Mouse " + (code + 1);
             };
             case PAD -> Pad.label(code);

@@ -8,9 +8,10 @@ import java.util.Random;
 import java.util.stream.IntStream;
 
 /**
- * The numbers of the looter-shooter planned for cabinet 3 - guns, monsters, rooms, loot, scoring - and a simulation
- * of whole runs they were tuned with. The rule sheet's tables come from here, and the game's own code is to take its
- * numbers from here when phase 4 of the plan starts it. Nothing in the game uses it yet.
+ * The numbers of the looter-shooter for cabinet 3 - guns, monsters, rooms, loot, scoring - and a simulation of whole
+ * runs they were tuned with. The rule sheet's tables come from here, and the game's own code (the {@code shooter}
+ * package) took its numbers from here. Where runs that bots play in the real rooms have asked for another gun since -
+ * the three that fire fast use up less ammo a shot than they were planned to - it is changed in both places.
  *
  * <pre>
  *   java tools/shooter/Balance.java                 # everything below, about three minutes
@@ -47,9 +48,9 @@ public class Balance {
      */
     enum Kind {
         PISTOL("Pistol", 17, 1, 4.5, 0.9, 0.7, 0.8, 1.1, 12, 9, 2.0, 0.12),
-        SMG("SMG", 10, 1, 11, 2.4, 0.5, 2.0, 1.5, 32, 6, 1.75, 0.18),
-        MACHINE_GUN("Machine gun", 13, 1, 8, 1.2, 0.7, 2.9, 1.9, 30, 8, 2.0, 0.18),
-        LMG("LMG", 13, 1, 9, 1.9, 0.9, 4.5, 4.0, 80, 10, 1.75, 0.14),
+        SMG("SMG", 10, 1, 11, 2.4, 0.5, 2.0, 1.5, 32, 5, 1.75, 0.18),
+        MACHINE_GUN("Machine gun", 13, 1, 8, 1.2, 0.7, 2.9, 1.9, 30, 6, 2.0, 0.18),
+        LMG("LMG", 13, 1, 9, 1.9, 0.9, 4.5, 4.0, 80, 5, 1.75, 0.14),
         SHOTGUN("Shotgun", 14, 9, 1.3, 3.4, 3.0, 2.8, 2.4, 6, 20, 1.5, 0.16),
         SNIPER("Sniper", 140, 1, 0.8, 0.05, 4.0, 4.0, 2.6, 5, 50, 3.0, 0.13),
         ROCKET("Rocket launcher", 240, 1, 0.6, 0.8, 6.0, 6.0, 3.6, 1.5, 100, 1.0, 0.09);

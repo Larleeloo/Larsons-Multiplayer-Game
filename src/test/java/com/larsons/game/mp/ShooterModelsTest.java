@@ -2,6 +2,11 @@ package com.larsons.game.mp;
 
 import com.larsons.game.g3d.Gltf;
 import com.larsons.game.g3d.world.RoomFile;
+import com.larsons.game.shooter.Ammo;
+import com.larsons.game.shooter.Gun;
+import com.larsons.game.shooter.Item;
+import com.larsons.game.shooter.Stash;
+import com.larsons.game.util.Json;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -10,6 +15,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -84,12 +90,74 @@ class ShooterModelsTest {
 
     @Test
     void nothingThatStandsAboutIsHeavierThanItMayBe() throws IOException {
-        weighs(20_000, "pistol", "pistol_bolt", "pistol_glass", "pistol_hammer");
-        weighs(20_000, "shotgun", "shotgun_pump", "shotgun_hammer");
         weighs(8_000, "shrine", "shrine_crystal", "shrine_rings");
         weighs(8_000, "box", "box_lid", "box_load");
         for (String s : List.of("ledger", "leaf", "wing")) weighs(3_000, s);
-        for (String s : List.of("sign_guns", "sign_ammo", "sign_coins", "shell", "case")) weighs(1_500, s);
+        for (String s : List.of("sign_guns", "sign_ammo", "sign_coins", "sign_items")) weighs(1_500, s);
+        weighs(8_000, "shop", "shop_lamps");
+    }
+
+    /** Every item there is has a model of its own, and the shop a niche with a lamp for each of its guns and a glass for each kind of ammo. */
+    @Test
+    void whatIsFoundAndSoldHasAModel() throws IOException {
+        Map<String, Integer> items = new HashMap<>();
+        for (RoomFile.Shape s : RoomFile.read(FOLDER.resolve("things"), "items").shapes) items.merge(s.name, s.triangles.length / 3, Integer::sum);
+        Set<String> all = new HashSet<>();
+        for (Item i : Item.values()) all.add(i.name().toLowerCase(Locale.ROOT));
+        assertEquals(all, items.keySet());
+        items.forEach((name, triangles) -> assertTrue(triangles <= 1_500, name + ": " + triangles));
+        Set<String> lamps = new HashSet<>();
+        for (RoomFile.Shape s : RoomFile.read(FOLDER.resolve("things"), "shop_lamps").shapes) lamps.add(s.name);
+        Map<String, Object> shop = RoomFile.read(FOLDER.resolve("things"), "shop").json;
+        assertEquals(Stash.OFFERS, Json.asArray(shop.get("niches")).size());
+        assertEquals(Stash.OFFERS, lamps.size());
+        for (int i = 0; i < Stash.OFFERS; i++) assertTrue(lamps.contains("lamp " + i), "lamp " + i);
+        assertEquals(Ammo.KINDS, Json.asArray(shop.get("hoppers")).size());
+    }
+
+    /** What the workshop calls the file of {@code k}'s parts (as {@link ShooterProps} does). */
+    private static String file(Gun.Kind k) {
+        return k.label.replace(' ', '_').toLowerCase(Locale.ROOT);
+    }
+
+    /** Of the heaviest of its parts, a gun is no heavier in the hand than it may be. (What it is loaded with comes on top: a belt, a rocket that waits.) */
+    @Test
+    void aGunIsNoHeavierThanItMayBeWhicheverPartsItHas() throws IOException {
+        for (Gun.Kind k : Gun.Kind.values()) {
+            // (a part is a shape for each surface it has)
+            Map<String, Integer> each = new HashMap<>(), most = new HashMap<>();
+            for (RoomFile.Shape s : RoomFile.read(FOLDER.resolve("things"), file(k)).shapes) each.merge(s.name, s.triangles.length / 3, Integer::sum);
+            each.forEach((name, triangles) -> most.merge(name.substring(0, name.lastIndexOf(' ')), triangles, Math::max));
+            int round = most.remove("round"), all = most.values().stream().mapToInt(i -> i).sum();
+            assertTrue(all <= 20_000, k + ": " + all + " " + most);
+            assertTrue(round > 0 && round <= (k.launches() ? 3_000 : 1_500), k + ": " + round + " triangles a round");
+        }
+    }
+
+    /** Every gun there can be has all its parts, and a place for each hand and for whatever moves on it. */
+    @Test
+    void aGunHasWhatTheHandsOnItLookFor() throws IOException {
+        for (Gun.Kind k : Gun.Kind.values()) {
+            RoomFile f = RoomFile.read(FOLDER.resolve("things"), file(k));
+            Set<String> names = new HashSet<>();
+            for (RoomFile.Shape s : f.shapes) names.add(s.name);
+            int[] many = new int[5];
+            String[] parts = {"frame", "barrel", "stock", "magazine", "sights"};
+            for (int i = 0; i < 5; i++) {
+                while (names.contains(parts[i] + " " + many[i])) many[i]++;
+                assertTrue(many[i] >= 2, k + " has " + many[i] + " of " + parts[i]);
+            }
+            Handling h = Handling.of(k);
+            Map<String, Object> at = Json.asObject(f.json.get("held"));
+            for (String what : List.of("left", "sight", "feeds", "port", "shines")) assertEquals(3, Json.asArray(at.get(what)).size(), k + ", " + what);
+            assertEquals(many[1], Json.asArray(at.get("muzzle")).size(), k + ": a muzzle for each barrel");
+            assertEquals(h.works != Handling.Works.NOTHING, names.contains("slides 0") && names.contains("slides " + (many[0] - 1)), k + ": what its bolt is, for each frame");
+            assertEquals(h.drawn > 0 || h.works == Handling.Works.BOLT, at.get("handle") != null, k + ": a handle to draw it by");
+            assertEquals(h.works == Handling.Works.BOLT, at.get("axis") != null, k + ": what its bolt turns about");
+            assertEquals(names.contains("hammer 0"), at.get("hangs") != null, k + ": what its hammer turns about");
+            assertEquals(k == Gun.Kind.LMG, at.get("belt") != null, k + ": a belt");
+            assertEquals(k.launches(), at.get("rack") != null, k + ": a rack");
+        }
     }
 
     /** (Light on a corner that faces no way is no number at all, and the picture once went black from the tip of a ghost's finger that had some.) */

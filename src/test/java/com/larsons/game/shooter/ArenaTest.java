@@ -51,6 +51,29 @@ class ArenaTest {
     }
 
     @Test
+    void whatTheyDoWithTheirPocketsIsTheSameOnBothSides() {
+        Pretend p = new Pretend(HALL, 9, 16, 0.02, 0.002, 0, Pretend.Wild::busy).arm();
+        // (what is given to them their own computer cannot know beforehand, all else it does)
+        int[] given = new int[16];
+        int[] did = new int[6];
+        p.then = i -> {
+            for (Play.Event e; (e = p.plays[i].event()) != null; ) {
+                if (e instanceof Play.Took || e instanceof Play.Gained || e instanceof Play.Opened) given[i]++;
+                if (e instanceof Play.Took t) did[t.item() != null ? 0 : 1]++;
+                if (e instanceof Play.Used u && u.who() == i) did[2]++;
+                if (e instanceof Play.Launched l && l.charge().who == i) did[l.charge().item == null ? 3 : 4]++;
+                if (e instanceof Play.Hit h && h.burn()) did[5]++;
+            }
+        };
+        p.run(40);
+        // (another gun in hand weighs something else, until their computer knows of it: that is all it comes to)
+        for (Play a : p.plays) assertTrue(a.worst() < 0.05, "put right by " + a.worst() + " m");
+        for (int i = 0; i < 16; i++) assertTrue(p.plays[i].differed() <= given[i] + 1, "player " + i + ": differed " + p.plays[i].differed() + " times, and was given something " + given[i] + " times");
+        int[] least = {30, 20, 60, 8, 40, 10};
+        for (int i = 0; i < least.length; i++) assertTrue(did[i] >= least[i], "of " + i + " only " + did[i]);
+    }
+
+    @Test
     void sixteenPlayersAndSixtyMonstersGoThroughABadLine() {
         for (Site site : new Site[]{FIELD, LARGE}) {
             // a tenth of a second there and back again and half as much, uneven, one packet in fifty lost
@@ -185,47 +208,57 @@ class ArenaTest {
         p.run(1);
         Gun[] guns = {Gun.even(Gun.Kind.SHOTGUN, 0.7), Gun.of(Gun.Kind.PISTOL, 20, 90, 100, 3, 40, 50, 60)};
         Body b = p.arena.body(0);
-        p.arena.loot()[3] = null;
         p.whole = false;
         // (more than what mends by itself)
         p.hero(1).health = 72;
         p.hero(1).score = 1234;
         p.hero(1).coins = 77;
         p.arena.body(2).guns[0] = guns[1];
-        for (int i = 0; i < 2; i++) p.arena.put(new Loot(b.x + i, b.y, b.z, guns[i], 3 + i));
-        p.arena.put(Loot.box(b.x - 2, b.y, b.z, 135));
+        p.arena.body(2).loads[0] = Ammo.ICE;
+        p.arena.body(2).boosts[Item.JUMP.ordinal()] = 999;
+        p.hero(1).shield = 40;
+        for (int i = 0; i < 2; i++) p.arena.put(Loot.of(b.x + i, b.y, b.z, Slot.of(guns[i], 3 + i, Ammo.of(2 + i))));
+        p.arena.put(Loot.box(b.x - 2, b.y, b.z, 135, Ammo.FIRE));
+        int item = p.arena.put(Loot.item(b.x - 3, b.y, b.z, Item.KINETIC));
         p.run(1);
+        Trail.Spot spot = new Trail.Spot();
         for (Play a : p.plays) {
             assertEquals(72, a.stat(1).health);
             assertEquals(1234, a.stat(1).score);
             assertEquals(77, a.stat(1).coins);
-            assertEquals(guns[1].rgb(), a.stat(2).rgb);
-            assertEquals(Gun.Kind.PISTOL, a.stat(2).gun);
+            assertEquals(40, a.stat(1).shield);
+            assertEquals(guns[1], a.stat(2).gun);
+            assertTrue(a.stat(2).has(Item.JUMP) && !a.stat(2).has(Item.SPEED) && !a.stat(1).has(Item.JUMP));
+            if (a.number != 2) assertTrue(a.player(2, spot) && Pack.loads(spot.is) == Ammo.ICE && Pack.using(spot.is) == null);
             for (int i = 0; i < 2; i++) {
                 assertEquals(guns[i], a.loot(i).gun());
                 assertEquals(3 + i, a.loot(i).loaded());
+                assertEquals(Ammo.of(2 + i), a.loot(i).loads());
                 assertEquals(b.x + i, a.loot(i).x(), 0.06);
             }
             assertTrue(a.loot(2).box());
             assertEquals(135, a.loot(2).loaded());
+            assertEquals(Ammo.FIRE, a.loot(2).loads());
             assertEquals(b.x - 2, a.loot(2).x(), 0.06);
-            assertNull(a.loot(3));
+            assertEquals(Item.KINETIC, a.loot(item).item());
+            assertFalse(a.loot(item).box());
+            assertNull(a.loot(item + 1));
         }
         // it opens for whoever comes by, and all of them are told
         int[] had = new int[p.plays.length];
         for (int i = 0; i < had.length; i++) {
-            p.arena.body(i).ammo = had[i] = 200;
+            p.arena.body(i).ammo[1] = had[i] = 200;
             while (p.plays[i].event() != null) {}
         }
         b.stand(b.x - 1.7, b.y, b.z, 0);
         p.run(1);
         for (int i = 0; i < had.length; i++) {
             assertNull(p.plays[i].loot(2));
-            assertEquals(335, p.plays[i].now().ammo);
+            assertEquals(335, p.plays[i].now().ammo[1]);
             Play.Event e;
             int told = 0;
             while ((e = p.plays[i].event()) != null) if (e instanceof Play.Opened o) {
-                assertEquals(new Play.Opened(0, 135), o);
+                assertEquals(new Play.Opened(0, Ammo.FIRE, 135), o);
                 told++;
             }
             assertEquals(1, told, "player " + i);

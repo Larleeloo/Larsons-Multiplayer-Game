@@ -9,14 +9,14 @@ import java.util.Arrays;
 import static org.lwjgl.opengl.GL33C.*;
 
 /**
- * Light in the air that is there for a moment: the way a shot went, a bolt on its way, sparks, the fire at a gun's mouth. Whoever
- * plays the game fills it anew every frame; it is laid over the world like embers are ({@link Particles}).
+ * Light in the air that is there for a moment: the way a shot went, a bolt on its way, sparks, the fire at a gun's mouth, lightning,
+ * the wave a blast sends out. Whoever plays the game fills it anew every frame; it is laid over the world like embers are ({@link Particles}).
  */
 public final class Streaks {
 
     private static final int NUMBERS = 12;
     /** The most that are drawn in one frame. */
-    private static final int MOST = 1024;
+    private static final int MOST = 2048;
 
     private float[] all = new float[64 * NUMBERS];
     private int count;
@@ -54,6 +54,34 @@ public final class Streaks {
         put(x, y, z, 0, high, 0, wide, r, g, b, 4, own);
     }
 
+    /** Lightning from one place to another. It strays up to {@code wide} metres to each side, and jumps to another way about thirty times a second. */
+    public void arc(double x0, double y0, double z0, double x1, double y1, double z1, double wide, double r, double g, double b, double own) {
+        put(x0, y0, z0, x1 - x0, y1 - y0, z1 - z0, wide, r, g, b, 5, own);
+    }
+
+    /**
+     * A ring {@code wide} metres from its middle to its rim, in the plane that faces the way (nx, ny, nz): sharp outside, fading inward over
+     * {@code thick} of that, 0 to 1.
+     */
+    public void ring(double x, double y, double z, double nx, double ny, double nz, double wide, double thick, double r, double g, double b, double own) {
+        put(x, y, z, nx * thick, ny * thick, nz * thick, wide, r, g, b, 6, own);
+    }
+
+    /** A flame that stands at (x, y, z) and burns on: so high, {@code wide} metres to each side; its light pale at the heart and deep at the rim. */
+    public void flame(double x, double y, double z, double high, double wide, double r, double g, double b, double own) {
+        flame(x, y, z, 0, high, 0, wide, r, g, b, own);
+    }
+
+    /** ... one that the wind bends: its tip is (dx, high, dz) from its foot. */
+    public void flame(double x, double y, double z, double dx, double high, double dz, double wide, double r, double g, double b, double own) {
+        put(x, y, z, dx, high, dz, wide, r, g, b, 7, own);
+    }
+
+    /** Fire that runs up something that burns: many tongues side by side, without an edge at its foot, its tips (dx, high, dz) from there. */
+    public void licks(double x, double y, double z, double dx, double high, double dz, double wide, double r, double g, double b, double own) {
+        put(x, y, z, dx, high, dz, wide, r, g, b, 8, own);
+    }
+
     private void put(double x, double y, double z, double dx, double dy, double dz, double wide, double r, double g, double b, double kind, double own) {
         if (count == MOST) return;
         int o = count++ * NUMBERS;
@@ -82,15 +110,25 @@ public final class Streaks {
         Drawn() {
             shader = Glsl.link("world streaks", "#define FOG_POWER 1.6\n", Glsl.FRAME + """
                     layout(location = 0) in vec4 aFrom;     // where it begins, and how wide it is
-                    layout(location = 1) in vec4 aAlong;    // from there to its end; w: 0 a line, 1 a ball, 2 a burst of fire, 3 a tongue of it, 4 a beam
+                    layout(location = 1) in vec4 aAlong;    // from there to its end; w: 0 a line, 1 a ball, 2 a burst of fire, 3 a tongue of it, 4 a beam,
+                                                            // 5 lightning, 6 a ring (the way it faces, as long as it is thick), 7 a flame, 8 many of them
                     layout(location = 2) in vec4 aLight;    // w: which of many shapes the fire has
                     uniform vec2 uPixel;                    // how large a pixel is, a metre off
                     out vec2 vAt;
                     out float vDepth;
                     flat out vec3 vLight;
-                    flat out vec2 vKind;
+                    flat out vec3 vKind;                    // the same w, which shape, and how many times as long as it is wide
                     void main() {
                         vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+                        vAt = c;
+                        vKind = vec3(aAlong.w, aLight.w, length(aAlong.xyz));
+                        if (aAlong.w > 5.5 && aAlong.w < 6.5) {
+                            vec3 way = aAlong.xyz / max(vKind.z, 1e-5), a = normalize(cross(way, abs(way.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+                            vLight = aLight.rgb;
+                            gl_Position = uSteady * vec4(aFrom.xyz + (a * c.x + cross(way, a) * c.y) * aFrom.w, 1.0);
+                            vDepth = gl_Position.w;
+                            return;
+                        }
                         vec3 at = aFrom.xyz + aAlong.xyz * (c.y * 0.5 + 0.5), to = at - uEye.xyz;
                         // (never thinner than a pixel: fainter instead)
                         float far = max(length(to), 0.02), least = 1.1 * far * uPixel.y, w = max(aFrom.w, least);
@@ -100,10 +138,9 @@ public final class Streaks {
                             up = normalize(cross(to, side)) * w;
                         } else {
                             side = normalize(cross(to, aAlong.xyz) + vec3(1e-7, 0.0, 0.0));
-                            up = normalize(aAlong.xyz + vec3(0.0, 1e-7, 0.0)) * w;
+                            up = normalize(aAlong.xyz + vec3(0.0, 1e-7, 0.0)) * (aAlong.w > 6.5 ? 0.0 : w);
                         }
-                        vAt = c;
-                        vKind = vec2(aAlong.w, aLight.w);
+                        vKind.z /= w;
                         vLight = aLight.rgb * (aFrom.w / w);
                         gl_Position = uSteady * vec4(at + side * (c.x * w) + up * c.y, 1.0);
                         vDepth = gl_Position.w;
@@ -112,14 +149,76 @@ public final class Streaks {
                     in vec2 vAt;
                     in float vDepth;
                     flat in vec3 vLight;
-                    flat in vec2 vKind;
+                    flat in vec3 vKind;
                     uniform sampler3D uNoise;
                     layout(location = 0) out vec4 oLight;
                     float wave(vec3 p) { return (textureLod(uNoise, p / 16.0, 0.0).r - 0.5) * 5.0; }
+                    // a line that jumps from side to side at every whole number: where it is at y, and how steep it is there
+                    vec2 jags(float y, uint which) {
+                        int i = int(floor(y));
+                        float a = float(mixed(uvec3(uint(i), which, 29u)) & 65535u) / 32767.5 - 1.0, b = float(mixed(uvec3(uint(i + 1), which, 29u)) & 65535u) / 32767.5 - 1.0;
+                        return vec2(mix(a, b, y - float(i)), b - a);
+                    }
+                    vec2 strays(float y, uint which) {
+                        vec2 a = jags(y * 0.85, which), b = jags(y * 2.3, which + 1u), c = jags(y * 5.7, which + 2u);
+                        return vec2(a.x * 0.44 + b.x * 0.22 + c.x * 0.09, a.y * 0.374 + b.y * 0.506 + c.y * 0.513);
+                    }
+                    // how bright a thread of lightning is so far beside its middle, where it is so steep; x: the thread, y: the air round it; px: a pixel
+                    vec2 thread(float off, float steep, float px) {
+                        float w = max(0.020, 0.8 * px);
+                        return vec2(exp(-sq(off / w) / (1.0 + steep * steep)) * 0.020 / w, 0.055 * exp(-9.0 * off) * (1.0 - smoothstep(0.55, 1.0, off)));
+                    }
                     void main() {
                         vec3 c = vLight;
-                        float k;
-                        if (vKind.x < 1.5) {
+                        float k, px = fwidth(vAt.x);
+                        if (vKind.x > 7.5) {
+                            float v = vAt.y * 0.5 + 0.5, up = v * vKind.z, t = uEye.w, n = vKind.y * 91.0, most = max(vLight.r, max(vLight.g, vLight.b));
+                            float a = wave(vec3(vAt.x * 1.0 + n, up * 0.75 - t * 4.2, n + t * 0.5)), b = wave(vec3(vAt.x * 2.6 - n, up * 1.7 - t * 7.6, n * 1.7 + t * 0.9));
+                            float u = vAt.x + 0.24 * a * v;
+                            // (the farther up the more it is torn apart)
+                            float heat = (1.0 - 0.95 * v - (0.55 + 0.9 * v) * u * u + (0.52 * a + 0.36 * b) * (0.35 + v)) * smoothstep(0.0, 0.30, v - 0.10 * b - 0.10 * u * u);
+                            c = vLight / max(most, 1e-5);
+                            c = mix(c * c, pow(c, vec3(0.72)), smoothstep(0.30, 0.95, heat)) * most;
+                            k = smoothstep(0.04, 0.50, heat) * (0.30 + 0.90 * max(heat, 0.0)) * smoothstep(1.0, 0.78, abs(vAt.x)) * smoothstep(1.0, 0.86, v);
+                        } else if (vKind.x > 6.5) {
+                            // as the room's own fires burn (Flames)
+                            float u = vAt.x, v = vAt.y * 0.5 + 0.5, t = uEye.w * 0.9, n = vKind.y * 91.0, most = max(vLight.r, max(vLight.g, vLight.b));
+                            float a = wave(vec3(u * 0.9 + n, v * 1.7 - t * 1.5, n + t * 0.21)), b = wave(vec3(u * 1.7 - n, v * 2.6 - t * 2.4, n * 1.7 + t * 0.33));
+                            float wide = 0.62 * sqrt(clamp(v * 9.0, 0.0, 1.0)) * pow(clamp(1.0 - v, 0.0, 1.0), 0.75) * (1.0 + 0.45 * b * v);
+                            float heat = clamp(1.0 - abs(u + a * 0.42 * v) / max(wide, 1e-3), 0.0, 1.0);
+                            heat = pow(clamp(heat * 1.8, 0.0, 1.0), 1.2) * clamp(1.25 - v * 1.05 + 0.6 * b * v, 0.0, 1.0);
+                            c = vLight / max(most, 1e-5);
+                            c = mix(c * c, pow(c, vec3(0.65)), clamp(heat * 1.5 - 0.25, 0.0, 1.0)) * most;
+                            k = sq(clamp(heat * 1.7, 0.0, 1.0));
+                        } else if (vKind.x > 5.5) {
+                            float r = length(vAt), n = vKind.y * 97.0;
+                            vec2 way = vAt / max(r, 1e-4);
+                            float in_ = (1.0 - r) / max(vKind.z, 1e-3) + 0.16 * wave(vec3(way * 1.7 + n, n));
+                            k = r >= 1.0 ? 0.0 : smoothstep(0.0, 0.16, in_) * exp(-2.6 * max(in_ - 0.16, 0.0)) * smoothstep(1.0, 0.985, r);
+                            // (torn into rays, for it is air and dust that runs out)
+                            k *= clamp(0.55 + 0.50 * wave(vec3(way * 9.0 - n, r * 1.3)) + 0.35 * wave(vec3(way * 21.0 + n, r * 2.1)), 0.05, 1.7);
+                        } else if (vKind.x > 4.5) {
+                            // (it is brighter at one moment than at the next, and pinned down at both ends)
+                            float jump = floor(uEye.w * 30.0 + vKind.y * 13.0), far = vKind.z, y = (vAt.y * 0.5 + 0.5) * (far + 2.0) - 1.0;
+                            uint which = mixed(uvec3(uint(int(jump)), uint(vKind.y * 65535.0), 7u)) & 0xFFFFFFu;
+                            float ends = smoothstep(0.0, 1.0, y) * smoothstep(0.0, 1.0, far - y), beat = 0.45 + 0.75 * float(which & 255u) / 255.0;
+                            vec2 p = strays(y, which);
+                            vec2 all = thread(abs(vAt.x - p.x * ends), p.y * ends, px);
+                            k = y < -0.1 || y > far + 0.1 ? 0.0 : all.x + all.y;
+                            for (int i = 0; i < 3 + uNoUnroll; i++) {
+                                // threads of it that leave it on the way
+                                uint b = mixed(uvec3(which, uint(i), 3u));
+                                float from = far * (0.12 + 0.70 * float(b & 255u) / 255.0), on = y - from, runs = min(1.2 + 2.6 * float(b >> 8u & 255u) / 255.0, far * 0.45);
+                                if (on < 0.0 || on > runs) continue;
+                                float leans = (float(b >> 16u & 255u) / 255.0 - 0.5) * 1.5;
+                                vec2 q = strays(y, b & 0xFFFFFFu) - vec2(strays(from, b & 0xFFFFFFu).x, 0.0);
+                                q = q * smoothstep(0.0, 0.8, on) * 0.8 + vec2(leans * on, leans);
+                                all = thread(abs(vAt.x - strays(from, which).x * ends - q.x), q.y, px);
+                                k += (all.x + all.y * smoothstep(0.0, 0.8, on)) * 0.5 * sq(1.0 - on / runs);
+                            }
+                            k *= beat * smoothstep(1.0, 0.8, abs(vAt.x));
+                            c = mix(vLight, vec3(max(vLight.r, max(vLight.g, vLight.b))), clamp(k * 0.8, 0.0, 0.8));
+                        } else if (vKind.x < 1.5) {
                             k = vKind.x > 0.5 ? sq(max(1.0 - dot(vAt, vAt), 0.0)) : sq(1.0 - vAt.x * vAt.x) * (1.0 - pow(abs(vAt.y), 6.0));
                         } else if (vKind.x > 3.5) {
                             float v = vAt.y * 0.5 + 0.5, drift = wave(vec3(vAt.x * 0.8, v * 5.0 - uEye.w * 0.5, vKind.y * 97.0));
@@ -140,7 +239,8 @@ public final class Streaks {
                             }
                             heat = clamp(heat, 0.0, 1.0);
                             k = smoothstep(0.0, 0.45, heat) * (0.35 + 1.4 * heat);
-                            c = mix(vLight, vec3(1.0, 0.80, 0.52) * max(vLight.r, max(vLight.g, vLight.b)), smoothstep(0.25, 0.80, heat));
+                            float most = max(vLight.r, max(vLight.g, vLight.b));
+                            c = mix(vLight, pow(vLight / max(most, 1e-5), vec3(0.25)) * most, smoothstep(0.25, 0.80, heat));
                         }
                         if (k <= 0.0 || hidden()) discard;
                         oLight = vec4(c * (k * fogTo(gl_FragCoord.xy * uScreen.zw, vDepth).a), 0.0);

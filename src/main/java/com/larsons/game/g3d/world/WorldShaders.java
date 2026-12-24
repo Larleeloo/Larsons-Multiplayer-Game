@@ -301,7 +301,7 @@ final class WorldShaders {
 
     /** All the light there is on what is drawn. */
     private static String lit(Quality q) {
-        return Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + Glsl.FOG + Glsl.SHINE + Glsl.NOISE_FN + Glsl.CRUMBS + "#ifdef SPIRIT\n" + Glsl.SHROUD + "#endif\n" + Sky.GLSL + Glsl.SURFACE + """
+        return Glsl.FRAME + Glsl.LIGHT + Glsl.SOFT + Glsl.FOG + Glsl.SHINE + Glsl.NOISE_FN + Glsl.CRUMBS + "#ifdef SPIRIT\n" + Glsl.SHROUD + "#endif\n" + Sky.GLSL + Glsl.SURFACE + Glsl.TAKEN + """
                 in vec3 vAt, vWay, vOwn, vOwnWay;
                 in vec2 vUv;
                 in vec4 vMarks, vOpen;
@@ -348,6 +348,13 @@ final class WorldShaders {
                 #ifdef MARK
                     if (covers < 0.004) discard;
                 #endif
+                #ifdef TAKEN
+                    vec3 own_ = m.glow;
+                    m.glow = vec3(0.0);
+                    float ice = taken(m, vOwn, V);
+                    vec3 held = m.glow;
+                    m.glow += own_ * (1.0 - 0.7 * ice);
+                #endif
                 #ifdef PERSON
                     if (covers < uSkin.w) discard;
                 #ifdef SPIRIT
@@ -371,9 +378,9 @@ final class WorldShaders {
                             oLight = vec4(shine * (covers * 0.25 * fogTo(gl_FragCoord.xy * uScreen.zw, metres(gl_FragCoord.z)).a), 0.0);
                             return;
                         }
-                        covers *= mix(0.60, 0.95, rim);
-                        m.colour *= 0.45 * (0.45 + 0.65 * uSpirit.rgb);
-                        m.glow = shine;
+                        covers *= mix(mix(0.60, 0.95, rim), 0.97, 0.8 * ice);
+                        m.colour *= mix(0.45 * (0.45 + 0.65 * uSpirit.rgb), vec3(0.8), ice);
+                        m.glow = shine * (1.0 - 0.6 * ice) + held;
                     } else {
                         covers = 0.96 * left;
                         m.colour = dot(m.colour, vec3(0.30, 0.59, 0.11)) * (0.35 + 0.85 * uSpirit.rgb);
