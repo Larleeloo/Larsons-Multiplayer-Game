@@ -1,6 +1,7 @@
 package com.larsons.game.mp;
 
 import com.larsons.game.g3d.world.Bvh;
+import com.larsons.game.g3d.world.Prop;
 import com.larsons.game.g3d.world.Scene;
 import com.larsons.game.g3d.world.Thing;
 
@@ -9,13 +10,14 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * What guns throw out and let go: cases, shells, empty glasses. They tumble, bounce on whatever is there, lie about for a
- * while and are gone. Only to be seen and heard: nobody else has the same ones in the same places.
+ * What guns throw out and let go: cases, shells, empty glasses; and the ice that one of the dead falls to pieces as. It all tumbles,
+ * bounces on whatever is there, lies about for a while and is gone. Only to be seen and heard: nobody else has the same ones in the
+ * same places.
  */
 final class ShooterLitter {
 
     /** So many at most, the oldest going first; and how long one lies there, seconds. */
-    private static final int MOST = 32;
+    private static final int MOST = 72;
     private static final double LIES = 9, SHRINKS = 0.5;
     /** How much of its speed is left after it has bounced: straight up, and along the ground. */
     private static final double SPRINGS = 0.36, SLIDES = 0.62;
@@ -27,10 +29,12 @@ final class ShooterLitter {
         double x, y, z, vx, vy, vz, age, lay = -1;
         /** Its axes, one after the other, as they are turned; the way it tumbles (radians a second); and what its first ones are drawn out by. */
         final double[] turned = new double[9], wide = new double[9];
-        double sx, sy, sz;
+        double sx, sy, sz, size = 1;
         /** How far its middle is off the ground when it lies. */
         double high;
-        boolean small, heard;
+        /** What it is heard as when it first meets the ground (null: it is not), how fast it can tumble and how long it lies there. */
+        String sound;
+        double tumbles, lies = LIES;
     }
 
     private final List<Bit> bits = new ArrayList<>();
@@ -54,26 +58,48 @@ final class ShooterLitter {
 
     /** {@code s} leaves a gun. */
     void add(Fighter.Spent s) {
-        if (bits.size() >= MOST) scene.things.remove(bits.removeFirst().thing);
-        Bit b = new Bit();
-        b.thing = new Thing(s.prop());
+        boolean small = s.prop().reach() < 0.03;
+        Bit b = add(s.prop(), s.matrix()[12], s.matrix()[13], s.matrix()[14], s.vx(), s.vy(), s.vz());
         Arm.dye(b.thing, s.rgb(), 0.02);
-        b.x = s.matrix()[12];
-        b.y = s.matrix()[13];
-        b.z = s.matrix()[14];
-        b.vx = s.vx();
-        b.vy = s.vy();
-        b.vz = s.vz();
-        b.small = s.prop().reach() < 0.03;
-        b.high = b.small ? 0.006 : 0.012;
+        b.sound = small ? "case" : "shell";
+        b.tumbles = small ? 26 : 12;
+        b.high = small ? 0.006 : 0.012;
         // its own axes, square to each other again, and what they were drawn out to
         double[] t = b.turned;
         for (int i = 0; i < 9; i++) t[i] = b.wide[i] = s.matrix()[i / 3 * 4 + i % 3];
         square(t);
         for (int i = 0; i < 9; i++) b.wide[i] -= t[i];
-        spin(b, b.small ? 26 : 12);
+        spin(b, b.tumbles);
+    }
+
+    /** A lump of ice {@code size} times as large as {@code prop} flies off; {@code sound}: what it is heard as when it comes down, or null. */
+    void ice(Prop prop, double x, double y, double z, double vx, double vy, double vz, double size, String sound) {
+        Bit b = add(prop, x, y, z, vx, vy, vz);
+        b.thing.taken[0] = 1;
+        b.thing.taken[3] = random.nextFloat();
+        b.sound = sound;
+        b.tumbles = 9;
+        b.high = 0.45 * size * prop.reach();
+        b.lies = 1.6 + 1.6 * random.nextDouble();
+        for (int i = 0; i < 9; i++) b.turned[i] = random.nextDouble() - 0.5;
+        square(b.turned);
+        b.size = size;
+        spin(b, b.tumbles);
+    }
+
+    private Bit add(Prop prop, double x, double y, double z, double vx, double vy, double vz) {
+        if (bits.size() >= MOST) scene.things.remove(bits.removeFirst().thing);
+        Bit b = new Bit();
+        b.thing = new Thing(prop);
+        b.x = x;
+        b.y = y;
+        b.z = z;
+        b.vx = vx;
+        b.vy = vy;
+        b.vz = vz;
         scene.things.add(b.thing);
         bits.add(b);
+        return b;
     }
 
     private void spin(Bit b, double fast) {
@@ -88,12 +114,12 @@ final class ShooterLitter {
             b.age += dt;
             if (b.lay < 0) {
                 for (int n = (int) Math.ceil(dt / 0.008), k = 0; k < n && b.lay < 0; k++) flies(b, dt / n);
-            } else if ((b.lay += dt) > LIES + SHRINKS) {
+            } else if ((b.lay += dt) > b.lies + SHRINKS) {
                 scene.things.remove(b.thing);
                 bits.remove(i);
                 continue;
             }
-            double size = b.lay < LIES ? 1 : Math.max(0.01, 1 - (b.lay - LIES) / SHRINKS), wide = Math.max(0, 1 - b.age / NARROWS);
+            double size = b.size * (b.lay < b.lies ? 1 : Math.max(0.01, 1 - (b.lay - b.lies) / SHRINKS)), wide = Math.max(0, 1 - b.age / NARROWS);
             for (int k = 0; k < 9; k++) b.thing.matrix[k / 3 * 4 + k % 3] = (float) ((b.turned[k] + b.wide[k] * wide) * size);
             b.thing.matrix[12] = (float) b.x;
             b.thing.matrix[13] = (float) b.y;
@@ -113,14 +139,14 @@ final class ShooterLitter {
                 into = -into;
             }
             // (its first bounce is heard, and all the others with it)
-            if (into < -0.5 && !b.heard) {
-                b.heard = true;
-                heard.at(b.small ? "case" : "shell", b.x, b.y, b.z, Math.min(1, -into * 0.35));
+            if (into < -0.5 && b.sound != null) {
+                heard.at(b.sound, b.x, b.y, b.z, Math.min(1, -into * 0.35));
+                b.sound = null;
             }
             b.vx = (b.vx - into * nx) * SLIDES - into * nx * SPRINGS;
             b.vy = (b.vy - into * ny) * SLIDES - into * ny * SPRINGS;
             b.vz = (b.vz - into * nz) * SLIDES - into * nz * SPRINGS;
-            spin(b, Math.min(b.small ? 26 : 12, -into * 9));
+            spin(b, Math.min(b.tumbles, -into * 9));
             if (ny > 0.6 && -into * SPRINGS < 0.28) {
                 rests(b, nx, ny, nz);
                 return;
@@ -131,7 +157,7 @@ final class ShooterLitter {
             b.z += b.vz * dt;
         }
         // (it is given up where there is no ground)
-        if (b.age > 6) b.lay = LIES;
+        if (b.age > 6) b.lay = b.lies;
         turn(b.turned, b.sx * dt, b.sy * dt, b.sz * dt);
     }
 

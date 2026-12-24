@@ -1,0 +1,104 @@
+{
+ "name": "shop",
+ "niches": [
+  [-0.93, 1.79, 0.16],
+  [0.0, 1.79, 0.16],
+  [0.93, 1.79, 0.16],
+  [-0.93, 1.165, 0.16],
+  [0.0, 1.165, 0.16],
+  [0.93, 1.165, 0.16]
+ ],
+ "hoppers": [
+  [-1.05, 0.485, 0.365],
+  [-0.35, 0.485, 0.365],
+  [0.35, 0.485, 0.365],
+  [1.05, 0.485, 0.365]
+ ],
+ "wide": 0.83,
+ "surfaces": {
+  "shop walnut": {
+   "texture": "walnut",
+   "vary": 0.12,
+   "wear": 0.45,
+   "grime": 0.6,
+   "scale": 1.2,
+   "rough": 0.8,
+   "tint": [0.95, 0.8, 0.7],
+   "metres": 0.8
+  },
+  "shop iron": {
+   "texture": "iron",
+   "vary": 0.08,
+   "wear": 0.7,
+   "grime": 0.5,
+   "scale": 1.4,
+   "tint": [0.72, 0.72, 0.78],
+   "metres": 1.0
+  },
+  "shop brass": {
+   "texture": "brass",
+   "vary": 0.05,
+   "wear": 0.8,
+   "grime": 0.6,
+   "scale": 2.0,
+   "bump": 0.7,
+   "tint": [0.95, 0.88, 0.76],
+   "metres": 0.5
+  },
+  "shop dark": {
+   "colour": [0.01, 0.009, 0.009],
+   "rough": 0.95,
+   "metal": 0.0,
+   "alpha": 1.0,
+   "glow": [0.01, 0.009, 0.009, 0.0]
+  },
+  "shop cloth": {
+   "texture": "leather",
+   "vary": 0.05,
+   "wear": 0.2,
+   "grime": 0.6,
+   "scale": 1.5,
+   "tint": [0.8, 0.17, 0.17],
+   "metres": 0.5
+  },
+  "shop glass": {
+   "glass": true,
+   "colour": [1, 1, 1],
+   "rough": 0.03,
+   "tint": 0.0
+  },
+  "shop gold": {
+   "colour": [0, 0, 0],
+   "rough": 1.0,
+   "glow": [1.0, 0.52, 0.1, 5.0]
+  },
+  "shop fire": {
+   "spark": true,
+   "colour": [1.0, 0.25415, 0.02315],
+   "strength": 8.0,
+   "scale": 40.0,
+   "dark": 0.15
+  },
+  "shop ice": {
+   "spark": true,
+   "colour": [0.21223, 0.65837, 1.0],
+   "strength": 8.0,
+   "scale": 40.0,
+   "dark": 0.15
+  },
+  "shop electric": {
+   "spark": true,
+   "colour": [1.0, 0.7454, 0.06848],
+   "strength": 8.0,
+   "scale": 40.0,
+   "dark": 0.15
+  },
+  "shop kinetic": {
+   "spark": true,
+   "colour": [0.80695, 0.77582, 0.7011],
+   "strength": 8.0,
+   "scale": 40.0,
+   "dark": 0.15
+  }
+ }
+}

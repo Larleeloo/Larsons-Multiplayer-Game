@@ -204,6 +204,7 @@ final class People implements AutoCloseable {
                 }
                 made(surface, m, w.tint());
                 gone(surface, f);
+                WorldRenderer.taken(surface, f.taken, f.aura);
                 who(surface, f, w);
                 draw(w.part(), most);
             }
@@ -231,6 +232,7 @@ final class People implements AutoCloseable {
             spirit.set("uSways", 1f);
             spirit.set("uOff", 0f);
             gone(spirit, f);
+            WorldRenderer.taken(spirit, f.taken, f.aura);
             glDepthMask(false);
             glBlendFunc(GL_ONE, GL_ONE);
             layer(f, 0, most);

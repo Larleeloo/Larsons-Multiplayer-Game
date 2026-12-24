@@ -9,19 +9,22 @@ import java.util.concurrent.CompletableFuture;
  * How somebody plays whom the program runs ({@code mp/Bot}), so that the looter-shooter can be tried without fifteen
  * friends, and so that a computer can play hundreds of runs to find out how hard it is. They shoot at what they see, not
  * all too well, step aside of what is thrown at them, keep out of reach, shove what comes too near, help up whoever is
- * down, take the better gun, fetch ammo where it lies about, and go where the player goes whom they follow. They press the
- * keys anyone has, and know no more of the others than their own copy of the room shows.
+ * down, take the better gun, load what the monster before them likes least, fetch ammo and items where they lie about, use
+ * those when they need them, throw a grenade where several stand together, and go where the player goes whom they follow. They
+ * press the keys anyone has, and know no more of the others than their own copy of the room shows.
  */
 public final class Wits {
 
-    /** What they are after: nothing, a friend who is down, a gun, a door, whom they follow, a monster they do not see, a box of ammo. */
-    private static final int NOTHING = 0, FRIEND = 1, GUN = 2, DOOR = 3, FOLLOW = 4, HUNT = 5, AMMO = 6;
+    /** What they are after: nothing, a friend who is down, a gun, a door, whom they follow, a monster they do not see, a box of ammo, an item. */
+    private static final int NOTHING = 0, FRIEND = 1, GUN = 2, DOOR = 3, FOLLOW = 4, HUNT = 5, AMMO = 6, ITEM = 7;
     /** From how far they take on a monster, metres. */
     private static final double SEES = 45;
     /** What is so much higher or lower is on another floor, metres. */
     private static final double FLOOR = 1.8;
     /** So long at most they pick from what lies about once a room is cleared, seconds; then they go to a door. */
     private static final double LOOKS_ROUND = 25;
+    /** Nearer than this they fire no rocket, metres: from here on it hurts them only a little. */
+    private static final double ROCKETS = 8;
     /** With less ammo than this they fetch some even in a fight; with less than that when there is nobody to fight. */
     private static final int SHORT = 60, ENOUGH = 280;
 
@@ -56,12 +59,15 @@ public final class Wits {
     private int crowd;
 
     private double yaw, pitch;
-    /** Buttons pressed since the last tick took them, and the gun they want in hand. */
-    private int tap, slot;
+    /** Buttons pressed since the last tick took them, what they ask of their pockets ({@link Keys#ask}), and the gun they want in hand. */
+    private int tap, ask, slot;
+    /** Until they think about what is in their pockets again, and about the kind of ammo; and at whom they are throwing a grenade (-1: at nobody). */
+    private double pockets = 3, kinds = 1;
+    private int target = -1;
     /** Whom they fight (a monster's place, -1: nobody), since when, when they saw one last, until they look round again. */
     private int foe = -1;
     private double fights, saw, looks;
-    /** Seconds until they fire, how far off they aim, and whether they aim at the head. */
+    /** Seconds until they fire, for how many more they keep the trigger down, how far off they aim, and whether they aim at the head. */
     private double wait, offYaw, offPitch;
     private boolean head;
     /** Which way they go in a fight, for how long, and which way round. */
@@ -101,7 +107,7 @@ public final class Wits {
         keys.buttons = keys.on = 0;
         keys.gun = slot = b.guns[slot] != null ? slot : b.gun;
         if (!p.stands() || phase == Arena.LOST) {
-            tap = 0;
+            tap = ask = 0;
             return keys(b, 0, 0);
         }
         look(p, b, dt);
@@ -113,7 +119,7 @@ public final class Wits {
         if (goal != NOTHING) {
             double dx = goalX - b.x, dz = goalZ - b.z;
             // (what is to be taken or helped up has to be within a hand's reach, and before their eyes)
-            boolean reach = goal == GUN || goal == FRIEND || goal == AMMO;
+            boolean reach = goal == GUN || goal == FRIEND || goal == AMMO || goal == ITEM;
             if (dx * dx + dz * dz > near * near || Math.abs(goalY - b.y) > (reach ? 1.2 : FLOOR)) {
                 walk(p, b, dt);
                 mx = wayX2;
@@ -141,6 +147,7 @@ public final class Wits {
             if (b.loaded[b.gun] < g.magazine * 0.6 && time - saw > 1) keys.buttons |= Keys.RELOAD;
         }
         hands(p, b);
+        pockets(p, b, dt);
         if (aside > 0) {
             aside -= dt;
             double x = mx * 0.3 - mz * round, z = mz * 0.3 + mx * round;
@@ -159,6 +166,7 @@ public final class Wits {
     /** A tick has been played with what they asked for: what they had pressed for a moment is let go. */
     public void taken() {
         tap = 0;
+        if (keys.ask != 0) ask = 0;
     }
 
     private void press(int button) {
@@ -174,6 +182,7 @@ public final class Wits {
         keys.side = (float) (mz * s - mx * c);
         // (a button that was down in the last tick has to come up before it can be pressed again)
         keys.buttons |= tap & ~b.buttons;
+        keys.ask = b.asked == 0 ? ask : 0;
         return keys;
     }
 
@@ -188,6 +197,8 @@ public final class Wits {
         time = since = saw = 0;
         phase = -1;
         slot = b.gun;
+        ask = 0;
+        target = -1;
         // (made on the host already, if they play in its own process; elsewhere it takes a moment)
         paths = CompletableFuture.supplyAsync(() -> Paths.of(p.room));
     }
@@ -210,13 +221,13 @@ public final class Wits {
         }
         if (goal != NOTHING) return;
         boolean over = phase == Arena.CLEAR;
-        if (b.ammo < SHORT && (!over || since < LOOKS_ROUND) && box(p, b, 1e9, true)) return;
+        if (b.all() < SHORT && (!over || since < LOOKS_ROUND) && box(p, b, 1e9, true)) return;
         // (the others are not kept waiting for ever for a gun that cannot be had)
         double far = over ? since < LOOKS_ROUND ? 30 : 0 : foe < 0 ? 12 : 0;
         int meant = p.meant();
         for (int i = 0; i < Arena.THINGS; i++) {
             Loot l = p.loot(i);
-            if (l == null || l.box() || since < 0.5 || !better(b, l.gun())) continue;
+            if (l == null || l.gun() == null || since < 0.5 || !better(b, l.gun())) continue;
             double d = Math.hypot(l.x() - b.x, l.z() - b.z);
             if (d >= far || nearer(p, -1, l.x(), l.z(), d)) continue;
             far = d;
@@ -225,8 +236,9 @@ public final class Wits {
             to(GUN, l.x(), l.y(), l.z(), meant == 0 || meant == Arena.LOOT + i ? 0.9 : 0.15);
         }
         if (goal != NOTHING) return;
+        if (item(p, b, over ? since < LOOKS_ROUND ? 40 : 0 : foe < 0 ? 25 : 6)) return;
         // (once it is over they take along what they can carry)
-        if (foe < 0 && b.ammo < (over ? Hands.POUCH * 0.9 : ENOUGH) && box(p, b, over ? since < LOOKS_ROUND ? 60 : 0 : 35, false)) return;
+        if (foe < 0 && b.all() < (over ? Hands.POUCH * 0.9 : ENOUGH) && box(p, b, over ? since < LOOKS_ROUND ? 60 : 0 : 35, false)) return;
         boolean led = leader >= 0 && leader != p.number && p.player(leader, spot);
         double away = led ? Math.hypot(spot.x - b.x, spot.z - b.z) : 0;
         boolean floors = led && Math.abs(spot.y - b.y) > FLOOR;
@@ -263,12 +275,27 @@ public final class Wits {
         boolean any = false;
         for (int i = 0; i < Arena.THINGS; i++) {
             Loot l = p.loot(i);
-            if (l == null || !l.box()) continue;
+            if (l == null || !l.box() || b.ammo[l.loads().ordinal()] >= Hands.POUCH) continue;
             double d = Math.hypot(l.x() - b.x, l.z() - b.z) + 3 * Math.abs(l.y() - b.y);
             if (d >= far || !lack && nearer(p, -1, l.x(), l.z(), d)) continue;
             far = d;
             any = true;
             to(AMMO, l.x(), l.y(), l.z(), 0.4);
+        }
+        return any;
+    }
+
+    /** Go for the nearest item that is less than {@code far} away and that they have room for, unless somebody else is nearer to it. */
+    private boolean item(Play p, Body b, double far) {
+        boolean any = false;
+        for (int i = 0; i < Arena.THINGS; i++) {
+            Loot l = p.loot(i);
+            if (l == null || l.item() == null || b.room(l.item()) < 0) continue;
+            double d = Math.hypot(l.x() - b.x, l.z() - b.z) + 3 * Math.abs(l.y() - b.y);
+            if (d >= far || nearer(p, -1, l.x(), l.z(), d)) continue;
+            far = d;
+            any = true;
+            to(ITEM, l.x(), l.y(), l.z(), 0.4);
         }
         return any;
     }
@@ -303,37 +330,78 @@ public final class Wits {
         return best >= 0 ? best : since > patience ? p.place.visit() * 7 % n : -1;
     }
 
+    /** What a gun is worth to them: what it does in a second, less of that where it takes a better hand than theirs, and more where it is for several at once. */
+    private static double worth(Gun g) {
+        return g.worth() * switch (g.kind) {
+            case SHOTGUN -> 0.8;
+            case SNIPER -> 0.9;
+            case ROCKET -> 1.6;
+            default -> 1;
+        };
+    }
+
     /** Whether they would rather have {@code g} than the poorest they carry. */
     private static boolean better(Body b, Gun g) {
         int worst = worst(b);
-        return worst < 0 || g.worth() > b.guns[worst].worth() * 1.12;
+        return worst < 0 || worth(g) > worth(b.guns[worst]) * 1.12;
     }
 
-    /** The slot of the poorest gun they carry; -1: they have room for one more. */
+    /** The hand with the poorest gun they carry; -1: they have room for one more. */
     private static int worst(Body b) {
         int worst = 0;
         for (int i = 0; i < Hands.GUNS; i++) {
             if (b.guns[i] == null) return -1;
-            if (b.guns[i].worth() < b.guns[worst].worth()) worst = i;
+            if (worth(b.guns[i]) < worth(b.guns[worst])) worst = i;
         }
         return worst;
     }
 
-    /** Which gun they want in hand: the best for as far as the monster is. */
+    /** Which gun they want in hand: the best for as far as the monster is; and when there is none about, whichever wants reloading. */
     private void pick(Play p, Body b) {
-        double far = foe >= 0 && p.monster(foe, spot) ? Math.hypot(spot.x - b.x, spot.z - b.z) : 9, most = -1;
-        int best = b.gun;
+        boolean one = foe >= 0 && p.monster(foe, spot);
+        if (!one && time - saw > 1.5) {
+            for (int i = 0; i < Hands.GUNS; i++) {
+                Gun g = b.guns[i];
+                if (g == null || b.loaded[i] >= g.magazine * 0.6 || b.ammo[b.loads[i].ordinal()] < g.kind.ammo && (b.loaded[i] > 0 || !feeds(b, g))) continue;
+                slot = i;
+                return;
+            }
+        }
+        double far = one ? Math.hypot(spot.x - b.x, spot.z - b.z) : 9, most = -1;
+        int best = b.gun, beside = one ? beside(p, spot.x, spot.z) : 0;
         for (int i = 0; i < Hands.GUNS; i++) {
             Gun g = b.guns[i];
             if (g == null) continue;
-            double v = g.worth() * (g.kind == Gun.Kind.SHOTGUN ? Math.max(0.1, Math.min(1, (17 - far) / 9)) : 1.15);
-            if (b.loaded[i] == 0) v *= b.ammo < g.kind.ammo ? 0.01 : foe >= 0 ? 0.6 : 0.95;
+            double v = worth(g) * switch (g.kind) {
+                case SHOTGUN -> Math.max(0.1, Math.min(1.3, (17 - far) / 7));
+                case SMG -> Math.max(0.5, Math.min(1.2, (32 - far) / 16));
+                case SNIPER -> Math.max(0.25, Math.min(1.4, far / 12));
+                // (it does not ask who fired it, and what it costs is for more than one of them)
+                case ROCKET -> beside < 1 || far < ROCKETS + (i == b.gun ? 0 : 2) ? 0.05 : 0.6 + 0.6 * Math.min(4, beside);
+                default -> 1.1;
+            };
+            if (b.loaded[i] == 0) v *= !feeds(b, g) ? 0.01 : foe >= 0 ? 0.6 : 0.95;
             if (i == b.gun) v *= 1.25;
             if (v <= most) continue;
             most = v;
             best = i;
         }
         slot = best;
+    }
+
+    /** How many more monsters stand about the one at (x, z), near enough for one blast. */
+    private int beside(Play p, double x, double z) {
+        int n = -1;
+        for (int i = 0; i < Arena.MONSTERS; i++) {
+            if (p.monster(i, spot) && Monster.kind(spot.is) != Monster.Kind.DUMMY && Monster.state(spot.is) != Monster.DOWN && Math.hypot(spot.x - x, spot.z - z) < 4) n++;
+        }
+        return Math.max(0, n);
+    }
+
+    /** Whether they have enough of any kind of ammo for a shot of it. */
+    private static boolean feeds(Body b, Gun g) {
+        for (int n : b.ammo) if (n >= g.kind.ammo) return true;
+        return false;
     }
 
     // ---- the way there
@@ -559,11 +627,13 @@ public final class Wits {
         double to = Math.atan2(dx, dz), up = Math.atan2(dy, flat);
         turn(to + offYaw, up + offPitch, dt);
         Gun g = b.held();
-        double wide = Math.max(g.kind.pellets > 1 ? Math.toRadians(g.spread) * 0.8 : 0.03, 0.42 / flat);
-        boolean on = Math.abs(wrap(to - yaw)) < wide && Math.abs(up - pitch) < wide * 1.5;
+        double wide = g.kind.scope() ? Math.max(0.008, 0.25 / flat) : Math.max(g.kind.pellets > 1 ? Math.toRadians(g.spread) * 0.8 : 0.03, 0.42 / flat);
+        double off = Math.max(Math.abs(wrap(to - yaw)), Math.abs(up - pitch) / 1.5);
         if (flat > 9 && g.kind.pellets == 1) keys.buttons |= Keys.AIM;
         wait -= dt;
-        if (on && wait <= 0 && (g.kind.pellets == 1 || flat < 16)) keys.buttons |= Keys.FIRE;
+        if (off < wide && wait <= 0 && (g.kind.pellets == 1 || flat < 16)) keys.buttons |= Keys.FIRE;
+        // (nobody fires a rocket at their own feet)
+        if (g.kind.launches() && flat < ROCKETS) keys.buttons &= ~Keys.FIRE;
         // (with nothing left in it, it is reloaded by itself; before that only when there is time)
         if (b.loaded[b.gun] < g.magazine * 0.25 && flat > 9) keys.buttons |= Keys.RELOAD;
         if (flat < 2.5 && b.shove == 0 && Math.abs(wrap(to - yaw)) < 0.9 && Monster.state(spot.is) != Monster.FLOWN) press(Keys.SHOVE);
@@ -589,5 +659,84 @@ public final class Wits {
             keys.on = on;
             press(Keys.USE);
         }
+    }
+
+    // ---- the pockets
+
+    /** Now and then: another kind of ammo, a powerup, a grenade. */
+    private void pockets(Play p, Body b, double dt) {
+        if (target >= 0) {
+            throwing(p, b, dt);
+            return;
+        }
+        if (ask != 0 || b.uses > 0) return;
+        if ((kinds -= dt) <= 0) {
+            kinds = 1 + random.nextDouble();
+            int k = kind(p, b);
+            if (k != b.loads().ordinal() && b.reload == 0) {
+                ask = Keys.LOAD + k;
+                return;
+            }
+        }
+        if ((pockets -= dt) > 0) return;
+        pockets = 0.4 + random.nextDouble() * 0.5;
+        Pack.Stat me = p.stat(p.number);
+        for (int i = 0; i < Hands.SLOTS; i++) {
+            Item item = b.bag[i] == null ? null : b.bag[i].item();
+            if (item == null || !wants(p, b, me, item)) continue;
+            if (item.grenade()) {
+                target = foe;
+                throwing(p, b, dt);
+            }
+            ask = Keys.USE_SLOT + i;
+            return;
+        }
+    }
+
+    private boolean wants(Play p, Body b, Pack.Stat me, Item item) {
+        boolean fight = phase == Arena.FIGHT && foe >= 0 && p.monster(foe, spot);
+        if (item == Item.HEALTH) return me.health < (fight ? 45 : 65) && phase != Arena.GATE;
+        if (!fight) return false;
+        double x = spot.x, z = spot.z, far = Math.hypot(x - b.x, z - b.z);
+        if (item == Item.SHIELD) return me.shield == 0 && (me.health < 80 || crowd > 1);
+        if (item.grenade()) {
+            if (far < 6 || far > 17) return false;
+            return item == Item.ELECTRIC ? Monster.shield(spot.is) > 0 : beside(p, x, z) > 1;
+        }
+        // (nobody keeps them for ever, and nobody uses them on the last one of a room)
+        return p.left() > 5 && !b.has(item) && random.nextDouble() < 0.12;
+    }
+
+    /** A grenade leaves the hand a moment after it is taken out: until then they look where it has to go. */
+    private void throwing(Play p, Body b, double dt) {
+        if (!p.monster(target, spot) || ask == 0 && b.asked == 0 && b.wish == 0 && b.uses <= Hands.LEAVES) {
+            target = -1;
+            return;
+        }
+        double dx = spot.x - b.x, dz = spot.z - b.z, far = Math.max(1, Math.hypot(dx, dz)), v = Charge.THROWN * Charge.THROWN, g = Charge.FALLS, down = spot.y + 0.4 - b.eyes();
+        double in = v * v - g * (g * far * far + 2 * down * v);
+        turn(Math.atan2(dx, dz), (in < 0 ? 0.6 : Math.atan((v - Math.sqrt(in)) / (g * far))) - Charge.LIFT, dt * 2);
+        keys.buttons &= ~(Keys.FIRE | Keys.AIM);
+    }
+
+    /** Which kind of ammo they would rather have in the gun just now: what they have enough of, and what the monster before them likes least. */
+    private int kind(Play p, Body b) {
+        int one = b.held().kind.ammo, now = b.loads().ordinal(), best = now;
+        boolean shielded = foe >= 0 && p.monster(foe, spot) && Monster.shield(spot.is) > 0;
+        double most = -1;
+        for (int i = 0; i < Ammo.KINDS; i++) {
+            int have = b.ammo[i] + (i == now ? b.loaded[b.gun] * one : 0);
+            if (have < one * 2) continue;
+            double v = switch (Ammo.of(i)) {
+                case KINETIC -> 1;
+                case FIRE -> shielded ? 0.8 : 1.5;
+                case ICE -> crowd > 1 ? 1.6 : 1.2;
+                case ELECTRIC -> shielded ? 3 : 0.7;
+            } * Math.min(1, have / 90.0) * (i == now ? 1.25 : 1);
+            if (v <= most) continue;
+            most = v;
+            best = i;
+        }
+        return best;
     }
 }

@@ -9,6 +9,49 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.21.0
+
+**All seven types of gun, four kinds of ammo, powerups and grenades, and a shop
+to spend your coins in.**
+
+- **Five more types of gun**: the SMG, the machine gun, the LMG, the sniper
+  rifle with its scope and the rocket launcher, which does not ask who fired
+  it. Every gun is put together from parts that swap, 86 of them, and its
+  color picks them: one that shoots straight has a long barrel, one that holds
+  a lot a large magazine, one that is quickly up a light stock. Hardly two look
+  alike, and only a white one has the best of everything.
+- **Four kinds of ammo, and every gun takes all of them.** Kinetic knocks back,
+  fire goes on burning, ice slows whatever it hits, and electric tears off
+  overshields. **F** (D-pad up) loads the next kind at any time, and nothing is
+  lost by it.
+- **Overshields.** From the sixth room on some ghosts carry one, a shell of
+  leaded glass round them that has to go first.
+- **Items.** Eight powerups - reload, speed, damage, element, jump, auto-aim,
+  health and shield - and five grenades, a plain one and one for each kind of
+  ammo. Walk over one to take it. Ten slots at the foot of the screen hold
+  three of a kind each, or a spare gun. The mouse wheel (D-pad left and right)
+  chooses, **Q** (LB) uses or throws, and **Tab** (View) shows the whole bag.
+- **What monsters leave behind**: ammo of all four kinds and coins for everyone
+  at once, items, and now and then a gun. A found gun shows how it compares
+  with the one in your hands before you take it; **B** puts it into the bag
+  instead. A fourth sign over the doors promises twice the items.
+- **A shop in the gatehouse.** Six guns, new ones every time you come home and
+  as bright as what lies in the deepest room you have reached, and ammo of each
+  kind, for the coins you brought home. The chest beside it keeps ten guns, ten
+  stacks of items, 600 of each kind of ammo and all your coins. What was in it
+  before is still there.
+- **In the gatehouse nothing is used up.** Try your guns, all four kinds of ammo
+  and what is in your bag on the straw men. One of them has an overshield.
+- **The screen** is laid out anew: your health and overshield, the bag, your
+  three guns as they look from the side and how much of each kind of ammo is
+  left, at the size your screen calls for.
+- **To see and hear**: muzzle flashes, tracers and hits of every kind of ammo,
+  explosions, burning, frozen and shattering monsters, coins that fly to you,
+  and 47 new sounds.
+- **The bots** fight with all seven guns, take what they find and use it.
+- **Fixed:** a zombie that was struck down in the moment you changed the
+  graphics quality stood there with its arms spread before it fell.
+
 ## 0.20.1
 
 **The screen no longer goes black when a ghost is about, and nobody slides out

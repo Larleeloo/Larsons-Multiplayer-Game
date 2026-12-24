@@ -5,13 +5,16 @@ import com.larsons.game.g3d.M4;
 /** One {@link Prop} standing somewhere, and the light it gives off, if any. Where it stands may change every frame. */
 public final class Thing {
 
-    public final Prop prop;
+    /** What it is; null: nothing yet, and then it is not {@link #shown}. */
+    public Prop prop;
     /** From its own axes to the room's (column after column). */
     public final float[] matrix = M4.identity();
     /** Its own light, which goes where it goes; null: none. */
     public Lamp lamp;
     /** Where its light is, seen from its middle. */
     public final float[] lampAt = new float[3];
+    /** What has hold of it, as of a {@link Figure}. */
+    public final float[] taken = new float[4];
     /** Its own colour, for what of it is {@link Surface#dyed}. */
     public final float[] dye = {1, 1, 1};
     /** Where it stands in this frame, and where it stood in the last one ({@link #look}). */
@@ -23,8 +26,19 @@ public final class Thing {
     public boolean shown = true, casts;
 
     public Thing(Prop prop) {
+        be(prop);
+    }
+
+    /** One that is nothing yet: what is held changes from one moment to the next, and stays the same thing in its room. */
+    public Thing() {
+        shown = false;
+    }
+
+    /** Be {@code prop} from now on; null: nothing, and not shown. */
+    public void be(Prop prop) {
         this.prop = prop;
-        casts = prop.casts;
+        if (prop == null) shown = false;
+        else casts = prop.casts;
     }
 
     /** Give it its own colour, as light. */

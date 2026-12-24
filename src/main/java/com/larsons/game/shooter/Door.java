@@ -6,8 +6,8 @@ import com.larsons.game.net.Wire;
 public record Door(int gate, Site to, int more) {
 
     /** What a room can have twice as much of as others. */
-    public static final int GUNS = 0, AMMO = 1, COINS = 2;
-    private static final String[] MORE = {"More guns", "More ammo", "More coins"};
+    public static final int GUNS = 0, AMMO = 1, COINS = 2, ITEMS = 3;
+    private static final String[] MORE = {"More guns", "More ammo", "More coins", "More items"};
 
     /** One waits at a door this far to the side of its middle, and this far in from it, metres. */
     static final double WIDE = 2.1, DEEP = 3.4;

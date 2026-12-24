@@ -85,6 +85,7 @@ public final class Arcade implements AutoCloseable, Host {
     private Screen screen;
     private LobbyScreen lobbyScreen;
     private Ui.Letters shooterLetters;
+    private float shooterScale;
 
     private Server server;
     private Session session;
@@ -838,12 +839,14 @@ public final class Arcade implements AutoCloseable, Host {
         return ui;
     }
 
-    /** What the looter-shooter is written in while one plays: the game's own typeface, which looks the same on every computer. */
+    /** What the looter-shooter is written in while one plays, as large as things are drawn just now: the game's own typeface, which looks the same on every computer. */
     Ui.Letters shooterLetters() {
-        if (shooterLetters == null) {
-            float s = window.scale();
+        float s = ui.scale();
+        if (shooterLetters == null || shooterScale != s) {
+            if (shooterLetters != null) shooterLetters.close();
+            shooterScale = s;
             shooterLetters = new Ui.Letters(Font.own("Inter-Medium", 12, s), Font.own("Inter-Medium", 14, s), Font.own("Inter-SemiBold", 15, s),
-                    Font.own("Inter-Medium", 17, s), Font.own("Inter-SemiBold", 23, s), Font.own("InterDisplay-SemiBold", 48, s));
+                    Font.own("Inter-Medium", 17, s), Font.own("Inter-SemiBold", 23, s), Font.own("InterDisplay-SemiBold", 44, s));
         }
         return shooterLetters;
     }

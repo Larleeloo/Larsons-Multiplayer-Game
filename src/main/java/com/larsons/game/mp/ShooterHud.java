@@ -6,13 +6,16 @@ import com.larsons.game.gfx.Font;
 import com.larsons.game.gfx.PixelData;
 import com.larsons.game.gfx.Texture;
 import com.larsons.game.input.Action;
+import com.larsons.game.input.Bind;
 import com.larsons.game.input.Input;
 import com.larsons.game.net.Session;
+import com.larsons.game.shooter.Ammo;
 import com.larsons.game.shooter.Arena;
 import com.larsons.game.shooter.Body;
 import com.larsons.game.shooter.Door;
 import com.larsons.game.shooter.Gun;
 import com.larsons.game.shooter.Hands;
+import com.larsons.game.shooter.Item;
 import com.larsons.game.shooter.Layout;
 import com.larsons.game.shooter.Loot;
 import com.larsons.game.shooter.Monster;
@@ -31,10 +34,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * What is written over the looter-shooter's picture while one plays: how the room and one's friends are, one's health, guns and
- * ammo, where the gun points and what a shot did, where the last monsters are, what a gun on the ground is like next to the one
- * in hand, and how long until a door takes everyone along. White on dark glass, as in the game's target picture. What covers
- * the picture is elsewhere ({@link ShooterPanels}).
+ * What is written over the looter-shooter's picture while one plays: how the room and one's friends are, where the gun points and
+ * what a shot did, where the last monsters are, what a gun on the ground is like next to the one in hand, and how long until a
+ * door takes everyone along. White on dark glass, as in the game's target picture. One's own health, bag and guns are along its
+ * foot ({@link ShooterPockets}); what covers the picture is elsewhere ({@link ShooterPanels}).
  */
 final class ShooterHud {
 
@@ -42,26 +45,29 @@ final class ShooterHud {
             FAINT = Theme.rgb(166, 170, 188, 1f), CHOSEN = Theme.rgb(110, 214, 255, 1f), GOLD = Theme.rgb(255, 206, 92, 1f), DARK = Theme.rgb(0, 0, 0, 1f),
             STRUCK = Theme.rgb(255, 170, 120, 1f), RED = Theme.rgb(238, 84, 76, 1f), GREEN = Theme.rgb(128, 226, 150, 1f), AMBER = Theme.rgb(255, 176, 84, 1f),
             BLESSED = Theme.rgb(120, 255, 200, 1f);
-    /** What a gun's colour says: red, green and blue, as they are written here. */
-    static final float[][] CHANNEL = {Theme.rgb(255, 96, 84, 1f), Theme.rgb(110, 230, 110, 1f), Theme.rgb(98, 156, 255, 1f)};
+    /** What fire does to them, bit by bit. */
+    private static final float[] BURNT = Theme.rgb(255, 150, 66, 1f);
     /** What there is more of behind a door. */
-    static final float[][] MORE = {Theme.rgb(206, 132, 255, 1f), Theme.rgb(98, 192, 255, 1f), GOLD};
-    /** Seconds a hit is marked in the middle, where one was hit from, a number over a monster, its health, and what one gained. */
-    private static final double MARKED = 0.28, HURTS = 1.3, NUMBERS = 0.85, BARS = 2.6, GAINS = 1.6, NOTES = 3.6;
-    /** How far off a name and a sign are still written, metres; and how many of the last monsters are pointed out. */
-    private static final double NAMES = 90, SIGNS = 34;
+    static final float[][] MORE = {Theme.rgb(206, 132, 255, 1f), Theme.rgb(98, 192, 255, 1f), GOLD, Theme.rgb(170, 240, 96, 1f)};
+    /** Seconds a hit is marked in the middle, where one was hit from, a number over a monster, its health, and what is noted for everyone. */
+    private static final double MARKED = 0.28, HURTS = 1.3, NUMBERS = 0.85, BARS = 2.6, NOTES = 3.6;
+    /** How far off a name, a sign and what an item is are still written, metres; and how many of the last monsters are pointed out. */
+    private static final double NAMES = 90, SIGNS = 34, ITEMS = 7;
     static final int LAST = 5;
     /** In a challenge: with less ammo than this the nearest boxes of it are pointed out, and so many of them. */
     private static final int SCARCE = 100, BOXES = 3;
 
     private final Ui ui;
+    private final ShooterIcons icons;
+    /** What the player has on them. */
+    final ShooterPockets pockets;
     private final List<double[]> hurts = new ArrayList<>();
     private final Bvh.Hit hit = new Bvh.Hit();
     private final Trail.Spot spot = new Trail.Spot();
     private double marked, step, time;
     private boolean head, down;
-    /** Dark, or red, toward the picture's edge. */
-    private Texture edge;
+    /** Dark, or red, toward the picture's edge; and what a scope leaves of it. */
+    private Texture edge, scope;
     /** How plainly each of the room's signs is written now, 0 to 1: one that a nearer one covers fades out. */
     private double[] plain = {};
     /** What of each monster's health is left as this player's last hit found it, and how long ago that was. */
@@ -74,15 +80,14 @@ final class ShooterHud {
     private record Note(String text, float[] colour, double[] age) {}
 
     private final List<Note> notes = new ArrayList<>();
-    private int ammo, coins;
-    private double gained = 9;
-    /** The most monsters this room still had to be beaten, and how much of a hurry the health is shown to be in. */
+    /** The most monsters this room still had to be beaten. */
     private int most;
-    private double health = 100;
     private double titled;
 
-    ShooterHud(Ui ui) {
+    ShooterHud(Ui ui, ShooterIcons icons) {
         this.ui = ui;
+        this.icons = icons;
+        pockets = new ShooterPockets(ui, icons);
         java.util.Arrays.fill(since, 9);
     }
 
@@ -92,8 +97,7 @@ final class ShooterHud {
         numbers.clear();
         notes.clear();
         java.util.Arrays.fill(since, 9);
-        gained = 9;
-        ammo = coins = 0;
+        pockets.enter();
         most = 0;
         marked = 0;
         this.titled = titled ? 3.4 : 0;
@@ -103,31 +107,36 @@ final class ShooterHud {
 
     /** A shot or a shove of the player's has hit, by the host's word: {@code at}: where the monster stands; {@code tall}: how high its head is. */
     void hit(Play.Hit h, double[] at, double tall) {
-        if (marked < MARKED * 0.5 || h.down()) {
-            head = h.head();
-            down = h.down();
+        // (what still burns on it was hit a while ago: that is not marked again)
+        if (!h.burn() || h.down()) {
+            if (marked < MARKED * 0.5 || h.down()) {
+                head = h.head();
+                down = h.down();
+            }
+            marked = MARKED;
         }
-        marked = MARKED;
         rest[h.monster()] = h.left();
         since[h.monster()] = 0;
         if (numbers.size() < 40 && h.harm() > 0) {
-            numbers.add(new Number(at[0] + (Math.random() - 0.5) * 0.5, at[1] + tall + 0.15, at[2] + (Math.random() - 0.5) * 0.5, String.valueOf(h.harm()), h.head() ? GOLD : h.down() ? STRUCK : WHITE,
-                    h.head() || h.down(), new double[1]));
+            float[] c = h.burn() ? BURNT : h.head() ? GOLD : h.down() ? STRUCK : h.shield() ? ShooterPockets.SHIELD : WHITE;
+            numbers.add(new Number(at[0] + (Math.random() - 0.5) * 0.5, at[1] + tall + 0.15, at[2] + (Math.random() - 0.5) * 0.5, String.valueOf(h.harm()), c, h.head() || h.down(), new double[1]));
         }
     }
 
-    /** One was hit by what came from (x, z). */
-    void hurt(double x, double z) {
-        if (hurts.size() < 8) hurts.add(new double[]{x, z, 0});
+    /** One was hit by what came from (x, z). {@code shielded}: an overshield took it. */
+    void hurt(double x, double z, boolean shielded) {
+        if (hurts.size() < 8) hurts.add(new double[]{x, z, 0, shielded ? 1 : 0});
     }
 
-    /** Ammo and coins have come in. */
-    void gained(int ammo, int coins) {
-        if (gained > GAINS) this.ammo = this.coins = 0;
-        this.ammo += ammo;
-        this.coins += coins;
-        gained = 0;
+    /** One has used something whose light is {@code of}: for a moment there is a little of that at the edge of one's eye. */
+    void uses(double[] of) {
+        double most = Math.max(1e-6, Math.max(of[0], Math.max(of[1], of[2])));
+        for (int i = 0; i < 3; i++) used[i] = (float) Math.pow(of[i] / most, 1 / 2.2);
+        used[3] = 1;
     }
+
+    /** The colour of that, and how much of it is left. */
+    private final float[] used = new float[4];
 
     /** Something everyone should know, for a few seconds. */
     void note(String text, float[] colour) {
@@ -140,7 +149,8 @@ final class ShooterHud {
         time += dt;
         titled = Math.max(0, titled - dt);
         marked = Math.max(0, marked - dt);
-        gained += dt;
+        used[3] = (float) Math.max(0, used[3] - dt / 0.75);
+        pockets.update(dt);
         for (double[] h : hurts) h[2] += dt;
         hurts.removeIf(h -> h[2] > HURTS);
         for (Number n : numbers) n.age[0] += dt;
@@ -152,7 +162,9 @@ final class ShooterHud {
 
     void close() {
         if (edge != null) edge.close();
-        edge = null;
+        if (scope != null) scope.close();
+        edge = scope = null;
+        pockets.close();
     }
 
     // ------------------------------------------------------------------------------------------------ in the world
@@ -169,9 +181,11 @@ final class ShooterHud {
 
     /** What is written at its own place in the room: signs, what is behind the doors, names, what a hit did, and which way to go. */
     void world(Play play, ShooterCast cast, Camera c, Session s, boolean names) {
+        lay(play);
         signs(play, c);
         doors(play, c);
         if (names) names(play, cast, c, s);
+        items(play, c);
         monsters(play, c);
         ways(play, cast, c, s);
     }
@@ -266,6 +280,25 @@ final class ShooterHud {
         }
     }
 
+    /** What the items near by are, and whether there is room for them. */
+    private void items(Play play, Camera c) {
+        float w = ui.width(), h = ui.height();
+        Body b = play.now();
+        for (int i = 0; i < Arena.THINGS; i++) {
+            Loot l = play.loot(i);
+            if (l == null || l.item() == null) continue;
+            double d = Math.hypot(Math.hypot(l.x() - b.x, l.z() - b.z), 2 * (l.y() - b.y));
+            float[] at = d > ITEMS ? null : c.project(l.x(), l.y() + 1.02, l.z(), w, h);
+            if (at == null || at[2] > 1 || at[0] < -80 || at[0] > w + 80 || !clear(play, c, l.x(), l.y() + 0.7, l.z())) continue;
+            boolean full = b.room(l.item()) < 0;
+            String name = l.item().label, more = full ? "  your bag is full" : "";
+            float a = (float) Math.min(1, (ITEMS - d) / 1.6), nw = ui.label.width(name), tw = nw + ui.small.width(more), x = at[0] - tw / 2, y = at[1] - 24;
+            ui.rounded(x - 10, y, tw + 20, 25, 7, Theme.withAlpha(GLASS, 0.66f * a));
+            ui.text(ui.label, name, x, y + 3, Theme.withAlpha(colour(l.item().rgb), a));
+            if (full) ui.text(ui.small, more, x + nw, y + 4, Theme.withAlpha(RED, a));
+        }
+    }
+
     /** What the player's hits did: a number that rises and fades, and for a while how much of a monster's health is left. */
     private void monsters(Play play, Camera c) {
         float w = ui.width(), h = ui.height();
@@ -277,6 +310,18 @@ final class ShooterHud {
             float a = (float) Math.min(1, (BARS - since[i]) / 0.5), bw = (float) Math.max(26, Math.min(74, 420 / Math.max(3, far(c, spot.x, spot.y, spot.z)))), x = at[0] - bw / 2;
             ui.rect(x - 1.5f, at[1] - 1.5f, bw + 3, 7, Theme.withAlpha(DARK, 0.62f * a));
             ui.rect(x, at[1], (float) (bw * Math.max(0.02, rest[i])), 4, Theme.withAlpha(AMBER, a));
+            // its overshield over that, and what has taken hold of it
+            double over = Monster.shield(spot.is);
+            if (over > 0) {
+                ui.rect(x - 1.5f, at[1] - 7.5f, bw + 3, 6, Theme.withAlpha(DARK, 0.62f * a));
+                ui.rect(x, at[1] - 6, (float) (bw * over), 3, Theme.withAlpha(ShooterPockets.SHIELD, a));
+            }
+            float sx = at[0] + bw / 2 + 11;
+            if (Monster.burns(spot.is)) {
+                icons.ammo(ui, Ammo.FIRE, sx, at[1], 17, a);
+                sx += 16;
+            }
+            if (Monster.cold(spot.is) > 0) icons.ammo(ui, Ammo.ICE, sx, at[1], 17, a);
         }
         for (Number n : numbers) {
             double t = n.age[0] / NUMBERS;
@@ -315,7 +360,7 @@ final class ShooterHud {
                 if (at[2] == 0) ui.diamond(at[0], at[1], 6, Theme.withAlpha(AMBER, clear(play, c, spot.x, spot.y + k.tall * 0.7, spot.z) ? 0.9f : 0.55f));
             }
         }
-        if (play.place.challenge() && play.stands() && play.now().ammo < SCARCE) boxes(play, c);
+        if (play.place.challenge() && play.stands() && play.now().all() < SCARCE) boxes(play, c);
         if (play.phase() != Arena.CLEAR) return;
         for (Door d : play.doors()) {
             if (d.gate() == Run.UNPLACED) continue;
@@ -345,17 +390,12 @@ final class ShooterHud {
             }
             if (next == null) return;
             least = most;
-            float[] at = way(c, next.x(), next.y() + 0.85, next.z(), MORE[Door.AMMO], true);
+            float[] at = way(c, next.x(), next.y() + 0.85, next.z(), colour(next.loads().rgb), true);
             float a = at[2] == 1 || clear(play, c, next.x(), next.y() + 0.4, next.z()) ? 0.95f : 0.6f;
-            cartridges(at[0] - 9, at[1] - 8, Theme.withAlpha(MORE[Door.AMMO], a));
+            icons.ammo(ui, next.loads(), at[0], at[1] - 1, 21, a);
             String say = (int) Math.round(Math.hypot(next.x() - b.x, next.z() - b.z)) + " m";
             shadowed(ui.small, say, at[0] - ui.small.width(say) / 2, at[1] + 11, Theme.withAlpha(PALE, a));
         }
-    }
-
-    /** Three cartridges in a row, their sign for ammo. */
-    private void cartridges(float x, float y, float[] c) {
-        for (int i = 0; i < 3; i++) ui.rounded(x + i * 6.5f, y, 4.5f, 15, 2, c);
     }
 
     /**
@@ -371,6 +411,7 @@ final class ShooterHud {
         float rx = Math.min(w * 0.36f, h * 0.62f), ry = h * 0.34f, ax = (float) (cx + sx * rx), ay = (float) (cy + sy * ry);
         double l = Math.hypot(sx * rx, sy * ry), dx = sx * rx / l, dy = sy * ry / l;
         double out = room ? 26 : 10;
+        if (ax > cardX - 24 && ax < cardX + ShooterCard.WIDE + 24 && ay > cardY - 24 && ay < cardY + cardHigh + 24) ax = cardX - (float) out - 20;
         float tx = (float) (ax + dx * (out + 9)), ty = (float) (ay + dy * (out + 9));
         for (int i = 1; i >= 0; i--) {
             float[] k = i == 1 ? Theme.withAlpha(DARK, 0.5f) : colour;
@@ -427,15 +468,94 @@ final class ShooterHud {
         for (double[] o : hurts) {
             double to = -Math.IEEEremainder(Math.atan2(o[0] - b.x, o[1] - b.z) - yaw, 2 * Math.PI), k = 1 - o[2] / HURTS;
             float r = h * 0.20f;
-            for (int i = 0; i < 4; i++) ui.arc(cx, cy, r + i * 3.4f, 3.4f, to - 0.34 + i * 0.045, to + 0.34 - i * 0.045, Theme.withAlpha(STRUCK, (float) (0.85 * k * (1 - i * 0.22))));
+            for (int i = 0; i < 4; i++) ui.arc(cx, cy, r + i * 3.4f, 3.4f, to - 0.34 + i * 0.045, to + 0.34 - i * 0.045, Theme.withAlpha(o[3] > 0 ? ShooterPockets.SHIELD : STRUCK, (float) (0.85 * k * (1 - i * 0.22))));
         }
+    }
+
+    /** How far one's eye is at a scope, 0 to 1, how it was held a moment ago, how far its hole lags behind that, and how much a shot has shaken it. */
+    private double scopeIn, scopeYaw, scopePitch, scopeX, scopeY, scopeKick;
+
+    /** The player's gun went off. */
+    void fired() {
+        scopeKick = 1;
+    }
+
+    /**
+     * What is left of the picture as one looks through a scope: a round hole in the dark that lags a little behind every turn, and
+     * fine lines across it, thick farther out, where it is easy to lose them, with a point of the gun's own light where it shoots.
+     */
+    void scope(boolean through, Gun g, double yaw, double pitch) {
+        if (!through) {
+            scopeIn = 0;
+            return;
+        }
+        float w = ui.width(), h = ui.height(), cx = w / 2, cy = h / 2;
+        double by = Math.max(1e-4, step), turned = scopeIn == 0 ? 0 : Math.IEEEremainder(yaw - scopeYaw, 2 * Math.PI) / by, tipped = scopeIn == 0 ? 0 : (pitch - scopePitch) / by;
+        scopeYaw = yaw;
+        scopePitch = pitch;
+        scopeIn = Math.min(1, Math.max(0.6, scopeIn + step * 8));
+        double soft = 1 - Math.exp(-step * 11);
+        scopeX += (Math.clamp(turned * 60, -30, 30) - scopeX) * soft;
+        scopeY += (Math.clamp(tipped * 60, -30, 30) - 26 * scopeKick - scopeY) * soft;
+        scopeKick = Math.max(0, scopeKick - step * 5);
+        if (scope == null) scope = Texture.upload(tube(512), false);
+        float r = (float) (h * 0.462 * (1 - 0.09 * scopeKick)), ox = cx + (float) scopeX, oy = cy + (float) scopeY, out = r * TUBE, a = (float) scopeIn;
+        float[] c = {1, 1, 1, a}, dark = Theme.withAlpha(TUBE_DARK, a);
+        ui.image(scope, ox, oy, out, out, 0, 0, 1, 1, c);
+        ui.image(scope, ox - out, oy, out, out, 1, 0, 0, 1, c);
+        ui.image(scope, ox, oy - out, out, out, 0, 1, 1, 0, c);
+        ui.image(scope, ox - out, oy - out, out, out, 1, 1, 0, 0, c);
+        ui.rect(0, 0, ox - out, h, dark);
+        ui.rect(ox + out, 0, w - ox - out, h, dark);
+        if (oy - out > 0) ui.rect(ox - out, 0, 2 * out, oy - out, dark);
+        if (oy + out < h) ui.rect(ox - out, oy + out, 2 * out, h - oy - out, dark);
+
+        float[] k = colour(g.rgb()), light = {0.45f + 0.55f * k[0], 0.45f + 0.55f * k[1], 0.45f + 0.55f * k[2], 1};
+        for (int i = 0; i < 4; i++) {
+            float dx = i == 0 ? 1 : i == 1 ? -1 : 0, dy = i == 2 ? 1 : i == 3 ? -1 : 0, from = r * 0.045f, thick = r * 0.42f, to = r * 0.93f;
+            ui.line(cx + dx * from, cy + dy * from, cx + dx * thick, cy + dy * thick, 3, Theme.withAlpha(DARK, 0.45f * a));
+            ui.line(cx + dx * from, cy + dy * from, cx + dx * thick, cy + dy * thick, 1.1f, Theme.withAlpha(light, 0.85f * a));
+            // (nothing above: that is where one looks for what comes)
+            if (i < 3) {
+                ui.line(cx + dx * thick, cy + dy * thick, cx + dx * to, cy + dy * to, 5, Theme.withAlpha(DARK, 0.85f * a));
+                ui.line(cx + dx * thick, cy + dy * thick, cx + dx * to, cy + dy * to, 1.2f, Theme.withAlpha(light, 0.4f * a));
+            }
+            for (int n = 1; n < 5; n++) {
+                float at = r * 0.0825f * n, half = n == 2 || n == 4 ? 6 : 3.5f;
+                ui.line(cx + dx * at - dy * half, cy + dy * at - dx * half, cx + dx * at + dy * half, cy + dy * at + dx * half, 2.6f, Theme.withAlpha(DARK, 0.4f * a));
+                ui.line(cx + dx * at - dy * half, cy + dy * at - dx * half, cx + dx * at + dy * half, cy + dy * at + dx * half, 1.1f, Theme.withAlpha(light, 0.75f * a));
+            }
+        }
+        ui.disc(cx, cy, 6, Theme.withAlpha(k, 0.22f * a));
+        ui.disc(cx, cy, 3.6f, Theme.withAlpha(DARK, 0.4f * a));
+        ui.disc(cx, cy, 2.2f, Theme.withAlpha(light, a));
+    }
+
+    /** How far beyond its hole a scope's tube is drawn, and what is dark beyond that. */
+    private static final float TUBE = 1.14f;
+    private static final float[] TUBE_DARK = Theme.rgb(7, 5, 6, 1f);
+
+    /** A quarter of what one sees of a scope from behind, {@code n} by {@code n}, its middle at one corner: nothing, darker toward the rim, the brass of the rim itself, and dark. */
+    private static PixelData tube(int n) {
+        int[] argb = new int[n * n];
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                double r = Math.hypot(x + 0.5, y + 0.5) / n * TUBE, in = Math.clamp((r - 0.72) / 0.28, 0, 1), rim = Math.clamp((r - 0.992) / 0.012, 0, 1);
+                // (light from above falls on the rim's lower half: both lower quarters are lit alike, and the upper ones a little too)
+                double brass = rim * Math.exp(-Math.pow((r - 1.012) / 0.012, 2)) * 0.55 + rim * Math.exp(-Math.pow((r - 1.055) / 0.03, 2)) * 0.14;
+                double alpha = rim + (1 - rim) * 0.62 * in * in * in;
+                int red = (int) Math.round(7 + brass * 150), green = (int) Math.round(5 + brass * 106), blue = (int) Math.round(6 + brass * 52);
+                argb[y * n + x] = (int) Math.round(255 * alpha) << 24 | red << 16 | green << 8 | blue;
+            }
+        }
+        return PixelData.of(argb, n, n);
     }
 
     /** The picture's edge turns red as one is hurt and dark as one is down. {@code how}: how one is; {@code dark}: 0 to 1. */
     void edge(double how, boolean isDown) {
         double red = isDown ? 0.20 : how < 35 ? (1 - how / 35) * (0.42 + 0.10 * Math.sin(time * 4.4)) : 0;
-        for (double[] h : hurts) red = Math.max(red, 0.40 * (1 - h[2] / 0.45));
-        if (red <= 0.01 && !isDown) return;
+        for (double[] h : hurts) if (h[3] == 0) red = Math.max(red, 0.40 * (1 - h[2] / 0.45));
+        if (red <= 0.01 && !isDown && used[3] <= 0) return;
         if (edge == null) {
             int n = 256;
             int[] argb = new int[n * n];
@@ -449,7 +569,8 @@ final class ShooterHud {
             edge = Texture.upload(PixelData.of(argb, n, n), false);
         }
         if (isDown) ui.image(edge, 0, 0, ui.width(), ui.height(), new float[]{0.02f, 0.015f, 0.03f, 0.85f});
-        ui.image(edge, 0, 0, ui.width(), ui.height(), new float[]{0.62f, 0.04f, 0.03f, (float) red});
+        if (used[3] > 0) ui.image(edge, 0, 0, ui.width(), ui.height(), new float[]{used[0], used[1], used[2], 0.34f * used[3] * used[3]});
+        if (red > 0.01) ui.image(edge, 0, 0, ui.width(), ui.height(), new float[]{0.62f, 0.04f, 0.03f, (float) red});
     }
 
     // ------------------------------------------------------------------------------------------------ round the edge
@@ -464,7 +585,7 @@ final class ShooterHud {
 
     /** The room and how it goes, the others and how they are, the score and the coins. {@code waits}: the run is in this room, and one is not in it (0: one is). */
     void corners(Play play, Session s, int waits) {
-        float w = ui.width(), x = 20, y = 18;
+        float w = ui.width(), x = ShooterPockets.EDGE, y = 21;
         int phase = play.phase(), left = play.left();
         most = Math.max(most, left);
         boolean gate = play.place.number() == 0;
@@ -476,20 +597,20 @@ final class ShooterHud {
             default -> "";
         };
         // (as wide as its longest line will be in this room)
-        float nw = ui.large.width(name), pw = Math.max(246, 54 + nw + ui.small.width(size) + Math.max(ui.body.width("Cleared"), ui.body.width(most + " left")));
-        glass(x, y, pw, gate ? 42 : 60);
-        ui.text(ui.large, name, x + 14, y + 7, WHITE);
-        if (!size.isEmpty()) ui.text(ui.small, size, x + 22 + nw, y + 14, FAINT);
-        if (!state.isEmpty()) ui.text(ui.body, state, x + pw - 14 - ui.body.width(state), y + 11, phase == Arena.CLEAR ? GREEN : AMBER);
+        float nw = ui.large.width(name), pw = Math.max(264, 54 + nw + ui.small.width(size) + Math.max(ui.body.width("Cleared"), ui.body.width(most + " left")));
+        glass(x, y, pw, gate ? 46 : 70);
+        ui.text(ui.large, name, x + 16, y + 9, WHITE);
+        if (!size.isEmpty()) ui.text(ui.small, size, x + 25 + nw, y + 16, FAINT);
+        if (!state.isEmpty()) ui.text(ui.body, state, x + pw - 16 - ui.body.width(state), y + 13, phase == Arena.CLEAR ? GREEN : AMBER);
         if (!gate) {
             double done = phase == Arena.CLEAR ? 1 : most == 0 ? 0 : 1 - left / (double) most;
-            bar(x + 14, y + 43, pw - 28, 6, done, phase == Arena.CLEAR ? GREEN : AMBER);
+            bar(x + 16, y + 48, pw - 32, 7, done, phase == Arena.CLEAR ? GREEN : AMBER);
         }
-        y += (gate ? 42 : 60) + 8;
+        y += (gate ? 46 : 70) + 10;
         // the others
         int n = 0;
         for (int i = 0; i < Arena.SEATS; i++) if (i != play.number && play.stat(i).there) n++;
-        float each = n > 9 ? 20 : 26;
+        float each = n > 9 ? 22 : 29;
         for (int i = 0; i < Arena.SEATS; i++) {
             Pack.Stat t = play.stat(i);
             if (i == play.number || !t.there) continue;
@@ -501,10 +622,10 @@ final class ShooterHud {
         Pack.Stat me = play.stat(play.number);
         boolean hard = play.place.challenge();
         String[] names = {"Score", "Coins", "Challenge"}, values = {count(me.score), count(me.coins), "\u00d7 " + Arena.CHALLENGE};
-        float rw = 158, rx = w - 20 - rw;
-        glass(rx, 18, rw, hard ? 78 : 56);
+        float rw = 190, rx = w - ShooterPockets.EDGE - rw;
+        glass(rx, 21, rw, hard ? 84 : 61);
         for (int i = 0; i < (hard ? 3 : 2); i++) {
-            float ry = 24 + i * 22;
+            float ry = 29 + i * 23;
             ui.text(ui.small, names[i], rx + 14, ry + 1, i == 2 ? AMBER : FAINT);
             ui.text(ui.body, values[i], rx + rw - 14 - ui.body.width(values[i]), ry - 2, i == 1 ? GOLD : i == 2 ? AMBER : WHITE);
         }
@@ -517,35 +638,17 @@ final class ShooterHud {
     }
 
     private void mate(float x, float y, String name, Pack.Stat t, float h) {
-        ui.rounded(x, y, 178, h, 6, Theme.withAlpha(GLASS, 0.62f));
+        ui.rounded(x, y, 189, h, 6, Theme.withAlpha(GLASS, 0.62f));
         boolean isDown = t.state == Arena.DOWN, out = t.state == Arena.OUT || t.state == Arena.AWAY;
         float ty = y + (h - ui.small.lineHeight()) / 2;
         ui.text(ui.small, Ui.fit(ui.small, name, isDown || out ? 96 : 84), x + 10, ty, isDown ? RED : out ? FAINT : WHITE);
         if (isDown || out) {
             String say = isDown ? "down " + (int) Math.ceil(t.left) + " s" : t.state == Arena.AWAY ? "coming" : "out";
-            ui.text(ui.small, say, x + 168 - ui.small.width(say), ty, isDown ? RED : FAINT);
+            ui.text(ui.small, say, x + 178 - ui.small.width(say), ty, isDown ? RED : FAINT);
         } else {
-            bar(x + 98, y + h / 2 - 2.5f, 70, 5, t.health / 100.0, t.health > 60 ? GREEN : t.health > 30 ? GOLD : RED);
+            bar(x + 98, y + h / 2 - 2.5f, 80, 5, t.health / 100.0, t.health > 60 ? GREEN : t.health > 30 ? GOLD : RED);
+            if (t.shield > 0) bar(x + 98, y + h / 2 - 7, 80, 2.5f, t.shield / (double) Math.max(Item.SHIELDS, t.shield), ShooterPockets.SHIELD);
         }
-    }
-
-    /** One's health. */
-    void health(Play play) {
-        Pack.Stat me = play.stat(play.number);
-        double is = me.there ? me.health : 100;
-        // (what is lost runs out behind it)
-        health = is > health ? is : health + (is - health) * Math.min(1, step * 4);
-        float w = 250, h = 58, x = 20, y = ui.height() - 20 - h;
-        glass(x, y, w, h);
-        String n = String.valueOf((int) Math.ceil(is));
-        float[] c = is > 30 ? RED : Theme.withAlpha(RED, (float) (0.75 + 0.25 * Math.sin(time * 6)));
-        ui.text(ui.large, n, x + 14, y + 8, is > 30 ? WHITE : RED);
-        ui.text(ui.tiny, "health", x + 14, y + 36, FAINT);
-        float bx = x + 68, bw = w - 82, by = y + 21, bh = 16;
-        ui.rounded(bx, by, bw, bh, 5, Theme.withAlpha(PALE, 0.18f));
-        if (health > is + 0.5) ui.rounded(bx, by, (float) Math.max(10, bw * health / 100), bh, 5, Theme.withAlpha(STRUCK, 0.75f));
-        if (is > 0) ui.rounded(bx, by, (float) Math.max(10, bw * is / 100), bh, 5, c);
-        for (int i = 1; i < 4; i++) ui.rect(bx + bw * i / 4 - 0.75f, by, 1.5f, bh, Theme.withAlpha(DARK, 0.55f));
     }
 
     /** The colour of a gun as it is written here: a dull one a little brighter than it is, so that it shows on dark glass. */
@@ -555,78 +658,29 @@ final class ShooterHud {
         return c;
     }
 
-    /** What a gun of this kind looks like, in a box so wide and half as high, its muzzle to the left. */
-    static void icon(Ui ui, Gun.Kind kind, float x, float y, float w, float[] c) {
-        float u = w / 100;
-        if (kind == Gun.Kind.PISTOL) {
-            ui.rounded(x + 20 * u, y + 9 * u, 60 * u, 12 * u, 1.5f * u, c);
-            ui.rect(x + 23 * u, y + 20 * u, 50 * u, 5 * u, c);
-            ui.line(x + 68 * u, y + 20 * u, x + 75 * u, y + 44 * u, 14 * u, c);
-            ui.line(x + 47 * u, y + 25 * u, x + 49 * u, y + 33 * u, 2.4f * u, c);
-            ui.line(x + 48 * u, y + 32.5f * u, x + 64 * u, y + 32.5f * u, 2.4f * u, c);
-        } else {
-            ui.rect(x + 3 * u, y + 13 * u, 66 * u, 5 * u, c);
-            ui.rect(x + 9 * u, y + 20 * u, 48 * u, 4 * u, c);
-            ui.rounded(x + 22 * u, y + 18 * u, 21 * u, 9 * u, 1.5f * u, c);
-            ui.rounded(x + 52 * u, y + 11 * u, 26 * u, 15 * u, 2 * u, c);
-            ui.line(x + 74 * u, y + 19 * u, x + 97 * u, y + 27 * u, 11 * u, c);
-            ui.line(x + 71 * u, y + 24 * u, x + 77 * u, y + 40 * u, 8 * u, c);
-        }
+    // ---- what to press
+
+    /** How wide {@link #key} draws the key or button for {@code a}, {@code h} high. */
+    static float keyWide(Ui ui, Input in, Action a, float h) {
+        Bind b = Glyphs.shown(in, a);
+        return b != null && b.onPad() ? Glyphs.width(ui, b, h) : Math.max(h, (h >= 24 ? ui.small : ui.tiny).width(word(b)) + h * 0.62f);
     }
 
-    /** The guns one carries, what is in the one in hand, and the ammo in one's pockets. */
-    void guns(Play play, Input in) {
-        Body b = play.now();
-        float sw = 84, sh = 40, w = sw * Hands.GUNS + 8 * (Hands.GUNS - 1) + 24, h = 112, x = ui.width() - 20 - w, y = ui.height() - 20 - h;
-        glass(x, y, w, h);
-        for (int i = 0; i < Hands.GUNS; i++) {
-            float sx = x + 12 + i * (sw + 8), sy = y + 12;
-            boolean on = i == b.gun;
-            Gun g = b.guns[i];
-            float[] c = g == null ? FAINT : colour(g.rgb());
-            ui.rounded(sx, sy, sw, sh, 6, on ? c : Theme.withAlpha(PALE, 0.10f));
-            if (on) ui.rounded(sx + 2, sy + 2, sw - 4, sh - 4, 5, Theme.rgb(26, 22, 30, 1f));
-            if (!in.usingPad()) ui.text(ui.tiny, String.valueOf(i + 1), sx + 6, sy + 3, on ? WHITE : FAINT);
-            if (g != null) icon(ui, g.kind, sx + 14, sy + 6, sw - 26, on ? c : Theme.withAlpha(c, 0.80f));
-        }
-        Gun g = b.held();
-        int is = b.loaded[b.gun];
-        boolean low = is * 4 <= g.magazine, none = b.ammo < g.kind.ammo;
-        String n = String.valueOf(is), of = " / " + g.magazine;
-        float ty = y + 58;
-        ui.text(ui.title, n, x + 12, ty - 12, b.reload > 0 ? FAINT : is == 0 ? RED : low ? AMBER : WHITE);
-        ui.text(ui.body, of, x + 14 + ui.title.width(n), ty + 16, FAINT);
-        String per = g.kind.ammo == 1 ? "1 ammo a shot" : g.kind.ammo + " ammo a shot", all = String.valueOf(b.ammo);
-        float aw = ui.large.width(all);
-        ui.text(ui.large, all, x + w - 14 - aw, ty + 2, none ? RED : b.ammo < 60 ? AMBER : PALE);
-        cartridges(x + w - 14 - aw - 26, ty + 8, Theme.withAlpha(none ? RED : GOLD, 0.9f));
-        ui.text(ui.tiny, per, x + w - 14 - ui.tiny.width(per), ty + 32, FAINT);
-        if (gained < GAINS && (ammo > 0 || coins > 0)) {
-            float a = (float) Math.min(1, (GAINS - gained) * 2.5), gy = y - 26 - (float) (6 * Math.min(1, gained * 4));
-            String gun = ammo > 0 ? "+" + ammo + " ammo" : "", coin = coins > 0 ? "+" + coins + (coins == 1 ? " coin" : " coins") : "";
-            float cw = ui.body.width(coin), gx = x + w - 6 - cw;
-            if (coins > 0) shadowed(ui.body, coin, gx, gy, Theme.withAlpha(GOLD, a));
-            if (ammo > 0) shadowed(ui.body, gun, gx - ui.body.width(gun) - (coins > 0 ? 14 : -cw), gy, Theme.withAlpha(PALE, a));
-        }
+    /** What to press for {@code a}: a key in a thin white line; on a controller, the button as it looks. Its width. */
+    static float key(Ui ui, Input in, Action a, float x, float y, float h) {
+        Bind b = Glyphs.shown(in, a);
+        if (b != null && b.onPad()) return Glyphs.draw(ui, b, x, y, h);
+        float w = keyWide(ui, in, a, h);
+        Font f = h >= 24 ? ui.small : ui.tiny;
+        String word = word(b);
+        ui.rounded(x, y, w, h, 4.5f, Theme.rgb(34, 29, 38, 0.92f));
+        ui.roundedOutline(x, y, w, h, 4.5f, 1.2f, Theme.withAlpha(WHITE, 0.80f));
+        ui.text(f, word, x + (w - f.width(word)) / 2, y + (h - f.lineHeight()) / 2, WHITE);
+        return w;
     }
 
-    /** The dash and the shove: whether each is ready. */
-    void ready(Body b, Input in) {
-        double shove = 1 - b.shove / (double) Hands.SHOVE_EVERY;
-        boolean air = !b.ground && b.climb == 0;
-        float w = 112, h = 34, gap = 8, x = ui.width() / 2f - w - gap / 2, y = ui.height() - 20 - h;
-        pill(x, y, w, h, "Dash", in, Action.SHOOTER_JUMP, air ? b.dashes > 0 ? 1 : 0 : 1, air && b.dashes > 0);
-        pill(x + w + gap, y, w, h, "Shove", in, Action.SHOOTER_SHOVE, shove, false);
-    }
-
-    private void pill(float x, float y, float w, float h, String name, Input in, Action a, double ready, boolean now) {
-        ui.rounded(x, y, w, h, 8, Theme.withAlpha(GLASS, 0.6f));
-        float[] c = ready >= 1 ? WHITE : FAINT;
-        float gw = Glyphs.width(ui, in, a, 19), tw = ui.small.width(name), at = x + (w - gw - 7 - tw) / 2;
-        Glyphs.draw(ui, in, a, at, y + 5, 19);
-        ui.text(ui.small, name, at + gw + 7, y + 6, now ? CHOSEN : c);
-        ui.rounded(x + 10, y + h - 6, w - 20, 3, 1.5f, Theme.withAlpha(PALE, 0.18f));
-        if (ready > 0.02) ui.rounded(x + 10, y + h - 6, (float) ((w - 20) * Math.min(1, ready)), 3, 1.5f, ready >= 1 ? CHOSEN : PALE);
+    private static String word(Bind b) {
+        return b == null ? "?" : b.label();
     }
 
     // ------------------------------------------------------------------------------------------------ what to do now
@@ -636,9 +690,9 @@ final class ShooterHud {
         // (on a controller the button that reloads is held for it)
         Action a = ShooterScreen.oneButton(in) ? Action.SHOOTER_RELOAD : Action.SHOOTER_USE;
         String say = (hold || a == Action.SHOOTER_RELOAD ? "hold: " : "") + text;
-        float gw = Glyphs.width(ui, in, a, 26), tw = ui.body.width(say), w = gw + tw + 38, h = done >= 0 ? 52 : 42, x = (ui.width() - w) / 2, y = ui.height() * 0.66f;
+        float gw = keyWide(ui, in, a, 26), tw = ui.body.width(say), w = gw + tw + 38, h = done >= 0 ? 52 : 42, x = (ui.width() - w) / 2, y = ui.height() * 0.66f;
         glass(x, y, w, h);
-        Glyphs.draw(ui, in, a, x + 14, y + 8, 26);
+        key(ui, in, a, x + 14, y + 8, 26);
         ui.text(ui.body, say, x + 24 + gw, y + 10, colour);
         if (done >= 0) bar(x + 14, y + 40, w - 28, 5, done, GREEN);
     }
@@ -698,84 +752,57 @@ final class ShooterHud {
 
     // ---- a gun that lies there, next to one's own
 
-    /** One line of a gun: what it is, as it is written, and how it compares, + better. */
-    private record Line(int channel, String name, String value, double better) {}
+    /** Where the card of the gun one could take is, for nothing else to be drawn half behind it; {@link #cardHigh} 0: there is none. */
+    private float cardX, cardY, cardHigh;
 
-    private static List<Line> lines(Gun g, Gun than) {
-        List<Line> l = new ArrayList<>();
-        String each = String.format(Locale.US, g.damage < 20 ? "%.1f" : "%.0f", g.damage) + (g.kind.pellets > 1 ? " \u00d7 " + g.kind.pellets : "");
-        l.add(new Line(0, "Damage", each, g.damage * g.kind.pellets - than.damage * than.kind.pellets));
-        l.add(new Line(0, "Shots a second", String.format(Locale.US, "%.1f", g.rate), g.rate - than.rate));
-        l.add(new Line(1, "Spread", String.format(Locale.US, "%.1f\u00b0", g.spread), than.spread - g.spread));
-        l.add(new Line(1, "Kick", String.format(Locale.US, "%.1f\u00b0", g.kick), than.kick - g.kick));
-        l.add(new Line(2, "Handling", String.format(Locale.US, "%.2f s", g.raise()), than.raise() - g.raise()));
-        l.add(new Line(2, "Reload", String.format(Locale.US, "%.1f s", g.reload), than.reload - g.reload));
-        l.add(new Line(2, "Magazine", String.valueOf(g.magazine), g.magazine - than.magazine));
-        return l;
-    }
-
-    /** The one of a player's guns another is to be compared with: the best of its kind they carry, else the one in hand. */
-    static Gun rival(Body b, Gun g) {
-        Gun best = null;
-        for (Gun o : b.guns) if (o != null && o.kind == g.kind && (best == null || o.worth() > best.worth())) best = o;
-        return best == null ? b.held() : best;
-    }
-
-    static final float CARD_WIDE = 226, CARD_HIGH = 218;
-
-    /** All there is to say of {@code g}, and how it compares with {@code than} (null: with nothing). */
-    void card(Gun g, Gun than, float x, float y) {
-        float[] c = colour(g.rgb());
-        float w = CARD_WIDE, h = CARD_HIGH;
-        ui.rounded(x, y, w, h, 9, c);
-        ui.rounded(x + 1.6f, y + 1.6f, w - 3.2f, h - 3.2f, 8, Theme.rgb(18, 12, 18, 0.93f));
-        ui.rounded(x + 11, y + 11, 20, 20, 4, c);
-        ui.text(ui.body, Ui.fit(ui.body, g.name(), w - 50), x + 39, y + 9, WHITE);
-        String worth = String.format(Locale.US, "%.0f", g.worth());
-        float ly = y + 38;
-        ui.text(ui.small, "Damage a second", x + 12, ly, PALE);
-        value(worth, than == null ? 0 : g.worth() - than.worth(), x + w - 12, ly);
-        ly += 23;
-        ui.rect(x + 12, ly - 3, w - 24, 1, Theme.withAlpha(PALE, 0.18f));
-        for (Line l : lines(g, than == null ? g : than)) {
-            ui.rect(x + 12, ly + 3, 3, 13, CHANNEL[l.channel]);
-            ui.text(ui.small, l.name, x + 21, ly, PALE);
-            value(l.value, than == null ? 0 : l.better, x + w - 12, ly);
-            ly += 21;
-        }
-    }
-
-    private void value(String v, double better, float right, float y) {
-        ui.text(ui.small, v, right - 16 - ui.small.width(v), y, WHITE);
-        if (Math.abs(better) < 0.05 && !(Math.abs(better) > 0.008 && v.endsWith("s"))) return;
-        float s = better > 0 ? -1 : 1, cx = right - 5, cy = y + 9;
-        float[] c = better > 0 ? GREEN : RED;
-        // (an arrow head, line by line)
-        for (int i = 0; i < 7; i++) ui.rect(cx - i * 0.75f - 0.4f, cy + s * (3.5f - i), i * 1.5f + 0.8f, 1.05f, c);
-    }
-
-    /** The gun one could take now: its card, a line to it, and what taking it does. */
-    void found(Play play, Camera c, Loot l, Input in) {
+    private void lay(Play play) {
         Body b = play.now();
-        float w = ui.width(), h = ui.height(), x = Math.min(w - CARD_WIDE - 22, w / 2 + Math.max(150, w * 0.17f)), y = h * 0.24f;
-        float[] at = c.project(l.x(), l.y() + 0.8, l.z(), w, h), k = colour(l.gun().rgb());
-        if (at != null && at[2] <= 1 && at[0] < x - 10) ui.line(x, y + CARD_HIGH * 0.7f, at[0], at[1], 1.6f, Theme.withAlpha(k, 0.8f));
-        Gun than = rival(b, l.gun());
-        card(l.gun(), than, x, y);
-        String next = "next to your " + than.name().toLowerCase(Locale.ROOT);
+        // (whoever takes aim wants to see what at)
+        Loot l = play.meant() >= Arena.LOOT && b.aim() < 0.4 ? play.loot(play.meant() - Arena.LOOT) : null;
+        cardX = Math.min(ui.width() - ShooterCard.WIDE - ShooterPockets.EDGE, ui.width() / 2f + Math.max(150, ui.width() * 0.17f));
+        cardY = ui.height() * 0.24f;
+        cardHigh = l == null || l.gun() == null ? 0 : ShooterCard.HIGH + (b.hand() < 0 ? 2 : 1) * ShooterCard.MORE;
+        if (cardHigh == 0) cardY = -1000;
+    }
+
+    /** The gun one could take now: its card with what one can do about it, and a line from there to where it is. */
+    void found(Play play, Camera c, Loot l, Input in) {
+        if (cardHigh == 0) return;
+        Body b = play.now();
+        boolean hands = b.hand() < 0;
+        int more = hands ? 2 : 1;
+        float w = ui.width(), h = ui.height(), high = cardHigh, x = cardX, y = cardY;
+        float[] at = c.project(l.x(), l.y() + 0.98, l.z(), w, h), k = colour(l.gun().rgb());
+        if (at != null && at[2] <= 1 && at[0] < x - 10) {
+            // (a dark gun's line is lighter than the gun, to be seen before a dark wall)
+            float[] light = new float[]{0.4f + 0.6f * k[0], 0.4f + 0.6f * k[1], 0.4f + 0.6f * k[2], 1};
+            ui.line(x, y + high * 0.86f, at[0], at[1], 1.6f, Theme.withAlpha(light, 0.8f));
+            ui.disc(at[0], at[1], 4.5f, light);
+        }
+        Gun than = ShooterCard.rival(b, l.gun());
+        ShooterCard.draw(ui, l.gun(), than, x, y, more);
+        boolean one = ShooterScreen.oneButton(in);
+        does(in, one ? Action.SHOOTER_RELOAD : Action.SHOOTER_USE, (one ? "hold: " : "") + (hands ? "take, and drop yours" : "take"), x + 12, y + ShooterCard.HIGH);
+        if (hands && b.room() >= 0) does(in, one ? Action.SHOOTER_ORBIT : Action.SHOOTER_STOW, "put it in your bag", x + 12, y + ShooterCard.HIGH + ShooterCard.MORE);
+        else if (hands) ui.text(ui.small, "your bag is full", x + 12, y + ShooterCard.HIGH + ShooterCard.MORE + 2, RED);
+        if (than == b.held()) return;
+        String next = "next to your " + Character.toLowerCase(than.name().charAt(0)) + than.name().substring(1);
         float nw = ui.tiny.width(next) + 18;
-        ui.rounded(x, y + CARD_HIGH + 5, nw, 19, 6, GLASS);
-        ui.text(ui.tiny, next, x + 9, y + CARD_HIGH + 7, FAINT);
-        boolean full = true;
-        for (Gun g : b.guns) full &= g != null;
-        prompt(in, full ? "take it, and leave your " + b.held().name().toLowerCase(Locale.ROOT) + " here" : "take it", false, -1, WHITE);
+        ui.rounded(x, y + high + 5, nw, 19, 6, GLASS);
+        ui.text(ui.tiny, next, x + 9, y + high + 7, FAINT);
+    }
+
+    private void does(Input in, Action a, String what, float x, float y) {
+        float kw = key(ui, in, a, x, y, 21);
+        ui.text(ui.small, what, x + kw + 9, y + 2, PALE);
     }
 
     /** Along the foot: which keys do what. */
     void keys(Input in) {
         String d = "  \u00b7  ";
         String s = in.label(Action.SHOOTER_SPRINT) + " sprint" + d + in.label(Action.SHOOTER_JUMP) + " jump, climb, dash in the air" + d + in.label(Action.SHOOTER_CROUCH) + " crouch, slide in a sprint" + d
-                + (in.usingPad() ? in.label(Action.SHOOTER_NEXT) + " other gun" + d : "") + in.label(Action.SHOOTER_RELOAD) + " reload" + d + "hold " + in.label(Action.SHOOTER_ORBIT) + " look at yourself" + d
+                + (in.usingPad() ? in.label(Action.SHOOTER_NEXT) + " other gun" + d : "") + in.label(Action.SHOOTER_RELOAD) + " reload" + d + in.label(Action.SHOOTER_LOAD) + " other ammo" + d
+                + (in.usingPad() ? "D-pad" : "wheel") + " choose an item, " + in.label(Action.SHOOTER_ITEM) + " use it" + d + in.label(Action.PLAYERS) + " your bag, and everyone" + d + "hold " + in.label(Action.SHOOTER_ORBIT) + " look at yourself" + d
                 + (in.usingPad() ? "" : in.label(Action.CHAT) + " chat" + d) + in.label(Action.PAUSE) + " settings, leave";
         s = Ui.fit(ui.tiny, s, ui.width() - 40);
         float w = ui.tiny.width(s), x = (ui.width() - w) / 2, y = ui.height() - 17;

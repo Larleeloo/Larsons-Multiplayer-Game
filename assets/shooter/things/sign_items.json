@@ -1,0 +1,13 @@
+{
+ "name": "sign_items",
+ "casts": false,
+ "surfaces": {
+  "sign light": {
+   "colour": [0, 0, 0],
+   "rough": 1.0,
+   "glow": [1, 1, 1, 9.0],
+   "dyed": true,
+   "casts": false
+  }
+ }
+}

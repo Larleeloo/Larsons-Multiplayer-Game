@@ -37,7 +37,7 @@ class LayoutTest {
         assertNotEquals(make(new Site(Site.Size.HALL, 5, false)).ground().sum(), make(new Site(Site.Size.HALL, 6, false)).ground().sum());
     }
 
-    private static final int GATE = -1825931008, HOUSE = 571066187, HALL = -802752234, FIELD = -817183785, STADIUM = 894339211, FIVE = -1865791732;
+    private static final int GATE = -110133056, HOUSE = 571066187, HALL = -802752234, FIELD = -817183785, STADIUM = 894339211, FIVE = -1865791732;
 
     @Test
     void theyAreWholeAndOneGetsToTheirDoors() {

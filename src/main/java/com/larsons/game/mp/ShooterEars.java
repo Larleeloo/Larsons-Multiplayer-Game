@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 /**
  * What is heard in a room of the looter-shooter. Every sound is heard from where it is made: as far off, as much to one side and
@@ -37,8 +38,21 @@ final class ShooterEars {
     }
 
     static {
-        of(0.80, 9, 1, 160, 6, "pistol", "shotgun");
-        of(0.70, 1.6, 0.6, 18, 4, "pump", "pump_shut", "reload", "fills", "loaded", "shell_in", "change", "empty", "take");
+        of(0.80, 9, 1, 160, 6, "pistol", "smg", "machine_gun", "lmg", "shotgun", "sniper", "rocket");
+        of(1, 14, 1.2, 240, 3, "blast", "blast_kinetic", "blast_fire", "blast_ice", "blast_electric");
+        of(0.55, 5, 0.6, 40, 3, "fire_shot", "ice_shot", "electric_shot");
+        of(0.75, 3.5, 0.9, 45, 3, "hit_fire", "hit_ice", "hit_electric");
+        of(1, 5, 0.8, 80, 4, "rocket_flies");
+        of(0.70, 1.6, 0.6, 18, 4, "pump", "pump_shut", "reload", "fills", "loaded", "shell_in", "change", "empty", "take", "bolt_back", "bolt_shut", "magazine_out", "magazine_in", "box_in", "belt",
+                "rocket_in", "load_kinetic", "load_fire", "load_ice", "load_electric", "pin");
+        of(0.95, 4.5, 1, 60, 3, "catches", "freezes", "thaws", "shatters", "shield_breaks");
+        of(0.80, 3.5, 0.8, 45, 3, "shield_hit");
+        of(1, 2.2, 0.5, 26, 4, "burning");
+        of(0.70, 1.5, 0.7, 16, 4, "ice");
+        of(0.85, 3, 0.7, 34, 3, "throws", "powers", "heals", "shields");
+        of(0.80, 2.2, 0.9, 32, 4, "bounce");
+        of(0.90, 2.5, 0.5, 24, 6, "fuse");
+        of(1, 5, 1, 60, 3, "find");
         of(0.75, 1.5, 0.7, 14, 5, "case", "shell");
         of(0.75, 2.2, 0.9, 30, 6, "step_stone", "step_earth", "step_wood", "step_water", "drags");
         of(0.85, 3, 0.8, 34, 3, "dash", "slide", "climb", "shove", "body");
@@ -53,12 +67,14 @@ final class ShooterEars {
         of(1, 12, 1.6, 200, 2, "far_tomb", "far_yard");
         // what is told, rather than heard from somewhere
         of(0.8, 9, 0.10, 99, 3, "hit", "hit_head", "down");
-        of(0.8, 9, 0.25, 99, 2, "coins", "ammo", "tick");
+        of(0.8, 9, 0.25, 99, 2, "coins", "ammo", "tick", "pick", "buys", "sends");
         of(0.65, 9, 0.25, 99, 2, "hurt");
         of(0.9, 9, 0.8, 99, 2, "wave", "clear", "over", "go", "fall", "friend_down", "up");
         of(1, 9, 0, 99, 1, "heart");
     }
 
+    /** Those that are so loud that for a moment one hears little else. */
+    private static final Set<String> DEAFENS = Set.of("pistol", "smg", "machine_gun", "lmg", "shotgun", "sniper", "rocket", "blast", "blast_kinetic", "blast_fire", "blast_ice", "blast_electric");
     /** The air of a place under a roof, and of one under the sky. */
     private static final String INSIDE = "tomb", OUTSIDE = "yard";
     /** No more fires than this are heard at once, and none again within so many seconds of another of the same sounds. */
@@ -190,7 +206,7 @@ final class ShooterEars {
     }
 
     private static boolean shot(String sound) {
-        return sound.equals("pistol") || sound.equals("shotgun");
+        return DEAFENS.contains(sound);
     }
 
     /** How {@code h} comes to the ears: how loud, how far to the side, how far behind, how much by way of the walls, and up to how high. */

@@ -161,6 +161,7 @@ public final class Font implements AutoCloseable {
     public float draw(Batch batch, String text, float x, float y,
                       float r, float g, float b, float a) {
         float cx = x;
+        if (fine != 0) y = Math.round(y * fine) / fine;
         for (int i = 0; i < text.length(); i++) {
             Glyph gl = glyph(text.charAt(i));
             if (text.charAt(i) != ' ') {

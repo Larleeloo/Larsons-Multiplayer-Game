@@ -138,6 +138,13 @@ class RunTest {
             Arena a = arena(i);
             Body b = a.body(i);
             hero(i).health = 0.5;
+            // (so that it does not mend meanwhile, and nobody else is as near)
+            seat(i).hurtAt = a.now();
+            for (int k = 0; k < Arena.SEATS; k++) {
+                if (k == i || a.seat(k) == null || !a.seat(k).stands() || a.body(k).distance(b) > 3) continue;
+                double[] at = a.room.starts.get(8 + k % 8);
+                a.body(k).stand(at[0], at[1], at[2], at[3]);
+            }
             Monster m = a.add(Monster.Kind.ZOMBIE, b.x + 0.5, b.y, b.z);
             m.wait = 0;
             ours.add(m);
@@ -284,7 +291,7 @@ class RunTest {
         Body b = p.arena(0).body(0);
         assertEquals(Gun.BASIC, b.guns[0]);
         assertNull(b.guns[1]);
-        assertEquals(Hands.START, b.ammo);
+        assertEquals(Hands.START, b.all());
         assertEquals(100, p.hero(0).health);
         assertEquals(0, p.hero(0).coins);
         assertTrue(p.stash[0].guns.isEmpty());
@@ -371,7 +378,7 @@ class RunTest {
                 assertEquals(room, p.hero(i).stash.room);
             }
             int guns = 0;
-            for (Loot l : p.arena(0).loot()) if (l != null) guns++;
+            for (Loot l : p.arena(0).loot()) if (l != null && l.gun() != null) guns++;
             assertTrue(guns >= 3 && guns <= 5, guns + " guns for three");
             Set<Integer> gates = new HashSet<>();
             for (Door d : p.doors[0]) gates.add(d.gate());
@@ -392,7 +399,7 @@ class RunTest {
         int[] ammo = new int[3];
         for (int i = 0; i < 3; i++) {
             p.hero(i).coins = 0;
-            ammo[i] = a.body(i).ammo;
+            ammo[i] = a.body(i).all();
         }
         // ten of them, one after another, right before their eyes
         for (int n = 0; n < 10; n++) {
@@ -416,7 +423,7 @@ class RunTest {
         for (int i = 0; i < 3; i++) {
             // (4 coins and 26 ammo for each, shared by three; a little more ammo for a party, twice as much of one of them behind some doors)
             assertTrue(p.hero(i).coins >= 6 && p.hero(i).coins <= 34, p.hero(i).coins + " coins");
-            int got = a.body(i).ammo - ammo[i];
+            int got = a.body(i).all() - ammo[i];
             assertTrue(got > 55 && got < 260, got + " ammo");
         }
         assertEquals(p.hero(1).coins, p.hero(2).coins, 9);
@@ -435,12 +442,12 @@ class RunTest {
         Party p = new Party(21, 3);
         p.run.challenge(true);
         // (what is shot at the straw men costs nothing)
-        p.arena(0).body(0).ammo = 12;
+        p.arena(0).body(0).ammo[0] = 12;
         p.go(0);
         Arena a = p.arena(0);
         for (int i = 0; i < 3; i++) {
             assertTrue(p.place[i].challenge());
-            assertEquals(Hands.START, a.body(i).ammo);
+            assertEquals(Hands.START, a.body(i).all());
         }
         // boxes all about, and one gets to each of them on foot
         List<Loot> there = boxes(a);
@@ -452,26 +459,26 @@ class RunTest {
             int at = paths.at(l.x(), l.y(), l.z());
             assertTrue(at >= 0 && in[at], "nobody gets to " + l);
         }
-        for (int i = 0; i < 3; i++) a.body(i).ammo = 20;
+        for (int i = 0; i < 3; i++) a.body(i).ammo[0] = 20;
         p.tick(6 * RATE);
-        for (int i = 0; i < 3; i++) assertEquals(20, a.body(i).ammo, "some came by itself");
+        for (int i = 0; i < 3; i++) assertEquals(20, a.body(i).all(), "some came by itself");
         // one of them comes by a box
         Loot l = there.get(0);
         a.body(1).stand(l.x() + 0.6, l.y(), l.z() - 0.6, 0);
         p.tick(2);
-        for (int i = 0; i < 3; i++) assertEquals(20 + l.loaded(), a.body(i).ammo);
+        for (int i = 0; i < 3; i++) assertEquals(l.loaded() + (l.loads() == Ammo.KINETIC ? 20 : 0), a.body(i).ammo[l.loads().ordinal()]);
         assertFalse(boxes(a).contains(l));
         assertEquals(there.size() - 1, boxes(a).size());
         // it stays shut while nobody has any room for it
-        for (int i = 0; i < 3; i++) a.body(i).ammo = Hands.POUCH;
+        for (int i = 0; i < 3; i++) java.util.Arrays.fill(a.body(i).ammo, Hands.POUCH);
         Loot next = boxes(a).get(0);
         a.body(1).stand(next.x(), next.y(), next.z(), 0);
         p.tick(5);
         assertTrue(boxes(a).contains(next));
-        a.body(2).ammo -= 3;
+        a.body(2).ammo[next.loads().ordinal()] -= 3;
         p.tick(2);
         assertFalse(boxes(a).contains(next));
-        assertEquals(Hands.POUCH, a.body(2).ammo);
+        assertEquals(Hands.POUCH, a.body(2).ammo[next.loads().ordinal()]);
     }
 
     @Test
@@ -481,7 +488,7 @@ class RunTest {
         p.go(0);
         Arena a = p.arena(0);
         java.util.Arrays.fill(a.loot(), null);
-        a.body(0).ammo = 200;
+        a.body(0).ammo[0] = 200;
         double[] at = a.room.starts.get(0);
         Body b = a.body(0);
         b.stand(at[0], at[1], at[2], at[3]);
@@ -496,13 +503,13 @@ class RunTest {
             m.health = 1;
             p.ours.add(m);
             p.tick(4);
-            int want = n, before = b.ammo;
+            int want = n, before = b.all();
             p.press(0, Keys.FIRE, 0);
             p.until(() -> p.hero(0).kills == want, 6 * RATE);
             p.press(0, 0, 0);
             b.loaded[0] = Gun.BASIC.magazine;
             p.tick(20);
-            assertTrue(b.ammo <= before, "they were handed ammo");
+            assertTrue(b.all() <= before, "they were handed ammo");
         }
         assertEquals(150, p.hero(0).score);
         assertTrue(p.hero(0).coins > 20);
@@ -513,7 +520,7 @@ class RunTest {
             assertEquals(2.2, Math.hypot(l.x() - b.x, l.z() - b.z), 0.6);
         }
         assertTrue(fell > 130 && fell < 700, fell + " ammo fell");
-        assertEquals(200, b.ammo, "it came by itself after all");
+        assertEquals(200, b.all(), "it came by itself after all");
     }
 
     @Test
@@ -549,11 +556,11 @@ class RunTest {
         p.go(0);
         Arena a = p.arena(0);
         java.util.Arrays.fill(a.loot(), null);
-        a.body(0).ammo = 3;
-        a.body(1).ammo = 200;
+        a.body(0).ammo[0] = 3;
+        a.body(1).ammo[0] = 200;
         p.tick(12 * RATE);
         assertTrue(boxes(a).isEmpty(), "one of them still had plenty");
-        a.body(1).ammo = 0;
+        a.body(1).ammo[0] = 0;
         int after = p.until(() -> !boxes(a).isEmpty(), 12 * RATE);
         assertTrue(after > 4 * RATE, "after " + after + " ticks");
         Loot l = boxes(a).get(0);
@@ -572,13 +579,14 @@ class RunTest {
         double[] at = a.room.starts.get(0);
         for (int i = 0; i < 2; i++) a.body(i).stand(at[0], at[1], at[2], 0);
         java.util.Arrays.fill(a.loot(), null);
-        for (int i = 0; i < 3; i++) a.put(new Loot(at[0], at[1], at[2], g[i], 5));
+        for (int i = 0; i < 3; i++) a.put(Loot.of(at[0], at[1], at[2], Slot.of(g[i], 5, Ammo.ICE)));
         // both reach for the same one
         p.press(0, Keys.USE, Arena.LOOT);
         p.press(1, Keys.USE, Arena.LOOT);
         p.tick(2);
         assertEquals(g[0], a.body(0).guns[1]);
         assertEquals(5, a.body(0).loaded[1]);
+        assertEquals(Ammo.ICE, a.body(0).loads[1]);
         assertNull(a.body(1).guns[1]);
         assertNull(a.loot()[0]);
         // the button held: nothing more. Pressed again: the next one
@@ -598,11 +606,11 @@ class RunTest {
         assertEquals(g[2], a.body(0).guns[0]);
         assertTrue(a.body(0).change > 0);
         int basic = 0;
-        for (Loot l : a.loot()) if (l != null && l.gun().equals(Gun.BASIC)) basic++;
+        for (Loot l : a.loot()) if (l != null && l.gun() != null && l.gun().equals(Gun.BASIC)) basic++;
         assertEquals(1, basic);
         // out of reach is out of reach
-        a.put(new Loot(at[0], at[1], at[2], g[3], 5));
-        int slot = java.util.Arrays.asList(a.loot()).indexOf(new Loot(at[0], at[1], at[2], g[3], 5));
+        a.put(Loot.of(at[0], at[1], at[2], Slot.of(g[3], 5, Ammo.FIRE)));
+        int slot = java.util.Arrays.asList(a.loot()).indexOf(Loot.of(at[0], at[1], at[2], Slot.of(g[3], 5, Ammo.FIRE)));
         a.body(1).stand(a.room.starts.get(8)[0], a.room.starts.get(8)[1], a.room.starts.get(8)[2], 0);
         double far = Math.hypot(a.body(1).x - at[0], a.body(1).z - at[2]);
         p.press(1, 0, 0);
@@ -662,7 +670,7 @@ class RunTest {
         Body b = p.arena(0).body(0);
         assertTrue(Math.hypot(at[0] - b.x, at[2] - b.z) < 20);
         b.guns[1] = gun;
-        b.ammo = 450;
+        b.ammo[0] = 450;
         p.hero(0).coins = 77;
         // from too far away
         b.stand(at[0] + 9, at[1], at[2], 0);
@@ -676,16 +684,40 @@ class RunTest {
         p.run.ask(0, Run.SEND_GUN, 0);
         p.tick(1);
         assertEquals(77, p.stash[0].coins);
-        assertEquals(100, p.stash[0].ammo);
+        assertEquals(100, p.stash[0].ammo[0]);
         assertEquals(List.of(gun), p.stash[0].guns, "the basic one stays with them");
-        assertEquals(350, b.ammo);
+        assertEquals(350, b.ammo[0]);
         assertNull(b.guns[1]);
         // nothing comes out of it there
         p.run.ask(0, Run.TAKE_GUN, 0);
         p.run.ask(0, Run.TAKE_AMMO, 0);
         p.tick(1);
         assertNull(b.guns[1]);
-        assertEquals(350, b.ammo);
+        assertEquals(350, b.ammo[0]);
+        // items, spare guns and the other kinds of ammo; what was in a gun stays with them
+        Gun spare = Gun.even(Gun.Kind.SNIPER, 0.7);
+        java.util.Arrays.fill(b.bag, null);
+        b.bag[0] = Slot.of(Item.ICE, 3);
+        b.bag[4] = Slot.of(Item.ICE, 2);
+        b.bag[7] = Slot.of(spare, 2, Ammo.ELECTRIC);
+        b.ammo[2] = 60;
+        p.hero(0).stash.items.add(Slot.of(Item.ICE, 2));
+        p.run.ask(0, Run.SEND_ITEM, 0);
+        p.run.ask(0, Run.SEND_ITEM, 1);
+        p.run.ask(0, Run.SEND_GUN, Run.BAG + 7);
+        p.run.ask(0, Run.SEND_AMMO, 2);
+        p.run.ask(0, Run.SEND_AMMO, 9);
+        p.tick(1);
+        assertEquals(List.of(Slot.of(Item.ICE, 3), Slot.of(Item.ICE, 2)), p.stash[0].items);
+        assertEquals(List.of(gun, spare), p.stash[0].guns);
+        assertEquals(60, p.stash[0].ammo[2]);
+        assertEquals(100, b.ammo[3]);
+        assertEquals(0, b.ammo[2]);
+        assertNull(b.bag[0]);
+        assertNull(b.bag[7]);
+        assertEquals(2, b.bag[4].count());
+        p.hero(0).stash.guns.remove(1);
+        b.ammo[3] = 0;
         // all of it but the gun in hand and the ammo everyone begins with
         b.guns[1] = b.guns[2] = gun;
         b.gun = 1;
@@ -694,8 +726,9 @@ class RunTest {
         p.run.ask(0, Run.SEND_ALL, 0);
         p.tick(1);
         assertEquals(82, p.stash[0].coins);
-        assertEquals(150, p.stash[0].ammo);
+        assertEquals(150, p.stash[0].ammo[0]);
         assertEquals(2, p.stash[0].guns.size());
+        assertEquals(List.of(Slot.of(Item.ICE, 3), Slot.of(Item.ICE, 3), Slot.of(Item.ICE, 1)), p.stash[0].items);
         assertEquals(gun, b.guns[1]);
         assertNull(b.guns[2]);
         // what is home is safe: only what they have on them is lost
@@ -711,7 +744,7 @@ class RunTest {
         Stash home = new Stash();
         Gun gun = Gun.even(Gun.Kind.PISTOL, 0.8);
         home.guns.add(gun);
-        home.ammo = 250;
+        home.ammo[0] = 250;
         home.coins = 500;
         Party p = new Party(13, 1);
         p.join(1, home);
@@ -729,16 +762,123 @@ class RunTest {
         p.tick(1);
         assertEquals(gun, b.guns[1]);
         assertEquals(gun.magazine, b.loaded[1]);
-        assertEquals(400, b.ammo);
-        assertEquals(150, p.stash[1].ammo);
+        assertEquals(400, b.ammo[0]);
+        assertEquals(150, p.stash[1].ammo[0]);
         assertTrue(p.stash[1].guns.isEmpty());
         // off home before a run began: back into the chest with it
         Stash[] last = {null};
         p.leave(1);
         last[0] = p.stash[1];
         assertEquals(List.of(gun), last[0].guns);
-        assertEquals(250, last[0].ammo);
+        assertEquals(250, last[0].ammo[0]);
         assertEquals(500, last[0].coins);
+    }
+
+    @Test
+    void theShopHasSixGunsNewEachTimeAndTakesCoinsFromTheChest() {
+        Stash home = new Stash();
+        home.coins = 715;
+        home.room = 12;
+        Party p = new Party(15, 0);
+        p.join(1, home);
+        p.tick(4);
+        Gun[] offers = p.stash[1].offers.clone();
+        double bright = 0;
+        for (Gun g : offers) bright += g.bright() / 6;
+        Gun[] poor = new Stash().offers;
+        assertNull(poor[0]);
+        assertTrue(bright > 0.35, "as bright as in the deepest room they have been to: " + bright);
+        // some that they can afford
+        Stash t = p.hero(1).stash;
+        for (int i = 0; i < 6; i++) t.offers[i] = Gun.even(Gun.Kind.values()[i], i == 5 ? 0.9 : 0.5);
+        Body b = p.arena(1).body(1);
+        double[] shop = p.run.gate().room.shop;
+        p.run.ask(1, Run.BUY_GUN, 0);
+        p.tick(1);
+        assertEquals(715, t.coins, "bought from the other end of the house");
+        b.stand(shop[0], shop[1], shop[2] + 1.8, 0);
+        int one = t.offers[0].price();
+        assertEquals(220, one, 5);
+        Gun first = t.offers[0], second = t.offers[1], third = t.offers[2];
+        p.run.ask(1, Run.BUY_GUN, 0);
+        p.run.ask(1, Run.BUY_GUN, 0);
+        p.run.ask(1, Run.BUY_GUN, 5);
+        p.tick(1);
+        assertEquals(715 - one, p.stash[1].coins, "once, and not what is too dear");
+        assertEquals(first, b.guns[1]);
+        assertNull(p.stash[1].offers[0]);
+        p.run.ask(1, Run.BUY_GUN, 1);
+        p.run.ask(1, Run.BUY_GUN, 2);
+        p.tick(1);
+        assertEquals(second, b.guns[2]);
+        assertEquals(Slot.of(third, third.magazine, Ammo.KINETIC), b.bag[0], "with both hands full it goes into the bag");
+        assertEquals(40, p.stash[1].coins);
+        p.run.ask(1, Run.BUY_AMMO, 2);
+        p.run.ask(1, Run.BUY_AMMO, 2);
+        p.run.ask(1, Run.BUY_AMMO, 2);
+        p.tick(1);
+        assertEquals(200, b.ammo[2]);
+        assertEquals(0, p.stash[1].coins);
+        // what one takes along from home may be lost: out they go with it
+        p.go(0);
+        b = p.arena(1).body(1);
+        assertEquals(second, b.guns[2]);
+        assertEquals(200, b.ammo[2]);
+        p.run.ask(1, Run.BUY_AMMO, 1);
+        p.tick(1);
+        assertEquals(0, b.ammo[1]);
+        // home again: there are others
+        p.fall(1);
+        p.until(() -> p.seat(1).state == Arena.UP, 4 * RATE);
+        p.fall(1);
+        p.until(() -> p.run.number() == 0, 11 * RATE);
+        int same = 0;
+        for (Gun g : p.stash[1].offers) {
+            assertNotNull(g);
+            for (Gun o : offers) if (g.equals(o)) same++;
+        }
+        assertEquals(0, same);
+        assertTrue(p.stash[1].guns.isEmpty());
+    }
+
+    @Test
+    void itemsGoFromTheChestIntoTheBagAndBack() {
+        Stash home = new Stash();
+        home.items.add(Slot.of(Item.HEALTH, 3));
+        home.items.add(Slot.of(Item.SPEED, 2));
+        for (int i = 0; i < Stash.GUNS; i++) home.guns.add(Gun.even(Gun.Kind.SMG, 0.4 + i * 0.05));
+        Party p = new Party(16, 0);
+        p.join(1, home);
+        p.tick(4);
+        Body b = p.arena(1).body(1);
+        double[] chest = p.run.gate().room.chest;
+        b.stand(chest[0], chest[1], chest[2] + 1.5, 0);
+        b.bag[0] = Slot.of(Item.HEALTH, 1);
+        for (int i = 2; i < Hands.SLOTS; i++) b.bag[i] = i < 9 ? Slot.of(Item.FIRE, 3) : Slot.of(Gun.even(Gun.Kind.PISTOL, 0.2), 3, Ammo.ICE);
+        p.run.ask(1, Run.TAKE_ITEM, 0);
+        p.run.ask(1, Run.TAKE_ITEM, 0);
+        p.tick(1);
+        assertEquals(Slot.of(Item.HEALTH, 3), b.bag[0]);
+        assertEquals(Slot.of(Item.HEALTH, 1), b.bag[1]);
+        assertEquals(List.of(Slot.of(Item.SPEED, 2)), p.stash[1].items, "there is no room for these");
+        // one for the one in hand, when there is no hand and no slot free
+        b.guns[1] = b.guns[2] = Gun.even(Gun.Kind.LMG, 0.5);
+        b.loads[1] = b.loads[2] = Ammo.KINETIC;
+        b.gun = 1;
+        p.keys[1].gun = 1;
+        Gun want = home.guns.get(9);
+        p.run.ask(1, Run.TAKE_GUN, 9);
+        p.tick(1);
+        assertEquals(want, b.held());
+        assertEquals(Gun.Kind.LMG, p.stash[1].guns.get(9).kind);
+        assertEquals(10, p.stash[1].guns.size());
+        // whoever leaves has it all back in the chest, and a gun it has no room for is worth half its price
+        int coins = p.stash[1].coins, half = (want.price() + Gun.even(Gun.Kind.LMG, 0.5).price() + Gun.even(Gun.Kind.PISTOL, 0.2).price()) / 2;
+        p.leave(1);
+        assertEquals(10, p.stash[1].guns.size());
+        assertEquals(coins + half, p.stash[1].coins, 2);
+        assertEquals(7, p.stash[1].items.stream().filter(s -> s.item() == Item.FIRE).count());
+        assertEquals(2, p.stash[1].items.stream().filter(s -> s.item() == Item.HEALTH).count());
     }
 
     @Test

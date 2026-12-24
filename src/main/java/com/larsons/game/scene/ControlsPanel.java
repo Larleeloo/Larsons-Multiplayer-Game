@@ -111,7 +111,7 @@ public final class ControlsPanel {
             ui.rect(x + w - 5, top + (viewH - bar) * scroll / (total - viewH), 4, bar, Theme.BRASS);
         }
         String hint = waiting != null
-                ? (waitingPad ? "Press a button, a trigger or push a stick" : "Press a key or a mouse button")
+                ? (waitingPad ? "Press a button, a trigger or push a stick" : "Press a key or a mouse button, or turn its wheel")
                 + " for \"" + waiting.label() + "\"  ·  Esc: leave it as it is"
                 : "Click a key or a button to change it  ·  Right-click: take it away  ·  the wheel scrolls";
         ui.text(ui.small, hint, x, y + h - 18, waiting != null ? Theme.ACCENT : Theme.ITEM_DISABLED);
@@ -175,7 +175,11 @@ public final class ControlsPanel {
         Bind got = in.firstPressed(waitingPad);
         if (got == null) return;
         if (got.kind() == Bind.Kind.KEY) in.consumeKey(got.code());
-        else if (got.kind() == Bind.Kind.MOUSE) in.consumeMouse(got.code());
+        else if (got.kind() == Bind.Kind.MOUSE) {
+            in.consumeMouse(got.code());
+            // (nor does the list move, if it was the wheel)
+            in.consumeScroll();
+        }
         Action had = b.set(waiting, waitingSlot, got);
         if (had != null) game.toast(got.label() + " was \"" + had.label() + "\": now \"" + waiting.label() + "\"",
                 Theme.HINT);

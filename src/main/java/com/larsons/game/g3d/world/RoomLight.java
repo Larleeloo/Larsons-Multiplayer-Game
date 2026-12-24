@@ -226,7 +226,7 @@ public final class RoomLight {
         return in;
     }
 
-    private static byte[] open(RoomFile.Shape s, Bvh rays, int count) {
+    static byte[] open(RoomFile.Shape s, Bvh rays, int count) {
         int n = s.corners();
         // corners that lie in the same place and face the same way have the same answer
         Map<Long, Integer> seen = new HashMap<>(n * 2);

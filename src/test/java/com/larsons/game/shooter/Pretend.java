@@ -111,6 +111,22 @@ final class Pretend {
         return arena.seat(i).hero;
     }
 
+    /** Everyone gets three guns, no two of them the same three, some of each kind of ammo, and a bag full of things. */
+    Pretend arm() {
+        Random n = new Random(9);
+        for (int i = 0; i < plays.length; i++) {
+            Body b = arena.body(i);
+            for (int k = 0; k < Hands.GUNS; k++) {
+                Gun g = Gun.even(Gun.Kind.values()[(i * 3 + k) % Gun.Kind.values().length], 0.2 + 0.7 * n.nextDouble());
+                b.hold(k, Slot.of(g, g.magazine, Ammo.of(n.nextInt(Ammo.KINDS))));
+            }
+            for (int k = 0; k < Ammo.KINDS; k++) b.ammo[k] = 150 + n.nextInt(300);
+            for (int k = 0; k < Hands.SLOTS; k++) b.bag[k] = Slot.of(Item.of((i * 5 + k) % Item.KINDS), 1 + n.nextInt(3));
+            arena.seat(i).gunsChanged = arena.now() + Arena.EVERY;
+        }
+        return this;
+    }
+
     /** What came from player {@code i}'s computer, as a run hands it on. */
     void received(int i, byte[] data) {
         try {
@@ -172,9 +188,13 @@ final class Pretend {
         return (sum + arena.sent() * 28.0) * 8 / 1000 / time / plays.length;
     }
 
-    /** Somebody who runs, jumps, dashes and slides about at random, and shoots at the monster nearest to them, and shoves. */
+    /**
+     * Somebody who runs, jumps, dashes and slides about at random, and shoots at the monster nearest to them, and shoves; and {@link
+     * #busy} is one who takes whatever lies there as well, and is at their pockets all the time.
+     */
     static final class Wild implements Mind {
         private final Random random;
+        private boolean busy;
         private final Keys keys = new Keys();
         private final Trail.Spot spot = new Trail.Spot();
         private double yaw;
@@ -185,8 +205,15 @@ final class Pretend {
             yaw = random.nextDouble() * 6;
         }
 
+        static Wild busy(long seed) {
+            Wild w = new Wild(seed);
+            w.busy = true;
+            return w;
+        }
+
         @Override
         public Keys want(Play p, double time) {
+            if (busy) pockets(p);
             if (--left <= 0) {
                 left = 10 + random.nextInt(80);
                 keys.ahead = random.nextInt(5) == 0 ? -1 : random.nextInt(6) == 0 ? 0 : 1;
@@ -214,8 +241,29 @@ final class Pretend {
             if (aims && random.nextInt(4) != 0) buttons = (buttons | Keys.FIRE | Keys.AIM) & ~Keys.SPRINT;
             keys.yaw = (float) yaw;
             keys.buttons = buttons;
-            if (random.nextInt(300) == 0) keys.gun = 1 - keys.gun;
+            if (busy) {
+                if (random.nextInt(200) == 0) keys.gun = random.nextInt(Hands.GUNS);
+                if (random.nextInt(150) == 0) keys.buttons |= Keys.RELOAD;
+                keys.on = p.meant();
+                if (keys.on != 0 && random.nextInt(8) == 0) keys.buttons |= random.nextInt(3) == 0 ? Keys.STOW : Keys.USE;
+            } else if (random.nextInt(300) == 0) {
+                keys.gun = 1 - keys.gun;
+            }
             return keys;
+        }
+
+        /** Something else is asked of them about once a second: mostly to use something, or for another kind of ammo. */
+        private void pockets(Play p) {
+            keys.ask = 0;
+            if (random.nextInt(50) != 0) return;
+            int slot = random.nextInt(Hands.SLOTS), gun = random.nextInt(Hands.GUNS);
+            keys.ask = switch (random.nextInt(16)) {
+                case 0 -> Keys.DROP_SLOT + slot;
+                case 1 -> Keys.STOW_GUN + gun;
+                case 2 -> Keys.DROP_GUN + gun;
+                case 3, 4, 5, 6 -> Keys.LOAD + random.nextInt(Ammo.KINDS);
+                default -> Keys.USE_SLOT + slot;
+            };
         }
     }
 }

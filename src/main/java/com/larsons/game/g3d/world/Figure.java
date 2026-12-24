@@ -38,6 +38,10 @@ public final class Figure {
     /** What they are, if they are not solid (null: they are); how strongly they shine, and how strongly the light in them burns. */
     public Spirit spirit;
     public float shines = 1, burns = 1;
+    /** What has hold of them, each 0 to 1: how cold they are, how burnt, how much lightning runs over them; and a number of their own. */
+    public final float[] taken = new float[4];
+    /** Light that runs along their edges: its colour, and how strong it is. */
+    public final float[] aura = new float[4];
     /** A ball that everything of them is in: how high its middle is over where they stand, and how far it reaches, metres. */
     public float middle = 0.9f, reach = 1.5f;
     /** Where their bones begin among this frame's, and where they began among the last one's (less than 0: they are not in it). */

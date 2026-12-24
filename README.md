@@ -25,8 +25,8 @@ mini-games come later; for now each runs the same stand-in, Lucky Draw, so
 the wagers can be played for real. The first of them is being made: a
 **looter-shooter**. It can already be played from start to end, alone or up to
 sixteen together: clear a room, choose a door, and send home what you want to
-keep before you all go down. A tomb and a graveyard of it are finished; its
-other rooms are still plain gray shapes.
+keep before you all go down. Its guns and its loot are finished, and so are a
+tomb and a graveyard; its other rooms are still plain gray shapes.
 
 Built in Java on OpenGL 3.3, from the engine of
 [Larson's Game](https://github.com/Larleeloo/Larsons-Game), with its own
@@ -79,8 +79,8 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/blackjack-table.png" width="49%" alt="A blackjack table from behind the dealer while the dealer draws: five players on its stools leaning on the rail, their cards and chips on the felt in front of them, the dealer's cards by the chip rack, the shoe and the discard holder, two stools free">
 </p>
 <p align="center">
-  <img src="docs/arcade/looter-shooter-tomb.jpg" width="49%" alt="The looter-shooter's tomb, a pistol that glows orange in hand: pillars and vaults of worn stone in firelight, moonlight falling through a hole in the roof onto a grave with a ghost before it, and zombies with amber eyes coming between the pillars">
-  <img src="docs/arcade/looter-shooter-graveyard.jpg" width="49%" alt="The looter-shooter's graveyard at night, a shotgun with blue crystals in hand: two zombies with glowing amber eyes at arm's length and two more on the wet path behind them, hooded statues that hold candles, a chapel with lit stained glass, and the moon between drifting clouds">
+  <img src="docs/arcade/looter-shooter-tomb.jpg" width="49%" alt="The looter-shooter's tomb, an SMG that glows light blue in hand and fires lightning: pillars and vaults of worn stone in firelight, two zombies on fire, a ghost in the moonlight that falls through the roof onto a grave, and along the foot of the screen what you carry and the four kinds of ammo">
+  <img src="docs/arcade/looter-shooter-graveyard.jpg" width="49%" alt="The looter-shooter's graveyard at night, a rocket launcher in hand: its rocket has just burst among the monsters on the wet path before a chapel with lit stained glass, the damage written over each of them, while a zombie with glowing amber eyes comes past a hooded statue that holds candles">
 </p>
 
 ## Contents
@@ -224,11 +224,12 @@ networking, characters and room. The models come from the
   Controls, from any screen (**F10**).
 - **The looter-shooter so far.** It is being made for cabinet 3, and what
   there is of it can be played from its own page: a run for up to sixteen
-  players (or bots), through room after room with no last one. A tomb, a
-  graveyard, the zombie, the ghost, the pistol and the shotgun are finished,
-  sound and all; the other rooms are still plain gray. The two finished rooms
-  can be looked at in peace too, and a speed test says how well this computer
-  draws them.
+  players (or bots), through room after room with no last one. All seven types
+  of gun, four kinds of ammo, the powerups and grenades and the shop are
+  finished, and so are a tomb, a graveyard, the zombie and the ghost, sound and
+  all; the other rooms are still plain gray. The two finished rooms can be
+  looked at in peace too, and a speed test says how well this computer draws
+  them.
 - **As close to real time as it gets.** The host runs the lobby 60 times a
   second; your own moves show the moment you make them (the game predicts
   them and corrects quietly if the host disagrees), and everyone else is
@@ -1136,20 +1137,20 @@ looter-shooter** in the lobby's menu (**Esc**), on the host's screen and under
 
 The game from start to end, as far as it is made. You meet in a gatehouse,
 choose a door, and go through room after room, each a little harder than the
-last. There is no last room: it goes on until everybody is down at once. Two
-of the rooms, their monsters, the guns, the light and the sound are finished,
-to see what the whole game is going to be like: **a tomb** and **a
-graveyard**. One door of every room leads to one of them. The others are laid
-out anew by the game each time, in plain gray shapes, until they are made too.
+last. There is no last room: it goes on until everybody is down at once. The
+guns, the ammo, the items and the shop are finished, and so are two of the
+rooms with their monsters, light and sound: **a tomb** and **a graveyard**.
+One door of every room leads to one of them. The others are laid out anew by
+the game each time, in plain gray shapes, until they are made too.
 
 <p align="center">
-  <img src="docs/arcade/looter-shooter-run.jpg" width="80%" alt="In the middle of a run in the graveyard, a pistol with green crystals in hand: a zombie at arm's length, more of them and a ghost coming between the gravestones, a friend with a shotgun beside you, the chapel's lit windows mirrored in a pond, and in the corner how many monsters are left">
+  <img src="docs/arcade/looter-shooter-run.jpg" width="80%" alt="In the middle of a run in the graveyard, a machine gun with golden windows in hand: zombies, one of them on fire, and a ghost coming between the gravestones, a friend with a shotgun beside you, a crypt's lit window mirrored in a pond, and in the corner how many monsters are left">
 </p>
 
 - **A room** sends its monsters in waves. Once the last one has fallen, two to
   four doors rise round its edge. Each says what room it leads to and what
-  there is twice as much of in there: guns, ammo or coins. When half of you
-  stand at one door it takes everybody along after ten seconds, or after three
+  there is twice as much of in there: guns, items, ammo or coins. When half of
+  you stand at one door it takes everybody along after ten seconds, or after three
   once all of you stand there, and there is no way back. A house, a hall and a
   field are there for everyone, a stadium for three or more, and five stadiums
   for six or more. The tomb and the graveyard take any party. From the fourth
@@ -1158,34 +1159,70 @@ out anew by the game each time, in plain gray shapes, until they are made too.
   whatever you could climb yourself, and bite; where they cannot get to you
   they throw stones. In the graveyard and the tomb they climb out of the
   graves. **Ghosts** float, keep their distance and throw cold fire, slow
-  enough to step out of its way. Each of them shows what it is about to do
-  before it does it, and you hear where it is. A **shove** throws back
-  whatever is in front of you.
-- **Guns**: a pistol and a shotgun so far, no two alike. A gun's color says
-  what it does: red is damage and fire rate, green is accuracy and kick, blue
-  is handling, reload and magazine, and the brighter the better. You carry
-  three. Ammo and coins go to everyone in the room the moment a monster falls;
-  a gun lies there until somebody takes it, and every cleared room leaves one
-  for each of you. With next to no ammo left you slowly find a little more.
+  enough to step out of its way; from the sixth room on some of them have an
+  **overshield** round them, which has to go first. Each of them shows what it
+  is about to do before it does it, and you hear where it is. A **shove**
+  throws back whatever is in front of you.
+- **Guns** come in seven types: pistol, SMG, shotgun, machine gun, LMG, sniper
+  rifle and rocket launcher. A gun's color says what it does: red is damage and
+  fire rate, green is accuracy and kick, blue is handling, reload and magazine,
+  and the brighter the better, up to a white one, which is very rare. Its
+  parts say it too: one that shoots straight has a long barrel, one that holds
+  a lot a large magazine. You carry three. A found one shows how it compares
+  with the one in your hands; it changes places with that one when you have
+  three already, or goes into the bag. Only a rocket hurts whoever fired it.
+
+  <img src="docs/arcade/looter-shooter-guns.jpg" width="60%" alt="The seven types of gun hovering in the tomb, each glowing in its own color under a column of light: above, an orange sniper rifle, a red rocket launcher and a green LMG; below, a purple pistol, a light blue SMG, a golden machine gun and a light blue shotgun">
+- **Ammo** comes in four kinds, and every gun takes all of them; change it at
+  any time. **Kinetic** knocks back. **Fire** goes on burning. **Ice** slows
+  whatever it hits. **Electric** tears off overshields. You have up to 600 of
+  each on you; with next to no kinetic left you slowly find a little more.
+- **Items**: eight powerups and five grenades. Walk over one to take it. Ten
+  slots at the foot of the screen hold three of a kind each, or a spare gun.
+
+  | | |
+  |---|---|
+  | Reload | Reloads take half as long, 20 seconds |
+  | Speed | 30% faster on your feet, 20 seconds |
+  | Damage | Half as much damage again, 15 seconds |
+  | Element | Whatever you have loaded always takes hold, and harder, 15 seconds |
+  | Jump | Jump twice as high and dash twice in the air, 30 seconds |
+  | Auto-aim | Your shots find the weak spots, 10 seconds |
+  | Health | 60 health at once |
+  | Shield | 75 on top of your health, until it is used up |
+  | Grenades | A plain blast, or one that burns, freezes, strips overshields or throws everything back |
+
+- **What monsters leave behind.** Ammo and coins go to everyone in the room the
+  moment one falls. Items and guns lie there until somebody takes them, and
+  every cleared room leaves a gun for each of you.
 - **The challenge** is a switch on the page, for whoever hosts: ammo does not
   come back by itself then, and nobody is handed any for a monster. It lies
-  about in boxes that glow blue, some there from the start and more where
+  about in boxes that glow, some there from the start and more where
   monsters fall; whoever walks over one opens it for everyone in the room, and
   when you run low arrows point to the nearest. Points count half as much
   again. It goes for the next run that sets out.
 
-  <img src="docs/arcade/looter-shooter-challenge.jpg" width="60%" alt="A challenge in the tomb: a box of cartridges glowing blue on the flagstones, 14 rounds of ammo left, a zombie and a ghost on their way, and marks that point to more boxes and say how far they are">
+  <img src="docs/arcade/looter-shooter-challenge.jpg" width="60%" alt="A challenge in the tomb: an open box of glowing cartridges on the flagstones, 14 rounds of ammo left, a zombie and a ghost on their way, and marks that point to more boxes and say how far they are">
 - **Down is not out.** You have 100 health, and it mends by itself up to 60
   after five quiet seconds. At none you are down for thirty seconds, and a
   friend who holds **E** beside you for three gets you up. If nobody comes you
   watch the others until the next room. Alone, you get up by yourself once in
   a run.
 - **What is home is safe.** After every fifth room a shrine rises that sends
-  guns, ammo and coins home. When a run ends, half of the coins you have on
-  you come home too, and everything else on you is lost. What is home waits in
-  the chest in the gatehouse, to be taken along on the next run; it is kept
-  with your account on that host. (There is nothing to buy with the coins yet:
-  the shop comes later.)
+  guns, items, ammo and coins home. When a run ends, half of the coins you have
+  on you come home too, and everything else on you is lost. What is home waits
+  in the chest in the gatehouse, to be taken along on the next run: up to ten
+  guns, ten stacks of items, 600 of each kind of ammo and any number of coins.
+  It is kept with your account on that host.
+- **The shop** stands beside the chest and takes those coins: six guns, new ones
+  every time you come home and as bright as what lies in the deepest room you
+  have reached, and ammo of each kind. The brighter a gun, the steeper its
+  price: 120 coins for a plain one, almost 5,000 for a white one.
+
+  <img src="docs/arcade/looter-shooter-shop.jpg" width="60%" alt="A player before the shop in the gatehouse: a dark cabinet edged with brass, six guns in lit niches, each niche in its gun's color, and below them a glass of each of the four kinds of ammo">
+- **In the gatehouse nothing is used up**: your guns, all four kinds of ammo and
+  what is in your bag can be tried on its straw men. One of them has an
+  overshield.
 - **The score** counts what you beat, the friends you got up and the rooms you
   cleared, each worth more the farther you are. **Tab** shows everybody's.
 - **Friends** who come in the middle of a run wait in the gatehouse and join
@@ -1210,17 +1247,21 @@ out anew by the game each time, in plain gray shapes, until they are made too.
 | Slide | C or Ctrl in a sprint | B in a sprint |
 | Shoot, aim | Left mouse, right mouse (hold) | RT, LT (hold) |
 | Reload | R | X (tap) |
-| Take a gun, open the chest or the shrine | E | X (hold) |
+| The next kind of ammo | F | D-pad up |
+| Take a gun, open the chest, the shop or the shrine | E | X (hold) |
+| Put a gun you found into the bag instead | B | D-pad down |
 | Help a friend up | E (hold) | X (hold) |
 | Shove what is in front of you, every three seconds | V | Click the right stick |
 | Change guns | 1, 2, 3 | Y |
-| Everybody's score (hold) | Tab | View |
+| Choose an item | Mouse wheel | D-pad left and right |
+| Use it, or throw it | Q | LB |
+| The bag, and everybody's score (hold) | Tab | View |
 | Look at yourself (hold) | O or middle mouse | D-pad down |
 | Chat, the menu | Enter or T, Esc | RB, Menu |
 
 All of them can be changed, under **Settings > Controls > In the
 looter-shooter**. A sprint leaves no hand for aiming, and what you carry slows
-you: a shotgun more than a pistol. Mud slows everyone.
+you: a rocket launcher more than a pistol. Mud slows everyone.
 
 #### Its tomb and graveyard
 
@@ -1554,8 +1595,9 @@ player the same way.
 repository's `looter_shooter/` folder: `tomb_hall.py` and `churchyard.py`
 build them, and `to_game.py` writes them for the game - `rooms/<room>.shapes`
 (every corner and triangle, packed) with `<room>.json` (its lamps, flames,
-fog, sky, how thick the grass grows, what each surface is made of); the guns,
-the shrine, the boxes of ammo and what stands about in the rooms in `things/`;
+fog, sky, how thick the grass grows, what each surface is made of); the parts
+the guns are put together from, the items, the shop, the shrine, the boxes of
+ammo and what stands about in the rooms in `things/`;
 and each surface's colour, bumps and roughness in `surfaces/`. The zombie and
 the ghost (`risen.py`, `wraith.py`) are in `monsters/`; they move by
 recordings from Carnegie Mellon University's motion capture database
@@ -1767,13 +1809,24 @@ The tests run a host and players on real sockets on the test machine.
   (`shooter/Paths`); while a room is played it works out again and again how
   far it is to the nearest player from everywhere, and each monster goes
   downhill on that. A gun is a single number, and its color is worked out from
-  that (`shooter/Gun`). The screen is `ShooterScreen` (`ShooterLook`: a room
-  and its lamps for the renderer; `ShooterCast`: everyone in it, their guns,
-  shots and sounds; `ShooterHud`: what is written over it; `ShooterPanels`: the
-  chest, the shrine, the scores and the end of a run), and the players' own
-  characters are drawn in the new light with their arms worked out to hold a
-  gun (`Fighter`, `Limbs`). Its bots play with the keys a player has
-  (`shooter/Wits`).
+  that (`shooter/Gun`), which of its type's parts it is put together from too
+  (`Parts`). A grenade or a rocket flies in its thrower's own time, on their
+  computer at once and on the host in the same way (`shooter/Charge`). The
+  screen is `ShooterScreen` (`ShooterLook`: a room and its lamps for the
+  renderer; `ShooterCast`: everyone in it, their guns, shots and sounds;
+  `ShooterHud`: what is written over it; `ShooterPockets`: the bag, the guns
+  and the ammo on it; `ShooterCard`: what a gun is and does; `ShooterPanels`:
+  the chest, the shop, the shrine, the scores and the end of a run), and the
+  players' own characters are drawn in the new light with their arms worked out
+  to hold a gun (`Fighter`, `Limbs`, `Handling`). Its bots play with the keys a
+  player has (`shooter/Wits`).
+- **Its fire, ice and lightning** are drawn out of a few simple things in large
+  numbers: strips of light that always face you (`Streaks`: tracers, sparks,
+  arcs, tongues of flame), clouds with a light in them (`Puffs`), marks on
+  walls and floors (`Stains`), shells of glass (`Bubbles`); what burns or
+  freezes a monster is worked out on its own skin (`Figure`, `Glsl.TAKEN`).
+  `ShooterShots`, `ShooterBlasts`, `ShooterCharges`, `ShooterElements`,
+  `ShooterPowers` and `ShooterGains` put them together.
 - **Speed.** Models load on two threads behind the loading screen and go to
   the graphics card one a frame. The frame pacer holds the chosen frame rate
   (or vsync) evenly, the collector (ZGC) never stops a frame for more than a
@@ -1895,10 +1948,13 @@ The tests run a host and players on real sockets on the test machine.
   computer), its gray rooms (the same ones on every computer, every door
   reached on foot), its monsters finding their way (up stairs to platforms far
   too tall to climb, along narrow edges, through ten rooms picked at random,
-  and stones for whoever stands where nobody can walk to), its guns and what
-  their color says, the rules of a run (who goes through a door and when,
-  going down and being helped up, what a room pays, who gets the gun, the
-  shrine, the chest, what is lost at the end), sixteen players and sixty
+  and stones for whoever stands where nobody can walk to), its guns, what
+  their color says and which parts it picks, the four kinds of ammo and what
+  each does to a monster, every powerup and grenade, rockets, the bag, what
+  monsters leave behind, the shop and its prices, the rules of a run (who goes
+  through a door and when, going down and being helped up, what a room pays,
+  who gets the gun, the shrine, the chest, what is lost at the end), the
+  models of all of it no heavier than they may be, sixteen players and sixty
   monsters over a bad line (nobody put right on a good one, hits judged as
   they were seen, packets of nonsense dropped), bots playing room after room
   over such a line, a party setting out in a lobby over real sockets and what
@@ -1912,10 +1968,9 @@ The tests run a host and players on real sockets on the test machine.
 ## What comes next
 
 - **The looter-shooter**, the first of the cabinets' own games: it can be
-  played from start to end, and a tomb, a graveyard, two monsters and two guns
-  of it are finished. Next come the rest of the guns, items and a shop for the
-  coins; then more rooms, more monsters and bosses, and its music. It moves
-  into cabinet 3 for good, with wagers, once it is done.
+  played from start to end, and its guns, its loot, a tomb, a graveyard and two
+  monsters are finished. Next come more rooms, more monsters and bosses, and
+  its music. It moves into cabinet 3 for good, with wagers, once it is done.
 - **The other mini-games**: walk up to a cabinet, press E, and play - alone or
   against the others in the lobby.
 - **The rest of the casino's games**: craps and the big wheels, at their

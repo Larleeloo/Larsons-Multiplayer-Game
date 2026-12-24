@@ -38,6 +38,9 @@ public final class Motion {
     /** How much closer than it should be a wall may be found to be. */
     private static final double SLACK = 0.012;
 
+    /** One who has used the powerup for it ({@link Item#JUMP}) leaps so much harder, which takes them twice as high, and dashes twice. */
+    private static final double HIGHER = 1.41421356;
+
     /** A dash: 5 metres in a fifth of a second. */
     public static final int DASHES = 1, DASH = 12;
     public static final double DASH_SPEED = 25;
@@ -138,20 +141,21 @@ public final class Motion {
         } else if (s.crouching && g.free(f, s.x, s.z, s.y + (s.ground ? STEP : AIR_STEP), s.y + TALL, WIDE, SLACK)) {
             s.crouching = false;
         }
-        Gun gun = s.held();
+        // (what they carry slows them down, and a powerup makes them faster)
+        double fast = s.held().speed() * (s.has(Item.SPEED) ? Item.FASTER : 1);
         if (!low || s.down) {
             s.slide = 0;
         } else if (s.ground && s.slide == 0 && s.duck > 0 && speed >= SLIDE_FROM && kind != Ground.Kind.MUD) {
             s.slide = SLIDE;
             s.duck = 0;
-            double k = Math.max(1, SPRINT * gun.speed() / speed);
+            double k = Math.max(1, SPRINT * fast / speed);
             s.vx *= k;
             s.vz *= k;
         }
         s.sprinting = moving && !s.crouching && in.has(Keys.SPRINT) && ahead > 0.5 * len && !in.has(Keys.AIM) && !in.has(Keys.FIRE) && !Hands.shoving(s);
 
         double back = ahead < 0 ? 1 - (1 - BACK) * (-ahead / Math.max(len, 1e-9)) : 1;
-        double want = !moving ? 0 : (s.down ? CRAWL : s.crouching ? CREEP : s.sprinting ? SPRINT : RUN) * len * back * gun.speed() * (1 - (1 - Hands.AIMING) * s.aim());
+        double want = !moving ? 0 : (s.down ? CRAWL : s.crouching ? CREEP : s.sprinting ? SPRINT : RUN) * len * back * fast * (1 - (1 - Hands.AIMING) * s.aim());
         if (s.dash > 0) {
             // (nothing else moves one meanwhile)
         } else if (s.slide > 0 && s.ground) {
@@ -170,7 +174,7 @@ public final class Motion {
 
         if (grabs && s.slide == 0 && ledge(g, f, s, moving, dx, dz, jump ? 0.35 : 0.12)) return;
         if (s.leap > 0 && s.dash == 0 && (s.ground || s.air <= LATE)) {
-            s.vy = LEAP;
+            s.vy = s.has(Item.JUMP) ? LEAP * HIGHER : LEAP;
             s.ground = false;
             s.air = LATE + 1;
             s.leap = 0;
@@ -200,7 +204,7 @@ public final class Motion {
         }
         if (s.ground) {
             s.air = 0;
-            s.dashes = DASHES;
+            s.dashes = s.has(Item.JUMP) ? 2 * DASHES : DASHES;
             s.stood = s.y;
         } else {
             s.air = Math.min(255, s.air + 1);

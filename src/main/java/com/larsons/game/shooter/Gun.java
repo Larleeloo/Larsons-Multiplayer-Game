@@ -13,10 +13,17 @@ import java.util.Random;
  */
 public final class Gun {
 
-    /** What a middling one (#808080) of each kind does. */
+    /** What a middling one (#808080) of each kind does. (New ones go to the end: a gun's number says which one it is by its place here.) */
     public enum Kind {
-        PISTOL("pistol", 17, 1, 4.5, 0.9, 0.7, 0.8, 1.1, 12, 9, 2, 0.45, 1.35),
-        SHOTGUN("shotgun", 14, 9, 1.3, 3.4, 3, 2.8, 2.4, 6, 20, 1.5, 0.55, 1.12);
+        PISTOL("pistol", 17, 1, 4.5, 0.9, 0.7, 0.8, 1.1, 12, 9, 2, 0.12, 1.35),
+        SHOTGUN("shotgun", 14, 9, 1.3, 3.4, 3, 2.8, 2.4, 6, 20, 1.5, 0.16, 1.12),
+        SMG("SMG", 10, 1, 11, 2.4, 0.5, 2, 1.5, 32, 5, 1.75, 0.18, 1.25),
+        MACHINE_GUN("machine gun", 13, 1, 8, 1.2, 0.7, 2.9, 1.9, 30, 6, 2, 0.18, 1.6),
+        LMG("LMG", 13, 1, 9, 1.9, 0.9, 4.5, 4, 80, 5, 1.75, 0.14, 1.3),
+        /** Its shot goes through what it hits. */
+        SNIPER("sniper rifle", 140, 1, 0.8, 0.05, 4, 4, 2.6, 5, 50, 3, 0.13, 4),
+        /** What it fires flies, and goes off where it strikes ({@link Charge}): what it does is what it does there. */
+        ROCKET("rocket launcher", 240, 1, 0.6, 0.8, 6, 6, 3.6, 1, 100, 1, 0.09, 1.3);
 
         public final String label;
         /** What each of its pellets does, and how many leave it at once. */
@@ -31,6 +38,21 @@ public final class Gun {
         final double common;
         /** How many times larger things look over its sights. */
         public final double zoom;
+
+        /** Whether it is aimed through a scope: from the hip it is anybody's guess where a shot goes. */
+        public boolean scope() {
+            return this == SNIPER;
+        }
+
+        /** Whether what it fires flies and goes off ({@link Charge}), rather than being there at once. */
+        public boolean launches() {
+            return this == ROCKET;
+        }
+
+        /** How many monsters one of its shots can go through before it stops. */
+        int through() {
+            return this == SNIPER ? 2 : 0;
+        }
 
         Kind(String label, double damage, int pellets, double rate, double spread, double kick, double weight, double reload, double magazine,
              int ammo, double critical, double common, double zoom) {
@@ -50,6 +72,9 @@ public final class Gun {
         }
     }
 
+    /** What a gun's colour is shared out between: red between the first two, green between the next two, blue between the others. */
+    public enum Stat {DAMAGE, RATE, ACCURACY, KICK, HANDLING, RELOAD, MAGAZINE}
+
     private static final Kind[] KINDS = Kind.values();
     /** The least of the middle share that counts: of damage, and of all else. */
     private static final double LEAST_DAMAGE = 0.30, LEAST = 0.75;
@@ -68,9 +93,12 @@ public final class Gun {
     public final double damage, rate, spread, kick, weight, reload;
     /** Shots in it when it is full. */
     public final int magazine;
+    /** Its colour as it is shared out, in the order of {@link Stat}. */
+    private final int[] shares;
 
     private Gun(Kind kind, int damage, int rate, int accuracy, int kick, int handling, int reload, int magazine) {
         this.kind = kind;
+        shares = new int[]{damage, rate, accuracy, kick, handling, reload, magazine};
         red = Math.min(255, damage + rate);
         green = Math.min(255, accuracy + kick);
         blue = Math.min(255, handling + reload + magazine);
@@ -102,6 +130,11 @@ public final class Gun {
     /** One with every share at {@code of} of the most: 0.5 is mid-gray, 1 is white. */
     public static Gun even(Kind kind, double of) {
         return of(kind, MOST * of, MOST * of, MOST * of, MOST * of, MOST_BLUE * of, MOST_BLUE * of, MOST_BLUE * of);
+    }
+
+    /** How much of {@code stat} it has, 0 to 1: half of it is what a mid-gray one has. */
+    public double share(Stat stat) {
+        return shares[stat.ordinal()] / (double) (stat.ordinal() < 4 ? MOST : MOST_BLUE);
     }
 
     /** The gun a number stands for; null: none, or none that is known here. */
@@ -172,6 +205,11 @@ public final class Gun {
     /** How bright it is, 0 to 1. */
     public double bright() {
         return (red + green + blue) / 765.0;
+    }
+
+    /** What the shop asks for it, coins: a little more brightness costs a lot. */
+    public int price() {
+        return (int) Math.round(2 * Math.exp(6.2 * bright())) * 5;
     }
 
     /** What it does in a second when every pellet meets something, its reloads counted. */

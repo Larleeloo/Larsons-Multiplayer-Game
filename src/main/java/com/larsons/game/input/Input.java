@@ -23,13 +23,17 @@ public final class Input {
     private final boolean[] repeated = new boolean[GLFW_KEY_LAST + 1];
     private final boolean[] released = new boolean[GLFW_KEY_LAST + 1];
 
-    private final boolean[] mouseDown = new boolean[GLFW_MOUSE_BUTTON_LAST + 1];
-    private final boolean[] mousePressed = new boolean[GLFW_MOUSE_BUTTON_LAST + 1];
-    private final boolean[] mouseReleased = new boolean[GLFW_MOUSE_BUTTON_LAST + 1];
+    /** (The wheel's two ways come after the buttons: they are pressed, never held.) */
+    private final boolean[] mouseDown = new boolean[Bind.WHEEL_DOWN + 1];
+    private final boolean[] mousePressed = new boolean[Bind.WHEEL_DOWN + 1];
+    private final boolean[] mouseReleased = new boolean[Bind.WHEEL_DOWN + 1];
 
     private double mouseX, mouseY, lastMouseX, lastMouseY;
     private boolean mouseSeen;
     private double scroll;
+    /** How far the wheel has been turned that has not counted as a press of it yet, notches; no more than so many wait their turn. */
+    private double notches;
+    private static final int MOST_NOTCHES = 4;
     private final StringBuilder typed = new StringBuilder();
     private final List<List<String>> drops = new ArrayList<>();
 
@@ -85,6 +89,18 @@ public final class Input {
 
     public void scrolled(double dy) {
         scroll += dy;
+        // (what is left of a turn the other way does not have to be made up for first)
+        if (dy * notches < 0) notches = 0;
+        notches = Math.max(-MOST_NOTCHES, Math.min(MOST_NOTCHES, notches + dy));
+        if (dy != 0) device = Device.KEYBOARD;
+        notch();
+    }
+
+    /** A whole notch of the wheel is one press of it, one a frame: a touchpad's many small ones add up to it. */
+    private void notch() {
+        if (Math.abs(notches) < 0.999 || mousePressed[Bind.WHEEL_UP] || mousePressed[Bind.WHEEL_DOWN]) return;
+        mousePressed[notches > 0 ? Bind.WHEEL_UP : Bind.WHEEL_DOWN] = true;
+        notches -= Math.signum(notches);
     }
 
     public void typed(int codepoint) {
@@ -625,7 +641,7 @@ public final class Input {
     }
 
     /**
-     * The first key or mouse button ({@code pad} false) or gamepad input
+     * The first key or mouse button or turn of its wheel ({@code pad} false) or gamepad input
      * ({@code pad}) pressed this frame, for the Controls page to bind; null
      * when nothing was.
      */
@@ -646,7 +662,7 @@ public final class Input {
     /** Whether any key or mouse button went down this frame. */
     public boolean anyPressed() {
         for (boolean p : pressed) if (p) return true;
-        for (boolean p : mousePressed) if (p) return true;
+        for (int b = 0; b <= GLFW_MOUSE_BUTTON_LAST; b++) if (mousePressed[b]) return true;
         for (boolean p : padPressed) if (p) return true;
         return false;
     }
@@ -718,6 +734,7 @@ public final class Input {
         lastMouseX = mouseX;
         lastMouseY = mouseY;
         scroll = 0;
+        notch();
         typed.setLength(0);
     }
 }

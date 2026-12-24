@@ -58,11 +58,11 @@ class BindingsTest {
     @Test
     void aKeyMayBeOneThingInTheLobbyAndAnotherInTheLooterShooter() {
         Bindings b = new Bindings().scope(Action::arcade);
-        Bind v = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_V), t = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_T), h = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_H), q = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_Q);
+        Bind v = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_V), t = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_T), h = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_H), eight = Bind.key(org.lwjgl.glfw.GLFW.GLFW_KEY_8);
         assertTrue(b.keys(Action.VIEW_TOGGLE).contains(v) && b.keys(Action.SHOOTER_SHOVE).contains(v), "the view there, a shove here");
         // what is given to one of the shooter's is taken from the shooter's alone ...
-        assertNull(b.set(Action.SHOOTER_JUMP, 0, q), "Q is only the lobby's");
-        assertTrue(b.keys(Action.EMOTE_WHEEL).contains(q));
+        assertNull(b.set(Action.SHOOTER_JUMP, 0, eight), "8 is only the lobby's");
+        assertTrue(b.keys(Action.TALK).contains(eight));
         assertEquals(Action.SHOOTER_SHOVE, b.set(Action.SHOOTER_JUMP, 0, v));
         assertTrue(b.keys(Action.VIEW_TOGGLE).contains(v) && b.keys(Action.SHOOTER_SHOVE).isEmpty());
         // ... or from what both use; and what both use takes it from either
@@ -138,6 +138,42 @@ class BindingsTest {
         assertNull(Bind.parse("pad:nonsense"));
         assertNull(Bind.parse("key:x"));
         assertNull(Bind.parse("lever"));
+    }
+
+    @Test
+    void theWheelIsTwoButtonsThatArePressedAndNeverHeld() {
+        Bindings b = new Bindings().scope(Action::arcade);
+        Bind up = Bind.mouse(Bind.WHEEL_UP), down = Bind.mouse(Bind.WHEEL_DOWN);
+        assertTrue(b.keys(Action.SHOOTER_ITEM_NEXT).contains(down) && b.keys(Action.SHOOTER_ITEM_BACK).contains(up), "toward the player: the next item");
+        assertEquals(up, Bind.parse(up.save()));
+        assertEquals(down, Bind.parse(down.save()));
+        assertNotEquals(up.label(), down.label());
+        // it can be taken for something else, as any button can
+        assertEquals(Action.SHOOTER_ITEM_NEXT, b.set(Action.SHOOTER_NEXT, 0, down));
+        assertTrue(b.keys(Action.SHOOTER_ITEM_NEXT).isEmpty());
+
+        Input in = new Input();
+        in.scrolled(-1);
+        assertTrue(in.pressed(Action.SHOOTER_ITEM_NEXT));
+        assertFalse(in.pressed(Action.SHOOTER_ITEM_BACK) || in.down(Action.SHOOTER_ITEM_NEXT));
+        assertEquals(down, in.firstPressed(false), "the Controls page sees it too");
+        in.endFrame();
+        assertFalse(in.pressed(Action.SHOOTER_ITEM_NEXT), "one notch is one press");
+        // two notches in one frame are two presses, one after the other
+        in.scrolled(1);
+        in.scrolled(1);
+        for (int i = 0; i < 2; i++) {
+            assertTrue(in.pressed(Action.SHOOTER_ITEM_BACK), "press " + i);
+            in.endFrame();
+        }
+        assertFalse(in.pressed(Action.SHOOTER_ITEM_BACK));
+        // a touchpad's small steps come to a notch between them, and what was begun the other way counts for nothing
+        for (int i = 0; i < 3; i++) in.scrolled(0.3);
+        assertFalse(in.pressed(Action.SHOOTER_ITEM_BACK));
+        in.scrolled(-0.5);
+        in.scrolled(-0.5);
+        assertTrue(in.pressed(Action.SHOOTER_ITEM_NEXT));
+        assertFalse(in.pressed(Action.SHOOTER_ITEM_BACK));
     }
 
     @Test

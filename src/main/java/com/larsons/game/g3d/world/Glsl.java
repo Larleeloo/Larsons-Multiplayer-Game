@@ -496,6 +496,54 @@ final class Glsl {
             }
             """;
 
+    /** What has hold of somebody, or of a thing ({@link Figure#taken}): frost, fire, lightning; and light along their edges. */
+    static final String TAKEN = """
+            #if !defined(MARK) && !defined(GROUND) && !defined(GRASS)
+            #define TAKEN
+            uniform vec4 uTaken;        // how cold, how burnt, how much lightning runs over it, each 0 to 1; w: its own number
+            uniform vec4 uAura;         // the colour of the light along its edges, and how strong that is
+            // p: where in its own rest space; V: toward the eye. How much of it is ice
+            float taken(inout Made m, vec3 p, vec3 V) {
+                float edge = 1.0 - clamp(abs(dot(m.way, V)), 0.0, 1.0), ice = 0.0;
+                m.glow += uAura.rgb * (uAura.w * edge * edge * (0.25 + edge));
+                if (uTaken.x + uTaken.y + uTaken.z <= 0.0) return 0.0;
+                vec3 q = p + uTaken.w * vec3(17.3, 5.1, 9.7);
+                float n = texture(uNoise, q * 0.42).r * 0.6 + texture(uNoise, q.zxy * 1.5).r * 0.4 - 0.5, fine = texture(uNoise, q * 5.7).r;
+                if (uTaken.y > 0.0) {
+                    // charred, and burning on in the cracks
+                    float char_ = smoothstep(0.0, 0.30, uTaken.y * 1.3 - 0.55 + 2.0 * n), where = texture(uNoise, q * 0.31 + vec3(0.0, -uEye.w * 0.020, 0.4)).r;
+                    float crack = 1.0 - smoothstep(0.0, 0.010 + 0.035 * clamp(where * 4.0 - 1.9, 0.0, 1.0), abs(texture(uNoise, q * 0.95).r - 0.5));
+                    float beat = 0.62 + 0.38 * sin(uEye.w * 7.0 + 30.0 * n);
+                    m.colour *= mix(1.0, 0.13, char_);
+                    m.rough = mix(m.rough, 0.95, char_);
+                    m.glow += vec3(1.0, 0.20, 0.022) * (char_ * uTaken.y * beat * smoothstep(0.44, 0.60, where) * (4.0 * crack + 0.55 * smoothstep(0.52, 0.72, where)));
+                }
+                if (uTaken.x > 0.0) {
+                    // it is blue with cold all over
+                    m.colour = mix(m.colour, m.colour * vec3(0.50, 0.80, 1.10) + vec3(0.0, 0.006, 0.018), min(1.3 * uTaken.x, 1.0));
+                    m.glow += vec3(0.10, 0.34, 0.72) * (uTaken.x * 0.40 * edge * edge * edge);
+                    // frost, first on what faces up
+                    ice = smoothstep(0.0, 0.26, uTaken.x * 1.40 - 0.70 + 1.9 * n + 0.34 * m.way.y);
+                    // (deep and blue, with white in it where it has cracked and where rime lies on it)
+                    float white = max(1.0 - smoothstep(0.0, 0.022, abs(texture(uNoise, q.yzx * 0.72).r - 0.5)), smoothstep(0.10, 0.85, m.way.y * 0.9 + 1.6 * (fine - 0.5) + 1.2 * n));
+                    m.colour = mix(m.colour, mix(vec3(0.050, 0.150, 0.250), vec3(0.62, 0.74, 0.86), 0.12 + 0.88 * white * (0.45 + 0.55 * fine)), 0.93 * ice);
+                    m.rough = mix(m.rough, mix(0.13, 0.62, white), ice);
+                    m.metal *= 1.0 - ice;
+                    m.glow += vec3(0.10, 0.34, 0.72) * (ice * (0.020 + 0.62 * edge * edge * edge));
+                }
+                if (uTaken.z > 0.0) {
+                    // it jumps from place to place
+                    float jump = floor(uEye.w * 22.0 + uTaken.w * 7.0);
+                    vec3 o = fract(jump * vec3(0.7310, 0.4170, 0.2930));
+                    float line = 1.0 - smoothstep(0.003, 0.013, abs(texture(uNoise, q * 0.50 + o).r + 0.12 * (fine - 0.5) - 0.5));
+                    line *= smoothstep(0.47, 0.60, texture(uNoise, q * 0.23 + o.zxy).r);
+                    m.glow += vec3(1.0, 0.61, 0.15) * (line * uTaken.z * (3.0 + 11.0 * fract(jump * 0.377)));
+                }
+                return ice;
+            }
+            #endif
+            """;
+
     /** Of those one sees through ({@link Figure.Spirit}): how much of their shroud there is, at a place in their own rest space. */
     static final String SHROUD = """
             uniform vec4 uSpirit;       // the colour it shines in, and how strongly

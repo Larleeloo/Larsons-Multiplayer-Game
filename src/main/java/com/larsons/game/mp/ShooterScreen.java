@@ -12,11 +12,13 @@ import com.larsons.game.input.Action;
 import com.larsons.game.input.Input;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Session;
+import com.larsons.game.shooter.Ammo;
 import com.larsons.game.shooter.Arena;
 import com.larsons.game.shooter.Body;
 import com.larsons.game.shooter.Door;
 import com.larsons.game.shooter.Gun;
 import com.larsons.game.shooter.Hands;
+import com.larsons.game.shooter.Item;
 import com.larsons.game.shooter.Keys;
 import com.larsons.game.shooter.Layout;
 import com.larsons.game.shooter.Loot;
@@ -27,6 +29,7 @@ import com.larsons.game.shooter.Pack;
 import com.larsons.game.shooter.Play;
 import com.larsons.game.shooter.Run;
 import com.larsons.game.shooter.Site;
+import com.larsons.game.shooter.Slot;
 import com.larsons.game.shooter.Trail;
 import com.larsons.game.shooter.Trip;
 import com.larsons.game.ui.Theme;
@@ -68,8 +71,9 @@ final class ShooterScreen extends Screen {
     });
 
     private final Screen back;
-    private final ShooterHud hud = new ShooterHud(ui);
-    private final ShooterPanels panels = new ShooterPanels(ui, hud);
+    private final ShooterIcons icons = new ShooterIcons();
+    private final ShooterHud hud = new ShooterHud(ui, icons);
+    private final ShooterPanels panels = new ShooterPanels(ui, icons, hud.pockets);
 
     /** How a room looks: first it is worked out on another thread, then put on the card. */
     private static final class Look {
@@ -118,6 +122,16 @@ final class ShooterScreen extends Screen {
     /** What was pressed since the last tick: asked for until there was one, however short it was. */
     private int tapped;
     private int gun;
+    /**
+     * What is to be asked of the pockets next ({@link Keys#ask}), one after another, and what is being asked now: until there was a
+     * tick with it. Between two of them there is one that asks for nothing.
+     */
+    private final java.util.ArrayDeque<Integer> asks = new java.util.ArrayDeque<>();
+    private int asking;
+    private boolean quietly = true;
+    /** The slot of the bag that is used next; the empty hand a spare gun is on its way to, and for how much longer that is waited for. */
+    private int chosen, drawing = -1;
+    private double waits;
     /** On a controller a click on the stick is a sprint until one stops. */
     private boolean runs;
     /** How long the controller's one button for reloading and taking has been down, and whether it has been taken for one of them. */
@@ -131,6 +145,8 @@ final class ShooterScreen extends Screen {
     private final Camera camera = new Camera();
     private final Body was = new Body();
     private double time, field, bobbing, tilt, dip, dipping, bend, stirred;
+    /** How much a blast near by still shakes the picture, 0 to 1. */
+    private double quake;
     /** What the shots still have to push the look up, and what of it they have to give back; seconds since the last one. */
     private double rises, owed, rested = 1;
     private boolean around;
@@ -141,7 +157,14 @@ final class ShooterScreen extends Screen {
     /** How dark it is between two rooms: 1 black. */
     private double dark = 1;
 
-    private boolean paused, chatOpen, trading;
+    private boolean paused, chatOpen;
+    /** The bag is open, and with a controller, whose button for it need not be held; what they stand before and have opened (null: nothing). */
+    private boolean bag, bagged;
+    private Stand trading;
+
+    /** What can be opened: the chest, or a shrine on the way; and the shop. */
+    private enum Stand { CHEST, SHOP }
+
     /** The end of a run they have read. */
     private Over read;
     private final Field chat = Field.text("", Protocol.MAX_CHAT);
@@ -162,9 +185,11 @@ final class ShooterScreen extends Screen {
         putAway();
         Sounds.room(null);
         hud.close();
+        icons.close();
         play = null;
         failed = null;
-        placed = chatOpen = trading = false;
+        placed = chatOpen = bag = false;
+        trading = null;
         dark = 1;
     }
 
@@ -172,6 +197,7 @@ final class ShooterScreen extends Screen {
     private void putAway() {
         for (Look l : looks.values()) l.close();
         looks.clear();
+        icons.of(null);
         if (props != null) props.close();
         else if (making != null) making.thenAccept(ShooterProps::close);
         if (world != null) world.close();
@@ -196,7 +222,12 @@ final class ShooterScreen extends Screen {
         play = now;
         look = null;
         noCast();
-        entered = placed = trading = around = false;
+        entered = placed = around = bag = false;
+        trading = null;
+        asks.clear();
+        asking = 0;
+        quietly = true;
+        drawing = -1;
         phase = -1;
         waves = 0;
         lost = 0;
@@ -249,6 +280,7 @@ final class ShooterScreen extends Screen {
             if (props == null && making.isDone()) {
                 props = making.join();
                 props.upload();
+                icons.of(props);
                 textures.upload();
             }
             // onto the card with one of them at a time: this one at once, the others when there is no fight that would stumble over it
@@ -308,7 +340,7 @@ final class ShooterScreen extends Screen {
 
     /** Whether something covers the picture that is to be read or pressed. */
     private boolean covered() {
-        return paused || chatOpen || trading || ended() != null;
+        return paused || chatOpen || bag || trading != null || ended() != null;
     }
 
     /** How the last run ended, as long as it has not been read; null: it has. */
@@ -358,7 +390,8 @@ final class ShooterScreen extends Screen {
         Input in = ui.input();
         if (!Field.anyTyping() && in.pressed(Action.PAUSE)) {
             in.consume(Action.PAUSE);
-            if (trading) trading = false;
+            if (trading != null) trading = null;
+            else if (bag) bag = false;
             else if (ended() != null) read = ended();
             else paused = !paused;
             Sounds.play(SoundKeys.ui(paused ? "pause" : "resume"));
@@ -377,9 +410,20 @@ final class ShooterScreen extends Screen {
                 plays = false;
             }
             if (in.pressed(Action.HIDE_HUD)) arcade.setHideHud(!arcade.hideHud());
-        } else if (trading && in.pressed(Action.SHOOTER_USE)) {
+            if (in.pressed(Action.PLAYERS) && placed) {
+                bagged = in.usingPad();
+                in.consume(Action.PLAYERS);
+                bag = true;
+                panels.open();
+                plays = false;
+                Sounds.play(SoundKeys.ui("open"));
+            }
+        } else if (trading != null && in.pressed(Action.SHOOTER_USE)) {
             in.consume(Action.SHOOTER_USE);
-            trading = false;
+            trading = null;
+        } else if (bag && (bagged ? in.padPressed(Action.PLAYERS) : !in.down(Action.PLAYERS) && !opened.contains("bag"))) {
+            in.consume(Action.PLAYERS);
+            bag = false;
         }
         if (plays && placed) look(dt, in);
         kick(dt);
@@ -388,7 +432,11 @@ final class ShooterScreen extends Screen {
         long t = System.nanoTime();
         double gone = last == 0 ? dt : Math.min(0.5, (t - last) / 1e9);
         last = t;
-        if (play.update(gone, t / 1e9, want) > 0) tapped = 0;
+        if (play.update(gone, t / 1e9, want) > 0) {
+            tapped = 0;
+            quietly = asking == 0;
+            asking = 0;
+        }
         if (!play.started()) return;
         if (!placed) {
             placed = true;
@@ -404,6 +452,7 @@ final class ShooterScreen extends Screen {
         camera(dt);
         lens();
         double[] eye = around || watched >= 0 ? null : new double[]{camera.x, camera.y, camera.z, yaw, pitch, ahead(), Math.tan(camera.fovY / 2) / near()};
+        cast.offers = s.trip().stash().offers;
         cast.update(dt, eye, new double[]{camera.x, camera.y, camera.z, camera.yaw});
         for (Play.Event e; (e = play.event()) != null; ) happened(e);
         goes(s, dt);
@@ -414,13 +463,15 @@ final class ShooterScreen extends Screen {
         dark = leaves ? Math.min(1, dark + dt / 0.40) : Math.max(0, dark - dt / 0.55);
     }
 
-    /** {@code --open=pause|around|trade}, for pictures. */
+    /** {@code --open=pause|around|trade|shop|bag}, for pictures. */
     private void openAsAsked() {
         for (String o : opened.split("\\+")) {
             switch (o) {
                 case "pause" -> paused = true;
                 case "around" -> aroundIn = 1;
-                case "trade" -> trading = true;
+                case "trade" -> trading = Stand.CHEST;
+                case "shop" -> trading = Stand.SHOP;
+                case "bag" -> bag = true;
                 default -> {}
             }
         }
@@ -445,7 +496,7 @@ final class ShooterScreen extends Screen {
         double k = ls.mouseRadiansPerPixel(), inv = ls.invertY ? -1 : 1, rate = ls.padRadiansPerSecond() * dt;
         double sx = LobbyScreen.curve(in.value(Action.CAMERA_RIGHT) - in.value(Action.CAMERA_LEFT)), sy = LobbyScreen.curve(in.value(Action.CAMERA_UP) - in.value(Action.CAMERA_DOWN));
         boolean was = around;
-        around = watched < 0 && (in.down(Action.SHOOTER_ORBIT) || opened.contains("around"));
+        around = watched < 0 && (in.down(Action.SHOOTER_ORBIT) && (was || !stows(in)) || opened.contains("around"));
         if (around != was) {
             if (around) {
                 aroundYaw = opened.contains("around") ? 2.4 : 0;
@@ -511,11 +562,22 @@ final class ShooterScreen extends Screen {
         want.buttons = 0;
         want.side = want.ahead = 0;
         want.on = 0;
+        if (asking == 0 && quietly && !asks.isEmpty()) asking = asks.poll();
+        want.ask = asking;
         want.yaw = (float) yaw;
         want.pitch = (float) pitch;
-        // (a gun that has been sent home is not in anybody's hand)
+        // (a gun that has been sent home is not in anybody's hand; a spare one that has filled an empty hand is what they wanted)
         if (gun >= Hands.GUNS || b.guns[gun] == null) gun = b.gun;
-        if (!plays || out()) {
+        if (drawing >= 0) {
+            waits -= dt;
+            if (b.guns[drawing] != null) gun = drawing;
+            if (b.guns[drawing] != null || waits < 0) drawing = -1;
+        }
+        // (what was the last of its kind is not what is used next)
+        for (int i = 0; i < Hands.SLOTS && b.bag[chosen] == null; i++) chosen = (chosen + 1) % Hands.SLOTS;
+        // (with the bag open one can still walk, as long as it is not the controller that does both)
+        boolean walks = plays || bag && placed && !in.usingPad() && !Field.anyTyping();
+        if (!walks || out()) {
             tapped = 0;
             runs = false;
             pressed = 0;
@@ -532,6 +594,13 @@ final class ShooterScreen extends Screen {
         want.side = (float) side;
         press(in, Action.SHOOTER_JUMP, Keys.JUMP);
         press(in, Action.SHOOTER_CROUCH, Keys.CROUCH);
+        if (!plays) {
+            if (in.down(Action.SHOOTER_SPRINT)) want.buttons |= Keys.SPRINT;
+            want.buttons |= tapped;
+            want.gun = gun;
+            pressed = 0;
+            return;
+        }
         press(in, Action.SHOOTER_FIRE, Keys.FIRE);
         press(in, Action.SHOOTER_AIM, Keys.AIM);
         press(in, Action.SHOOTER_SHOVE, Keys.SHOVE);
@@ -546,13 +615,73 @@ final class ShooterScreen extends Screen {
         if (in.pressed(Action.SHOOTER_GUN_3)) change(2);
         if (in.pressed(Action.SHOOTER_NEXT)) for (int i = 1; i < Hands.GUNS; i++) if (change((gun + i) % Hands.GUNS)) break;
         want.gun = gun;
-        if (in.pressed(Action.SHOOTER_FIRE) && b.loaded[b.gun] == 0 && b.ammo < b.held().kind.ammo && !b.down) sound("empty");
+        if (in.pressed(Action.SHOOTER_ITEM_NEXT)) choose(1);
+        if (in.pressed(Action.SHOOTER_ITEM_BACK)) choose(-1);
+        if (in.pressed(Action.SHOOTER_ITEM)) use(chosen);
+        if (in.pressed(Action.SHOOTER_LOAD)) load();
+        if (in.pressed(Action.SHOOTER_FIRE) && b.loaded[b.gun] == 0 && b.pouch() < b.held().kind.ammo && !b.down) sound("empty");
     }
 
     private boolean change(int to) {
         if (play.now().guns[to] == null) return false;
         gun = to;
         return true;
+    }
+
+    /** ... that they do {@code what} with what they carry ({@link Keys#ask}). */
+    private void ask(int what) {
+        if (asks.size() < 4) asks.add(what);
+    }
+
+    /** Another filled slot of the bag is the one that is used next. */
+    private void choose(int by) {
+        Body b = play.now();
+        for (int i = 1; i <= Hands.SLOTS; i++) {
+            int k = Math.floorMod(chosen + by * i, Hands.SLOTS);
+            if (b.bag[k] == null) continue;
+            if (k != chosen) Sounds.play(SoundKeys.ui("hover"));
+            chosen = k;
+            hud.pockets.tell(b.bag[k]);
+            return;
+        }
+    }
+
+    /** What is in slot {@code i} of the bag is taken, thrown or drawn, if there is any use in it. */
+    private void use(int i) {
+        Body b = play.now();
+        Slot l = b.bag[i];
+        Pack.Stat me = play.stat(play.number);
+        if (b.down) return;
+        String no = l == null ? "" : l.item() == Item.HEALTH && me.there && me.health >= 100 ? "you are at full health" : l.item() == Item.SHIELD && me.there && me.shield >= Item.SHIELDS ? "yours is still full" : null;
+        if (no != null) {
+            if (l != null) hud.pockets.say(l, no);
+            sound("empty");
+            return;
+        }
+        if (l.gun() != null && b.hand() >= 0) {
+            drawing = b.hand();
+            waits = 1;
+        }
+        ask(Keys.USE_SLOT + i);
+    }
+
+    /** The gun in hand is given the next kind of ammo there is enough of. */
+    private void load() {
+        Body b = play.now();
+        if (b.down) return;
+        for (int i = 1; i < Ammo.KINDS; i++) {
+            int k = (b.loads().ordinal() + i) % Ammo.KINDS;
+            if (b.ammo[k] < b.held().kind.ammo) continue;
+            ask(Keys.LOAD + k);
+            return;
+        }
+        hud.pockets.none();
+        sound("empty");
+    }
+
+    /** Whether the controller's button for looking at oneself puts a gun into the bag instead: while there is one to take. */
+    private boolean stows(Input in) {
+        return oneButton(in) && play.meant() >= Arena.LOOT;
     }
 
     /** Whether one and the same button reloads when it is tapped, and takes, opens and helps when it is held. */
@@ -563,7 +692,11 @@ final class ShooterScreen extends Screen {
     /** Reload; take, open or help. */
     private void hands(Input in, double dt) {
         int on = play.meant();
-        boolean opens = on == 0 && chest() != null;
+        boolean opens = on == 0 && stand() != null;
+        if (on >= Arena.LOOT) {
+            press(in, oneButton(in) ? Action.SHOOTER_ORBIT : Action.SHOOTER_STOW, Keys.STOW);
+            if (((want.buttons | tapped) & Keys.STOW) != 0) want.on = on;
+        }
         if (!oneButton(in)) {
             press(in, Action.SHOOTER_RELOAD, Keys.RELOAD);
             press(in, Action.SHOOTER_USE, Keys.USE);
@@ -593,16 +726,20 @@ final class ShooterScreen extends Screen {
         }
     }
 
-    /** The chest or the shrine, if they stand before it: where it is; null: they do not. */
-    private double[] chest() {
-        double[] at = play.phase() == Arena.GATE ? play.room.chest : play.shrine();
+    /** What they stand before that can be opened; null: nothing. */
+    private Stand stand() {
+        boolean gate = play.phase() == Arena.GATE;
+        return near(gate ? play.room.chest : play.shrine()) ? Stand.CHEST : gate && near(play.room.shop) ? Stand.SHOP : null;
+    }
+
+    private boolean near(double[] at) {
         Body b = play.now();
-        return at != null && play.stands() && Math.hypot(at[0] - b.x, at[2] - b.z) < Run.CHEST_REACH && Math.abs(at[1] - b.y) < 2 ? at : null;
+        return at != null && play.stands() && Math.hypot(at[0] - b.x, at[2] - b.z) < Run.CHEST_REACH && Math.abs(at[1] - b.y) < 2;
     }
 
     private void open(Input in) {
         in.consume(Action.SHOOTER_USE);
-        trading = true;
+        trading = stand();
         tapped = 0;
         Sounds.play(SoundKeys.ui("open"));
     }
@@ -675,8 +812,13 @@ final class ShooterScreen extends Screen {
                 rises += Math.toRadians(g.kick) * (1 - 0.25 * play.now().aim());
                 yaw += Math.toRadians(g.kick) * 0.35 * (Math.random() - 0.5);
                 rested = 0;
-                if (f.gun() == Gun.Kind.SHOTGUN) shake(1, 0.6, 0.24);
-                else shake(0.25, 0.5, 0.09);
+                hud.fired();
+                switch (f.gun()) {
+                    case ROCKET -> shake(1, 1, 0.42);
+                    case SHOTGUN, SNIPER -> shake(1, 0.6, 0.24);
+                    case LMG, MACHINE_GUN -> shake(0.35, 0.55, 0.09);
+                    default -> shake(0.25, 0.5, 0.08);
+                }
             }
             case Play.Hit h -> {
                 Monster.Kind k = cast.kind(h.monster());
@@ -684,8 +826,9 @@ final class ShooterScreen extends Screen {
                 sound(h.down() ? "down" : h.head() ? "hit_head" : "hit");
             }
             case Play.Hurt h -> {
-                hud.hurt(h.x(), h.z());
-                sound("hurt");
+                boolean shielded = play.stat(play.number).shield > 0;
+                hud.hurt(h.x(), h.z(), shielded);
+                if (!shielded) sound("hurt");
                 stirred = 1;
                 shake(0.75, 0.75, 0.28);
             }
@@ -693,11 +836,11 @@ final class ShooterScreen extends Screen {
                 if (o.who() == play.number) shake(0.6, 0.35, 0.18);
             }
             case Play.Gained g -> {
-                hud.gained(g.ammo(), g.coins());
+                hud.pockets.gained(g.kind(), g.ammo(), g.coins());
                 sound("coins");
             }
             case Play.Opened o -> {
-                if (o.ammo() > 0) hud.gained(o.ammo(), 0);
+                if (o.ammo() > 0) hud.pockets.gained(o.kind(), o.ammo(), 0);
                 if (o.who() == play.number) {
                     sound("ammo");
                     shake(0.15, 0.25, 0.08);
@@ -706,9 +849,22 @@ final class ShooterScreen extends Screen {
                     hud.note(name(arcade.session(), o.who()) + " found ammo for everyone", ShooterHud.PALE);
                 }
             }
+            case Play.Launched l -> {}
+            case Play.Burst x -> {
+                double far = Math.sqrt(Math.pow(x.charge().x - camera.x, 2) + Math.pow(x.charge().y - camera.y, 2) + Math.pow(x.charge().z - camera.z, 2)), near = Math.max(0, 1 - far / 26);
+                quake = Math.max(quake, near * near);
+                shake(near, near * 0.8, 0.35);
+            }
+            case Play.Used u -> {
+                if (u.who() != play.number) return;
+                shake(0.2, 0.45, 0.22);
+                hud.uses(ShooterPowers.light(u.item()));
+            }
             case Play.Took t -> {
-                gun = t.slot();
-                sound("take");
+                Slot l = t.slot() < 0 ? null : t.item() != null ? Slot.of(t.item(), 1) : play.now().bag[t.slot()];
+                if (t.hand() >= 0) gun = t.hand();
+                else if (l != null) hud.pockets.came(t.slot(), l);
+                sound(t.item() == null ? "take" : "pick");
                 shake(0.2, 0.3, 0.10);
             }
         }
@@ -764,7 +920,7 @@ final class ShooterScreen extends Screen {
         int count = play.goingTo() < 0 ? 0 : (int) Math.ceil(play.going());
         if (count != counted && count > 0 && count <= 3) sound(count == 1 ? "go" : "tick");
         counted = count;
-        if (trading && chest() == null) trading = false;
+        if (trading != null && trading != stand() && !opened.contains("trade") && !opened.contains("shop")) trading = null;
     }
 
     /** How far ahead of the eye the nearest wall is, up to a metre and a half. */
@@ -791,6 +947,7 @@ final class ShooterScreen extends Screen {
         double bends = b.climb > 0 ? -0.16 * Math.sin(Math.PI * Math.min(1, b.climb / (double) Math.max(1, b.climbs))) : 0;
         bend += (bends - bend) * Math.min(1, dt * 12);
         stirred = Math.max(0, stirred - dt * 4);
+        quake = Math.max(0, quake - dt * 2.2);
         double wide = ls.fov + (b.sprinting ? 5 : 0) + (b.dash > 0 ? 8 : 0) + (b.slide > 0 ? 4 : 0);
         field += (wide - field) * Math.min(1, dt * 9);
         camera.x = b.x - Math.cos(yaw) * side;
@@ -798,7 +955,9 @@ final class ShooterScreen extends Screen {
         camera.z = b.z + Math.sin(yaw) * side;
         camera.yaw = yaw;
         camera.pitch = Math.max(-1.5, Math.min(1.5, pitch + bend + dip * 0.25));
-        camera.roll = tilt + 0.03 * stirred * stirred * Math.sin(stirred * 9);
+        camera.roll = tilt + 0.03 * stirred * stirred * Math.sin(stirred * 9) + 0.022 * quake * quake * Math.sin(time * 61);
+        camera.pitch += 0.018 * quake * quake * Math.sin(time * 47);
+        camera.yaw += 0.012 * quake * quake * Math.sin(time * 53 + 1);
         if (watched >= 0 && cast.other(watched) != null) {
             Fighter f = cast.other(watched);
             outside(f.x, f.y + (f.down ? 0.7 : 1.45), f.z, yaw, Math.min(0.6, pitch) - 0.12, 3.4);
@@ -870,19 +1029,23 @@ final class ShooterScreen extends Screen {
         Session s = arcade.session();
         if (s == null) return;
         ui.begin();
+        // (as large as it is in a window of 1536 x 864, which is how it looks best, whatever the window is; never smaller than it is drawn)
+        ui.zoom((float) Math.max(1, Math.floor(Math.min(win.width() / 1536.0, win.height() / 864.0) * 8) / 8));
+        ui.smooth();
+        ui.glass();
         ui.letters(arcade.shooterLetters());
         boolean bare = arcade.hideHud();
         if (!bare) over(s, own);
         if (dark > 0) ui.rect(0, 0, ui.width(), ui.height(), new float[]{0, 0, 0, (float) smooth(dark)});
         if (!bare && play.stat(play.number).state == Arena.UP) hud.title(play, more);
         if (!bare || chatOpen) {
-            chatOpen = LobbyScreen.chatBox(ui, s, s.chat(), System.currentTimeMillis(), ls.chatSeconds, chat, chatOpen, 16, ui.height() - 96, Math.min(480, ui.width() * 0.32f));
+            chatOpen = LobbyScreen.chatBox(ui, s, s.chat(), System.currentTimeMillis(), ls.chatSeconds, chat, chatOpen, ShooterPockets.EDGE, ui.height() - 142, Math.min(480, ui.width() * 0.32f));
         }
-        if (ui.input().down(Action.PLAYERS) && playing()) panels.scores(play, s);
         Over o = ended();
         if (paused) menu(s);
-        else if (trading) trade(s);
-        else if (o != null && panels.over(o, play.number, s.trip().stash(), ui.input())) read = o;
+        else if (trading != null) trade(s);
+        else if (bag) bag(s);
+        else if (o != null && panels.over(o, play.number, s.trip().stash())) read = o;
         ui.letters(null);
         ui.end();
     }
@@ -895,13 +1058,15 @@ final class ShooterScreen extends Screen {
         boolean covered = covered(), gate = play.phase() == Arena.GATE;
         if (own) hud.edge(me.there ? me.health : 100, b.down);
         hud.world(play, cast, camera, s, arcade.lobby().showNames);
+        hud.scope(own && cast.me.scoped(), b.held(), yaw, pitch);
         if (own && !covered) hud.middle(play.drawn(), yaw, Math.tan(camera.fovY / 2));
         int out = gate && s.arena() != null && s.arena().playing() > 0 ? s.arena().room() : 0;
         hud.corners(play, s, out);
         if (watched < 0) {
-            hud.health(play);
-            hud.guns(play, in);
-            if (!b.down) hud.ready(b, in);
+            hud.pockets.health(me, b);
+            hud.pockets.slots(b, in, b.down ? -1 : chosen);
+            hud.pockets.guns(b, in, gate && !covered);
+            if (!b.down) hud.pockets.ready(b, in);
         }
         float y = 18 + hud.leaving(play);
         if (gate && out == 0 && play.goingTo() < 0 && !covered) y += hud.top("Stand before a door to set out. Everyone here goes along.", y);
@@ -932,20 +1097,33 @@ final class ShooterScreen extends Screen {
         int on = play.meant();
         if (on >= Arena.LOOT) {
             Loot l = play.loot(on - Arena.LOOT);
-            if (l != null) hud.found(play, camera, l, in);
+            if (l != null && l.gun() != null) hud.found(play, camera, l, in);
         } else if (on >= Arena.FRIEND) {
             int i = on - Arena.FRIEND;
             hud.prompt(in, "help " + name(s, i) + " up", true, play.stat(i).helped, ShooterHud.WHITE);
-        } else if (chest() != null) {
-            hud.prompt(in, play.phase() == Arena.GATE ? "open your chest" : "send things home", false, -1, ShooterHud.WHITE);
+        } else {
+            Stand stand = stand();
+            if (stand != null) hud.prompt(in, stand == Stand.SHOP ? "buy guns and ammo" : play.phase() == Arena.GATE ? "open your chest" : "send things home", false, -1, ShooterHud.WHITE);
         }
     }
 
     private void trade(Session s) {
-        ShooterPanels.Asked a = panels.trade(play, s.trip().stash(), play.phase() == Arena.GATE);
+        ShooterPanels.Asked a = trading == Stand.SHOP ? panels.shop(play, s.trip().stash()) : panels.trade(play, s.trip().stash(), play.phase() == Arena.GATE);
         if (a == null) return;
-        if (a == ShooterPanels.ENOUGH) trading = false;
-        else s.askArena(a.what(), a.which());
+        if (a == ShooterPanels.ENOUGH) {
+            trading = null;
+            return;
+        }
+        s.askArena(a.what(), a.which());
+        sound(a.what() == Run.BUY_GUN || a.what() == Run.BUY_AMMO ? "buys" : "sends");
+    }
+
+    private void bag(Session s) {
+        ShooterPanels.Asked a = panels.bag(play, s);
+        if (a == null) return;
+        int slot = a.which() - Keys.USE_SLOT;
+        if (slot >= 0 && slot < Hands.SLOTS) use(slot);
+        else ask(a.which());
     }
 
     // ------------------------------------------------------------------ what is written instead of it
@@ -991,24 +1169,25 @@ final class ShooterScreen extends Screen {
     private void menu(Session s) {
         ui.scrim();
         boolean host = arcade.server() != null, gate = play.phase() == Arena.GATE;
-        float w = 420, bh = 46, gap = 10, h = 112 + 4 * (bh + gap) + (host ? 48 : 0), x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
+        float w = 430, bh = 42, gap = 9, h = 122 + 4 * (bh + gap) + (host ? 38 : 0), x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
         ui.panel(x, y, w, h);
-        Neon.centred(ui, ui.large, "The looter-shooter", x + w / 2, y + 18, Theme.TITLE);
-        String line = "It goes on around you.", what = gate ? "What you have on you goes back into your chest if you leave now." : "If you leave now, half of your coins come home. The rest is lost.";
-        ui.text(ui.tiny, line, x + (w - ui.tiny.width(line)) / 2, y + 52, Theme.HINT);
-        ui.text(ui.tiny, what, x + (w - ui.tiny.width(what)) / 2, y + 69, gate ? Theme.HINT : Theme.WARNING);
-        float bx = x + 30, by = y + 98, bw = w - 60;
-        if (ui.button("Carry on", bx, by, bw, bh)) {
+        String title = gate ? "The gatehouse" : "Room " + play.place.number(), line = "It goes on around you.";
+        String what = gate ? "What you have on you goes back into your chest if you leave now." : "If you leave now, half of your coins come home. The rest is lost.";
+        ui.textCentered(ui.large, title, x + w / 2, y + 16, ShooterHud.WHITE);
+        ui.textCentered(ui.small, line, x + w / 2, y + 50, ShooterHud.PALE);
+        ui.textCentered(ui.tiny, what, x + w / 2, y + 74, gate ? ShooterHud.FAINT : ShooterHud.RED);
+        float bx = x + 26, by = y + 104, bw = w - 52;
+        if (ui.button("Carry on", bx, by, bw, bh, true, true)) {
             paused = false;
             Sounds.play(SoundKeys.ui("resume"));
         }
         by += bh + gap;
-        if (ui.button("Back to the arcade", bx, by, bw, bh)) out(s);
-        by += bh + gap;
         if (ui.button("Settings", bx, by, bw, bh)) arcade.settingsMenu().open(null);
         by += bh + gap;
         if (ui.button("Its keys and buttons", bx, by, bw, bh)) arcade.settingsMenu().open(ArcadeSettings.Tab.CONTROLS);
-        by += bh + gap + 2;
+        by += bh + gap;
+        if (ui.button("Back to the arcade", bx, by, bw, bh)) out(s);
+        by += bh + gap;
         if (host) ShooterPage.bots(arcade, ui, bx, by, bw);
         if (ui.input().pressed(GLFW_KEY_ESCAPE)) {
             ui.input().consumeKey(GLFW_KEY_ESCAPE);

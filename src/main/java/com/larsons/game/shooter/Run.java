@@ -32,10 +32,15 @@ public final class Run {
     /** Of the coins on a player this share comes home when a run ends. */
     private static final double COINS_HOME = 0.5;
 
-    /** What a player asks for at the chest or at a shrine: send this gun home, or ammo, or the coins, or all of it; take a gun along, or ammo. */
-    public static final int SEND_GUN = 0, SEND_AMMO = 1, SEND_COINS = 2, SEND_ALL = 3, TAKE_GUN = 4, TAKE_AMMO = 5;
-    /** So much ammo goes at a time; and from how far away one can ask, metres. */
-    public static final int AMMO_STEP = 100;
+    /**
+     * What a player asks for at the chest or at a shrine: send this gun home (a hand, or {@link #BAG} and a slot of the bag), this
+     * kind of ammo, the coins, or all of it; take this gun along, or this kind of ammo; send home what is in this slot of the bag,
+     * take these items along; and of the shop: this gun of those it has, or this kind of ammo.
+     */
+    public static final int SEND_GUN = 0, SEND_AMMO = 1, SEND_COINS = 2, SEND_ALL = 3, TAKE_GUN = 4, TAKE_AMMO = 5, SEND_ITEM = 6, TAKE_ITEM = 7, BUY_GUN = 8, BUY_AMMO = 9;
+    public static final int BAG = 16;
+    /** So much ammo goes at a time, and what that costs in the shop, coins; and from how far away one can ask, metres. */
+    public static final int AMMO_STEP = 100, AMMO_PRICE = 20;
     public static final double CHEST_REACH = 3.5;
 
     /** The way to a player: the packets of the room they are in, and what must not get lost. Called on the run's thread. */
@@ -116,6 +121,7 @@ public final class Run {
     public void join(int number, String name, Stash stash, Guest guest) {
         asked.add(() -> {
             Hero h = heroes[number] = new Hero(number, name, new Stash(stash), guest);
+            h.stash.restock(random);
             gate.join(h);
             place(h, gate);
             guest.stash(new Stash(h.stash));
@@ -232,9 +238,13 @@ public final class Run {
 
     private void move(Hero h, Arena from, Arena to) {
         from.leave(h.number);
-        if (to == gate) h.empty();
-        // (what was shot at the straw men costs nothing)
-        else if (from == gate) h.hands.ammo = Math.max(h.hands.ammo, Hands.START);
+        if (to == gate) {
+            h.empty();
+            h.stash.restock(random);
+            h.guest.stash(new Stash(h.stash));
+        } else if (from == gate) {
+            h.arm();
+        }
         to.join(h);
         place(h, to);
     }
@@ -252,7 +262,7 @@ public final class Run {
     private void prepare() {
         int at = number + 1, party = 0;
         for (Hero h : heroes) if (h != null) party++;
-        List<Integer> more = new ArrayList<>(List.of(Door.GUNS, Door.AMMO, Door.COINS));
+        List<Integer> more = new ArrayList<>(List.of(Door.GUNS, Door.AMMO, Door.COINS, Door.ITEMS));
         Collections.shuffle(more, random);
         int n = 2 + (random.nextDouble() < 0.6 ? 1 : 0) + (at > 2 && random.nextDouble() < 0.25 ? 1 : 0);
         List<Next> all = new ArrayList<>();
@@ -412,34 +422,57 @@ public final class Run {
         return coins;
     }
 
-    /** They leave from the gatehouse: what they had taken along goes back into the chest. */
+    /** They leave from the gatehouse: what they had taken along goes back into the chest, and a gun it has no room for is worth half its price. */
     private void back(Hero h) {
         Body b = h.hands;
-        for (int i = 0; i < Hands.GUNS; i++) if (b.guns[i] != null && !b.guns[i].equals(Gun.BASIC) && h.stash.guns.size() < Stash.GUNS) h.stash.guns.add(b.guns[i]);
-        h.stash.ammo = Math.min(Hands.POUCH, h.stash.ammo + Math.max(0, b.ammo - Hands.START));
-        h.stash.coins += h.coins;
+        Stash t = h.stash;
+        List<Gun> guns = new ArrayList<>();
+        for (Gun g : b.guns) if (g != null && !g.equals(Gun.BASIC)) guns.add(g);
+        for (Slot l : b.bag) {
+            if (l == null) continue;
+            if (l.gun() == null) t.gets(l.item(), l.count());
+            else if (!l.gun().equals(Gun.BASIC)) guns.add(l.gun());
+        }
+        for (Gun g : guns) {
+            if (t.guns.size() < Stash.GUNS) t.guns.add(g);
+            else t.coins += g.price() / 2;
+        }
+        for (int i = 0; i < Ammo.KINDS; i++) t.ammo[i] = Math.min(Hands.POUCH, t.ammo[i] + spare(b, i));
+        t.coins += h.coins;
     }
 
-    // ---- the chest
+    /** How much ammo of kind {@code i} they have beyond what everyone is given. */
+    private static int spare(Body b, int i) {
+        return Math.max(0, b.ammo[i] - (i == 0 ? Hands.START : 0));
+    }
 
-    /** Whether {@code h} may send things home from where they are, and take things along. */
+    // ---- the chest and the shop
+
+    /** Whether {@code h} may send things home from where they are, take things along, or buy some; and it is done. */
     private boolean trade(Hero h, int what, int which) {
-        boolean out = room != null && room.seat(h.number) != null;
+        boolean out = room != null && room.seat(h.number) != null, buys = what == BUY_GUN || what == BUY_AMMO;
         Arena a = out ? room : gate;
         Arena.Seat s = a.seat(h.number);
-        if (s == null || !s.stands()) return false;
-        double[] at = out ? a.shrine() : a.room.chest;
+        if (s == null || !s.stands() || which < 0) return false;
+        double[] at = buys ? a.room.shop : out ? a.shrine() : a.room.chest;
         Body b = s.body;
         if (at == null || Math.hypot(at[0] - b.x, at[2] - b.z) > CHEST_REACH + 1) return false;
+        // (from a shrine there is only a way home)
+        if (out && (what == TAKE_GUN || what == TAKE_AMMO || what == TAKE_ITEM)) return false;
         Stash t = h.stash;
         switch (what) {
             case SEND_GUN -> {
-                return which >= 0 && which < Hands.GUNS && send(b, t, which);
+                return which < Hands.GUNS ? send(b, t, which, out) : which >= BAG && which < BAG + Hands.SLOTS && sendSlot(b, t, which - BAG, out);
+            }
+            case SEND_ITEM -> {
+                return which < Hands.SLOTS && sendSlot(b, t, which, out);
             }
             case SEND_AMMO -> {
-                int n = Math.min(AMMO_STEP, Math.min(b.ammo, Hands.POUCH - t.ammo));
-                b.ammo -= n;
-                t.ammo += n;
+                if (which >= Ammo.KINDS) return false;
+                // (in the gatehouse everyone is given some, over and over: that stays)
+                int n = Math.min(AMMO_STEP, Math.min(out ? b.ammo[which] : spare(b, which), Hands.POUCH - t.ammo[which]));
+                b.ammo[which] -= n;
+                t.ammo[which] += n;
                 return n > 0;
             }
             case SEND_COINS -> {
@@ -453,37 +486,66 @@ public final class Run {
                 boolean any = h.coins > 0;
                 t.coins += h.coins;
                 h.coins = 0;
-                for (int i = 0; i < Hands.GUNS; i++) if (i != b.gun) any |= send(b, t, i);
-                int n = Math.max(0, Math.min(b.ammo - Hands.START, Hands.POUCH - t.ammo));
-                b.ammo -= n;
-                t.ammo += n;
-                return any || n > 0;
+                for (int i = 0; i < Hands.GUNS; i++) if (i != b.gun) any |= send(b, t, i, out);
+                for (int i = 0; i < Hands.SLOTS; i++) any |= sendSlot(b, t, i, out);
+                for (int i = 0; i < Ammo.KINDS; i++) {
+                    int n = Math.min(spare(b, i), Hands.POUCH - t.ammo[i]);
+                    b.ammo[i] -= n;
+                    t.ammo[i] += n;
+                    any |= n > 0;
+                }
+                return any;
             }
             case TAKE_GUN -> {
-                if (out || which < 0 || which >= t.guns.size()) return false;
-                int to = 0;
-                while (to < Hands.GUNS && b.guns[to] != null) to++;
+                if (which >= t.guns.size()) return false;
                 Gun g = t.guns.get(which);
-                if (to == Hands.GUNS) {
-                    // for the one in hand
-                    to = b.gun;
-                    if (b.guns[to].equals(Gun.BASIC)) t.guns.remove(which);
-                    else t.guns.set(which, b.guns[to]);
-                    b.change = g.change();
-                    b.raised = b.reload = b.wait = 0;
-                } else {
+                if (gets(b, g)) {
                     t.guns.remove(which);
+                    return true;
                 }
-                b.guns[to] = g;
-                b.loaded[to] = g.magazine;
+                // for the one in hand
+                Gun was = b.held();
+                if (was.equals(Gun.BASIC)) t.guns.remove(which);
+                else t.guns.set(which, was);
+                b.hold(b.gun, Slot.of(g, g.magazine, Ammo.KINETIC));
+                b.change = g.change();
+                b.raised = b.reload = b.wait = b.uses = 0;
                 return true;
             }
             case TAKE_AMMO -> {
-                if (out) return false;
-                int n = Math.min(AMMO_STEP, Math.min(t.ammo, Hands.POUCH - b.ammo));
-                b.ammo += n;
-                t.ammo -= n;
+                if (which >= Ammo.KINDS) return false;
+                int n = Math.min(AMMO_STEP, Math.min(t.ammo[which], Hands.POUCH - b.ammo[which]));
+                b.ammo[which] += n;
+                t.ammo[which] -= n;
                 return n > 0;
+            }
+            case TAKE_ITEM -> {
+                if (which >= t.items.size()) return false;
+                Slot l = t.items.get(which);
+                int n = 0;
+                while (n < l.count() && b.gets(l.item())) n++;
+                if (n == l.count()) t.items.remove(which);
+                else t.items.set(which, Slot.of(l.item(), l.count() - n));
+                return n > 0;
+            }
+            case BUY_GUN -> {
+                Gun g = which < Stash.OFFERS ? t.offers[which] : null;
+                if (g == null || g.price() > t.coins) return false;
+                if (!gets(b, g)) {
+                    if (t.guns.size() >= Stash.GUNS) return false;
+                    t.guns.add(g);
+                }
+                t.coins -= g.price();
+                t.offers[which] = null;
+                return true;
+            }
+            case BUY_AMMO -> {
+                if (which >= Ammo.KINDS || t.coins < AMMO_PRICE) return false;
+                if (b.ammo[which] + AMMO_STEP <= Hands.POUCH) b.ammo[which] += AMMO_STEP;
+                else if (t.ammo[which] + AMMO_STEP <= Hands.POUCH) t.ammo[which] += AMMO_STEP;
+                else return false;
+                t.coins -= AMMO_PRICE;
+                return true;
             }
             default -> {
                 return false;
@@ -491,23 +553,53 @@ public final class Run {
         }
     }
 
-    /** The gun in slot {@code i} goes home; whoever sends their last one is given what everyone is given. */
-    private static boolean send(Body b, Stash t, int i) {
+    /** {@code g}, full, into a free hand or else into the bag. Whether there was room for it. */
+    private static boolean gets(Body b, Gun g) {
+        Slot l = Slot.of(g, g.magazine, Ammo.KINETIC);
+        int hand = b.hand(), slot = b.room();
+        if (hand >= 0) b.hold(hand, l);
+        else if (slot >= 0) b.bag[slot] = l;
+        return hand >= 0 || slot >= 0;
+    }
+
+    /** What was in a gun that is sent home stays with whoever sends it ({@code out}: from a run; in the gatehouse it has cost them nothing). */
+    private static void unload(Body b, Slot l, boolean out) {
+        int kind = l.loads().ordinal();
+        if (out) b.ammo[kind] = Math.min(Hands.POUCH, b.ammo[kind] + l.count() * l.gun().kind.ammo);
+    }
+
+    /** What is in slot {@code i} of the bag goes home, or as much of it as there is room for there. */
+    private static boolean sendSlot(Body b, Stash t, int i, boolean out) {
+        Slot l = b.bag[i];
+        if (l == null) return false;
+        if (l.gun() == null) {
+            int n = t.gets(l.item(), l.count());
+            b.bag[i] = Slot.of(l.item(), l.count() - n);
+            return n > 0;
+        }
+        if (l.gun().equals(Gun.BASIC) || t.guns.size() >= Stash.GUNS) return false;
+        t.guns.add(l.gun());
+        unload(b, l, out);
+        b.bag[i] = null;
+        return true;
+    }
+
+    /** The gun in hand {@code i} goes home; whoever sends their last one is given what everyone is given. */
+    private static boolean send(Body b, Stash t, int i, boolean out) {
         Gun g = b.guns[i];
         if (g == null || g.equals(Gun.BASIC) || t.guns.size() >= Stash.GUNS) return false;
         t.guns.add(g);
-        b.guns[i] = null;
-        b.loaded[i] = 0;
+        unload(b, Slot.of(g, b.loaded[i], b.loads[i]), out);
+        b.hold(i, null);
         if (i != b.gun) return true;
-        b.raised = b.reload = b.wait = 0;
+        b.raised = b.reload = b.wait = b.uses = 0;
         for (int k = 0; k < Hands.GUNS; k++) {
             if (b.guns[k] == null) continue;
             b.gun = k;
             b.change = b.guns[k].change();
             return true;
         }
-        b.guns[i] = Gun.BASIC;
-        b.loaded[i] = Gun.BASIC.magazine;
+        b.hold(i, Slot.of(Gun.BASIC, Gun.BASIC.magazine, Ammo.KINETIC));
         b.change = Gun.BASIC.change();
         return true;
     }

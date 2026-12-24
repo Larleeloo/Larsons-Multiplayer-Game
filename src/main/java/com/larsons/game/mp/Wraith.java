@@ -69,6 +69,8 @@ final class Wraith {
     /** Where the light in it burns in the room, and how strong a lamp that is, watts. */
     final double[] heart = new double[3];
     double watts;
+    /** What fire, cold and lightning do to it just now. */
+    final ShooterElements.Taken taken = new ShooterElements.Taken();
     /** Where its fire grows between its hands, and how far it has: 0 to 1. */
     final double[] fire = new double[3];
     double grown;
@@ -78,6 +80,7 @@ final class Wraith {
     private final Limbs limbs;
     private final Rags rags;
     private final float[] pose, all;
+    private final int[] places;
     private final float[] eyes = {1, 1, 1}, bones = {1, 1, 1};
     private final int jaw;
     private final double[][] wrist = new double[2][3], goes = new double[2][3];
@@ -128,6 +131,10 @@ final class Wraith {
         rags.keeps = 0.03;
         rags.wind = 2.6;
         rags.spared = 0.5;
+        taken.thin = true;
+        places = limbs.places();
+        // (it has no feet: its hem, all round it)
+        for (int i = 0; i < 4; i++) places[Limbs.PLACES - 4 + i] = sk.bone("skirt " + (1 + i * SKIRTS / 4) + " 3");
         limbs.take(kin.stands.clone());
         for (int s = 0; s < 2; s++) rest[s] = limbs.length(limbs.arm[s], limbs.fore[s], limbs.hand[s]);
     }
@@ -136,6 +143,8 @@ final class Wraith {
     void comes(long seed) {
         own = new Random(seed * 0x9E3779B97F4A7C15L + 5).nextDouble() * 100;
         time = own;
+        taken.anew(own);
+        java.util.Arrays.fill(figure.taken, 0);
         placed = false;
         was = -1;
         down = -1;
@@ -159,6 +168,11 @@ final class Wraith {
 
     boolean falls() {
         return down >= 0;
+    }
+
+    /** Where it is in the room, from its head to its hem ({@link Limbs#PLACES}); how many places that are. */
+    int places(double[][] out) {
+        return Limbs.places(places, all, figure.matrix, out);
     }
 
     /** Whether nothing is left of it. */

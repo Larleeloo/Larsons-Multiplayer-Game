@@ -11,7 +11,13 @@ import com.larsons.game.net.Wire;
 public final class Keys {
 
     /** Buttons held. */
-    public static final int JUMP = 1, CROUCH = 2, SPRINT = 4, FIRE = 8, AIM = 16, SHOVE = 32, RELOAD = 64, USE = 128;
+    public static final int JUMP = 1, CROUCH = 2, SPRINT = 4, FIRE = 8, AIM = 16, SHOVE = 32, RELOAD = 64, USE = 128, STOW = 256;
+
+    /**
+     * What can be asked of one's pockets ({@link #ask}), each with a number added to it: shoot that kind of ammo ({@link Ammo}); use
+     * what is in that slot of the bag, or lay it down; put that one of the three guns into the bag, or lay it down.
+     */
+    public static final int LOAD = 1, USE_SLOT = 16, DROP_SLOT = 32, STOW_GUN = 48, DROP_GUN = 56;
 
     /** Which tick of the player's this is: one more each time. */
     public int number;
@@ -22,8 +28,10 @@ public final class Keys {
     public int buttons;
     /** Which of their three guns they want in hand. */
     public int gun;
-    /** What {@link #USE} is meant for ({@link Arena#LOOT}, {@link Arena#FRIEND}): 0 for nothing. */
+    /** What {@link #USE} is meant for ({@link Arena#LOOT}, {@link Arena#FRIEND}), and {@link #STOW}: 0 for nothing. */
     public int on;
+    /** One of the above, or 0. It is asked once, when it changes: for the same again there has to be a tick without it between the two. */
+    public int ask;
     /** The moment of the host's world that was on their screen, in sixteenths of a tick: what they shot at was there then. */
     public int seen;
 
@@ -42,6 +50,7 @@ public final class Keys {
         buttons = o.buttons;
         gun = o.gun;
         on = o.on;
+        ask = o.ask;
         seen = o.seen;
         return this;
     }
@@ -59,6 +68,7 @@ public final class Keys {
         buttons &= 0xFFFF;
         gun = Math.max(0, Math.min(255, gun));
         on = Math.max(0, Math.min(255, on));
+        ask = Math.max(0, Math.min(255, ask));
         return this;
     }
 
@@ -71,13 +81,13 @@ public final class Keys {
     }
 
     /** Bytes {@link #write} takes. */
-    public static final int BYTES = 1 + 1 + 2 + 2 + 2 + 1 + 1 + 2;
+    public static final int BYTES = 1 + 1 + 2 + 2 + 2 + 1 + 1 + 1 + 2;
 
     /** Everything but its number, which a packet says once for all it carries. */
     public void write(Wire.Writer w) {
         w.u8(pack(side)).u8(pack(ahead));
         w.i16(Wire.packAngle(yaw)).i16(Wire.packPitch(pitch));
-        w.i16(buttons).u8(gun).u8(on).i16(seen);
+        w.i16(buttons).u8(gun).u8(on).u8(ask).i16(seen);
     }
 
     /** Input {@code number} out of a packet; {@code now}: the host's tick, near which the moment they saw must be. */
@@ -91,12 +101,13 @@ public final class Keys {
         k.buttons = r.u16();
         k.gun = r.u8();
         k.on = r.u8();
+        k.ask = r.u8();
         k.seen = now * 16 + (short) (r.i16() - now * 16);
         return k;
     }
 
     @Override
     public String toString() {
-        return String.format("keys %d (%.2f, %.2f) look %.2f %.2f buttons %x gun %d", number, side, ahead, yaw, pitch, buttons, gun);
+        return String.format("keys %d (%.2f, %.2f) look %.2f %.2f buttons %x gun %d ask %d", number, side, ahead, yaw, pitch, buttons, gun, ask);
     }
 }

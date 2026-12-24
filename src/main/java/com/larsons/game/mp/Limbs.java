@@ -33,6 +33,20 @@ final class Limbs {
     private float[] pose;
     private final double[] a = new double[4], b = new double[4], c = new double[4], v = new double[3], w = new double[3];
 
+    /** So many places on a body there are at most ({@link #places}). */
+    static final int PLACES = 13;
+
+    /** Places all over a body, as bones: its head, its chest, its hips, its shoulders, its elbows, its hands, its knees and its ankles. */
+    int[] places() {
+        return new int[]{head, spine[2], hips, arm[LEFT], arm[RIGHT], fore[LEFT], fore[RIGHT], hand[LEFT], hand[RIGHT], shin[LEFT], shin[RIGHT], foot[LEFT], foot[RIGHT]};
+    }
+
+    /** Where those are in the room, of a body that stands there as {@code stands} says, its bones in it as {@code all} does. How many. */
+    static int places(int[] bones, float[] all, float[] stands, double[][] out) {
+        for (int i = 0; i < bones.length; i++) Rags.room(stands, all[bones[i] * 16 + 12], all[bones[i] * 16 + 13], all[bones[i] * 16 + 14], out[i]);
+        return bones.length;
+    }
+
     Limbs(Skeleton sk) {
         this.sk = sk;
         hips = sk.bone("Hips");

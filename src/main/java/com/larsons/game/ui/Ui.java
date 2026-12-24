@@ -26,8 +26,8 @@ public final class Ui implements AutoCloseable {
     private final Window window;
     private final Batch batch;
     private final Texture white;
-    /** The look's own textures, made once: oak, parchment, a rivet, a round disc and a cog. */
-    private final Texture wood, parchment, rivet, disc, cog;
+    /** The look's own textures, made once: oak, parchment, a rivet, a round disc and a cog; and nothing beside white, for soft edges. */
+    private final Texture wood, parchment, rivet, disc, cog, ramp;
     /**
      * What everything is written in, from the smallest - a label that would not otherwise fit, on two lines - to a page's title.
      * {@code label}: what a gauge is called, on the HUD: small, but lettered like the rest.
@@ -81,6 +81,7 @@ public final class Ui implements AutoCloseable {
         rivet = Texture.upload(com.larsons.game.gfx.PixelData.of(brassRivet(32), 32, 32), false);
         disc = Texture.upload(com.larsons.game.gfx.PixelData.of(Medieval.discPixels(64), 64, 64), false);
         cog = Texture.upload(com.larsons.game.gfx.PixelData.of(cogPixels(128, 10), 128, 128), false);
+        ramp = Texture.upload(com.larsons.game.gfx.PixelData.of(new int[]{0x00FFFFFF, 0xFFFFFFFF}, 2, 1), false);
     }
 
     /** A domed brass rivet, {@code n} across, lit from the top left. */
@@ -144,15 +145,20 @@ public final class Ui implements AutoCloseable {
     public Batch batch() { return batch; }
 
     /** Device pixels per logical pixel (2 on a Retina screen): what a font made for the UI is rasterised at. */
-    public float scale() { return window.scale(); }
+    public float scale() { return window.scale() * zoom; }
 
     public Texture white() { return white; }
 
     public Input input() { return window.input(); }
 
-    public int width() { return window.width(); }
+    public int width() { return zoom == 1 ? window.width() : (int) Math.ceil(window.width() / zoom - 1e-3); }
 
-    public int height() { return window.height(); }
+    public int height() { return zoom == 1 ? window.height() : (int) Math.ceil(window.height() / zoom - 1e-3); }
+
+    /** Where the pointer is, as things are laid out. */
+    private double pointerX() { return input().mouseX() / zoom; }
+
+    private double pointerY() { return input().mouseY() / zoom; }
 
     /** Start drawing UI on top of whatever is on screen. */
     public void begin() {
@@ -165,10 +171,101 @@ public final class Ui implements AutoCloseable {
         batch.begin(ortho);
         clickTaken = false;
         turned = false;
+        zoom = 1;
+        fine = soft = 0;
+        glass = false;
     }
 
     private Mat4 ortho;
     private boolean turned;
+    /** How many times as large as it is laid out everything is drawn now ({@link #zoom(float)}). */
+    private float zoom = 1;
+    /** Then: device pixels per unit of the layout, for what is drawn to begin and end with a pixel; 0: it is drawn where it is laid out. */
+    private float fine;
+
+    /**
+     * From now on until {@link #end()} everything is drawn {@code k} times as large, on a screen that is so many times smaller to
+     * whoever lays it out ({@link #width}, {@link #height}): a layout made for a small window fills a large one and stays as easy
+     * to read. The pointer goes by the same measure. Letters should be made for it ({@link #scale}).
+     */
+    public void zoom(float k) {
+        zoom = k;
+        fine = k == 1 ? 0 : window.scale() * k;
+        ortho = Mat4.orthographic(0, window.width() / k, window.height() / k, 0, -1, 1);
+        batch.projection(ortho);
+        turned = false;
+    }
+
+    /** Half a pixel, in units of the layout, while slanting and round edges are drawn smooth; 0: they are not. */
+    private float soft;
+
+    /**
+     * From now on until {@link #end()} lines, arcs, triangles and diamonds have smooth edges: the last pixel of each fades out,
+     * where it would be all there or not at all.
+     */
+    public void smooth() {
+        soft = 0.5f / (window.scale() * zoom);
+    }
+
+    /** Panels, buttons and sliders are plain dark glass now ({@link #glass()}). */
+    private boolean glass;
+
+    /**
+     * From now on until {@link #end()} panels, buttons and sliders are plain dark glass with round corners and pale letters, where
+     * they would be neon: for a game that has a look of its own, over which the arcade's lights would shout.
+     */
+    public void glass() {
+        glass = true;
+    }
+
+    private static final float[] PANE = Theme.rgb(20, 14, 21, 0.95f), PALE = Theme.rgb(214, 204, 210, 1f), GILT = Theme.rgb(255, 210, 96, 1f);
+
+    /** The edge from {@code (x0, y0)} to {@code (x1, y1)}: white there, and nothing half a pixel or more to the side {@code (nx, ny)}, a pixel long in all. */
+    private void feather(float x0, float y0, float x1, float y1, float nx, float ny, float[] c) {
+        batch.quad(ramp, x0 + nx, y0 + ny, 0, x0, y0, 0, x1, y1, 0, x1 + nx, y1 + ny, 0, 0.25f, 0.5f, 0.75f, 0.5f, c[0], c[1], c[2], c[3]);
+    }
+
+    /** A filled shape without dents, its corners in a row round it: {@code x, y} of each. */
+    private void shape(float[] c, float... at) {
+        int n = at.length / 2;
+        float[] in = at;
+        if (soft > 0) {
+            // half a pixel smaller all round, and a pixel of soft edge about it
+            float turn = 0;
+            for (int i = 0; i < n; i++) {
+                int j = (i + 1) % n;
+                turn += at[2 * i] * at[2 * j + 1] - at[2 * j] * at[2 * i + 1];
+            }
+            float way = turn > 0 ? 1 : -1;
+            float[] out = new float[2 * n];
+            in = new float[2 * n];
+            for (int i = 0; i < n; i++) {
+                int a = (i + n - 1) % n, b = (i + 1) % n;
+                float ax = at[2 * i] - at[2 * a], ay = at[2 * i + 1] - at[2 * a + 1], bx = at[2 * b] - at[2 * i], by = at[2 * b + 1] - at[2 * i + 1];
+                float al = (float) Math.sqrt(ax * ax + ay * ay), bl = (float) Math.sqrt(bx * bx + by * by);
+                // the ways out of the two sides that meet there, and how far out along both together
+                float nx = way * (ay / al + by / bl), ny = -way * (ax / al + bx / bl), k = soft * 2 / Math.max(0.2f, nx * nx + ny * ny);
+                out[2 * i] = at[2 * i] + nx * k;
+                out[2 * i + 1] = at[2 * i + 1] + ny * k;
+                in[2 * i] = at[2 * i] - nx * k;
+                in[2 * i + 1] = at[2 * i + 1] - ny * k;
+            }
+            for (int i = 0; i < n; i++) {
+                int j = (i + 1) % n;
+                batch.quad(ramp, out[2 * i], out[2 * i + 1], 0, in[2 * i], in[2 * i + 1], 0, in[2 * j], in[2 * j + 1], 0, out[2 * j], out[2 * j + 1], 0,
+                        0.25f, 0.5f, 0.75f, 0.5f, c[0], c[1], c[2], c[3]);
+            }
+        }
+        for (int i = 1; i + 1 < n; i += 2) {
+            int j = Math.min(i + 2, n - 1);
+            batch.quad(white, in[0], in[1], 0, in[2 * i], in[2 * i + 1], 0, in[2 * i + 2], in[2 * i + 3], 0, in[2 * j], in[2 * j + 1], 0, 0, 0, 1, 1, c[0], c[1], c[2], c[3]);
+        }
+    }
+
+    /** Where the pixel begins that is nearest to {@code v}. */
+    private float whole(float v) {
+        return Math.round(v * fine) / fine;
+    }
 
     /**
      * Draw what follows turned {@code angle} radians (clockwise) and {@code
@@ -195,6 +292,9 @@ public final class Ui implements AutoCloseable {
         unclip();
         batch.end();
         glDepthMask(true);
+        zoom = 1;
+        fine = soft = 0;
+        glass = false;
     }
 
     /**
@@ -208,8 +308,8 @@ public final class Ui implements AutoCloseable {
         clipY = y;
         clipW = Math.max(0, w);
         clipH = Math.max(0, h);
-        float s = (float) window.framebufferHeight() / Math.max(1, window.height());
-        float sx = (float) window.framebufferWidth() / Math.max(1, window.width());
+        float s = zoom * window.framebufferHeight() / Math.max(1, window.height());
+        float sx = zoom * window.framebufferWidth() / Math.max(1, window.width());
         glEnable(GL_SCISSOR_TEST);
         glScissor(Math.round(x * sx), Math.round(window.framebufferHeight() - (y + h) * s), Math.round(clipW * sx),
                 Math.round(clipH * s));
@@ -235,10 +335,27 @@ public final class Ui implements AutoCloseable {
 
     public void rect(float x, float y, float w, float h, float[] c) {
         lowest = Math.max(lowest, y + h);
+        if (fine != 0 && !turned && w > 0 && h > 0) {
+            // (as much of a pixel as it covers would be all of it or nothing: a line would be one pixel thick here and two there)
+            float right = Math.max(whole(x + w), whole(x) + 1 / fine), foot = Math.max(whole(y + h), whole(y) + 1 / fine);
+            x = whole(x);
+            y = whole(y);
+            w = right - x;
+            h = foot - y;
+        }
         batch.rect(white, x, y, w, h, 0, 0, 1, 1, c[0], c[1], c[2], c[3]);
     }
 
     public void outline(float x, float y, float w, float h, float t, float[] c) {
+        if (fine != 0 && !turned) {
+            // (all four sides equally thick)
+            float right = whole(x + w), foot = whole(y + h);
+            x = whole(x);
+            y = whole(y);
+            w = right - x;
+            h = foot - y;
+            t = Math.max(1, Math.round(t * fine)) / fine;
+        }
         rect(x, y, w, t, c);
         rect(x, y + h - t, w, t, c);
         rect(x, y, t, h, c);
@@ -255,8 +372,7 @@ public final class Ui implements AutoCloseable {
      * (cx, cy)}, {@code r} from the centre to each corner.
      */
     public void diamond(float cx, float cy, float r, float[] c) {
-        batch.quad(white, cx, cy - r, 0, cx + r, cy, 0, cx, cy + r, 0, cx - r, cy, 0,
-                0, 0, 1, 1, c[0], c[1], c[2], c[3]);
+        shape(c, cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy);
     }
 
     /** A diamond's border, {@code t} thick, inside its edge. */
@@ -273,7 +389,7 @@ public final class Ui implements AutoCloseable {
 
     /** Whether the pointer is inside the diamond at {@code (cx, cy)}. */
     public boolean hoverDiamond(float cx, float cy, float r) {
-        return Math.abs(input().mouseX() - cx) + Math.abs(input().mouseY() - cy) <= r;
+        return Math.abs(pointerX() - cx) + Math.abs(pointerY() - cy) <= r;
     }
 
     /**
@@ -282,6 +398,11 @@ public final class Ui implements AutoCloseable {
      */
     public void panel(float x, float y, float w, float h) {
         lowest = Math.max(lowest, y + h);
+        if (glass) {
+            rounded(x - 1.5f, y - 1.5f, w + 3, h + 3, 13, Theme.withAlpha(PALE, 0.28f));
+            rounded(x, y, w, h, 12, PANE);
+            return;
+        }
         if (neon) {
             // dark glass, lighter toward its top, in a line of neon with its glow round it
             rect(x, y, w, h, Theme.PANEL);
@@ -404,7 +525,20 @@ public final class Ui implements AutoCloseable {
 
     /** A rectangle with round corners, {@code r} their radius. */
     public void rounded(float x, float y, float w, float h, float r, float[] c) {
+        if (fine != 0 && !turned) {
+            // (its corners meet its sides at whole pixels)
+            float right = Math.max(whole(x + w), whole(x) + 1 / fine), foot = Math.max(whole(y + h), whole(y) + 1 / fine);
+            x = whole(x);
+            y = whole(y);
+            w = right - x;
+            h = foot - y;
+            r = whole(r);
+        }
         r = Math.min(r, Math.min(w, h) / 2);
+        if (r <= 0) {
+            rect(x, y, w, h, c);
+            return;
+        }
         rect(x + r, y, w - 2 * r, h, c);
         rect(x, y + r, r, h - 2 * r, c);
         rect(x + w - r, y + r, r, h - 2 * r, c);
@@ -419,16 +553,58 @@ public final class Ui implements AutoCloseable {
         float dx = x1 - x0, dy = y1 - y0, l = (float) Math.sqrt(dx * dx + dy * dy);
         if (l < 1e-4f) return;
         float nx = -dy / l * thick / 2, ny = dx / l * thick / 2;
+        if (soft > 0) {
+            float ex = -dy / l * soft, ey = dx / l * soft, k = Math.max(0, 1 - soft * 2 / thick);
+            nx *= k;
+            ny *= k;
+            feather(x0 + nx, y0 + ny, x1 + nx, y1 + ny, ex * 2, ey * 2, c);
+            feather(x0 - nx, y0 - ny, x1 - nx, y1 - ny, -ex * 2, -ey * 2, c);
+            if (k == 0) return;
+        }
         batch.quad(white, x0 + nx, y0 + ny, 0, x1 + nx, y1 + ny, 0, x1 - nx, y1 - ny, 0, x0 - nx, y0 - ny, 0, 0, 0, 1, 1, c[0], c[1], c[2], c[3]);
+    }
+
+    /** A filled triangle. */
+    public void triangle(float x0, float y0, float x1, float y1, float x2, float y2, float[] c) {
+        shape(c, x0, y0, x1, y1, x2, y2);
+    }
+
+    /** The line round a box with round corners, {@code t} thick, just inside its edge. */
+    public void roundedOutline(float x, float y, float w, float h, float r, float t, float[] c) {
+        if (fine != 0 && !turned) {
+            float right = whole(x + w), foot = whole(y + h);
+            x = whole(x);
+            y = whole(y);
+            w = right - x;
+            h = foot - y;
+            r = whole(r);
+            t = Math.max(1, Math.round(t * fine)) / fine;
+        }
+        r = Math.min(r, Math.min(w, h) / 2);
+        rect(x + r, y, w - 2 * r, t, c);
+        rect(x + r, y + h - t, w - 2 * r, t, c);
+        rect(x, y + r, t, h - 2 * r, c);
+        rect(x + w - t, y + r, t, h - 2 * r, c);
+        for (int i = 0; i < 4; i++) {
+            arc(i == 0 || i == 3 ? x + w - r : x + r, i < 2 ? y + r : y + h - r, r - t / 2, t, i == 0 ? 0 : i == 1 ? -Math.PI / 2 : i == 2 ? Math.PI : Math.PI / 2,
+                    i == 0 ? Math.PI / 2 : i == 1 ? 0 : i == 2 ? Math.PI * 1.5 : Math.PI, c);
+        }
     }
 
     /** Part of a ring about {@code (cx, cy)}, {@code r} its middle radius: from one angle to another, radians clockwise from the top. */
     public void arc(float cx, float cy, float r, float thick, double from, double to, float[] c) {
         int n = Math.max(1, (int) Math.ceil(Math.abs(to - from) / 0.10));
-        float in = r - thick / 2, out = r + thick / 2;
+        float in = r - thick / 2 + soft, out = Math.max(in, r + thick / 2 - soft);
         for (int i = 0; i < n; i++) {
             double a = from + (to - from) * i / n, b = from + (to - from) * (i + 1) / n;
             float sa = (float) Math.sin(a), ca = (float) -Math.cos(a), sb = (float) Math.sin(b), cb = (float) -Math.cos(b);
+            if (soft > 0) {
+                float o = out + 2 * soft, j = in - 2 * soft;
+                batch.quad(ramp, cx + sa * o, cy + ca * o, 0, cx + sa * out, cy + ca * out, 0, cx + sb * out, cy + cb * out, 0, cx + sb * o, cy + cb * o, 0,
+                        0.25f, 0.5f, 0.75f, 0.5f, c[0], c[1], c[2], c[3]);
+                batch.quad(ramp, cx + sa * j, cy + ca * j, 0, cx + sa * in, cy + ca * in, 0, cx + sb * in, cy + cb * in, 0, cx + sb * j, cy + cb * j, 0,
+                        0.25f, 0.5f, 0.75f, 0.5f, c[0], c[1], c[2], c[3]);
+            }
             batch.quad(white, cx + sa * out, cy + ca * out, 0, cx + sb * out, cy + cb * out, 0, cx + sb * in, cy + cb * in, 0, cx + sa * in, cy + ca * in, 0,
                     0, 0, 1, 1, c[0], c[1], c[2], c[3]);
         }
@@ -620,7 +796,7 @@ public final class Ui implements AutoCloseable {
     // --- interaction -----------------------------------------------------------------
 
     public boolean hover(float x, float y, float w, float h) {
-        double mx = input().mouseX(), my = input().mouseY();
+        double mx = pointerX(), my = pointerY();
         if (clipW >= 0 && (mx < clipX || mx >= clipX + clipW || my < clipY || my >= clipY + clipH)) return false;
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
@@ -654,7 +830,7 @@ public final class Ui implements AutoCloseable {
             // the gamepad's left and right turn a slider it has the focus on, a twentieth a step
             value = Math.max(0, Math.min(1, Math.round(value * 20 + in.navAdjust()) / 20.0));
             in.adjust(0);
-            in.warp(x + w * value, y + h / 2);
+            in.warp((x + w * value) * zoom, (y + h / 2) * zoom);
             Sounds.play(SoundKeys.ui("hover"));
         }
         if (in.padFocusing() && in.mousePressed(GLFW_MOUSE_BUTTON_LEFT) && hover(x - 6, y - 4, w + 12, h + 8)) {
@@ -669,12 +845,20 @@ public final class Ui implements AutoCloseable {
         }
         if (dragging == id) {
             if (in.mouseDown(GLFW_MOUSE_BUTTON_LEFT)) {
-                value = Math.max(0, Math.min(1, (in.mouseX() - x) / w));
+                value = Math.max(0, Math.min(1, (pointerX() - x) / w));
             } else {
                 dragging = Long.MIN_VALUE;
             }
         }
         float v = (float) Math.max(0, Math.min(1, value));
+        if (glass) {
+            float track = Math.max(4, h * 0.22f), ty = y + (h - track) / 2, r = Math.max(6, h * 0.36f);
+            boolean hot = dragging == id || hover(x - 6, y - 4, w + 12, h + 8);
+            rounded(x, ty, w, track, track / 2, Theme.withAlpha(PALE, 0.2f));
+            if (w * v > track) rounded(x, ty, w * v, track, track / 2, Theme.withAlpha(PALE, 0.75f));
+            disc(x + w * v, y + h / 2, r, hot ? GILT : PALE);
+            return value;
+        }
         if (neon) {
             // a lit rail and a round knob riding on it
             float track = Math.max(4, h * 0.26f), ty = y + (h - track) / 2;
@@ -709,7 +893,12 @@ public final class Ui implements AutoCloseable {
     public boolean button(String label, float x, float y, float w, float h, boolean focused,
                           boolean enabled) {
         boolean hot = enabled && hover(x, y, w, h);
-        if (neon) {
+        if (glass) {
+            // (the one that is meant to be pressed is gilt)
+            float[] edge = focused ? GILT : PALE;
+            rounded(x, y, w, h, 7, Theme.withAlpha(edge, !enabled ? 0.04f : hot ? 0.24f : focused ? 0.13f : 0.09f));
+            if (enabled) roundedOutline(x, y, w, h, 7, 1.4f, Theme.withAlpha(edge, hot ? 0.95f : focused ? 0.7f : 0.3f));
+        } else if (neon) {
             // dark glass edged in neon: lit up, and glowing, under the pointer or the focus
             rect(x, y, w, h, hot || focused ? Theme.BUTTON_HOVER : Theme.BUTTON);
             rect(x + 1, y + 1, w - 2, Math.max(1, h * 0.45f), Theme.withAlpha(Theme.BRASS_LIGHT,
@@ -726,9 +915,10 @@ public final class Ui implements AutoCloseable {
         outline(x + 1, y + 1, w - 2, h - 2, focused ? 2 : 1, focused ? Theme.ACCENT
                 : !enabled ? Theme.BRASS_DARK : hot ? Theme.BRASS_LIGHT : Theme.BRASS);
         }
-        float[] c = !enabled ? Theme.ITEM_DISABLED : (hot || focused) ? Theme.ITEM_SELECTED : Theme.ITEM;
+        float[] c = glass ? !enabled ? Theme.withAlpha(PALE, 0.32f) : focused ? hot ? WHITE : GILT : hot ? WHITE : PALE
+                : !enabled ? Theme.ITEM_DISABLED : (hot || focused) ? Theme.ITEM_SELECTED : Theme.ITEM;
         // the largest font the label fits in
-        Font f = h >= 44 ? large : body;
+        Font f = h >= 44 && !glass ? large : body;
         if (f == large && f.width(label) > w - 12) f = body;
         if (f.width(label) > w - 8) f = small;
         if (f.width(label) > w - 6) f = tiny;
@@ -746,7 +936,7 @@ public final class Ui implements AutoCloseable {
     /** What a thing the focus can rest on is: pressed, turned left and right, or typed in. */
     public enum Kind { BUTTON, SLIDER, CHOICE, TEXT }
 
-    /** This frame's things the focus can move between, and the last frame's: {x, y, w, h, clip x, y, w, h, kind}. */
+    /** This frame's things the focus can move between, and the last frame's: {x, y, w, h, clip x, y, w, h, kind, whether it is plain glass}. */
     private java.util.List<float[]> targets = new java.util.ArrayList<>(), last = new java.util.ArrayList<>();
     /** A step the focus could not take yet: it scrolls toward what is out of sight, for a few frames. */
     private int pendingNav, pendingFrames;
@@ -762,14 +952,19 @@ public final class Ui implements AutoCloseable {
      */
     public void target(float x, float y, float w, float h, Kind kind) {
         if (turned || targetsOff || w <= 2 || h <= 2 || input().muted()) return;
+        // (they are kept by the window's own measure: that is where the focus moves about)
+        x *= zoom;
+        y *= zoom;
+        w *= zoom;
+        h *= zoom;
         if (w > window.width() * 0.6f && h > window.height() * 0.6f) return;
         float[] t = targets.isEmpty() ? null : targets.get(targets.size() - 1);
         if (t != null && t[0] == x && t[1] == y && t[2] == w && t[3] == h) {
             if (kind != Kind.BUTTON) t[8] = kind.ordinal();
             return;
         }
-        targets.add(new float[]{x, y, w, h, clipW < 0 ? 0 : clipX, clipW < 0 ? 0 : clipY,
-                clipW < 0 ? window.width() : clipW, clipW < 0 ? window.height() : clipH, kind.ordinal()});
+        targets.add(new float[]{x, y, w, h, clipW < 0 ? 0 : clipX * zoom, clipW < 0 ? 0 : clipY * zoom,
+                clipW < 0 ? window.width() : clipW * zoom, clipW < 0 ? window.height() : clipH * zoom, kind.ordinal(), glass ? 1 : 0});
     }
 
     /** Whether what is drawn now can take the gamepad's focus ({@link #targetsOff}). */
@@ -1000,6 +1195,17 @@ public final class Ui implements AutoCloseable {
                 float grow = (float) Math.max(0, 4 * (1 - since / 0.15));
                 float pulse = (float) (0.75 + 0.25 * Math.sin(System.nanoTime() / 1e9 * 5));
                 float x = t[0] - 3 - grow, y = t[1] - 3 - grow, w = t[2] + 6 + grow * 2, h = t[3] + 6 + grow * 2;
+                if (t[9] > 0) {
+                    smooth();
+                    roundedOutline(x, y, w, h, 10, 2.5f, Theme.withAlpha(GILT, pulse));
+                    if (t[8] == Kind.SLIDER.ordinal() || t[8] == Kind.CHOICE.ordinal()) {
+                        float my = t[1] + t[3] / 2;
+                        triangle(x - 5, my - 5, x - 5, my + 5, x - 11, my, GILT);
+                        triangle(x + w + 5, my - 5, x + w + 5, my + 5, x + w + 11, my, GILT);
+                    }
+                    end();
+                    return;
+                }
                 outline(x - 1, y - 1, w + 2, h + 2, 1, Theme.withAlpha(Theme.SOOT, 0.8f));
                 outline(x, y, w, h, 2, Theme.withAlpha(Theme.ACCENT, pulse));
                 float c = Math.min(10, Math.min(w, h) / 3);
@@ -1126,6 +1332,7 @@ public final class Ui implements AutoCloseable {
         rivet.close();
         disc.close();
         cog.close();
+        ramp.close();
         white.close();
     }
 }

@@ -106,6 +106,8 @@ final class Risen {
     double thud;
     /** Where the palm of its right hand is in the room: what it throws lies in it. */
     final double[] palm = new double[3];
+    /** What fire, cold and lightning do to it just now. */
+    final ShooterElements.Taken taken = new ShooterElements.Taken();
 
     private final Kin kin;
     private final Skeleton sk;
@@ -116,6 +118,7 @@ final class Risen {
     private final Bvh.Hit hit = new Bvh.Hit();
     private final float[] pose, other, last, all;
     private final int jaw, hair;
+    private final int[] places;
     private final double[] restFoot0, restFoot1;
     private final float[] eyes = {1, 1, 1};
     private int manner;
@@ -158,6 +161,7 @@ final class Risen {
         rags = new Rags(sk, skirts, new double[]{0.18, 0.18, 0.18, 0.18, 0.18, 0.18, 0.16}, new double[]{16, 16, 22, 22, 20, 20, 60});
         for (int s = 0; s < 2; s++) rags.off(limbs.thigh[s], limbs.shin[s], 0.115).off(limbs.shin[s], limbs.foot[s], 0.085);
         rags.off(limbs.hips, limbs.spine[1], 0.135);
+        places = limbs.places();
         limbs.take(pose);
         System.arraycopy(kin.stands, 0, last, 0, last.length);
         restFoot0 = limbs.turn(limbs.foot[0], new double[4]);
@@ -169,6 +173,8 @@ final class Risen {
         Random n = new Random(seed * 0x9E3779B97F4A7C15L + 77);
         manner = n.nextInt(3);
         own = n.nextDouble() * 100;
+        taken.anew(own);
+        java.util.Arrays.fill(figure.taken, 0);
         gait.phase = n.nextDouble();
         int dress = n.nextInt(100);
         float[] skin = SKINS[n.nextInt(SKINS.length)], linen = LINENS[n.nextInt(LINENS.length)], wool = WOOLS[n.nextInt(WOOLS.length)], trousers = WOOLS[n.nextInt(WOOLS.length)];
@@ -233,6 +239,11 @@ final class Risen {
         return fall != null;
     }
 
+    /** Where it is in the room, from its head to its feet ({@link Limbs#PLACES}); how many places that are. */
+    int places(double[][] out) {
+        return Limbs.places(places, all, figure.matrix, out);
+    }
+
     /** How far it has crumbled, 0 to 1, and where the middle of what lies there is. */
     double crumbled(double[] middle) {
         if (fall == null) return 0;
@@ -249,7 +260,12 @@ final class Risen {
         thud = 0;
         since += dt;
         if (fall == null && state == Monster.DOWN) {
-            if (!placed) M4.placement(x, y, z, yaw, 1, figure.matrix, 0);
+            if (!placed) {
+                // (dead before anybody here saw it alive: it falls from where it stood)
+                M4.placement(x, y, z, yaw, 1, figure.matrix, 0);
+                System.arraycopy(kin.stands, 0, last, 0, last.length);
+                kin.idle.sample((float) own, true, last);
+            }
             // it is not held up any more; what struck it last throws it
             double k = since < 0.4 ? 1 : 0;
             limbs.take(last);

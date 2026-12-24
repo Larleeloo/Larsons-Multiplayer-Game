@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.IntStream;
 
@@ -25,9 +26,10 @@ final class Shapes implements AutoCloseable {
 
     /**
      * Triangles close together, and the box round them: where in the list they start and how many corners; and after them
-     * simpler copies ({@link Simpler}), each as {@code off[i]} metres off at most.
+     * simpler copies ({@link Simpler}), each as {@code off[i]} metres off at most. {@code of}: what was kept apart from the rest by
+     * ({@link Cut}).
      */
-    record Chunk(int[] first, int[] count, float[] off, float[] lo, float[] hi) {
+    record Chunk(long of, int[] first, int[] count, float[] off, float[] lo, float[] hi) {
 
         /** The simplest copy that is no more than {@code most} metres off. */
         int level(float most) {
@@ -49,6 +51,11 @@ final class Shapes implements AutoCloseable {
         }
     }
 
+    /** What triangle {@code t} of a shape is kept together with: those of one surface with the same number make one chunk. */
+    private interface Cut {
+        long of(RoomFile.Shape f, int t);
+    }
+
     static final int CORNER = 32;
 
     final List<Part> parts = new ArrayList<>();
@@ -58,14 +65,24 @@ final class Shapes implements AutoCloseable {
     private IntBuffer order;
     /** Where the next copy's own corners begin, while they are put together. */
     private int next;
-    int vao;
-    private int vbo, ebo;
+    private int vao, vbo, ebo;
+    /** Whose triangles these are, where they are only some of those of others ({@link #some}); null: their own. */
+    private Shapes whole;
 
     /**
      * The shapes {@code from}, cut into chunks {@code cell} metres wide (0: not at all). {@code open}: two bytes a
      * corner, shape after shape - how open it lies near by and all told ({@link RoomLight}) - or null.
      */
     static Shapes of(List<RoomFile.Shape> from, float cell, byte[] open) {
+        return of(from, (f, t) -> cell <= 0 ? 0 : cell(f, t, cell), open);
+    }
+
+    /** The shapes {@code from}, in chunks that hold only what has one name: chunk {@code i} what is called {@code names.get(i)}. */
+    static Shapes named(List<RoomFile.Shape> from, List<String> names, byte[] open) {
+        return of(from, (f, t) -> names.indexOf(f.name), open);
+    }
+
+    private static Shapes of(List<RoomFile.Shape> from, Cut cut, byte[] open) {
         Shapes s = new Shapes();
         int nv = 0, nt = 0;
         for (RoomFile.Shape f : from) {
@@ -93,7 +110,7 @@ final class Shapes implements AutoCloseable {
             int n = f.triangles.length / 3;
             long[] of = new long[n];
             for (int t = 0; t < n; t++) {
-                of[t] = cell <= 0 ? 0 : cell(f, t, cell);
+                of[t] = cut.of(f, t);
                 count.computeIfAbsent(of[t], k -> new int[1])[0] += 3;
             }
             Map<Long, int[]> lists = new LinkedHashMap<>();
@@ -110,9 +127,11 @@ final class Shapes implements AutoCloseable {
         }
         // each chunk and its simpler copies, several at once
         List<Surface> made = new ArrayList<>();
+        List<Long> of = new ArrayList<>();
         List<int[]> whole = new ArrayList<>();
-        by.forEach((surface, cells) -> cells.values().forEach(lists -> {
+        by.forEach((surface, cells) -> cells.forEach((cell, lists) -> {
             made.add(surface);
+            of.add(cell);
             whole.add(lists.size() == 1 ? lists.get(0) : lists.stream().flatMapToInt(IntStream::of).toArray());
         }));
         Simpler.Level[][] levels = new Simpler.Level[whole.size()][];
@@ -137,10 +156,44 @@ final class Shapes implements AutoCloseable {
         Part p = null;
         for (int i = 0; i < levels.length; i++) {
             if (p == null || p.surface != made.get(i)) s.parts.add(p = new Part(made.get(i)));
-            p.chunks.add(s.chunk(levels[i]));
+            p.chunks.add(s.chunk(of.get(i), levels[i]));
         }
         s.order.flip();
         return s;
+    }
+
+    /**
+     * Only those chunks of these whose number ({@link Chunk#of}) is in {@code of}, as shapes that can be drawn by themselves. They are
+     * where these are on the card, and are gone when these are closed: {@link #upload} and {@link #close} do nothing to them.
+     */
+    Shapes some(Set<Long> of) {
+        Shapes s = new Shapes();
+        s.whole = this;
+        for (Part p : parts) {
+            Part some = new Part(p.surface);
+            some.pictures = p.pictures;
+            some.over = p.over;
+            for (Chunk c : p.chunks) {
+                if (!of.contains(c.of)) continue;
+                some.chunks.add(c);
+                s.triangles += c.count[0] / 3;
+                s.holds(c.lo, c.hi);
+            }
+            if (!some.chunks.isEmpty()) s.parts.add(some);
+        }
+        return s;
+    }
+
+    /** The corners and their order, for {@code glBindVertexArray}; 0: they are not on the card. */
+    int vao() {
+        return whole == null ? vao : whole.vao;
+    }
+
+    private void holds(float[] a, float[] b) {
+        for (int k = 0; k < 3; k++) {
+            lo[k] = Math.min(lo[k], a[k]);
+            hi[k] = Math.max(hi[k], b[k]);
+        }
     }
 
     private static long cell(RoomFile.Shape f, int t, float cell) {
@@ -153,7 +206,7 @@ final class Shapes implements AutoCloseable {
         return (long) Math.floor(z / cell) * 100_000 + (long) Math.floor(x / cell) + 50_000;
     }
 
-    private Chunk chunk(Simpler.Level[] levels) {
+    private Chunk chunk(long of, Simpler.Level[] levels) {
         float[] a = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE}, b = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
         for (int i : levels[0].triangles()) {
             for (int k = 0; k < 3; k++) {
@@ -162,10 +215,7 @@ final class Shapes implements AutoCloseable {
                 b[k] = Math.max(b[k], x);
             }
         }
-        for (int k = 0; k < 3; k++) {
-            lo[k] = Math.min(lo[k], a[k]);
-            hi[k] = Math.max(hi[k], b[k]);
-        }
+        holds(a, b);
         int[] first = new int[levels.length], count = new int[levels.length];
         float[] off = new float[levels.length];
         for (int i = 0; i < levels.length; i++) {
@@ -175,7 +225,7 @@ final class Shapes implements AutoCloseable {
             for (int v : levels[i].triangles()) order.put(v < 0 ? next - 1 - v : v);
             next += levels[i].own().size();
         }
-        return new Chunk(first, count, off, a, b);
+        return new Chunk(of, first, count, off, a, b);
     }
 
     private static void corner(ByteBuffer b, RoomFile.Shape f, int v, byte[] open, int o) {

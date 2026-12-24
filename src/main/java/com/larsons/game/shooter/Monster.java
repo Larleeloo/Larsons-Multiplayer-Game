@@ -6,8 +6,10 @@ import java.util.Random;
 /**
  * A monster of the looter-shooter, run by the host. The zombie comes on foot by the shortest way there is ({@link Paths}),
  * climbs what a player can climb, and bites; where it cannot get to anybody it throws stones. The ghost floats, keeps its
- * distance and throws cold fire, slow enough to step aside. Each shows what it is about to do before it does it. A shove
- * throws them back, a shot knocks them back a little, and the harder it hits the more.
+ * distance and throws cold fire, slow enough to step aside; some of them have an overshield, which has to be shot away first.
+ * Each shows what it is about to do before it does it. A shove throws them back, a shot knocks them back a little, and the
+ * harder it hits the more. What they are shot with can set them alight and slow them down, and a grenade can freeze them
+ * ({@link Ammo}, {@link Item}).
  *
  * <p>The numbers are those the simulation settled on ({@code tools/shooter/Balance.java}).
  */
@@ -52,6 +54,11 @@ public final class Monster {
     public static final double BURIED = 1.95, BESIDE = 0.98;
     /** How far it reaches when it strikes, and from how far away it throws, metres. */
     static final double REACH = 1.9, THROW_FAR = 17;
+    /** The overshield some ghosts have in the first room for one player, from which room on, how many of them; and how much of a danger that makes one. */
+    static final double SHIELD = 45, SHIELDED = 0.33, SHIELDED_DANGER = 1.9;
+    static final int SHIELDS_FROM = 6;
+    /** The straw man's is whole again so long after the last hit, ticks. */
+    private static final int SHIELD_AGAIN = 4 * Motion.RATE;
     /** So many at most strike, and so many throw, at one player at a time. */
     static final int AT_ONCE = 3;
     /** Each room's monsters have so much more health than the last one's, and strike so much harder; and more health for each player past the first. */
@@ -66,19 +73,42 @@ public final class Monster {
 
     private static final Kind[] KINDS = Kind.values();
 
+    // what a snapshot says of it, 18 bits: 5 of its kind, 1 that turns over with each new one in its place, 5 of what it does, 1 burning, 2 cold, 4 of its overshield
+    private static final int KIND = 31, ODD = 32, BURNS = 1 << 11;
+
     /** Out of what a snapshot says of it ({@link Trail.Spot#is}): which kind (null: there is none) ... */
     public static Kind kind(int is) {
-        return (is & 3) == 0 ? null : KINDS[(is & 3) - 1];
+        int k = (is & KIND) - 1;
+        return k < 0 || k >= KINDS.length ? null : KINDS[k];
     }
 
     /** ... what it is doing ... */
     public static int state(int is) {
-        return is >> 3 & 15;
+        return is >> 6 & 31;
     }
 
-    /** ... and whether it is another one than that before it in the same place. */
+    /** ... whether it is another one than that before it in the same place ... */
     public static boolean other(int is, int before) {
-        return ((is ^ before) & 7) != 0;
+        return ((is ^ before) & (KIND | ODD)) != 0;
+    }
+
+    /** ... whether it burns; how cold it is: 0 not at all, 1 slowed down, 2 more than that, 3 frozen ... */
+    public static boolean burns(int is) {
+        return (is & BURNS) != 0;
+    }
+
+    public static int cold(int is) {
+        return is >> 12 & 3;
+    }
+
+    /** ... at what share of its own speed it goes about things, that cold ... */
+    public static double pace(int cold) {
+        return cold == 0 ? 1 : cold == 1 ? Ammo.SLOWED : cold == 2 ? Ammo.SLOWED_MORE : 0;
+    }
+
+    /** ... and how much of its overshield is left, 0 (none) to 1. */
+    public static double shield(int is) {
+        return (is >> 14 & 15) / 15.0;
     }
 
     static double health(Kind k, int room, int players) {
@@ -92,8 +122,18 @@ public final class Monster {
     final int slot;
     Kind kind;
     double x, y, z, vx, vy, vz, yaw;
-    /** What is left of its health, how much that was, and what its strike does. */
-    double health, whole, strike;
+    /** What is left of its health, how much that was, and what its strike does; the same of its overshield (0: it has none). */
+    double health, whole, strike, shield, shields;
+    /** How much of the room's danger it is. */
+    double danger;
+    /** For so many ticks more it burns, does everything slower (and how cold that is), and can do nothing at all. */
+    int burns, slowed, colder, frozen;
+    /** What the fire will still do to it; what it has done since that was told last; and who lit it (null: they are gone). */
+    private double fire, burnt;
+    Arena.Seat lit;
+    /** What of its next slow tick has gone by; and how long ago it was hit. */
+    private double beat;
+    private int unhurt;
     int state, left, stunned, wait;
     private boolean odd, airborne;
     private int look;
@@ -126,7 +166,9 @@ public final class Monster {
 
     /** What a snapshot says of it, besides where it is ({@link #kind}, {@link #state}). */
     int is() {
-        return kind == null ? 0 : kind.ordinal() + 1 | (odd ? 4 : 0) | state << 3;
+        if (kind == null) return 0;
+        int cold = frozen > 0 ? 3 : slowed > 0 ? colder : 0, left = shield <= 0 ? 0 : (int) Math.max(1, Math.ceil(15 * shield / shields));
+        return kind.ordinal() + 1 | (odd ? ODD : 0) | state << 6 | (burns > 0 ? BURNS : 0) | cold << 12 | left << 14;
     }
 
     boolean there() {
@@ -140,14 +182,29 @@ public final class Monster {
 
     /** It comes up out of the ground at (x, y, z), in room {@code room} of a run of {@code players}. */
     void come(Kind k, double x, double y, double z, double yaw, int room, int players, Random n) {
+        come(k, false, x, y, z, yaw, room, players, n);
+    }
+
+    /** ... {@code shielded}: with an overshield. */
+    void come(Kind k, boolean shielded, double x, double y, double z, double yaw, int room, int players, Random n) {
         kind = k;
         odd = !odd;
         whole = health = health(k, room, players);
+        shields = shield = shielded ? SHIELD * health / k.health : 0;
+        danger = shielded && k != Kind.DUMMY ? SHIELDED_DANGER : k.danger;
+        cools();
         strike = strike(k, room);
         pace = (0.92 + 0.22 * n.nextDouble()) * Math.min(1.25, 1 + 0.012 * (room - 1));
         wait = 30 + n.nextInt(60);
         put(x, y, z, yaw);
         if (k == Kind.DUMMY) state = WALK;
+    }
+
+    /** Neither burning nor cold any more. */
+    private void cools() {
+        burns = slowed = colder = frozen = 0;
+        fire = burnt = beat = 0;
+        lit = null;
     }
 
     /** ... or comes up there again, as it is: it had lost its way. */
@@ -202,18 +259,34 @@ public final class Monster {
     /** One tick. */
     void tick(Arena w, Random n, List<Monster> all) {
         if (kind == null) return;
-        if (wait > 0) wait--;
-        if (stunned > 0) stunned--;
-        if (lunges > 0) lunges--;
+        if (burns > 0 && burn(w)) return;
+        if (kind == Kind.DUMMY && shields > 0 && shield < shields && ++unhurt > SHIELD_AGAIN) shield = shields;
         double k = Math.exp(-Motion.TICK / KNOCK_FADES);
         knockX *= k;
         knockZ *= k;
+        // (what is cold has fewer ticks than the others: none, or some of them)
+        double pace = pace(is() >> 12 & 3);
+        if (frozen > 0) frozen--;
+        else if (slowed > 0) slowed--;
+        if (state == FLOWN || state == DOWN) pace = 1;
+        beat += pace;
+        if (beat < 1) {
+            if (state == CLIMB || state == GRAVE || state == RISE) return;
+            chill(pace);
+            go(w);
+            return;
+        }
+        beat -= 1;
+        if (wait > 0) wait--;
+        if (stunned > 0) stunned--;
+        if (lunges > 0) lunges--;
         double wantX = 0, wantZ = 0;
         switch (state) {
             case DOWN -> {
                 if (--left > 0) return;
                 if (kind == Kind.DUMMY) {
                     health = whole;
+                    shield = shields;
                     odd = !odd;
                     state = WALK;
                 } else {
@@ -227,12 +300,16 @@ public final class Monster {
                 if (state == RISE) return;
             }
             case FLOWN -> {
-                // fast at first, slower and slower: SHOVE_BACK metres in all
+                // fast at first, slower and slower: SHOVE_BACK metres in all, or as many times that as (backX, backZ) is long
                 double v = 2 * Hands.SHOVE_BACK / (FLIES * Motion.TICK) * (left - 0.5) / FLIES;
-                vx = backX * v;
-                vz = backZ * v;
+                int goes = v * v * (backX * backX + backZ * backZ) > 400 ? 2 : 1;
+                for (int i = 0; i < goes; i++) {
+                    // (in two goes when it is that fast: nothing is so thin that it gets through it)
+                    vx = backX * v / goes;
+                    vz = backZ * v / goes;
+                    go(w);
+                }
                 if (--left <= 0) state = WALK;
-                go(w);
                 return;
             }
             case CLIMB -> {
@@ -300,10 +377,48 @@ public final class Monster {
                 }
             }
         }
+        wantX *= pace;
+        wantZ *= pace;
         double most = 16 * Motion.TICK, ax = wantX - vx, az = wantZ - vz, a = Math.sqrt(ax * ax + az * az);
         vx += a <= most ? ax : ax / a * most;
         vz += a <= most ? az : az / a * most;
         go(w);
+    }
+
+    /** Too cold to go on as it did: whatever speed it has above that share of its own is lost. */
+    private void chill(double pace) {
+        double v = Math.sqrt(vx * vx + vz * vz), most = kind.speed * LUNGE * pace;
+        if (v <= most) return;
+        double k = Math.max(most / v, 0.8);
+        vx *= k;
+        vz *= k;
+    }
+
+    /** A tick of fire: what it does in all is settled when it takes hold, and it does as much of it each tick. Whether that was the end of it. */
+    private boolean burn(Arena w) {
+        double does = fire / burns;
+        burns--;
+        fire -= does;
+        if (state == DOWN) return false;
+        burnt += does;
+        health -= does;
+        unhurt = 0;
+        boolean end = health <= 0;
+        if (!end && burns % 30 != 0) return false;
+        Arena.Seat by = lit;
+        double told = burnt;
+        burnt = 0;
+        if (end) falls();
+        w.burnt(this, by, told, end);
+        return end;
+    }
+
+    private void falls() {
+        health = 0;
+        state = DOWN;
+        left = kind == Kind.DUMMY ? 150 : FALLS;
+        vx = vz = 0;
+        cools();
     }
 
     /** Every few ticks: where it is, whom it is after, and which way to go. */
@@ -556,9 +671,14 @@ public final class Monster {
         vx = vz = look = 0;
     }
 
-    /** Thrown back along (dx, dz) by a shove, and hurt by it. Whether that was the end of it. */
-    boolean shoved(double dx, double dz, double harm) {
-        if (kind == null || state == DOWN) return false;
+    // ---- what is done to it
+
+    /** What came of a hit, as bits: that was the end of it; its overshield took some of it, or all; and is gone now. */
+    static final int ENDED = 2, SHIELD_HIT = 4, SHIELD_GONE = 8;
+
+    /** Thrown back along (dx, dz) by a shove, as far as that is long, and hurt by it. What came of it. */
+    int shoved(double dx, double dz, double harm) {
+        if (kind == null || state == DOWN) return 0;
         if (state == GRAVE) {
             // (down again with it)
             left = Math.min(GRAVES * 3 / 4, left + 40);
@@ -571,29 +691,75 @@ public final class Monster {
             lunge = 0;
             yaw = StrictMath.atan2(-dx, -dz);
         }
-        return hurt(harm, 0, 0);
+        return hit(harm, Ammo.KINETIC, false, false, 0, 0, null);
     }
 
-    /** Hit for so much, by what came along (dx, dz). Whether that was the end of it. */
-    boolean hurt(double by, double dx, double dz) {
-        if (kind == null || state == DOWN) return false;
-        health -= by;
+    /**
+     * Hit for so much by {@code ammo} that came along (dx, dz). Its overshield takes that first, and what is left over goes on to its
+     * health. {@code holds}: the element takes hold of it; {@code more}: and harder than it would by itself ({@link Item#ELEMENT});
+     * {@code by}: whose doing that is, for what still burns when they have long turned to another one. What came of it.
+     */
+    int hit(double much, Ammo ammo, boolean holds, boolean more, double dx, double dz, Arena.Seat by) {
+        if (kind == null || state == DOWN) return 0;
+        int said = 0;
+        double all = much;
+        unhurt = 0;
+        if (shield > 0) {
+            double times = ammo != Ammo.ELECTRIC ? 1 : Ammo.STRIPS * (more ? Ammo.STRIPS_MORE : 1), takes = Math.min(shield, much * times);
+            shield -= takes;
+            much -= takes / times;
+            said = SHIELD_HIT;
+            if (shield < 0.01) {
+                shield = 0;
+                said |= SHIELD_GONE;
+            }
+        }
+        health -= much;
         if (kind != Kind.DUMMY && state != GRAVE) {
-            double push = Math.min(KNOCK_MOST, KNOCK * by / whole) / KNOCK_FADES;
+            double push = Math.min(KNOCK_MOST, KNOCK * all / (whole + shields)) / KNOCK_FADES * (ammo == Ammo.KINETIC ? 1 : Ammo.SOFT);
             knockX += dx * push;
             knockZ += dz * push;
         }
         if (health <= 0) {
-            health = 0;
-            state = DOWN;
-            left = kind == Kind.DUMMY ? 150 : FALLS;
-            vx = vz = 0;
-            return true;
+            falls();
+            return said | ENDED;
         }
-        if (state == WALK && kind != Kind.DUMMY || (state == STRIKE || state == THROW) && by > whole * 0.4) {
+        if (holds && ammo == Ammo.FIRE && shield <= 0) burns(much * (more ? Ammo.FIERCER : 1), by);
+        if (holds && ammo == Ammo.ICE) slows(Ammo.SLOWS_FOR, more);
+        if (frozen == 0 && (state == WALK && kind != Kind.DUMMY || (state == STRIKE || state == THROW) && much > whole * 0.4)) {
             state = HURT;
             left = HURTS;
         }
-        return false;
+        return said;
+    }
+
+    /** It catches fire, or burns fiercer: {@code much} more in all, from now on. */
+    void burns(double much, Arena.Seat by) {
+        if (kind == null || state == DOWN || much <= 0) return;
+        fire += much;
+        burns = Ammo.BURNS_FOR;
+        lit = by;
+    }
+
+    /** It does everything slower for so many ticks, {@code more}: a lot slower. */
+    void slows(int ticks, boolean more) {
+        if (kind == null || state == DOWN) return;
+        colder = slowed > 0 && colder == 2 || more ? 2 : 1;
+        slowed = Math.max(slowed, ticks);
+    }
+
+    /** It can do nothing at all for so many ticks, and is slow for a while after that. */
+    void freezes(int ticks) {
+        if (kind == null || state == DOWN) return;
+        frozen = Math.max(frozen, ticks);
+        slows(Ammo.SLOWS_FOR, false);
+    }
+
+    /** Its overshield is gone at once. Whether it had one. */
+    boolean strips() {
+        boolean had = kind != null && state != DOWN && shield > 0;
+        if (had) shield = 0;
+        unhurt = 0;
+        return had;
     }
 }

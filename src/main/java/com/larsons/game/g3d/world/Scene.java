@@ -23,6 +23,9 @@ public final class Scene implements AutoCloseable {
     public final Streaks streaks = new Streaks();
     /** Dust, smoke and splinters in the air, just now. */
     public final Puffs puffs = new Puffs();
+    /** What blasts have left on the ground and the walls, and the shields round those who have one, just now. */
+    public final Stains stains = new Stains();
+    public final Bubbles bubbles = new Bubbles();
     /** Who stands on the ground just now, for the grass to bend away from: x, y, z and how wide, one after the other. */
     public final List<float[]> feet = new ArrayList<>();
     /** The things the room was made with that float and turn or drift about, and where they do. */

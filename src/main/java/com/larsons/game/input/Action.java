@@ -88,7 +88,7 @@ public enum Action {
             List.of(Bind.key(GLFW_KEY_O), Bind.mouse(GLFW_MOUSE_BUTTON_MIDDLE)), pads(Pad.LT)),
     PLAY("Use / play a cabinet", Group.LOBBY, keys(GLFW_KEY_E), pads(Pad.X)),
     CHAT("Chat", Group.LOBBY, keys(GLFW_KEY_ENTER, GLFW_KEY_T), pads(Pad.RB)),
-    PLAYERS("Who is here (hold)", Group.LOBBY, keys(GLFW_KEY_TAB), pads(Pad.VIEW)),
+    PLAYERS("Who is here; your bag in the shooter (hold)", Group.LOBBY, keys(GLFW_KEY_TAB), pads(Pad.VIEW)),
     EMOTE_WHEEL("Emotes (hold)", Group.LOBBY, keys(GLFW_KEY_Q), pads(Pad.LB)),
     WAVE("Wave", Group.LOBBY, keys(GLFW_KEY_1), pads(Pad.DPAD_UP)),
     DANCE("Dance", Group.LOBBY, keys(GLFW_KEY_2), pads(Pad.DPAD_RIGHT)),
@@ -114,6 +114,12 @@ public enum Action {
     SHOOTER_GUN_2("Second gun", Group.SHOOTER, keys(GLFW_KEY_2), pads()),
     SHOOTER_GUN_3("Third gun", Group.SHOOTER, keys(GLFW_KEY_3), pads()),
     SHOOTER_NEXT("Next gun", Group.SHOOTER, keys(), pads(Pad.Y)),
+    SHOOTER_LOAD("Next kind of ammo", Group.SHOOTER, keys(GLFW_KEY_F), pads(Pad.DPAD_UP)),
+    SHOOTER_ITEM("Use or throw the chosen item", Group.SHOOTER, keys(GLFW_KEY_Q), pads(Pad.LB)),
+    SHOOTER_ITEM_NEXT("Next item", Group.SHOOTER, List.of(Bind.mouse(Bind.WHEEL_DOWN)), pads(Pad.DPAD_RIGHT)),
+    SHOOTER_ITEM_BACK("Item before", Group.SHOOTER, List.of(Bind.mouse(Bind.WHEEL_UP)), pads(Pad.DPAD_LEFT)),
+    // (on a controller the button that looks at oneself does it while there is a gun to take)
+    SHOOTER_STOW("Put a found gun in the bag", Group.SHOOTER, keys(GLFW_KEY_B), pads()),
     SHOOTER_ORBIT("Look at yourself (hold)", Group.SHOOTER,
             List.of(Bind.key(GLFW_KEY_O), Bind.mouse(GLFW_MOUSE_BUTTON_MIDDLE)), pads(Pad.DPAD_DOWN));
 
@@ -127,7 +133,7 @@ public enum Action {
     /** What the looter-shooter uses. */
     public static final java.util.Set<Action> SHOOTER = with(BOTH, SHOOTER_SPRINT, SHOOTER_JUMP, SHOOTER_CROUCH,
             SHOOTER_FIRE, SHOOTER_AIM, SHOOTER_SHOVE, SHOOTER_RELOAD, SHOOTER_USE, SHOOTER_GUN_1, SHOOTER_GUN_2, SHOOTER_GUN_3,
-            SHOOTER_NEXT, SHOOTER_ORBIT);
+            SHOOTER_NEXT, SHOOTER_LOAD, SHOOTER_ITEM, SHOOTER_ITEM_NEXT, SHOOTER_ITEM_BACK, SHOOTER_STOW, SHOOTER_ORBIT);
     /** What the arcade uses, all in all (its Controls page lists these alone, and binding one takes a key from these alone). */
     public static final java.util.Set<Action> ARCADE = with(LOBBY, SHOOTER.toArray(new Action[0]));
 

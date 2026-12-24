@@ -71,7 +71,7 @@ class WitsTest {
         Random random = new Random(4);
         for (int i = 0; i < all; i++) {
             Body b = p.arena.body(i);
-            p.arena.put(new Loot(b.x - 0.75 * Math.sin(b.yaw), b.y, b.z - 0.75 * Math.cos(b.yaw), Gun.find(random, 5), 3));
+            p.arena.put(Loot.gun(b.x - 0.75 * Math.sin(b.yaw), b.y, b.z - 0.75 * Math.cos(b.yaw), Gun.find(random, 5)));
         }
         p.run(2.5);
         for (int i = 0; i < all; i++) assertNotNull(p.arena.body(i).guns[2], "bot " + i + " left the gun at their feet");
@@ -81,8 +81,8 @@ class WitsTest {
             Body b = p.arena.body(i);
             for (int k = 0; k < Hands.GUNS; k++) b.guns[k] = Gun.even(Gun.Kind.SHOTGUN, 0.4 + k * 0.05);
             double fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
-            p.arena.put(new Loot(b.x - 0.35 * fx, b.y, b.z - 0.35 * fz, poor, 3));
-            p.arena.put(new Loot(b.x - 0.85 * fx, b.y, b.z - 0.85 * fz, good, 3));
+            p.arena.put(Loot.gun(b.x - 0.35 * fx, b.y, b.z - 0.35 * fz, poor));
+            p.arena.put(Loot.gun(b.x - 0.85 * fx, b.y, b.z - 0.85 * fz, good));
         }
         p.run(4);
         for (int i = 0; i < all; i++) assertTrue(Arrays.asList(p.arena.body(i).guns).contains(good), "bot " + i + " never got to the good one");
@@ -102,14 +102,14 @@ class WitsTest {
         p.run(1);
         // (up the stairs, on the gallery, and at the yard's far end)
         double[][] at = {{0, 2.7, 17}, {21, 3.3, 24}, {64, 0.02, 5}};
-        for (double[] o : at) p.arena.put(Loot.box(o[0], o[1], o[2], 25));
+        for (int i = 0; i < 3; i++) p.arena.put(Loot.box(at[i][0], at[i][1], at[i][2], 25, Ammo.of(i)));
         for (int i = 0; i < all; i++) {
-            p.arena.body(i).ammo = 5;
+            p.arena.body(i).ammo[0] = 5;
             p.arena.body(i).creep = Hands.NEVER;
         }
         p.run(25);
         assertEquals(0, p.arena.boxes(), "they left some");
-        for (int i = 0; i < all; i++) assertEquals(80, p.arena.body(i).ammo);
+        for (int i = 0; i < all; i++) assertEquals(80, p.arena.body(i).all());
     }
 
     @Test
