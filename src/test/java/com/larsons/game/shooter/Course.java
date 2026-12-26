@@ -2,10 +2,10 @@ package com.larsons.game.shooter;
 
 import java.util.function.IntFunction;
 
-/** A player in the yard behind the gatehouse, driven by keys: what the shooter's movement tests stand on. */
+/** A player driven by keys, somewhere on the {@link Grounds}: what the shooter's movement tests are about. */
 final class Course {
 
-    static final Layout ROOM = Layout.of(Site.GATEHOUSE);
+    static final Layout ROOM = Grounds.ALL;
 
     final Ground ground;
     final Ground.Feel feel = new Ground.Feel();

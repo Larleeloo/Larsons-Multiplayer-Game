@@ -1,17 +1,20 @@
 package com.larsons.game.g3d.world;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.SplittableRandom;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 /** Works out {@link RoomLight}'s grid: rays from each of its points, what they meet, and how much light that sends back. */
 final class RoomLightMaker {
 
     private static final float FAR = 80;
-    /** Less light than this from a lamp is hardly any ({@link #direct}). */
-    private static final float SELDOM = 0.03f;
+    /** Less light than this from a lamp is hardly any ({@link #direct}); one that sends no more than that anywhere in a block is far off ({@link Lit}). */
+    private static final float SELDOM = 0.03f, FAINTLY = 0.008f;
+    /** Out of doors a point of the grid with nothing this near, metres, takes a third of the rays: nothing there shows what light it has. */
+    private static final float HIGH = 5;
 
     private final RoomFile room;
     private final Sky sky;
@@ -32,6 +35,28 @@ final class RoomLightMaker {
     private final float[] from = new float[3], step = new float[3];
     private final int[] n = new int[3];
     private boolean[] good;
+    /** The room in blocks some metres wide: the first one's corner, how large they are, how many; and which of the lamps are seen from anywhere in each. */
+    private final float[] least = new float[3], block = new float[3];
+    private final int[] blocks = new int[3];
+    private Lit[] lit;
+
+    /**
+     * The lamps that may light a place: those near it, and all the others, each of which does next to nothing for it. There may be hundreds of them, and
+     * together they are what one sees by, so one of them is asked for all: {@code upTo} adds up how much each does, so that the brighter ones are asked oftener.
+     */
+    private record Lit(Lamp[] near, Lamp[] far, float[] upTo) {
+
+        /** The one whose turn it is, {@code luck} (0 to 1) says which. */
+        int which(double luck) {
+            int i = Arrays.binarySearch(upTo, (float) (luck * upTo[upTo.length - 1]));
+            return Math.min(upTo.length - 1, i < 0 ? -i - 1 : i);
+        }
+
+        /** How often lamp {@code i} is asked, of all times. */
+        float often(int i) {
+            return (upTo[i] - (i == 0 ? 0 : upTo[i - 1])) / upTo[upTo.length - 1];
+        }
+    }
 
     RoomLightMaker(RoomFile room, Sky sky, Bvh rays, float[] places, int[] triangles, List<Lamp> lamps, Map<String, float[]> colour,
                    RoomLight.Care care, byte[] open) {
@@ -90,20 +115,35 @@ final class RoomLightMaker {
             step[a] = (hi - lo) / (n[a] - 1);
             from[a] = lo;
         }
+        look();
         int points = n[0] * n[1] * n[2], count = care.gridRays();
         good = new boolean[points];
         // where every ray ends, kept so that the second bounce needs no new ones: the light it met there, where, facing what
         float[] met = new float[points * count * 3], at = new float[points * count * 6];
         int[] what = new int[points * count];
         byte[] shade = new byte[points * count], mud = share == null ? null : new byte[points * count];
-        double[][] ways = sphere(count);
-        AtomicInteger dark = new AtomicInteger();
+        // (a third of them first, all round, which say whether the others are worth while)
+        int few = count / 3;
+        double[][] ways = new double[count][];
+        System.arraycopy(sphere(few), 0, ways, 0, few);
+        System.arraycopy(sphere(count - few), 0, ways, few, count - few);
+        int[] many = new int[points];
         IntStream.range(0, points).parallel().forEach(p -> {
             Bvh.Hit h = new Bvh.Hit(), s = new Bvh.Hit();
             float ox = from[0] + p % n[0] * step[0], oy = from[1] + p / n[0] % n[1] * step[1], oz = from[2] + p / (n[0] * n[1]) * step[2];
             float[] turn = turn(p), light = new float[3], c0 = new float[3];
             int inside = 0;
+            float nearest = FAR;
+            many[p] = count;
             for (int i = 0; i < count; i++) {
+                if (i == few) {
+                    // (that many from behind: it is in a wall, or under the ground, and nobody asks what is seen from there)
+                    if (inside * 5 > i * 2) inside = count;
+                    if (inside == count || room.moon != null && nearest > HIGH) {
+                        many[p] = few;
+                        break;
+                    }
+                }
                 float[] d = way(ways[i], turn);
                 int k = p * count + i;
                 what[k] = -1;
@@ -113,6 +153,7 @@ final class RoomLightMaker {
                     continue;
                 }
                 if (h.back) inside++;
+                nearest = Math.min(nearest, h.t);
                 float side = h.back ? -1 : 1, nx = h.nx * side, ny = h.ny * side, nz = h.nz * side;
                 float x = ox + d[0] * h.t + nx * 0.01f, y = oy + d[1] * h.t + ny * 0.01f, z = oz + d[2] * h.t + nz * 0.01f;
                 what[k] = h.triangle;
@@ -128,18 +169,18 @@ final class RoomLightMaker {
                 back(h, y, colour(h, c0), light);
                 for (int c = 0; c < 3; c++) met[k * 3 + c] = light[c];
             }
-            good[p] = inside * 5 < count;
-            if (!good[p]) dark.incrementAndGet();
+            good[p] = inside * 5 < many[p];
         });
         float[] first = null;
         for (int bounce = 1; bounce <= care.bounces(); bounce++) {
             float[] seen = bounce == 1 ? null : first;
             float[] next = new float[points * 12];
             IntStream.range(0, points).parallel().forEach(p -> {
+                if (!good[p]) return;
                 float[] turn = turn(p), e = new float[3], own = new float[3];
                 double[] sum = new double[12];
                 Bvh.Hit h = new Bvh.Hit();
-                for (int i = 0; i < count; i++) {
+                for (int i = 0; i < many[p]; i++) {
                     int k = p * count + i;
                     float r = met[k * 3], g = met[k * 3 + 1], b = met[k * 3 + 2];
                     if (seen != null && what[k] >= 0) {
@@ -157,12 +198,65 @@ final class RoomLightMaker {
                     add(sum, 4, g, d);
                     add(sum, 8, b, d);
                 }
-                for (int c = 0; c < 12; c++) next[p * 12 + c] = (float) (sum[c] / count * (c % 4 == 0 ? 1 : 2));
+                for (int c = 0; c < 12; c++) next[p * 12 + c] = (float) (sum[c] / many[p] * (c % 4 == 0 ? 1 : 2));
             });
             fill(next);
             first = next;
         }
         return RoomLight.made(open, from, step, n, first, far(points), mark);
+    }
+
+    /**
+     * A look round, from a few places in each block: a lamp that none of them sees, for a wall is in between, need not be asked about there again.
+     * Out of doors most are seen from nearly everywhere.
+     */
+    private void look() {
+        for (int a = 0; a < 3; a++) {
+            float lo = Math.min(rays.min[a], from[a]) - 0.01f, hi = Math.max(rays.max[a], from[a] + (n[a] - 1) * step[a]) + 0.01f;
+            least[a] = lo;
+            blocks[a] = Math.max(1, Math.min(24, Math.round((hi - lo) / 2.1f)));
+            block[a] = (hi - lo) / blocks[a];
+        }
+        lit = new Lit[blocks[0] * blocks[1] * blocks[2]];
+        IntStream.range(0, lit.length).parallel().forEach(b -> {
+            Bvh.Hit h = new Bvh.Hit();
+            float x = least[0] + b % blocks[0] * block[0], y = least[1] + b / blocks[0] % blocks[1] * block[1], z = least[2] + b / (blocks[0] * blocks[1]) * block[2];
+            List<Lamp> near = new ArrayList<>(), far = new ArrayList<>();
+            float[] upTo = new float[lamps.size()];
+            float sum = 0;
+            for (Lamp l : lamps) {
+                // (how far off it is from the middle, and from the side it is on)
+                float ax = Math.abs(l.x - x - block[0] / 2), ay = Math.abs(l.y - y - block[1] / 2), az = Math.abs(l.z - z - block[2] / 2);
+                float bx = Math.max(0, ax - block[0] / 2), by = Math.max(0, ay - block[1] / 2), bz = Math.max(0, az - block[2] / 2);
+                float bright = (float) (l.watts * Lamp.WATTS / Math.PI) * Math.max(l.r, Math.max(l.g, l.b));
+                boolean much = bright >= FAINTLY * (bx * bx + by * by + bz * bz);
+                if (room.moon == null && !seen(l, x, y, z, much ? 24 : 8, h)) continue;
+                if (much) {
+                    near.add(l);
+                } else {
+                    far.add(l);
+                    upTo[far.size() - 1] = sum += bright / (ax * ax + ay * ay + az * az);
+                }
+            }
+            lit[b] = new Lit(near.toArray(Lamp[]::new), far.toArray(Lamp[]::new), Arrays.copyOf(upTo, far.size()));
+        });
+    }
+
+    /** Whether any of {@code looks} places in the block at (x, y, z) sees it. */
+    private boolean seen(Lamp l, float x, float y, float z, int looks, Bvh.Hit h) {
+        for (int i = 0; i < looks; i++) {
+            float px = x + (float) ((i * 0.7548776662466927 + 0.31) % 1) * block[0], py = y + (float) ((i * 0.5698402909980532 + 0.64) % 1) * block[1], pz = z + (i + 0.5f) / looks * block[2];
+            float dx = l.x - px, dy = l.y - py, dz = l.z - pz, d = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d < 0.5f || !rays.blocked(px, py, pz, dx / d, dy / d, dz / d, d - (l.cone == Lamp.LANTERN ? l.near() : 0.02f), h)) return true;
+        }
+        return false;
+    }
+
+    /** The lamps that may light a place there. */
+    private Lit lit(float x, float y, float z) {
+        int i = Math.max(0, Math.min(blocks[0] - 1, (int) ((x - least[0]) / block[0]))), j = Math.max(0, Math.min(blocks[1] - 1, (int) ((y - least[1]) / block[1]))),
+                k = Math.max(0, Math.min(blocks[2] - 1, (int) ((z - least[2]) / block[2])));
+        return lit[(k * blocks[1] + j) * blocks[0] + i];
     }
 
     /**
@@ -186,15 +280,23 @@ final class RoomLightMaker {
                 float wide = 0.6f * Math.max(step[0], step[2]) * (float) Math.cbrt((i * 0.618034 + 0.5) % 1), room = rays.hit(ox, oy, oz, d[0], d[1], d[2], wide + 0.05f, h) ? h.t - 0.05f : wide;
                 for (int a = 0; a < 3; a++) at[i * 3 + a] = (a == 0 ? ox : a == 1 ? oy : oz) + d[a] * Math.max(0, Math.min(wide, room));
             }
-            for (Lamp l : lamps) {
+            Lit q = lit(ox, oy, oz);
+            double luck = p * 0.7548776662466927 % 1;
+            int all0 = q.near.length + (q.far.length == 0 ? 0 : 2);
+            for (int j = 0; j < all0; j++) {
                 for (int i = 0; i < looks; i++) {
+                    // (each of those that are near, and then twice one of the others)
+                    boolean one = j >= q.near.length;
+                    if (one) luck = (luck + 0.6180339887498949) % 1;
+                    int which = one ? q.which(luck) : j;
+                    Lamp l = one ? q.far[which] : q.near[which];
                     float x = at[i * 3], y = at[i * 3 + 1], z = at[i * 3 + 2], dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz;
                     float d = (float) Math.sqrt(d2);
                     dx /= d;
                     dy /= d;
                     dz /= d;
-                    float all = 1 / Math.max(d2, 0.01f), most = all - Lamp.fade(d2, l.reach / (float) Math.sqrt(RoomLight.NEARER[levels - 1]));
-                    float v = (float) (l.watts * Lamp.WATTS * l.toward(dx, dy, dz) / Math.PI / looks);
+                    float often = one ? 2 * q.often(which) : 1, all = 1 / Math.max(d2, 0.01f), most = all - Lamp.fade(d2, l.reach / (float) Math.sqrt(RoomLight.NEARER[levels - 1]));
+                    float v = (float) (l.watts * Lamp.WATTS * l.toward(dx, dy, dz) / Math.PI / looks) / often;
                     if (v * most < 1e-7f || rays.blocked(x, y, z, dx, dy, dz, d - (l.cone == Lamp.LANTERN ? l.near() : 0.02f), h)) continue;
                     for (int k = 0; k < levels; k++) {
                         float w = v * (all - Lamp.fade(d2, l.reach / (float) Math.sqrt(RoomLight.NEARER[k])));
@@ -257,7 +359,10 @@ final class RoomLightMaker {
      */
     private void direct(float x, float y, float z, float nx, float ny, float nz, double luck, Bvh.Hit h, float[] out) {
         out[0] = out[1] = out[2] = 0;
-        for (Lamp l : lamps) {
+        Lit q = lit(x, y, z);
+        for (int i = q.far.length == 0 ? 0 : -1; i < q.near.length; i++) {
+            int which = i < 0 ? q.which(luck) : i;
+            Lamp l = i < 0 ? q.far[which] : q.near[which];
             float dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz;
             float d = (float) Math.sqrt(d2);
             dx /= d;
@@ -266,7 +371,7 @@ final class RoomLightMaker {
             float cos = nx * dx + ny * dy + nz * dz;
             if (cos <= 0) continue;
             cos *= l.toward(dx, dy, dz);
-            float v = (float) (l.watts * room.bounce * Lamp.WATTS * cos / Math.max(d2, 0.01f) / Math.PI);
+            float v = (float) (l.watts * room.bounce * Lamp.WATTS * cos / Math.max(d2, 0.01f) / Math.PI) / (i < 0 ? q.often(which) : 1);
             if (v < SELDOM) {
                 luck = (luck + 0.6180339887498949) % 1;
                 if (luck * SELDOM >= v) continue;

@@ -84,7 +84,10 @@ final class Pretend {
      * times {@code uneven} more, and {@code loses} of all packets lost.
      */
     Pretend(Site site, int number, int players, double late, double uneven, double loses, IntFunction<Mind> mind) {
-        Layout room = Layout.of(site);
+        this(Layout.of(site), number, players, late, uneven, loses, mind);
+    }
+
+    Pretend(Layout room, int number, int players, double late, double uneven, double loses, IntFunction<Mind> mind) {
         arena = new Arena(VISIT, number, room, -1, false, 5);
         plays = new Play[players];
         minds = new Mind[players];
@@ -92,7 +95,7 @@ final class Pretend {
         down = new Way[players];
         due = new double[players];
         pace = new double[players];
-        Place place = new Place(VISIT, number, site, false, room.ground().sum());
+        Place place = new Place(VISIT, number, room.site, false, room.ground().sum());
         Random n = new Random(3);
         for (int i = 0; i < players; i++) {
             Way u = up[i] = new Way(i * 2 + 1, late, uneven, loses), d = down[i] = new Way(i * 2 + 2, late, uneven, loses);

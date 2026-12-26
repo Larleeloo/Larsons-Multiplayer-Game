@@ -92,6 +92,12 @@ public final class RoomFile {
     /** The part of a room people are in: its soft light is worked out here, a point every {@code step} metres. */
     public record Area(float[] from, float[] to, float step) {}
 
+    /**
+     * What the years have made of the stone in this room, over what its surfaces say, so that rooms of the same pieces are not all alike:
+     * its tint, and so much more (or less) wet, moss and dust on it.
+     */
+    public record Mood(float[] tint, float wet, float moss, float dust) {}
+
     public final String name;
     public final List<Shape> shapes = new ArrayList<>();
     public final Map<String, Surface> surfaces = new LinkedHashMap<>();
@@ -106,6 +112,8 @@ public final class RoomFile {
     public final Sky sky;
     /** Null: all of it. */
     public final Area area;
+    /** Null: as its surfaces have it. */
+    public final Mood mood;
     /** How hard it rains: 0 not at all, 1 as it pours. */
     public final float rain;
     public final float exposure, saturation;
@@ -159,9 +167,8 @@ public final class RoomFile {
     private RoomFile(String name, Map<String, Object> j) {
         this.name = name;
         this.json = j;
-        for (Map.Entry<String, Object> e : Json.obj(j, "surfaces").entrySet()) {
-            surfaces.put(e.getKey(), new Surface(e.getKey(), Json.asObject(e.getValue())));
-        }
+        Map<String, Object> made = Json.obj(j, "surfaces");
+        if (made != null) for (Map.Entry<String, Object> e : made.entrySet()) surfaces.put(e.getKey(), new Surface(e.getKey(), Json.asObject(e.getValue())));
         exposure = Surface.num(j, "exposure", 1);
         saturation = Surface.num(j, "saturation", 1);
         faint = Surface.num(j, "faint", com.larsons.game.g3d.world.Lamp.FAINT);
@@ -195,6 +202,8 @@ public final class RoomFile {
                 Surface.num(m, "power", 0), Surface.num(m, "wide", 0.01));
         Map<String, Object> w = Json.obj(j, "area");
         area = w == null ? null : new Area(Surface.three(w.get("from"), 0, 0, 0), Surface.three(w.get("to"), 1, 1, 1), Surface.num(w, "step", 1.5));
+        Map<String, Object> d = Json.obj(j, "mood");
+        mood = d == null ? null : new Mood(Surface.three(d.get("tint"), 1, 1, 1), Surface.num(d, "wet", 0), Surface.num(d, "moss", 0), Surface.num(d, "dust", 0));
         rain = Surface.num(j, "rain", 0);
         for (Map<String, Object> l : list(j, "lamps")) lamps.add(lamp(l));
         for (Map<String, Object> l : list(j, "things")) {

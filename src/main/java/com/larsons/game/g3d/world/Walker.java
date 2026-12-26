@@ -20,7 +20,7 @@ public final class Walker {
     /** The furthest it goes at once, so that no wall is passed through. */
     private static final double AT_ONCE = 0.12;
 
-    private final Bvh rays;
+    private final Rays rays;
     private final float[] places;
     private final int[] triangles;
     /** Which triangles give way (grass), and the part of the floor that may be walked on (null: all of it). */
@@ -40,7 +40,12 @@ public final class Walker {
         this(room.rays, room.places, room.triangles, t -> room.surface(t).sways, room.file.walk);
     }
 
-    Walker(Bvh rays, float[] places, int[] triangles, IntPredicate gives, float[] within) {
+    /** ... or on these triangles, between {@code least} and {@code most} (x, z), where what one walks on is simpler than what is to be seen of it. */
+    public Walker(Bvh rays, float[] places, int[] triangles, double[] least, double[] most) {
+        this(rays, places, triangles, t -> false, new float[]{(float) (least[0] + WIDE), (float) (least[1] + WIDE), (float) (most[0] - WIDE), (float) (most[1] - WIDE)});
+    }
+
+    Walker(Rays rays, float[] places, int[] triangles, IntPredicate gives, float[] within) {
         this.rays = rays;
         this.places = places;
         this.triangles = triangles;

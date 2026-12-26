@@ -97,19 +97,17 @@ final class Marks implements AutoCloseable {
             Surface of = room.surface(t);
             if (of.hit < 0) return;
             float[][] p = new float[3][PARTS];
+            float[] corner = new float[8];
             for (int k = 0; k < 3; k++) {
-                int v = room.triangles[t * 3 + k];
                 float[] q = p[k];
+                room.corner(t, k, corner);
+                System.arraycopy(corner, 0, q, 3, 8);
                 for (int i = 0; i < 3; i++) {
-                    q[3 + i] = room.places[v * 3 + i];
                     float d = (q[3 + i] - at[i]) / size;
                     q[0] += d * side[i];
                     q[1] += d * up[i];
                     q[2] += d * way[i];
                 }
-                room.way(t, v, q, 6);
-                q[9] = room.light == null ? 255 : room.light.open[v * 2] & 255;
-                q[10] = room.light == null ? 255 : room.light.open[v * 2 + 1] & 255;
             }
             // (which way it faces in the mark's own axes: along the third, or it is another side of what was hit)
             float nx = (p[1][1] - p[0][1]) * (p[2][2] - p[0][2]) - (p[1][2] - p[0][2]) * (p[2][1] - p[0][1]);

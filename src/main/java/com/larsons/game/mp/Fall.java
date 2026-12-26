@@ -1,6 +1,7 @@
 package com.larsons.game.mp;
 
 import com.larsons.game.g3d.world.Bvh;
+import com.larsons.game.g3d.world.Rays;
 
 /**
  * A body that nobody holds up any more: it goes on the way it went, is thrown the way it was struck, and comes to lie on the
@@ -20,7 +21,7 @@ final class Fall {
     private record Rod(int a, int b, double long_, double firm, boolean least) {}
 
     private final Limbs limbs;
-    private final Bvh rays;
+    private final Rays rays;
     private final float[] stands;
     private final double[][] at = new double[ALL][3], was = new double[ALL][3], first = new double[ALL][3];
     private final double[] floor = new double[ALL];
@@ -35,7 +36,7 @@ final class Fall {
      * Of the body whose bones {@code limbs} has just posed and which stands at {@code stands}; it was going (vx, vy, vz), and is
      * struck at {@code where} (null: nowhere) with ({@code hx}, {@code hy}, {@code hz}) metres a second.
      */
-    Fall(Limbs limbs, float[] stands, Bvh rays, double vx, double vy, double vz, double[] where, double hx, double hy, double hz) {
+    Fall(Limbs limbs, float[] stands, Rays rays, double vx, double vy, double vz, double[] where, double hx, double hy, double hz) {
         this.limbs = limbs;
         this.rays = rays;
         this.stands = stands.clone();

@@ -1,208 +1,295 @@
 package com.larsons.game.shooter;
 
+import com.larsons.game.shooter.Ground.Kind;
+import com.larsons.game.shooter.Places.Frame;
+
 /**
- * Where a party meets before a run and comes back to after it: a hall with the gate in it, the chest with what was sent home,
- * the machine that sells guns and ammo, and straw men to try them on. Out of its back door is a yard with something for each move: stairs, slopes, ledges to
- * climb, gaps to dash across, beams to slide under, rubble, mud, a house.
+ * Where a party meets before a run and comes back to after it: the yard of a castle, a fire burning in it. At its far end stand the three gates, side by
+ * side. To the right before them is a roof with the machine that sells guns and ammo under it, and the chest with what was sent home; to the
+ * left are the party's tents. Behind that one side of the yard has straw men to try guns on, and the other ledges to climb, and mud. Stairs go up beside the
+ * gates, and from there one can go round the yard on top of its walls, with something to jump, slide or climb for every part of the way. {@link
+ * Outdoors} has it built, as it does its own places.
  */
-final class Gatehouse extends Layout {
+final class Gatehouse {
 
-    /** The yard: from the least x and z to the most; and how high its walls are. */
-    private static final double X0 = -46, X1 = 80, Z0 = -54, Z1 = 60, WALL = 7;
-    /** The hall in it, and how high it is. */
-    private static final double HX0 = 50, HX1 = 74, HZ = 10, HIGH = 6.2;
+    private static final double H = Places.H, QUARTER = Places.QUARTER, SPAN = Plan.SPAN;
+    /** How many times {@link #SPAN} the room is across: the wall, and a little land behind it. */
+    static final int SPANS = 16;
+    /** Where the middle of the wall is; half of how thick it is, and how high one walks on it. */
+    private static final double WALL = 15 * H, THICK = 1.30, WALK = 3.36;
+    /** The last anybody gets: to the middle of its breastwork. There the gates stand, too. */
+    static final double LAST = WALL + 0.95;
+    /** The way one looks who stands at each side of the wall and looks into the yard: ahead of who comes in, right, behind, left. */
+    private static final double[] YAW = {0, -QUARTER, Math.PI, QUARTER};
+    /** The fire; and the roof for shop and chest, which is turned to who comes in. */
+    private static final double FIRE_U = -7.6, FIRE_W = -12.6, SHOP_U = 15.4, SHOP_W = -19.4, SHOP_YAW = -0.70;
 
-    Gatehouse(Site site) {
-        super(site);
-        for (double x = X0; x < X1; x += 9) {
-            for (double z = Z0; z < Z1; z += 9.5) hills.flat(x, 0, z, x, 0, z + 9.5, x + 9, 0, z + 9.5, x + 9, 0, z);
-        }
-        stone.block(X0 - 1, -2, Z0 - 1, X1 + 1, WALL, Z0, true);
-        stone.block(X0 - 1, -2, Z1, X1 + 1, WALL, Z1 + 1, true);
-        stone.block(X0 - 1, -2, Z0, X0, WALL, Z1, true);
-        stone.block(X1, -2, Z0, X1 + 1, WALL, Z1, true);
-        hall();
-        course();
-        done();
+    private final Outdoors o;
+    private final Land land;
+
+    Gatehouse(Outdoors o) {
+        this.o = o;
+        land = o.land;
     }
 
-    private void hall() {
-        double t = 0.6, w = HZ + t;
-        // the side the gate is in, and the one across from it with a way out to the yard
-        stone.block(HX1, -1, -w, HX1 + t, HIGH, w, true);
-        stone.block(HX0 - t, -1, -w, HX0, HIGH, -2.2, true);
-        stone.block(HX0 - t, -1, 2.2, HX0, HIGH, w, true);
-        stone.block(HX0 - t, 3.4, -2.2, HX0, HIGH, 2.2, false);
-        // one whole side; and one open above a counter, to shoot out of
-        stone.block(HX0, -1, -w, HX1, HIGH, -HZ, true);
-        stone.block(HX0, -1, HZ, 56, HIGH, w, true);
-        stone.block(70, -1, HZ, HX1, HIGH, w, true);
-        stone.block(56, 3.6, HZ, 70, HIGH, w, false);
-        wood.block(56, 0, HZ, 70, 0.95, w, true);
-        floor.flat(HX0 - t, 0.02, -HZ, HX0 - t, 0.02, HZ, HX1, 0.02, HZ, HX1, 0.02, -HZ);
-        roof.block(HX0 - t, HIGH, -w, HX1 + t, HIGH + 0.4, w, false);
-        for (int i = 0; i < 3; i++) {
-            for (int s = -1; s <= 1; s += 2) {
-                double x = HX0 + 4 + i * 8;
-                stone.block(x - 0.4, 0, s > 0 ? HZ - 0.5 : -HZ, x + 0.4, HIGH, s > 0 ? HZ : -HZ + 0.5, true);
-                lamps.add(new Lamp(x, 3.4, s * (HZ - 0.9), 1, 0));
-            }
-        }
-        // the range outside
-        double[][] men = {{60, 19}, {63.5, 26}, {66, 36}};
-        for (double[] m : men) dummies.add(new double[]{m[0], 0, m[1], Math.PI});
-        stone.block(54.5, 0, w, 55, 1.3, 40, true);
-        stone.block(71, 0, w, 71.5, 1.3, 40, true);
-        stone.block(54.5, 0, 40, 71.5, 4, 40.6, true);
-        lamps.add(new Lamp(63, 4.6, 22, 1.2, 0.3));
-        lamps.add(new Lamp(63, 4.6, 34, 1.2, 0.3));
-        sign(63, 3.2, HZ + 0.4, "Straw men: try your guns and ammo on them");
-
-        for (int i = -1; i <= 1; i++) gates.add(new Gate(HX1, 0.02, i * 6, -Math.PI / 2));
-        for (int i = 0; i < 16; i++) starts.add(new double[]{61.4 - i / 4 * 1.5, 0.02, new double[]{-0.75, 0.75, -2.25, 2.25}[i % 4], Math.PI / 2});
-        chest = new double[]{64, 0.02, -HZ + 1.1, 0};
-        // (what one runs into there: a little smaller than what one sees)
-        wood.block(chest[0] - 0.60, 0, chest[2] - 0.33, chest[0] + 0.60, 0.60, chest[2] + 0.33, true);
-        sign(64, 2.5, -HZ + 1.1, "What you sent home");
-        shop = new double[]{58, 0.02, -HZ + 0.45, 0};
-        unseen.block(shop[0] - 1.45, 0, -HZ, shop[0] + 1.45, 2.3, -HZ + 0.78, true);
-        sign(shop[0], 3.15, shop[2] + 0.2, "Guns and ammo for your coins");
-        sign(HX0 - t, 3, 0, "The yard: something for each move");
-        // out in the yard
-        double[][] at = {{40, 5, 0}, {8, 5, 22}, {-22, 5, 20}, {8, 5, -24}, {-14, 5, -46}, {22, 5, -44}, {-40, 5, -2}};
-        for (double[] l : at) {
-            stone.block(l[0] - 0.12, 0, l[2] - 0.12, l[0] + 0.12, l[1] - 0.3, l[2] + 0.12, true);
-            lamps.add(new Lamp(l[0], l[1], l[2], 1.6, 0.2));
+    void lay(Frame f) {
+        // (trodden for hundreds of years, but no table)
+        f.shape(-30, -30, 30, 30, (x, z, h) -> h + 0.13 * (o.noise(x, z, 5.2, 71) - 0.5));
+        walls(f);
+        gates(f);
+        camp(f);
+        market(f);
+        range(f);
+        ledges(f);
+        rest(f);
+        for (int i = 0; i < 16; i++) {
+            double u = new double[]{-0.5, 0.5, -1.5, 1.5}[i % 4] * 1.5, w = 0.4 + (i / 4) * 1.5;
+            o.later.add(() -> o.starts.add(new double[]{u, land.height(u, w), w, Math.PI}));
         }
     }
 
-    private void sign(double x, double y, double z, String text) {
-        signs.add(new Sign(x, y, z, text));
+    private boolean luck(double of) {
+        return o.next() < of;
     }
 
-    // ---- the yard: something for each move
-
-    private void course() {
-        // ahead: gaps to jump and to dash across
-        double top = 2.7;
-        stone.stairs(-2.5, 2.5, 9.8, 0, 15, 0.28, 0.18, 0);
-        stone.block(-2.5, 0, 14, 2.5, top, 19, true);
-        sign(0, 2.6, 10.2, "Stairs");
-        double z = 19;
-        double[] gaps = {3.5, 6, 8};
-        String[] say = {"A gap of 3.5 m: sprint and jump", "A gap of 6 m: jump, then dash", "A gap of 8 m: sprint, jump, dash at the end"};
-        for (int i = 0; i < gaps.length; i++) {
-            sign(0, top + 2.2, z - 0.6, say[i]);
-            z += gaps[i];
-            stone.block(-2.5, 0, z, 2.5, top, z + 5, true);
-            z += 5;
-        }
-
-        // to the left: ledges, the last of them too high
-        double[] high = {0.4, 0.7, 1, 1.4, 1.8, 2.2, 2.6};
-        for (int i = 0; i < high.length; i++) {
-            double a = -13 + i * 4;
-            stone.block(13, 0, a, 17, high[i], a + 3, true);
-            sign(13, high[i] + 0.5, a + 1.5, i == 0 ? "0.4 m: walk up" : i == high.length - 1 ? "2.6 m: too high to climb"
-                    : i == high.length - 2 ? "2.2 m: the highest you can climb" : high[i] + " m: jump at it");
-        }
-
-        // to the right: slopes up to a gallery, the last of them too steep; stairs at both its ends
-        double[] slopes = {15, 25, 35, 45, 55};
-        double rise = 3;
-        stone.block(-34, 0, -14, -28, rise, 14, true);
-        for (int i = 0; i < slopes.length; i++) {
-            double a = -11 + i * 4.4, run = rise / StrictMath.tan(Math.toRadians(slopes[i]));
-            stone.at(-28 + run, 0, a + 1.7, -Math.PI / 2);
-            stone.ramp(-1.7, 1.7, 0, 0, run, rise, 0);
-            stone.home();
-            sign(-28 + run, 1.3, a + 1.7, (int) slopes[i] + " degrees" + (i == slopes.length - 1 ? ": too steep" : ""));
-        }
-        stone.at(-31, 0, 14 + 17 * 0.26, Math.PI);
-        stone.stairs(-2, 2, 0, 0, 17, 0.26, rise / 17, 0);
-        stone.at(-31, 0, -14 - 13 * 0.25, 0);
-        stone.stairs(-2, 2, 0, 0, 13, 0.25, rise / 13, 0);
-        stone.home();
-
-        // behind: down a slope and under three beams
-        stone.block(-4, 0, -16, 4, 4, -11, true);
-        stone.at(0, 0, -11 + 4 / 0.7, Math.PI);
-        stone.ramp(-1.5, 1.5, 0, 0, 4 / 0.7, 4, 0);
-        stone.at(0, 0, -28, 0);
-        stone.ramp(-4, 4, 0, 0, 12, 4, 0);
-        stone.home();
-        sign(0, 5.6, -16, "Sprint and crouch: slide down");
-        stone.block(-4.4, 0, -44, -4, 3, -28, true);
-        stone.block(4, 0, -44, 4.4, 3, -28, true);
-        for (int i = 0; i < 3; i++) {
-            double a = -31 - i * 4.5;
-            wood.block(-4, 1.32, a - 0.25, 4, 2.6, a + 0.25, false);
-        }
-        sign(0, 3.2, -29, "Slide under the beams");
-
-        // behind to the left: rubble
-        for (int i = 0; i < 230; i++) {
-            double x = 10 + 18 * chance(i, 1, 11), c = -36 + 16 * chance(i, 2, 11), s = 0.12 + 0.5 * chance(i, 3, 11) * chance(i, 4, 11);
-            rubble.at(x, 0, c, chance(i, 5, 11) * 6.3, (chance(i, 6, 11) - 0.5) * 0.7, (chance(i, 7, 11) - 0.5) * 0.7);
-            rubble.block(-s, -s * 0.7, -s * 0.8, s, s * (0.35 + 0.4 * chance(i, 8, 11)), s * 0.8, false);
-        }
-        rubble.home();
-        sign(19, 1.8, -20, "Rubble");
-
-        // behind to the right: mud
-        mud.flat(-28, 0.03, -38, -28, 0.03, -22, -12, 0.03, -22, -12, 0.03, -38);
-        sign(-20, 1.6, -21.5, "Mud: a third slower");
-
-        house(16, 22);
-        tower(-20, 28);
+    private double any() {
+        return o.next() * 6.283;
     }
 
-    /** A house of two floors with a door, windows to climb through, and stairs inside. */
-    private void house(double x, double z) {
-        double w = 0.3, high = 3, wide = 11, deep = 9;
-        for (int floor = 0; floor < 2; floor++) {
-            double y = floor * (high + 0.3);
-            // the front and the back: a door below, windows beside and above it
-            for (int side = 0; side < 2; side++) {
-                double a = side == 0 ? z : z + deep - w, b = a + w;
-                boolean door = floor == 0;
-                stone.block(x, y, a, x + 1.6, y + high, b, false);
-                stone.block(x + 1.6, y, a, x + 3.2, y + 1, b, false);
-                stone.block(x + 1.6, y + 2.4, a, x + 3.2, y + high, b, false);
-                stone.block(x + 3.2, y, a, x + 4.8, y + high, b, false);
-                if (!door) stone.block(x + 4.8, y, a, x + 6.2, y + 1, b, false);
-                stone.block(x + 4.8, y + 2.4, a, x + 6.2, y + high, b, false);
-                stone.block(x + 6.2, y, a, x + 7.8, y + high, b, false);
-                stone.block(x + 7.8, y, a, x + 9.4, y + 1, b, false);
-                stone.block(x + 7.8, y + 2.4, a, x + 9.4, y + high, b, false);
-                stone.block(x + 9.4, y, a, x + wide, y + high, b, false);
-            }
-            stone.block(x, y, z + w, x + w, y + high, z + deep - w, false);
-            stone.block(x + wide - w, y, z + w, x + wide, y + high, z + deep - w, false);
-            // its ceiling, with a hole over the stairs
-            double c = y + high;
-            if (floor == 0) {
-                wood.block(x, c, z, x + wide - 2.2, c + 0.3, z + deep, false);
-                wood.block(x + wide - 2.2, c, z, x + wide, c + 0.3, z + 2.2, false);
-                wood.block(x + wide - 2.2, c, z + 7.2, x + wide, c + 0.3, z + deep, false);
+    /** A post with a board, and what is written on it. */
+    private void sign(Frame f, double u, double w, double yaw, String text) {
+        f.put("signpost", u, w, yaw, 1);
+        o.later.add(() -> o.signs.add(new Layout.Sign(u, land.height(u, w) + 2.55, w, text)));
+    }
+
+    // ---- the wall
+
+    private static double u(int side, double along, double in) {
+        return side % 2 == 0 ? along : side == 1 ? WALL - in : -WALL + in;
+    }
+
+    private static double w(int side, double along, double in) {
+        return side % 2 == 1 ? along : side == 0 ? -WALL + in : WALL - in;
+    }
+
+    /** Something {@code in} metres before the middle of the wall on {@code side}, turned as the wall is. */
+    private void on(Frame f, String piece, int side, double along, double in, double h, boolean twin) {
+        f.put(piece, u(side, along, in), w(side, along, in), YAW[side], 1, h, twin);
+    }
+
+    /** Something to read up there, by a lantern. */
+    private void up(Frame f, int side, double along, String text) {
+        double u = u(side, along, 1.12), w = w(side, along, 1.12);
+        on(f, "crook lantern", side, along, 1.12, WALK, false);
+        if (text != null) o.signs.add(new Layout.Sign(u, WALK + 2.5, w, text));
+    }
+
+    /**
+     * A part of the wall on {@code side}, from {@code from} on (halves of a span), toward more x or z, piece by piece. w: a length of it, two halves; h: one half; s:
+     * stairs up to it, four halves, and z: stairs that go down where those go up; -: a half that has fallen; |: here it ends, or begins again.
+     */
+    private void wall(Frame f, int side, int from, String of) {
+        double at = from * H;
+        for (int i = 0; i < of.length(); i++) {
+            char c = of.charAt(i);
+            double wide = c == '|' ? 0 : c == 'h' || c == '-' ? H : c == 'w' ? SPAN : 2 * SPAN, mid = at + wide / 2;
+            at += wide;
+            if (c == '|') {
+                boolean ends = i > 0 && of.charAt(i - 1) != '-';
+                // (what is left of its breastwork is on the outer side of it)
+                f.put("rampart face", u(side, mid, 0), w(side, mid, 0), side % 2 == 0 ? (ends ? QUARTER : -QUARTER) : ends ? 0 : Math.PI, 1, f.y, ends == side > 1);
+            } else if (c == '-') {
+                on(f, luck(0.7) ? "railing 1" : "railing 2", side, mid, WALL - LAST + 0.24, f.y, false);
             } else {
-                wood.block(x - 0.4, c, z - 0.4, x + wide + 0.4, c + 0.3, z + deep + 0.4, false);
+                on(f, c == 'w' ? "rampart" : c == 'h' ? "rampart short" : "rampart stair", side, mid, 0, f.y, c == 's' != side < 2 && c != 'w' && c != 'h');
+                if (c == 'w') face(f, side, mid);
             }
         }
-        wood.stairs(x + wide - 1.8, x + wide - 0.4, z + 2.3, 0, 18, 0.27, 3.3 / 18, 0);
-        sign(x + 5.5, 2.7, z - 0.3, "A house: door, windows, stairs");
     }
 
-    /** Blocks to climb, one after another. */
-    private void tower(double x, double z) {
-        double y = 0;
-        double[][] at = {{0, 0}, {3.4, 0.5}, {4.2, 4}, {0.8, 4.6}, {-2.4, 3.2}, {-2.6, -0.6}, {0.6, -0.4}};
-        for (int i = 0; i < at.length; i++) {
-            y += i == 0 ? 1.6 : 1.9;
-            double a = x + at[i][0], b = z + at[i][1];
-            if (i < 6) stone.block(a - 1.1, 0, b - 1.1, a + 1.1, y, b + 1.1, true);
-            else stone.block(a - 1.4, y - 0.4, b - 1.4, a + 1.4, y, b + 1.4, false);
+    /** What is on the inner face of a length of it. */
+    private void face(Frame f, int side, double along) {
+        double what = o.next();
+        if (what < 0.30) on(f, "torch", side, along, THICK + 0.02, f.y, false);
+        else if (what < 0.48) on(f, luck(0.5) ? "banner 1" : "banner 2", side, along, THICK + 0.03, f.y - 1.40, false);
+        else if (what < 0.80) on(f, "ivy 1", side, along + 1.2 * (o.next() - 0.5), THICK + 0.03, f.y, luck(0.5));
+    }
+
+    private void walls(Frame f) {
+        for (int i = 0; i < 4; i++) f.put("rampart corner", i == 0 || i == 3 ? -WALL : WALL, i < 2 ? -WALL : WALL, YAW[i], 1, f.y);
+        wall(f, 0, -14, "wwz|");
+        wall(f, 0, 6, "|sww");
+        wall(f, 1, -14, "wwwwwwwwwwwwww");
+        wall(f, 2, -14, "wwwwwwzwwwwww");
+        wall(f, 3, -14, "ww|--|ww|---|hww|----|www");
+        // to the left: three gaps, each wider than the one before
+        up(f, 3, -21.6, "A gap of 3.5 m: sprint and jump");
+        up(f, 3, -9.0, "5.6 m: jump, then dash");
+        up(f, 3, 7.8, "7.7 m: sprint, jump, and dash at the end");
+        for (double[] gap : new double[][]{{-21.0, -16.8}, {-8.4, -2.1}, {8.4, 16.8}}) {
+            double mid = (gap[0] + gap[1]) / 2, wide = (gap[1] - gap[0]) / 2 - 0.9;
+            f.put("stone heap 2", -WALL - 0.1, mid + 0.4 * wide, any(), 0.9);
+            f.put(luck(0.5) ? "fallen wall 1" : "fallen wall 2", -WALL + 1.9, mid - 0.5 * wide, any(), 0.8);
+            if (wide > 2) f.put("stone block 1", -WALL + 0.6, mid - 0.9 * wide, any(), 1);
         }
-        sign(x, 2.4, z - 1.2, "Climb to the top");
+        // behind: beams to slide under
+        up(f, 2, -25.6, "Sprint and crouch: slide under the beams");
+        for (int i = 0; i < 3; i++) on(f, "hurdle " + (1 + i % 2), 2, -22.2 + i * 4.6, 0, 0, luck(0.5));
+        // to the right, over the straw men: things in the way
+        up(f, 1, 13.4, "Jump at what stands in your way, and you climb over it");
+        on(f, "crates", 1, 11.0, 0.26, WALK, false);
+        on(f, "stone block 2", 1, 5.2, 0.72, WALK, false);
+        on(f, "stone block 2", 1, 5.3, -0.24, WALK, true);
+        on(f, "crates", 1, -0.8, 0.26, WALK, true);
+        up(f, 1, -14.0, null);
+        up(f, 2, 14.0, null);
+    }
+
+    // ---- the gates, and the pavement before them
+
+    private void gates(Frame f) {
+        f.paving(-6, -16, 6, -8, f.y);
+        f.paving(-1, -8, 1, -2, f.y);
+        f.paving(-2, -2, 2, 2, f.y);
+        land.level(-6 * H, -16 * H, 6 * H, -8 * H, f.y, 1.6);
+        land.level(-H, -8 * H, H, -2 * H, f.y, 1.6);
+        land.level(-2 * H, -2 * H, 2 * H, 2 * H, f.y, 1.6);
+        for (int i = -1; i <= 1; i++) {
+            double u = i * 4 * H, y = f.y + Land.PAVED;
+            f.put(i == 0 ? "yard gate tower" : "yard gate", u, -LAST, 0, 1, y, i > 0);
+            o.gates.add(new Layout.Gate(u, y, -LAST + 0.20, 0));
+        }
+        for (int i = 0; i < 4; i++) f.put("brazier", (i - 1.5) * 4 * H, -LAST + 3.4, 0, 1.15);
+        sign(f, -11.0, -26.6, 0.5, "Up on the walls: something for every move");
+    }
+
+    // ---- the fire and the tents
+
+    private void camp(Frame f) {
+        land.level(FIRE_U - 1.6, FIRE_W - 1.6, FIRE_U + 1.6, FIRE_W + 1.6, f.y, 1.5);
+        f.put("bonfire", FIRE_U, FIRE_W, 0, 1);
+        double[] seats = {0.35, 1.45, 2.65, 3.75, 4.85};
+        for (double t : seats) f.put("log seat", FIRE_U + 3.1 * StrictMath.sin(t), FIRE_W + 3.1 * StrictMath.cos(t), t + Math.PI + 0.16 * (o.next() - 0.5), 1);
+        double[][] tents = {{-13.2, -19.0}, {-16.6, -14.6}, {-16.4, -8.8}, {-12.4, -4.6}};
+        for (int i = 0; i < tents.length; i++) {
+            double[] t = tents[i];
+            f.put("tent " + (1 + i % 2), t[0], t[1], StrictMath.atan2(FIRE_U - t[0], FIRE_W - t[1]) + 0.3 * (o.next() - 0.5), 1);
+        }
+        f.put("cart", -21.4, -20.4, 0.7, 1);
+        f.put("crates", -18.6, -21.6, 0.2, 1);
+        f.put("barrels", -20.2, -11.9, 0.4, 1);
+        f.put("sacks", -14.7, -17.0, 2.2, 1);
+        f.put("log", -22.4, -6.6, 1.2, 1);
+        f.put("trestle", -12.6, -8.0, 0.9, 1);
+        land.trodden(FIRE_U, FIRE_W, 5.4);
+        f.way(2.6, -2.6, -9, FIRE_U, FIRE_W);
+        f.way(1.8, FIRE_U, FIRE_W, -13.4, -23.8, -12.0, -27.6);
+        f.way(1.8, FIRE_U, FIRE_W, -20.5, -14.5);
+        f.way(1.8, -12, -5, -22, 2.1);
+    }
+
+    // ---- shop and chest under their roof
+
+    private void market(Frame f) {
+        double s = StrictMath.sin(SHOP_YAW), c = StrictMath.cos(SHOP_YAW);
+        land.level(SHOP_U - 4, SHOP_W - 4, SHOP_U + 4, SHOP_W + 4, f.y, 1.6);
+        f.put("market", SHOP_U, SHOP_W, SHOP_YAW, 1, f.y);
+        // (their backs against its back wall)
+        double y = f.y + 0.08;
+        o.shop = under(-0.55, -1.22, y);
+        o.chest = under(2.75, -1.18, y);
+        o.unseen.at(o.shop[0], y, o.shop[2], SHOP_YAW);
+        o.unseen.block(-1.45, 0, -0.45, 1.45, 2.3, 0.33, true);
+        o.unseen.at(o.chest[0], y, o.chest[2], SHOP_YAW);
+        o.unseen.block(-0.60, 0, -0.33, 0.60, 0.60, 0.33, true);
+        o.unseen.home();
+        o.signs.add(new Layout.Sign(o.shop[0] + 0.3 * s, y + 2.62, o.shop[2] + 0.3 * c, "Guns and ammo for your coins"));
+        o.signs.add(new Layout.Sign(o.chest[0], y + 1.75, o.chest[2], "What you sent home"));
+        double[] shelf = under(-3.05, -1.66, y), sacks = under(-3.4, 0.6, y), barrel = under(-5.6, -0.4, y), crates = under(5.7, -0.6, y);
+        f.put("shelf", shelf[0], shelf[2], SHOP_YAW, 1, y);
+        f.put("sacks", sacks[0], sacks[2], SHOP_YAW + 1.9, 1, y);
+        f.put("barrels", barrel[0], barrel[2], SHOP_YAW + 0.5, 1);
+        f.put("crates", crates[0], crates[2], SHOP_YAW - 0.2, 1);
+        double[] a = under(0, 4.4, y);
+        land.trodden(a[0], a[2], 3.6);
+        f.way(2.8, 1.5, -9.5, a[0], a[2]);
+        f.way(2.4, a[0], a[2], 7.0, -23.0);
+    }
+
+    /** A place under that roof: {@code u} to the right and {@code w} to the front of its middle. */
+    private double[] under(double u, double w, double y) {
+        double s = StrictMath.sin(SHOP_YAW), c = StrictMath.cos(SHOP_YAW);
+        return new double[]{SHOP_U + c * u + s * w, y, SHOP_W - s * u + c * w, SHOP_YAW};
+    }
+
+    // ---- straw men
+
+    private void range(Frame f) {
+        double line = -H;
+        for (int i = 0; i < 4; i++) f.put(i % 2 == 0 ? "low wall 1" : "low wall 2", (5 + 2 * i) * H, line, 0, 1);
+        double[][] men = {{13.4, 8.0}, {19.6, 12.5}, {15.6, 17.5}, {22.2, 24.0}};
+        for (double[] m : men) o.later.add(() -> o.dummies.add(new double[]{m[0], land.height(m[0], m[1]), m[1], Math.PI}));
+        sign(f, 9.0, line - 1.2, 0, "Straw men: try your guns and ammo on them");
+        o.signs.add(new Layout.Sign(men[3][0], 2.6, men[3][1], "It has an overshield: try electric ammo"));
+        double[][] stands = {{24.4, 9.4}, {11.2, 15.0}, {18.8, 21.6}, {26.0, 18.2}};
+        for (double[] t : stands) f.put("target", t[0], t[1], Math.PI + 0.3 * (o.next() - 0.5), 1);
+        f.put("bales 1", 11.8, 24.6, 0.1, 1);
+        f.put("bales 2", 16.2, 26.2, 0.4, 1);
+        f.put("bales 1", 25.2, 25.6, -0.2, 1);
+        f.put("bales 1", 8.6, 10.4, QUARTER + 0.1, 1);
+        f.put("bales 2", 8.4, 18.0, 1.2, 1);
+        f.put("spear rack", 26.6, -5.2, -QUARTER - 0.1, 1);
+        f.put("table", 23.2, -5.4, QUARTER, 1);
+        f.put("crate", 25.0, -2.6, 0.3, 1);
+        f.put("crook lantern", 8.5, -3.4, -0.5, 1);
+        f.put("crook lantern", 27.2, -2.4, Math.PI, 1);
+        f.put("brazier", 9.6, 14.0, 0, 1.1);
+        f.put("brazier", 27.4, 22.0, 0, 1.1);
+        f.yard(8.6, -6.4, 27.4, -2.4, 1.5);
+        f.way(2.6, 2.5, -1.0, 10, -4.4);
+        f.way(2.4, 17.6, -10.4, 16.8, -4.8);
+        for (double[] m : men) land.trodden(m[0], m[1], 1.7);
+    }
+
+    // ---- ledges against the wall, and mud
+
+    private void ledges(Frame f) {
+        // (whoever has fallen off the wall gets up again here)
+        f.terrace(-15, 0, -11, 4, f.y, Places.HIGH);
+        f.terrace(-11, 0, -9, 4, f.y, Places.UP);
+        sign(f, -18.2, -0.9, 0.6, "1 m, and 1 m more: jump at a ledge, and you climb it");
+        sign(f, -25.4, -1.2, 0.2, "2.1 m: as high as you can climb");
+        f.put("crate", -27.6, 7.2, 0.2, 1);
+        f.put("target", -29.4, 2.8, QUARTER, 1);
+        f.put("brazier", -23.9, 7.6, 0, 1.1);
+        o.places.water(-14.6, 15.0, 3.3, 0.32, f.y, 2.2);
+        sign(f, -10.4, 12.4, 0.8, "Mud: a third slower");
+        f.way(2.2, -4.5, 3.0, -16.4, 3.0);
+        f.way(2.0, -4.5, 4.0, -10.8, 14.2);
+    }
+
+    // ---- what else there is
+
+    private void rest(Frame f) {
+        f.put("well", 1.2, 13.0, 0.3, 1.1);
+        f.put("dead tree 1", 4.4, 15.6, 0.7, 1.1);
+        f.put("bench", -1.6, 14.4, 2.2, 1);
+        f.put("dead tree 3", -23.4, 21.4, 2.1, 1.25);
+        f.put("dead tree 2", 25.6, -13.0, 4.0, 1);
+        f.put("shed", 26.8, -20.4, -QUARTER, 1);
+        f.put("spades", 24.7, -19.0, -QUARTER, 1);
+        f.way(1.8, 0, 4.4, 0.2, 27.4);
+        f.way(1.6, 20.5, -13.6, 23.8, -20);
+        // those who came back, but not all of them
+        for (int i = 0; i < 4; i++) f.put("headstone " + (1 + (i * 4 + 2) % 9), -27.6 + i * 2.2, 25.6 + 0.3 * o.next(), Math.PI + 0.14 * (o.next() - 0.5), 1);
+        for (int i = 0; i < 3; i++) f.put("grave cross " + (1 + i), -26.4 + i * 2.2, 20.6 + 0.3 * o.next(), Math.PI + 0.14 * (o.next() - 0.5), 1);
+        f.put("grave light", -25.0, 24.4, 0, 1);
+        f.put("lantern stone", -18.6, 22.0, 0.4, 1);
+        double[][] lights = {{-3.6, -5.0, QUARTER}, {3.6, -13.4, -QUARTER}, {-4.2, 8.6, 0.4}, {3.4, 21.0, 2.6}, {-16.0, 9.0, 1.0}};
+        for (double[] l : lights) f.put("crook lantern", l[0], l[1], l[2], 1);
+        for (int i = 0; i < 9; i++) {
+            double[][] at = {{-28.6, -26.4}, {28.4, -27.0}, {28.6, 28.2}, {-28.4, 28.6}, {-28.8, -11.0}, {29.0, 4.6}, {-8.0, 28.6}, {8.6, 28.8}, {-26.0, 11.6}};
+            f.put("thorns " + (1 + i % 2), at[i][0], at[i][1], any(), 0.8 + 0.4 * o.next());
+        }
     }
 }

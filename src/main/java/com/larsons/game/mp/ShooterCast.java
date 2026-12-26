@@ -1,6 +1,7 @@
 package com.larsons.game.mp;
 
 import com.larsons.game.g3d.world.Bvh;
+import com.larsons.game.g3d.world.Glimpse;
 import com.larsons.game.g3d.world.Lamp;
 import com.larsons.game.g3d.world.Scene;
 import com.larsons.game.g3d.world.Surface;
@@ -23,6 +24,7 @@ import com.larsons.game.shooter.Motion;
 import com.larsons.game.shooter.Pack;
 import com.larsons.game.shooter.Play;
 import com.larsons.game.shooter.Run;
+import com.larsons.game.shooter.Site;
 import com.larsons.game.shooter.Stash;
 import com.larsons.game.shooter.Trail;
 
@@ -31,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Everybody and everything in a room of the looter-shooter but its walls, as {@link Play} has them at this moment: the player's
@@ -131,6 +134,8 @@ final class ShooterCast {
     Gun[] offers = new Gun[Stash.OFFERS];
     /** What is heard of all this, and where one looks from. */
     final ShooterEars ears;
+    /** What one sees of a room through a door that leads there; null: nothing yet. Whoever draws all this fills that in. */
+    Function<Site, Glimpse> behind = s -> null;
     private double earX, earY, earZ;
 
     ShooterCast(Arcade arcade, Play play, ShooterLook look, ShooterProps props) {
@@ -139,19 +144,7 @@ final class ShooterCast {
         this.props = props;
         this.look = look;
         scene = look.scene;
-        // (whoever was here before - in the gatehouse one is again and again - took nothing along)
-        scene.figures.clear();
-        scene.things.clear();
-        scene.lamps.clear();
-        scene.streaks.clear();
-        scene.puffs.clear();
-        scene.stains.clear();
-        scene.bubbles.clear();
-        for (ShooterLook.Fixed f : look.fixed) {
-            System.arraycopy(f.lies(), 0, f.thing().matrix, 0, 16);
-            f.thing().shown = true;
-            scene.things.add(f.thing());
-        }
+        look.empties();
         ears = new ShooterEars(play.room.site, scene);
         doors = new ShooterDoors(play, look, props, this);
         litter = new ShooterLitter(scene, look.finished() ? scene.room.rays : play.room.ground().rays, this::hear);

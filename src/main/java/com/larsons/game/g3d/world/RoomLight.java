@@ -172,13 +172,59 @@ public final class RoomLight {
         return new RoomLightMaker(room, sky, rays, places, triangles, lamps, colour, care, open).make(mark(room));
     }
 
+    /**
+     * ... for a room of which {@code plain} is all there is to work it out from: a few large triangles in the place of what is seen of it. None
+     * of those lies more open than another.
+     */
+    static RoomLight plain(RoomFile plain, Sky sky, List<Lamp> lamps, Map<String, float[]> colour, Care care) {
+        int nv = 0, nt = 0;
+        for (RoomFile.Shape s : plain.shapes) {
+            nv += s.places.length;
+            nt += s.triangles.length;
+        }
+        float[] places = new float[nv];
+        int[] triangles = new int[nt];
+        int v = 0, t = 0;
+        for (RoomFile.Shape s : plain.shapes) {
+            System.arraycopy(s.places, 0, places, v, s.places.length);
+            for (int i : s.triangles) triangles[t++] = i + v / 3;
+            v += s.places.length;
+        }
+        byte[] open = new byte[nv / 3 * 2];
+        Arrays.fill(open, (byte) 205);
+        Bvh rays = Bvh.of(places, triangles);
+        return new RoomLightMaker(plain, sky, rays, places, triangles, outside(lamps, rays), colour, care, open).make(0);
+    }
+
+    /** How deep a lamp that shines one way may stand in a wall or over a roof, metres. */
+    private static final float WITHIN = 1.4f;
+
+    /**
+     * The same lamps; but one that shines in through a window, or through a hole in the roof, stands in the midst of a plain wall, which has
+     * neither: it is taken out of that on the side that it shines to.
+     */
+    private static List<Lamp> outside(List<Lamp> lamps, Rays rays) {
+        List<Lamp> out = new ArrayList<>(lamps.size());
+        Bvh.Hit h = new Bvh.Hit();
+        for (Lamp l : lamps) {
+            if (!l.aimed()) {
+                out.add(l);
+                continue;
+            }
+            float on = 0;
+            while (on < WITHIN && rays.hit(l.x + l.wayX * on, l.y + l.wayY * on, l.z + l.wayZ * on, l.wayX, l.wayY, l.wayZ, WITHIN - on, h)) on += h.t + 0.03f;
+            out.add(on == 0 ? l : l.moved(l.x + l.wayX * on, l.y + l.wayY * on, l.z + l.wayZ * on));
+        }
+        return out;
+    }
+
     /** What {@link RoomLightMaker} comes to. */
     static RoomLight made(byte[] open, float[] from, float[] step, int[] n, float[] grid, float[][] far, long mark) {
         return new RoomLight(open, from, step, n[0], n[1], n[2], grid, far, mark);
     }
 
     /** How open every corner lies ({@link #open}). */
-    static byte[] open(RoomFile room, Bvh rays, int count) {
+    static byte[] open(RoomFile room, Rays rays, int count) {
         List<byte[]> out = new ArrayList<>();
         int all = 0;
         for (RoomFile.Shape s : room.shapes) {
@@ -226,7 +272,12 @@ public final class RoomLight {
         return in;
     }
 
-    static byte[] open(RoomFile.Shape s, Bvh rays, int count) {
+    static byte[] open(RoomFile.Shape s, Rays rays, int count) {
+        return open(s, rays, count, Integer.MAX_VALUE);
+    }
+
+    /** ... where the triangles from {@code solid} on are those of things that are solid all through: whoever sees one from behind is in it. */
+    static byte[] open(RoomFile.Shape s, Rays rays, int count, int solid) {
         int n = s.corners();
         // corners that lie in the same place and face the same way have the same answer
         Map<Long, Integer> seen = new HashMap<>(n * 2);
@@ -278,7 +329,7 @@ public final class RoomLight {
                         sf++;
                         continue;
                     }
-                    if (h.back && h.t < NEAR_BY) inside++;
+                    if (h.back && (h.t < NEAR_BY || h.triangle >= solid)) inside++;
                     if (h.t >= NEAR_BY) sn++;
                     sf += h.t / ALL_TOLD;
                 }

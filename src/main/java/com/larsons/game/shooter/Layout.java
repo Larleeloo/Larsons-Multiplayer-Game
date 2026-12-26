@@ -10,13 +10,12 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * A room of the looter-shooter, as it is built: what there is to walk on and to hide behind, where a party comes in, where
- * doors may rise, and where its lamps hang. Most are in gray shapes so far, and made by the program out of the room's {@link
- * Site}, the same to the last bit on every computer ({@link Maker}): so such a room takes no files, and nobody has to be sent
- * one. The host and each player compare {@link Ground#sum}.
+ * A room of the looter-shooter, as it is built: what there is to walk on and to hide behind, where a party comes in, and where
+ * doors may rise. The program puts it together out of the pieces of a kit ({@link Masonry}), and plans it from nothing but the room's {@link
+ * Site}, the same to the last bit on every computer: so nobody has to be sent one. The host and each player compare {@link
+ * Ground#sum}.
  *
- * <p>There are three makers of them: {@link Gatehouse}, {@link Indoors} and {@link Outdoors}. The first rooms that look the way
- * all are to look in the end come from the workshop instead: {@link Finished}.
+ * <p>There are two makers of them, {@link Indoors} and {@link Outdoors}. Two rooms were built whole in the workshop instead: {@link Finished}.
  */
 public abstract class Layout {
 
@@ -26,20 +25,38 @@ public abstract class Layout {
     /** A place at the room's edge where a door can rise: the middle of its foot, and the way one looks who comes in by it. */
     public record Gate(double x, double y, double z, double yaw) {}
 
-    /** A lamp: where, how bright, and its colour (0 warm, 1 cold). */
-    public record Lamp(double x, double y, double z, double bright, double cold) {}
+    /**
+     * A piece of the kit that stands in this room ({@link Masonry}): where its foot is, how it is turned about the upright axis (radians), how
+     * large it is made, whether it is turned round like a glove, and how light its stone is among others of its kind (0 to 1).
+     */
+    public record Copy(String piece, double x, double y, double z, double yaw, double size, boolean mirrored, double shade) {
+
+        /** Where a point (x, y, z) of the piece is in the room: three rows of four numbers. A quarter turn is one to the last bit. */
+        public double[] rows() {
+            double c = StrictMath.cos(yaw), s = StrictMath.sin(yaw), m = mirrored ? -size : size;
+            if (Math.abs(c) < 1e-9) {
+                c = 0;
+                s = s < 0 ? -1 : 1;
+            } else if (Math.abs(s) < 1e-9) {
+                s = 0;
+                c = c < 0 ? -1 : 1;
+            }
+            return new double[]{c * m, 0, s * size, x, 0, size, 0, y, -s * m, 0, c * size, z};
+        }
+    }
 
     /** How wide the free ground before a gate is, and how deep. */
     static final double GATE_WIDE = 3.6, GATE_DEEP = 3;
 
     public final Site site;
-    /** What it is made of, by name: {@code floor}, {@code hills}, {@code stone}, {@code wood}, {@code rubble}, {@code mud}, {@code roof}; and last {@link
-     * #UNSEEN}. */
+    /** What there is to walk on and to run into, by the names the kit's pieces have for it; and last {@link #UNSEEN}. */
     public final List<Ground.Part> parts = new ArrayList<>();
+    /** The pieces it is put together from (none: it is one of the finished ones). */
+    public final List<Copy> copies = new ArrayList<>();
     public final List<Sign> signs = new ArrayList<>();
     public final List<Gate> gates = new ArrayList<>();
-    public final List<Lamp> lamps = new ArrayList<>();
-    /** Where players come in: x, y, z, and the way they face. */
+    /** The gate players come in by, which is none of {@link #gates}, and where they then stand: x, y, z, and the way they face. */
+    public Gate entry;
     public final List<double[]> starts = new ArrayList<>();
     /** Straw men to shoot at: x, y, z and the way they face. */
     public final List<double[]> dummies = new ArrayList<>();
@@ -53,7 +70,7 @@ public abstract class Layout {
     /** What stands in for something that comes from the workshop: one runs into it, but it is not to be drawn. */
     public static final String UNSEEN = "unseen";
 
-    final Maker stone = new Maker(), wood = new Maker(), rubble = new Maker(), floor = new Maker(), mud = new Maker(), roof = new Maker(), hills = new Maker(), unseen = new Maker();
+    final Maker unseen = new Maker();
 
     private static final int KEPT = 12;
     private static final Map<Site, java.lang.ref.SoftReference<Layout>> made = new LinkedHashMap<>(16, 0.75f, true) {
@@ -81,7 +98,6 @@ public abstract class Layout {
         if (theirs != null) return theirs.join();
         try {
             Layout l = switch (site.size()) {
-                case GATEHOUSE -> new Gatehouse(site);
                 case HOUSE, HALL -> new Indoors(site);
                 case TOMB, GRAVEYARD -> new Finished(site);
                 default -> new Outdoors(site);
@@ -109,36 +125,83 @@ public abstract class Layout {
         return ground;
     }
 
-    /** All of it has been made. */
-    final void done() {
-        add(hills, "hills", Kind.EARTH);
-        add(floor, "floor", Kind.STONE);
-        add(mud, "mud", Kind.MUD);
-        add(stone, "stone", Kind.STONE);
-        add(wood, "wood", Kind.WOOD);
-        add(rubble, "rubble", Kind.STONE);
-        add(roof, "roof", Kind.STONE);
-        add(unseen, UNSEEN, Kind.WOOD);
-        done(new Ground(parts));
-    }
-
-    /** ... and this is what it is to walk on. */
+    /** This is what it is to walk on. */
     final void done(Ground g) {
         ground = g;
     }
 
-    private void add(Maker m, String name, Kind kind) {
-        if (!m.empty()) parts.add(m.part(name, kind));
+    // ---- pieces of the kit
+
+    /** What the plain shapes of all pieces come to: by what they are part of and what that is made of. */
+    private final Map<String, Maker> plain = new java.util.TreeMap<>();
+    private final Map<String, Kind> madeOf = new HashMap<>();
+
+    /** Put this one there: what it looks like is {@link #copies}', and what one runs into goes into {@link #parts} once all is {@link #built}. */
+    final Copy put(Copy c) {
+        copies.add(c);
+        double[] r = c.rows();
+        for (Ground.Part p : Masonry.get(c.piece).parts()) {
+            Maker m = plain.computeIfAbsent(p.name() + " " + p.kind(), k -> new Maker());
+            madeOf.put(p.name() + " " + p.kind(), p.kind());
+            m.at(r);
+            int[] t = p.triangles();
+            float[] at = p.places(), way = p.ways();
+            int first = -1;
+            for (int i = 0; i < at.length; i += 3) {
+                int n = m.corner(at[i], at[i + 1], at[i + 2], way[i] / c.size, way[i + 1] / c.size, way[i + 2] / c.size);
+                if (first < 0) first = n;
+            }
+            for (int i = 0; i < t.length; i += 3) m.triangle(first + t[i], first + t[c.mirrored ? i + 2 : i + 1], first + t[c.mirrored ? i + 1 : i + 2]);
+        }
+        return c;
+    }
+
+    /** What stands beyond the walls: nobody gets there, so only whoever draws the room asks for it. */
+    public final List<Copy> beyond = new ArrayList<>();
+
+    /** The ground, if it is under the sky; null: it has floors, and those are pieces like all the rest. */
+    public Land land() {
+        return null;
+    }
+
+    /** All pieces are in their places; {@code limits}: as in {@link Ground#Ground(List, double[])}. */
+    final void built(double[] limits) {
+        plain.forEach((k, m) -> {
+            if (!m.empty()) parts.add(m.part(k.substring(0, k.lastIndexOf(' ')), madeOf.get(k)));
+        });
+        if (!unseen.empty()) parts.add(unseen.part(UNSEEN, Kind.WOOD));
+        done(new Ground(parts, limits));
     }
 
     // ---- chance and hills, the same everywhere
 
     /** A number of its own for each of these three, 0 to 1. */
-    final double chance(int a, int b, int c) {
+    public final double chance(int a, int b, int c) {
+        return chance(site, a, b, c);
+    }
+
+    private static double chance(Site site, int a, int b, int c) {
         int h = site.number() * 0x27D4EB2F ^ a * 0x9E3779B1 ^ b * 0x85EBCA6B ^ c * 0xC2B2AE35;
         h = (h ^ h >>> 15) * 0x2C1B3C6D;
         h = (h ^ h >>> 12) * 0x297A2D39;
         return ((h ^ h >>> 15) >>> 1) / 2147483648.0;
+    }
+
+    private int asked;
+
+    /** One number after the other, 0 to 1 each. */
+    final double next() {
+        return drawn(site, asked++);
+    }
+
+    /** The one that is drawn as the {@code nth} for {@code site} (0: the first), whether that has been built or not. */
+    static double drawn(Site site, int nth) {
+        return chance(site, nth, 7, 911);
+    }
+
+    /** ... 0 to n - 1. */
+    final int upTo(int n) {
+        return (int) (next() * n);
     }
 
     /** Hills {@code wide} metres apart: smooth, 0 to 1. */
@@ -157,6 +220,7 @@ public abstract class Layout {
 
     /** Sixteen places before gate {@code g}, four in a row, looking the way it does; {@code first} metres in from it. */
     final void starts(Gate g, double first, double apart) {
+        entry = g;
         double fx = StrictMath.sin(g.yaw), fz = StrictMath.cos(g.yaw);
         for (int i = 0; i < 16; i++) {
             // (from the middle of a row outward)
@@ -166,35 +230,16 @@ public abstract class Layout {
         }
     }
 
+    /**
+     * Where its soft light is best looked at: the first and the last point (x, y, z), and how far apart they lie at least. null: wherever there
+     * is anything.
+     */
+    public double[] light() {
+        return null;
+    }
+
     /** How high the ground is at (x, z), with nothing on it. */
-    double height(double x, double z) {
+    public double height(double x, double z) {
         return 0;
-    }
-
-    /** How far (x, z) is from the free ground before the gate nearest to it, metres; less than 0: in it. */
-    final double clear(double x, double z) {
-        double least = 1e9;
-        for (Gate g : gates) {
-            double fx = StrictMath.sin(g.yaw), fz = StrictMath.cos(g.yaw), dx = x - g.x, dz = z - g.z;
-            double on = dx * fx + dz * fz, side = Math.abs(dz * fx - dx * fz);
-            least = Math.min(least, Math.max(side - GATE_WIDE / 2, on - GATE_DEEP));
-        }
-        for (double[] s : starts) least = Math.min(least, Math.sqrt((x - s[0]) * (x - s[0]) + (z - s[2]) * (z - s[2])) - 0.9);
-        return least;
-    }
-
-    /** A chest of stone for the dead, {@code yaw} its long way: about as high as one's belt. */
-    final void sarcophagus(double x, double y, double z, double yaw) {
-        stone.at(x, y, z, yaw);
-        stone.block(-0.62, -0.5, -1.25, 0.62, 0.78, 1.25, true);
-        stone.block(-0.72, 0.78, -1.36, 0.72, 0.98, 1.36, false);
-        stone.home();
-    }
-
-    /** A crate, {@code big} metres wide. */
-    final void crate(double x, double y, double z, double yaw, double big) {
-        wood.at(x, y, z, yaw);
-        wood.block(-big / 2, -0.3, -big / 2, big / 2, big, big / 2, true);
-        wood.home();
     }
 }

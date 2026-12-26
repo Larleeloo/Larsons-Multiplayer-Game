@@ -9,6 +9,41 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.22.0
+
+**Every room of the looter-shooter is finished stone, wood and earth now: seven
+kinds of places, from a house to five stadiums, built anew each time.**
+
+- **Seven kinds of places.** Crypts, catacombs with their shelves of bones,
+  chapels with stained glass, and tombs flooded with dark water; graveyards on
+  their hills, ruined abbeys and castles, and swamps you cross on planks. The
+  game puts each one together out of 461 pieces made for it - walls, vaults,
+  stairs, headstones, crypts, dead trees - and never the same way twice. The
+  finished tomb and graveyard are still among them.
+- **From a house of 16 meters to 500 meters under the sky.** Whatever lies
+  outdoors goes on past its outer walls: hills, trees, ruins, lit windows and
+  the next graveyard. Some nights are clear, some hazy, and in some it rains.
+- **One room is not like the next.** The doors lead to what is least like the
+  rooms you have just been through, and least like each other.
+- **A door shows you the next room before you step through.** Once it has risen
+  you see that very room in it, its light falls through onto the floor, and
+  the view shifts as you walk past.
+- **Fog and mud.** From the fourth room on about one room in three has both: fog
+  hides whatever is more than 24 meters away, and mud slows you to two thirds.
+  Every swamp is like that, and so are some of the tombs.
+- **The gatehouse is a castle yard**: a great fire, three gates, the shop and your
+  chest under one roof, straw men to shoot at, and a way over the walls to try
+  your moves on, with gaps to jump and dash across, beams to slide under and
+  ledges to climb.
+- **Nobody gets stuck.** Push on for a moment where you are wedged in, and you
+  squeeze through or climb out.
+- **You never wait at a door.** The rooms behind the doors are got ready while you
+  are still busy in this one.
+- **Two more rooms to walk round in and to measure**: a flooded tomb, and a ruined
+  abbey in the rain, 230 meters wide. The speed test walks through all four.
+- **Fixed: at Ultra some lights could be missing** in the graveyard - a ghost's, a
+  gun's muzzle flash, a door's - where more lamps met than there was room for.
+
 ## 0.21.0
 
 **All seven types of gun, four kinds of ammo, powerups and grenades, and a shop

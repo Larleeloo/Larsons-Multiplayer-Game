@@ -6,12 +6,11 @@ import com.larsons.game.audio.Sounds;
 import com.larsons.game.g3d.Camera;
 import com.larsons.game.g3d.Model;
 import com.larsons.game.g3d.world.Bvh;
+import com.larsons.game.g3d.world.Kit;
 import com.larsons.game.g3d.world.Lamp;
 import com.larsons.game.g3d.world.Quality;
-import com.larsons.game.g3d.world.RoomFile;
 import com.larsons.game.g3d.world.Scene;
 import com.larsons.game.g3d.world.Textures;
-import com.larsons.game.g3d.world.Tour;
 import com.larsons.game.g3d.world.Walker;
 import com.larsons.game.g3d.world.WorldRenderer;
 import com.larsons.game.gfx.Texture;
@@ -19,7 +18,10 @@ import com.larsons.game.gfx.Window;
 import com.larsons.game.input.Action;
 import com.larsons.game.input.Input;
 import com.larsons.game.input.Pad;
+import com.larsons.game.shooter.Ground;
+import com.larsons.game.shooter.Layout;
 import com.larsons.game.shooter.Monster;
+import com.larsons.game.shooter.Site;
 import com.larsons.game.ui.Theme;
 import org.lwjgl.system.MemoryUtil;
 
@@ -29,6 +31,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -43,9 +46,10 @@ import java.util.concurrent.CompletionException;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * The looter-shooter's test rooms: its tomb and its graveyard, to walk round in and look at in peace, with the pictures
- * they were made after to hold them against, and a speed test ({@link SpeedTest}) that says how fast this computer draws
- * them. Opened from the looter-shooter's page and the settings' Display page; the lobby carries on meanwhile.
+ * The looter-shooter's test rooms, to walk round in and look at in peace: its tomb and its graveyard, with the pictures they were
+ * made after to hold them against, and two of those that are put together out of the workshop's pieces; and a speed test ({@link
+ * SpeedTest}) that says how fast this computer draws them. Opened from the looter-shooter's page and the settings' Display page;
+ * the lobby carries on meanwhile.
  *
  * <p>There is nothing to play here: one walks, looks, shoots at the walls, has it rain, has one of the dead stand before
  * them ({@link TestCrowd}), changes the quality. The rooms are drawn by {@link WorldRenderer}, as the game is, not by the
@@ -55,17 +59,27 @@ final class TestRoomScreen extends Screen {
 
     /** The rooms there are. */
     enum Place {
-        TOMB("tomb", "The tomb"), GRAVEYARD("graveyard", "The graveyard");
+        TOMB("tomb", "The tomb", new Site(Site.Size.TOMB, 0, false), null, null), GRAVEYARD("graveyard", "The graveyard", new Site(Site.Size.GRAVEYARD, 0, false), null, null),
+        /** Out of the pieces: a hall of 40 metres with water that mirrors it, and 230 metres under the sky, in rain; the rooms of a run ask as much of a computer. */
+        CISTERN("cistern", "A flooded tomb", new Site(Site.Size.HALL, 31, false), new double[]{10.6, -1.0, -4.2, 0.9, -3.6}, null),
+        ABBEY("abbey", "A ruined abbey", new Site(Site.Size.STADIUM, 14, false), null, new double[]{1.5, 30.5});
 
         final String room, label;
+        final Site site;
+        /** For {@link TestWay}: where one stands at first in a room out of pieces, x and z, and what one looks at from there, x, y and z (null: where the way begins); what the speed test's camera is on its way to, x and z (null: a gate). */
+        final double[] first, to;
 
-        Place(String room, String label) {
+        Place(String room, String label, Site site, double[] first, double[] to) {
             this.room = room;
             this.label = label;
+            this.site = site;
+            this.first = first;
+            this.to = to;
         }
 
+        /** The one that is next in turn. */
         Place other() {
-            return this == TOMB ? GRAVEYARD : TOMB;
+            return values()[(ordinal() + 1) % values().length];
         }
     }
 
@@ -78,14 +92,17 @@ final class TestRoomScreen extends Screen {
     private final Path folder;
     private Place place;
 
-    // what is here: the textures, each room visited, its target picture, and what draws them at the quality of now
+    // what is here: the textures, the pieces some rooms are made of, each room visited and the way through it, its target picture, and
+    // what draws them at the quality of now
     private Textures textures;
+    private Kit kit;
     private final Map<Place, Scene> scenes = new EnumMap<>(Place.class);
+    private final Map<Place, TestWay> ways = new EnumMap<>(Place.class);
     private final Map<Place, Texture> pictures = new EnumMap<>(Place.class);
     private WorldRenderer world;
     private Scene entered;
 
-    private record Read(Place place, Scene scene, BufferedImage picture, Model.Data[] dead) {}
+    private record Read(Place place, Scene scene, TestWay way, Kit kit, BufferedImage picture, Model.Data[] dead) {}
 
     private CompletableFuture<Read> coming;
     private String failed;
@@ -156,10 +173,13 @@ final class TestRoomScreen extends Screen {
         stopTest();
         CompletableFuture<Read> c = coming;
         coming = null;
-        // (what is still being read has nothing on the card yet: it can be let go of on any thread)
+        // (what is still being read has nothing on the card yet: it can be let go of on any thread; but the pieces may be there already)
         if (c != null) {
+            Kit there = kit;
             c.whenComplete((r, e) -> {
-                if (r != null) r.scene.close();
+                if (r == null) return;
+                r.scene.close();
+                if (r.kit != null && r.kit != there) r.kit.close();
             });
         }
         free();
@@ -173,6 +193,9 @@ final class TestRoomScreen extends Screen {
         kin = null;
         for (Scene s : scenes.values()) s.close();
         scenes.clear();
+        ways.clear();
+        if (kit != null) kit.close();
+        kit = null;
         if (world != null) world.close();
         if (textures != null) textures.close();
         world = null;
@@ -217,9 +240,14 @@ final class TestRoomScreen extends Screen {
             coming = null;
             try {
                 Read r = c.join();
+                if (r.kit != null) {
+                    kit = r.kit;
+                    kit.upload();
+                }
                 r.scene.upload();
                 textures.upload();
                 scenes.put(r.place, r.scene);
+                ways.put(r.place, r.way);
                 if (r.picture != null && !pictures.containsKey(r.place)) pictures.put(r.place, Texture.of(r.picture, false));
                 if (r.dead != null) kin = TestCrowd.Kin.of(r.dead);
                 if (world != null) textures.show(world.quality);
@@ -235,13 +263,23 @@ final class TestRoomScreen extends Screen {
         if (!scenes.containsKey(place)) {
             Place p = place;
             Textures t = textures;
+            Kit k0 = kit;
             boolean first = kin == null;
             coming = CompletableFuture.supplyAsync(() -> {
                 try {
                     BufferedImage picture = null;
                     Path file = folder.resolve("pictures").resolve(p.room + ".jpg");
                     if (Files.isRegularFile(file)) picture = ImageIO.read(file.toFile());
-                    return new Read(p, Scene.load(folder.resolve("rooms"), p.room, folder.resolve("things"), t), picture, first ? TestCrowd.Kin.read(folder) : null);
+                    Model.Data[] dead = first ? TestCrowd.Kin.read(folder) : null;
+                    if (p.site.size().finished()) {
+                        Scene s = Scene.load(folder.resolve("rooms"), p.room, folder.resolve("things"), t);
+                        return new Read(p, s, new TestWay(s.room.file), null, picture, dead);
+                    }
+                    Path pieces = folder.resolve("kit");
+                    if (k0 == null && Kit.names(pieces).isEmpty()) throw new NoSuchFileException(pieces.toString());
+                    Kit k = k0 != null ? k0 : Kit.load(pieces, t);
+                    Layout l = Layout.of(p.site);
+                    return new Read(p, ShooterLook.of(l, folder, t, k).scene, new TestWay(l, p.first, p.to), k, picture, dead);
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }
@@ -258,17 +296,22 @@ final class TestRoomScreen extends Screen {
 
     /** Stand where the target picture was taken, looking where it looks. */
     private void pose() {
-        RoomFile f = scenes.get(place).room.file;
-        feet = new Walker(scenes.get(place).room);
-        if (!feet.stand(f.stand[0], f.stand[2], f.stand[1] + 0.5)) {
-            feet.x = f.stand[0];
-            feet.z = f.stand[2];
-            feet.y = feet.ride = f.stand[1] - EYES;
+        TestWay w = ways.get(place);
+        if (place.site.size().finished()) {
+            feet = new Walker(scenes.get(place).room);
+        } else {
+            Ground g = Layout.of(place.site).ground();
+            feet = new Walker(g.rays, g.places, g.triangles, new double[]{g.minX, g.minZ}, new double[]{g.maxX, g.maxZ});
         }
-        double dx = f.look[0] - f.stand[0], dy = f.look[1] - f.stand[1], dz = f.look[2] - f.stand[2];
+        if (!feet.stand(w.stand[0], w.stand[2], w.stand[1] + 0.5)) {
+            feet.x = w.stand[0];
+            feet.z = w.stand[2];
+            feet.y = feet.ride = w.stand[1] - EYES;
+        }
+        double dx = w.look[0] - w.stand[0], dy = w.look[1] - w.stand[1], dz = w.look[2] - w.stand[2];
         yaw = Math.atan2(dx, dz);
         pitch = Math.atan2(dy, Math.hypot(dx, dz));
-        across = f.across;
+        across = w.across;
         vx = vz = bobbing = 0;
         eyes = EYES;
         posed = true;
@@ -293,7 +336,7 @@ final class TestRoomScreen extends Screen {
         if (running) {
             if (crowd == null && kin != null) {
                 crowd = new TestCrowd(kin, s, place);
-                crowd.gather();
+                crowd.gather(ways.get(place).tour);
             }
             if (crowd != null) crowd.update(dt, camera);
             count();
@@ -326,10 +369,10 @@ final class TestRoomScreen extends Screen {
     /** The camera to the player's eyes. */
     private void see() {
         if (posed) {
-            RoomFile f = scenes.get(place).room.file;
-            camera.x = f.stand[0];
-            camera.y = f.stand[1];
-            camera.z = f.stand[2];
+            double[] at = ways.get(place).stand;
+            camera.x = at[0];
+            camera.y = at[1];
+            camera.z = at[2];
         } else {
             camera.x = feet.x;
             camera.y = feet.ride + eyes + Math.sin(bob * 2) * 0.016 * bobbing;
@@ -404,7 +447,7 @@ final class TestRoomScreen extends Screen {
         for (int i = 0; i < Quality.values().length; i++) if (in.pressed(GLFW_KEY_1 + i)) pick(Quality.values()[i]);
         if (in.padPressed(Pad.DPAD_LEFT)) pick(Quality.values()[Math.max(0, quality().ordinal() - 1)]);
         if (in.padPressed(Pad.DPAD_RIGHT)) pick(Quality.values()[Math.min(Quality.values().length - 1, quality().ordinal() + 1)]);
-        boolean up = in.down(Action.PLAYERS);
+        boolean up = in.down(Action.PLAYERS) && pictures.containsKey(place);
         if (up && !held) pose();
         held = up;
         return true;
@@ -485,7 +528,7 @@ final class TestRoomScreen extends Screen {
         LobbySettings ls = arcade.lobby();
         Scene s = scenes.get(place);
         double wide = win.framebufferWidth() / (double) Math.max(1, win.framebufferHeight());
-        if (running) new Tour(s.room.file).at(test.along(), camera);
+        if (running) ways.get(place).tour.at(test.along(), camera);
         camera.horizontalFov(running ? 90 : across, wide);
         if (entered != s) world.enter(s);
         entered = s;
@@ -659,13 +702,13 @@ final class TestRoomScreen extends Screen {
         Input in = ui.input();
         double fps = arcade.pacer().fps();
         tag(String.format(Locale.ROOT, "%s  \u00b7  %s  \u00b7  %." + (fps < 9.5 ? 1 : 0) + "f frames a second", place.label, quality().label, fps), 20, 20);
-        boolean open = scenes.get(place).room.file.moon != null;
+        boolean open = scenes.get(place).room.file.moon != null, target = pictures.containsKey(place);
         List<String> lines = new ArrayList<>();
         if (in.usingPad()) {
-            lines.add("View (hold): the picture it is made after  \u00b7  RT: shoot  \u00b7  B (hold): crouch  \u00b7  LB: a zombie, a ghost, nobody" + (open ? "  \u00b7  X: rain" : ""));
+            lines.add((target ? "View (hold): the picture it is made after  \u00b7  " : "") + "RT: shoot  \u00b7  B (hold): crouch  \u00b7  LB: a zombie, a ghost, nobody" + (open ? "  \u00b7  X: rain" : ""));
             lines.add("D-pad left / right: quality  \u00b7  Y: " + place.other().label.toLowerCase(Locale.ROOT) + "  \u00b7  Menu: speed test, leave");
         } else {
-            lines.add(in.label(Action.PLAYERS) + " (hold): the picture it is made after  \u00b7  Click: shoot  \u00b7  " + in.label(Action.LOBBY_SPRINT) + ": run  \u00b7  "
+            lines.add((target ? in.label(Action.PLAYERS) + " (hold): the picture it is made after  \u00b7  " : "") + "Click: shoot  \u00b7  " + in.label(Action.LOBBY_SPRINT) + ": run  \u00b7  "
                     + in.label(Action.LOBBY_CROUCH) + ": crouch  \u00b7  E: a zombie, a ghost, nobody" + (open ? "  \u00b7  R: rain" : ""));
             lines.add("1 to 4: Low to Ultra  \u00b7  G: " + place.other().label.toLowerCase(Locale.ROOT) + "  \u00b7  " + in.label(Action.HIDE_HUD) + ": hide this  \u00b7  "
                     + in.label(Action.PAUSE) + ": speed test, leave");
@@ -682,7 +725,7 @@ final class TestRoomScreen extends Screen {
         float w = 440, bh = 44, gap = 10, h = 408, x = (ui.width() - w) / 2, y = Math.max(10, (ui.height() - h) / 2);
         ui.panel(x, y, w, h);
         Neon.centred(ui, ui.large, place.label, x + w / 2, y + 16, Theme.TITLE);
-        String line = "To look round in; the looter-shooter itself is played in it too";
+        String line = place.site.size().finished() ? "To look round in; the looter-shooter itself is played in it too" : "One of the rooms of a run, to look round in: no two of them are alike";
         ui.text(ui.tiny, line, x + (w - ui.tiny.width(line)) / 2, y + 52, Theme.HINT);
         float bx = x + 30, by = y + 80, bw = w - 60;
         if (ui.button("Carry on", bx, by, bw, bh)) menu = false;
@@ -710,7 +753,7 @@ final class TestRoomScreen extends Screen {
         ui.scrim();
         Window win = arcade.window();
         float w = Math.min(620, ui.width() - 40), x = (ui.width() - w) / 2, bw = w - 60, bx = x + 30;
-        String what = "The camera walks through both rooms, with the dead coming toward it, at every quality, and counts the frames. It takes about "
+        String what = "The camera walks through four rooms, with the dead coming toward it, at every quality, and counts the frames. It takes about "
                 + (int) Math.round(SpeedTest.LEGS.size() * (SpeedTest.SETTLE + SpeedTest.WALK) / 10 + 0.5) * 10 + " seconds, with nothing to do but watch.";
         String size = "The picture is as large as the window: now " + win.framebufferWidth() + " x " + win.framebufferHeight()
                 + (win.fullscreen() ? ", full screen." : ". Full screen tells more.");
@@ -743,10 +786,10 @@ final class TestRoomScreen extends Screen {
         ui.scrim();
         Place[] places = Place.values();
         Quality[] all = Quality.values();
-        float w = Math.min(760, ui.width() - 40), x = (ui.width() - w) / 2, bx = x + 30, bw = w - 60;
+        float w = Math.min(960, ui.width() - 40), x = (ui.width() - w) / 2, bx = x + 30, bw = w - 60;
         Quality best = test.best();
         boolean whole = test.now() == null;
-        String says = best != null ? best.label + " is smooth on this computer: sixty frames a second or more in both rooms." : whole
+        String says = best != null ? best.label + " is smooth on this computer: sixty frames a second or more in every room." : whole
                 ? "None of them stayed at sixty frames a second here. Low is the fastest; a lower Resolution in the settings helps too."
                 : "Stopped early: the walks that were not made are left out.";
         float row = 36, h = 96 + 30 + row * all.length + 16 + ui.paragraphHeight(ui.body, says, bw) + 12 + 22 + 16 + 46 + 24, y = Math.max(10, (ui.height() - h) / 2);

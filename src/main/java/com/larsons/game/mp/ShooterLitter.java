@@ -2,6 +2,7 @@ package com.larsons.game.mp;
 
 import com.larsons.game.g3d.world.Bvh;
 import com.larsons.game.g3d.world.Prop;
+import com.larsons.game.g3d.world.Rays;
 import com.larsons.game.g3d.world.Scene;
 import com.larsons.game.g3d.world.Thing;
 
@@ -39,7 +40,7 @@ final class ShooterLitter {
 
     private final List<Bit> bits = new ArrayList<>();
     private final Scene scene;
-    private final Bvh rays;
+    private final Rays rays;
     private final Heard heard;
     private final Bvh.Hit hit = new Bvh.Hit();
     private final Random random = new Random();
@@ -50,7 +51,7 @@ final class ShooterLitter {
     }
 
     /** In the room {@code scene}, on whatever {@code rays} meet. */
-    ShooterLitter(Scene scene, Bvh rays, Heard heard) {
+    ShooterLitter(Scene scene, Rays rays, Heard heard) {
         this.scene = scene;
         this.rays = rays;
         this.heard = heard;

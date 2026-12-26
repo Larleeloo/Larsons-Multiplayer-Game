@@ -57,7 +57,7 @@ class WitsTest {
     void theyTakeAGunThatLiesBehindThemOrBehindAPoorerOne() {
         // (they stood in a cleared room for ever over each: near enough to stop, with their back to it, or with another nearer)
         int all = 8;
-        Pretend p = new Pretend(Site.GATEHOUSE, 0, all, 0.03, 0.004, 0.01, i -> {
+        Pretend p = new Pretend(Grounds.ALL, 0, all, 0.03, 0.004, 0.01, i -> {
             Wits w = new Wits(i + 70);
             return (play, t) -> {
                 Keys k = w.think(play, 1 / 60.0);
@@ -91,7 +91,7 @@ class WitsTest {
     @Test
     void theyFetchAmmoWhenTheyHaveNextToNone() {
         int all = 4;
-        Pretend p = new Pretend(Site.GATEHOUSE, 0, all, 0.03, 0.004, 0.01, i -> {
+        Pretend p = new Pretend(Grounds.ALL, 0, all, 0.03, 0.004, 0.01, i -> {
             Wits w = new Wits(i + 90);
             return (play, t) -> {
                 Keys k = w.think(play, 1 / 60.0);
@@ -115,7 +115,7 @@ class WitsTest {
     @Test
     void theyGoWhereSomebodyLeadsThemUpAndDown() {
         int all = 6;
-        Pretend p = new Pretend(Site.GATEHOUSE, 0, all, 0.03, 0.004, 0.01, i -> {
+        Pretend p = new Pretend(Grounds.ALL, 0, all, 0.03, 0.004, 0.01, i -> {
             if (i == 0) return (play, t) -> new Keys();
             Wits w = new Wits(i + 40);
             w.follow(0);

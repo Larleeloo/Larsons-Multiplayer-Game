@@ -158,9 +158,9 @@ class SmallRoomTest {
     private static float up(Room r, int v) {
         for (int t = 0; t < r.triangles.length; t++) {
             if (r.triangles[t] != v) continue;
-            float[] w = new float[3];
-            r.way(t / 3, v, w, 0);
-            return w[1];
+            float[] c = new float[8];
+            r.corner(t / 3, t % 3, c);
+            return c[4];
         }
         return 0;
     }

@@ -9,15 +9,28 @@ final class WorldShaders {
 
     private WorldShaders() {}
 
-    /** A corner as {@link Shapes} lays it out. */
+    /**
+     * A corner as {@link Shapes} lays it out, and the matrix that puts it where it stands: {@code uModel}, or, in a program made with {@link
+     * #MANY}, that of each of its {@link Copies}. {@code own}: what is that one's own - its shade, and how open it stands.
+     */
     static final String CORNERS = """
             layout(location = 0) in vec3 aPlace;
             layout(location = 1) in vec4 aWay;
             layout(location = 2) in vec2 aUv;
             layout(location = 3) in vec4 aMarks;
             layout(location = 4) in vec4 aOpen;
+            #ifdef COPIES
+            """ + Copies.GLSL + """
+            // (a part whose number is 0 goes on from one copy to the next, and has the same shade in all of them)
+            vec4 shaded(vec4 own) { return vec4(aMarks.x > 0.0 ? fract(aMarks.x + own.x) : 0.0, aMarks.yzw); }
+            #else
             uniform mat4 uModel;
+            mat4 stands(out vec4 own) { own = vec4(0.0, 1.0, 0.0, 0.0); return uModel; }
+            vec4 shaded(vec4 own) { return aMarks; }
+            #endif
             """;
+    /** For what stands in many places at once. */
+    private static final String MANY = "#define COPIES\n";
 
     /** A triangle over the whole picture, from nothing. */
     static final String FULL_VS = """
@@ -28,21 +41,26 @@ final class WorldShaders {
             }
             """;
 
-    static Shader depth() {
-        return Glsl.link("world depth", "", CORNERS + """
+    /** Distances alone, for a lamp's shadows; {@code many}: of {@link Copies}. */
+    static Shader depth(boolean many) {
+        return Glsl.link(many ? "world copies depth" : "world depth", many ? MANY : "", CORNERS + """
                 uniform mat4 uMatrix;
                 void main() {
-                    gl_Position = uMatrix * (uModel * vec4(aPlace, 1.0));
+                    vec4 own;
+                    mat4 m = stands(own);
+                    gl_Position = uMatrix * (m * vec4(aPlace, 1.0));
                 }
                 """, "void main() {}\n");
     }
 
     /** The room's depth as the camera has it, to the last bit as {@link #surface} works it out. */
-    static Shader seen() {
-        return Glsl.link("world seen", "", CORNERS + Glsl.FRAME + Glsl.SWAYS + """
+    static Shader seen(boolean many) {
+        return Glsl.link(many ? "world copies seen" : "world seen", many ? MANY : "", CORNERS + Glsl.FRAME + Glsl.SWAYS + """
                 invariant gl_Position;
                 void main() {
-                    vec4 at = swayed(uModel * vec4(aPlace, 1.0), aMarks);
+                    vec4 own;
+                    mat4 m = stands(own);
+                    vec4 at = swayed(m * vec4(aPlace, 1.0), aMarks);
                     gl_Position = uViewProj * at;
                 }
                 """, "void main() {}\n");
@@ -62,15 +80,17 @@ final class WorldShaders {
     }
 
     /** The same for cloth with torn rims: what is torn away is not there. */
-    static Shader seenTorn() {
-        return Glsl.link("world seen torn", "", CORNERS + Glsl.FRAME + """
+    static Shader seenTorn(boolean many) {
+        return Glsl.link(many ? "world copies seen torn" : "world seen torn", many ? MANY : "", CORNERS + Glsl.FRAME + Glsl.SWAYS + """
                 invariant gl_Position;
                 out vec2 vUv;
                 out vec4 vMarks;
                 void main() {
-                    vec4 at = uModel * vec4(aPlace, 1.0);
+                    vec4 own;
+                    mat4 m = stands(own);
+                    vec4 at = swayed(m * vec4(aPlace, 1.0), aMarks);
                     vUv = aUv;
-                    vMarks = aMarks;
+                    vMarks = shaded(own);
                     gl_Position = uViewProj * at;
                 }
                 """, Glsl.FRAME + Glsl.NOISE_FN + Glsl.SURFACE + """
@@ -83,13 +103,13 @@ final class WorldShaders {
     }
 
     static String defines(Quality q) {
-        return "#define SHADE " + q.shade + "\n#define MIRROR_STEPS " + q.mirror + "\n#define CONTACT " + q.contact + "\n#define CLOSE_STEPS " + q.close
+        return "#define SHADE " + q.shade + "\n#define DOOR_STEPS " + (q.mirror == 0 ? 20 : 36) + "\n#define MIRROR_STEPS " + q.mirror + "\n#define CONTACT " + q.contact + "\n#define CLOSE_STEPS " + q.close
                 + "\n#define FOG_POWER 1.6\n";
     }
 
-    /** Surfaces in their light. */
-    static Shader surface(Quality q) {
-        return surface(q, "world surface", "");
+    /** Surfaces in their light; {@code many}: those of {@link Copies}. */
+    static Shader surface(Quality q, boolean many) {
+        return surface(q, many ? "world copies surface" : "world surface", many ? MANY : "");
     }
 
     /** The ground out of doors, made of two textures. */
@@ -280,16 +300,23 @@ final class WorldShaders {
                 out vec4 vMarks, vOpen;
                 invariant gl_Position;
                 void main() {
-                    vec4 at = swayed(uModel * vec4(aPlace, 1.0), aMarks);
+                    vec4 own;
+                    mat4 m = stands(own);
+                    vec4 at = swayed(m * vec4(aPlace, 1.0), aMarks);
                     vAt = at.xyz;
                     // (where a thing is drawn out wider than it is long, its faces turn otherwise than its corners go)
-                    mat3 m = mat3(uModel);
-                    vWay = mat3(cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1])) * aWay.xyz;
+                    vWay = mat3(cross(m[1].xyz, m[2].xyz), cross(m[2].xyz, m[0].xyz), cross(m[0].xyz, m[1].xyz)) * aWay.xyz;
+                #ifdef COPIES
+                    // (its texture lies in the room's space instead of its own: neighbours join, and no two copies look alike)
+                    vOwn = (m * vec4(aPlace, 1.0)).xyz;
+                    vOwnWay = vWay;
+                #else
                     vOwn = aPlace;
                     vOwnWay = aWay.xyz;
+                #endif
                     vUv = aUv;
-                    vMarks = aMarks;
-                    vOpen = aOpen;
+                    vMarks = shaded(own);
+                    vOpen = vec4(aOpen.x, aOpen.y * own.y, aOpen.zw);
                 #ifdef MARK
                     // a little nearer than the wall it is in, though it is seen in the same place
                     at.xyz += (uEye.xyz - at.xyz) * (0.0015 + 1.5 * uShadowMap.y) + aWay.xyz * 0.0008;
@@ -480,7 +507,9 @@ final class WorldShaders {
                     // (what still water mirrors is looked for one by one, and need not be guessed at)
                     shut = mix(1.0, shut, smoothstep(0.1, 0.35, blurred));
                 #endif
-                    vec3 shown = mirrored(f0, m.rough, NoV), seen = softLight(ask, R) * shut;
+                    // (in still water it is what is overhead that shows: stone, by the light that comes up to it)
+                    bool still = blurred < 0.2 && m.metal < 0.5 && way.y > 0.95 && R.y > 0.0;
+                    vec3 shown = mirrored(f0, m.rough, NoV), seen = softLight(still ? vAt + R * 3.0 : ask, still ? -R : R) * (still ? vec3(0.30, 0.26, 0.22) : vec3(shut));
                     if (uSky.w > 0.0 && R.y > 0.0 && blurred < 0.35) {
                         // still water has the sky itself in it
                         seen = mix(sky(R, 0.001 + blurred * blurred, false) * shut, seen, smoothstep(0.2, 0.35, blurred));
@@ -563,6 +592,95 @@ final class WorldShaders {
                     vec4 fog = fogTo(gl_FragCoord.xy * uScreen.zw, metres(gl_FragCoord.z));
                     vec3 light = mix(uTint, vec3(0.85, 0.96, 1.0), edge * edge * edge) * uGlow.x;
                     oLight = vec4((light * fog.a + fog.rgb) * k, k);
+                }
+                """);
+    }
+
+    /** The world's picture as it came to rest, and how far off everything in it is, for a {@link Glimpse}. */
+    static Shader kept() {
+        return Glsl.link("world kept", "", FULL_VS, Glsl.FRAME + """
+                in vec2 vScreen;
+                uniform sampler2D uPicture, uDepth;
+                layout(location = 0) out vec3 oLight;
+                layout(location = 1) out float oFar;
+                void main() {
+                    vec4 c = textureLod(uPicture, vScreen, 0.0);
+                    float d = texelFetch(uDepth, ivec2(vScreen * uScreen.xy), 0).r;
+                    oLight = real(c) ? c.rgb : vec3(0.0);
+                    oFar = d == 1.0 ? 5000.0 : metres(d);
+                }
+                """);
+    }
+
+    /**
+     * A doorway one looks through into another room, of which there is a {@link Glimpse}: a ray goes on from the sheet that hangs in the door until it meets what
+     * that picture shows. A film of mist hangs in the door, brighter at its edges and never quite still, for this is no hole in a wall.
+     */
+    static Shader through(Quality q) {
+        return Glsl.link("world through", defines(q), CORNERS + Glsl.FRAME + """
+                out vec3 vOwn, vInto;
+                void main() {
+                    vec4 at = uModel * vec4(aPlace, 1.0);
+                    vOwn = aPlace;
+                    vInto = (at.xyz - uEye.xyz) * mat3(uModel);
+                    gl_Position = uViewProj * at;
+                }
+                """, Glsl.FRAME + Glsl.FOG + """
+                in vec3 vOwn, vInto;
+                uniform sampler3D uNoise;
+                uniform sampler2D uPicture, uMorphs;    // the light, and how far off
+                uniform vec3 uTint;
+                uniform vec4 uGlow;         // how far it has cleared up, how much brighter than this room, how strong the film is
+                uniform vec4 uWide;         // half the picture across and up (tangents), how high its eye was; w: its pixels for each of this screen's
+                layout(location = 0) out vec4 oLight;
+                // half as wide as the door is, upright so high, and the bows over that
+                const float HALF = 1.20, SPRING = 2.10, BOW = 2.766, NEAREST = 0.30, FARTHEST = 160.0;
+                vec2 on(vec3 p) { return p.xy / (-p.z * uWide.xy) * 0.5 + 0.5; }
+                float far(vec3 p) { return textureLod(uMorphs, clamp(on(p), vec2(0.001), vec2(0.999)), 0.0).r; }
+                void main() {
+                    float t = uEye.w;
+                    vec3 d = normalize(vInto), o = vec3(vOwn.x, vOwn.y - uWide.z, 0.0);
+                    vec3 q = vec3(vOwn.xy * 0.42, t * 0.05);
+                    float a = texture(uNoise, q).r, b = texture(uNoise, q.zxy * 1.7 + 0.31).r;
+                    d.xy += (vec2(a, b) - 0.5) * 0.010;
+                    d.z = min(d.z, -0.04);
+                    d /= -d.z;              // a metre ahead for each metre of it
+                    float s = NEAREST, was = 0.05, hit = -1.0, past = -1.0, more = pow(FARTHEST / NEAREST, 1.0 / float(DOOR_STEPS));
+                    for (int i = 0; i < DOOR_STEPS + uNoUnroll; i++) {
+                        float z = far(o + d * s);
+                        if (s > z) {
+                            float lo = was, hi = s;
+                            for (int k = 0; k < 6; k++) {
+                                float m = (lo + hi) * 0.5;
+                                if (m > far(o + d * m)) hi = m;
+                                else lo = m;
+                            }
+                            // (what it only passes behind, a column say, it does not meet; how far one point is from the next goes by how far off they are)
+                            z = far(o + d * hi);
+                            if (hi - z < 0.04 + 0.003 * z * z) {
+                                hit = hi;
+                                break;
+                            }
+                            if (past < 0.0) past = lo;
+                        }
+                        was = s;
+                        s *= more;
+                    }
+                    float at = hit > 0.0 ? hit : past > 0.0 && past < 12.0 ? past : FARTHEST * 4.0;
+                    vec3 p = o + d * at;
+                    // the floor right behind the door is below the edge of the picture: it is what lies behind that once more, the other way round
+                    float edge = 1.03 * uWide.z / uWide.y, foot = d.y < 0.0 ? vOwn.y / -d.y : 1e6;
+                    if (foot < edge) p = vec3(o.xy + d.xy * foot, foot - 2.0 * edge);
+                    float eye = length(vInto), lod = log2(max(1.0, uWide.w * (at + eye) / at));
+                    vec3 light = textureLod(uPicture, clamp(on(p), vec2(0.001), vec2(0.999)), lod).rgb * uGlow.y;
+                    // the film: how far this place is from the stone round it
+                    float bow = vOwn.y > SPRING ? BOW - length(vec2(abs(vOwn.x) + BOW - HALF, vOwn.y - SPRING)) : HALF - abs(vOwn.x);
+                    float rim = exp(-max(min(bow, vOwn.y + 0.10), 0.0) * 6.5), mist = smoothstep(0.35, 0.80, a * 0.6 + b * 0.5);
+                    light = light * (1.0 - 0.05 * mist) + uTint * (uGlow.z * (0.004 + 0.010 * mist + (0.05 + 0.25 * mist) * rim));
+                    vec4 fog = fogTo(gl_FragCoord.xy * uScreen.zw, metres(gl_FragCoord.z));
+                    vec4 all = vec4(light * fog.a + fog.rgb, 1.0);
+                    if (!real(all)) all = vec4(0.0, 0.0, 0.0, 1.0);
+                    oLight = all * uGlow.x;
                 }
                 """);
     }

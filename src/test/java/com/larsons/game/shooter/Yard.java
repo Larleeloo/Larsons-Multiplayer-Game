@@ -12,7 +12,7 @@ final class Yard {
     private final int[] number;
     private final Keys[] keys;
 
-    /** Room {@code number} of a run (0: the gatehouse), of the gatehouse's shape: out in the yard behind it. */
+    /** Room {@code number} of a run (0: the gatehouse), but of the shape of the {@link Grounds}. */
     Yard(int number, int players) {
         this(number, players, -1, 1);
     }

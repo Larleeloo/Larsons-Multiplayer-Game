@@ -5,11 +5,13 @@ import org.lwjgl.system.MemoryUtil;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.IntStream;
 
 import static org.lwjgl.opengl.GL33C.*;
@@ -39,6 +41,13 @@ final class Shapes implements AutoCloseable {
         }
     }
 
+    /**
+     * All that is solid of what one number ({@link Chunk#of}) stands for, whatever it is made of, side by side on the card, so that its
+     * depth takes one call. It has {@link Simpler#MOST} copies, each made of those copies of its chunks that are no more than {@link
+     * Simpler#most} off: where each starts, how many corners it has, and how many of them, the first ones, throw shadows.
+     */
+    record Whole(int[] first, int[] count, int[] casts) {}
+
     /** Everything made of one surface. */
     static final class Part {
         final Surface surface;
@@ -59,6 +68,8 @@ final class Shapes implements AutoCloseable {
     static final int CORNER = 32;
 
     final List<Part> parts = new ArrayList<>();
+    /** Only of shapes that were asked for with it ({@link #pieces}); by number. */
+    final Map<Long, Whole> whole = new TreeMap<>();
     final float[] lo = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE}, hi = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
     int triangles;
     private ByteBuffer corners;
@@ -67,22 +78,29 @@ final class Shapes implements AutoCloseable {
     private int next;
     private int vao, vbo, ebo;
     /** Whose triangles these are, where they are only some of those of others ({@link #some}); null: their own. */
-    private Shapes whole;
+    private Shapes theirs;
 
     /**
      * The shapes {@code from}, cut into chunks {@code cell} metres wide (0: not at all). {@code open}: two bytes a
      * corner, shape after shape - how open it lies near by and all told ({@link RoomLight}) - or null.
      */
     static Shapes of(List<RoomFile.Shape> from, float cell, byte[] open) {
-        return of(from, (f, t) -> cell <= 0 ? 0 : cell(f, t, cell), open);
+        return of(from, (f, t) -> cell <= 0 ? 0 : cell(f, t, cell), open, false);
     }
 
     /** The shapes {@code from}, in chunks that hold only what has one name: chunk {@code i} what is called {@code names.get(i)}. */
     static Shapes named(List<RoomFile.Shape> from, List<String> names, byte[] open) {
-        return of(from, (f, t) -> names.indexOf(f.name), open);
+        return of(from, (f, t) -> names.indexOf(f.name), open, false);
     }
 
-    private static Shapes of(List<RoomFile.Shape> from, Cut cut, byte[] open) {
+    /** ... with all of each piece side by side as well ({@link #whole}). */
+    static Shapes pieces(List<RoomFile.Shape> from, List<String> names, byte[] open) {
+        Map<String, Integer> numbers = new HashMap<>();
+        for (int i = 0; i < names.size(); i++) numbers.put(names.get(i), i);
+        return of(from, (f, t) -> numbers.get(f.name), open, true);
+    }
+
+    private static Shapes of(List<RoomFile.Shape> from, Cut cut, byte[] open, boolean together) {
         Shapes s = new Shapes();
         int nv = 0, nt = 0;
         for (RoomFile.Shape f : from) {
@@ -128,14 +146,14 @@ final class Shapes implements AutoCloseable {
         // each chunk and its simpler copies, several at once
         List<Surface> made = new ArrayList<>();
         List<Long> of = new ArrayList<>();
-        List<int[]> whole = new ArrayList<>();
-        by.forEach((surface, cells) -> cells.forEach((cell, lists) -> {
+        List<int[]> lists = new ArrayList<>();
+        by.forEach((surface, cells) -> cells.forEach((cell, some) -> {
             made.add(surface);
             of.add(cell);
-            whole.add(lists.size() == 1 ? lists.get(0) : lists.stream().flatMapToInt(IntStream::of).toArray());
+            lists.add(some.size() == 1 ? some.get(0) : some.stream().flatMapToInt(IntStream::of).toArray());
         }));
-        Simpler.Level[][] levels = new Simpler.Level[whole.size()][];
-        IntStream.range(0, levels.length).parallel().forEach(i -> levels[i] = Simpler.of(s.corners, whole.get(i), made.get(i)));
+        Simpler.Level[][] levels = new Simpler.Level[lists.size()][];
+        IntStream.range(0, levels.length).parallel().forEach(i -> levels[i] = Simpler.of(s.corners, lists.get(i), made.get(i)));
         int all = 0, more = 0;
         for (Simpler.Level[] l : levels) for (Simpler.Level one : l) {
             all += one.triangles().length;
@@ -151,15 +169,48 @@ final class Shapes implements AutoCloseable {
             MemoryUtil.memFree(s.corners);
             s.corners = b.flip();
         }
-        s.order = MemoryUtil.memAllocInt(Math.max(3, all));
+        // (all of each piece once more, side by side: at most as much again for each copy)
+        s.order = MemoryUtil.memAllocInt(Math.max(3, together ? all + nt * 3 * Simpler.MOST : all));
         s.next = nv;
         Part p = null;
         for (int i = 0; i < levels.length; i++) {
             if (p == null || p.surface != made.get(i)) s.parts.add(p = new Part(made.get(i)));
             p.chunks.add(s.chunk(of.get(i), levels[i]));
         }
+        if (together) for (long k : new TreeSet<>(of)) s.together(k);
         s.order.flip();
         return s;
+    }
+
+    /** Lay all that is solid of number {@code of} side by side, what throws shadows first. */
+    private void together(long of) {
+        List<Chunk> casting = new ArrayList<>(), others = new ArrayList<>();
+        for (Part p : parts) {
+            if (p.surface.clear() || p.surface.sways || p.surface.fray > 0) continue;
+            for (Chunk c : p.chunks) if (c.of == of) (p.surface.casts ? casting : others).add(c);
+        }
+        if (casting.isEmpty() && others.isEmpty()) return;
+        int[] first = new int[Simpler.MOST], count = new int[Simpler.MOST], casts = new int[Simpler.MOST];
+        for (int i = 0; i < Simpler.MOST; i++) {
+            boolean same = i > 0;
+            for (List<Chunk> l : List.of(casting, others)) for (Chunk c : l) same = same && c.level(Simpler.most(i)) == c.level(Simpler.most(i - 1));
+            if (same) {
+                first[i] = first[i - 1];
+                count[i] = count[i - 1];
+                casts[i] = casts[i - 1];
+                continue;
+            }
+            first[i] = order.position();
+            for (Chunk c : casting) again(c, c.level(Simpler.most(i)));
+            casts[i] = order.position() - first[i];
+            for (Chunk c : others) again(c, c.level(Simpler.most(i)));
+            count[i] = order.position() - first[i];
+        }
+        whole.put(of, new Whole(first, count, casts));
+    }
+
+    private void again(Chunk c, int level) {
+        for (int i = 0; i < c.count[level]; i++) order.put(order.get(c.first[level] + i));
     }
 
     /**
@@ -168,7 +219,7 @@ final class Shapes implements AutoCloseable {
      */
     Shapes some(Set<Long> of) {
         Shapes s = new Shapes();
-        s.whole = this;
+        s.theirs = this;
         for (Part p : parts) {
             Part some = new Part(p.surface);
             some.pictures = p.pictures;
@@ -186,7 +237,7 @@ final class Shapes implements AutoCloseable {
 
     /** The corners and their order, for {@code glBindVertexArray}; 0: they are not on the card. */
     int vao() {
-        return whole == null ? vao : whole.vao;
+        return theirs == null ? vao : theirs.vao;
     }
 
     private void holds(float[] a, float[] b) {

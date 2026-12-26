@@ -4,6 +4,7 @@ import com.larsons.game.audio.SoundKeys;
 import com.larsons.game.audio.Sounds;
 import com.larsons.game.g3d.Camera;
 import com.larsons.game.g3d.world.Bvh;
+import com.larsons.game.g3d.world.Kit;
 import com.larsons.game.g3d.world.Quality;
 import com.larsons.game.g3d.world.Textures;
 import com.larsons.game.g3d.world.WorldRenderer;
@@ -95,12 +96,15 @@ final class ShooterScreen extends Screen {
     private final Map<Site, Look> looks = new HashMap<>();
     /** What the finished ones are made of, and where all of that is; so many of them go on the card in one frame, when it matters and when it does not. */
     private Textures textures;
+    private CompletableFuture<Kit> kit;
     private final Path folder;
     private static final int AT_ONCE = 12, ONE_BY_ONE = 1;
     /** What stands about in all of them. */
     private CompletableFuture<ShooterProps> making;
     private ShooterProps props;
     private WorldRenderer world;
+    /** What is seen through the doors. */
+    private ShooterGlimpses glimpses;
 
     // the room they are in
     private Play play;
@@ -201,10 +205,16 @@ final class ShooterScreen extends Screen {
         if (props != null) props.close();
         else if (making != null) making.thenAccept(ShooterProps::close);
         if (world != null) world.close();
+        if (glimpses != null) glimpses.close();
+        if (kit != null) kit.thenAccept(k -> {
+            if (k != null) k.close();
+        });
         if (textures != null) textures.close();
+        kit = null;
         making = null;
         props = null;
         world = null;
+        glimpses = null;
         textures = null;
         look = null;
         noCast();
@@ -222,6 +232,7 @@ final class ShooterScreen extends Screen {
         play = now;
         look = null;
         noCast();
+        if (glimpses != null) glimpses.moved();
         entered = placed = around = bag = false;
         trading = null;
         asks.clear();
@@ -262,6 +273,7 @@ final class ShooterScreen extends Screen {
         if (textures != null && !textures.serves(wanted)) putAway();
         try {
             if (textures == null) textures = new Textures(folder.resolve("surfaces"), wanted);
+            if (kit == null) kit = kit();
             if (making == null) making = props();
             Site here = play.place.site().same();
             Set<Site> keep = new HashSet<>(List.of(here, Site.GATEHOUSE));
@@ -302,10 +314,19 @@ final class ShooterScreen extends Screen {
         }
         if (world == null || world.quality != wanted) {
             if (world != null) world.close();
+            if (glimpses != null) glimpses.close();
             world = new WorldRenderer(wanted);
+            glimpses = new ShooterGlimpses(wanted);
             textures.show(wanted);
             entered = false;
         }
+    }
+
+    /** The pieces the rooms are put together from: one set of them for all; null comes of it if this copy of the game has none. */
+    private CompletableFuture<Kit> kit() {
+        Textures t = textures;
+        Path in = folder.resolve("kit");
+        return paint(() -> Kit.names(in).isEmpty() ? null : Kit.load(in, t));
     }
 
     private CompletableFuture<ShooterProps> props() {
@@ -313,16 +334,25 @@ final class ShooterScreen extends Screen {
         return paint(() -> new ShooterProps(folder, t));
     }
 
+    /** How {@code site} looks, if that is on the card already. */
+    private ShooterLook seen(Site site) {
+        Look l = looks.get(site);
+        return l == null ? null : l.ready;
+    }
+
     /** {@code site}: one that stands for all that are the same ({@link Site#same}). */
     private void see(Site site) {
         Textures t = textures;
-        looks.computeIfAbsent(site, k -> new Look(paint(() -> ShooterLook.of(Layout.of(k), folder, t))));
+        CompletableFuture<Kit> k0 = kit;
+        // (the pieces are read before any room is: all of it on one thread, one after the other)
+        looks.computeIfAbsent(site, k -> new Look(paint(() -> ShooterLook.of(Layout.of(k), folder, t, k0.join()))));
     }
 
     /** ... once all that it is made of is there, {@code most} textures a frame. */
     private void put(Look l, int most) {
         ShooterLook made = l.coming.join();
         if (!textures.upload(most)) return;
+        if (kit.join() != null) kit.join().upload();
         made.upload();
         l.ready = made;
         if (world != null) textures.show(world.quality);
@@ -726,15 +756,17 @@ final class ShooterScreen extends Screen {
         }
     }
 
-    /** What they stand before that can be opened; null: nothing. */
+    /** What they stand before that can be opened: the nearer one, for the chest and the shop stand side by side; null: nothing. */
     private Stand stand() {
         boolean gate = play.phase() == Arena.GATE;
-        return near(gate ? play.room.chest : play.shrine()) ? Stand.CHEST : gate && near(play.room.shop) ? Stand.SHOP : null;
+        double chest = off(gate ? play.room.chest : play.shrine()), shop = gate ? off(play.room.shop) : 1e9;
+        return Math.min(chest, shop) >= Run.CHEST_REACH ? null : chest <= shop ? Stand.CHEST : Stand.SHOP;
     }
 
-    private boolean near(double[] at) {
+    /** How far they are from it, if they can reach it at all. */
+    private double off(double[] at) {
         Body b = play.now();
-        return at != null && play.stands() && Math.hypot(at[0] - b.x, at[2] - b.z) < Run.CHEST_REACH && Math.abs(at[1] - b.y) < 2;
+        return at != null && play.stands() && Math.abs(at[1] - b.y) < 2 ? Math.hypot(at[0] - b.x, at[2] - b.z) : 1e9;
     }
 
     private void open(Input in) {
@@ -1020,6 +1052,9 @@ final class ShooterScreen extends Screen {
         }
         if (!entered) world.enter(look.scene);
         entered = true;
+        // (there is time for the rooms behind the doors when there is no fight that would stumble over it)
+        cast.behind = glimpses::of;
+        if (play.phase() != Arena.FIGHT) glimpses.update(play, this::seen, camera.x, camera.z, camera.yaw, time, dt);
         world.scale = (float) ls.renderScale;
         // (the arcade's own look, as it comes, is a little more colourful than plain: here that is plain)
         world.look = new WorldRenderer.Look((float) ls.brightness, (float) ls.contrast, (float) (ls.saturation / 1.08), (float) ls.gamma,

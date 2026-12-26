@@ -49,3 +49,6 @@ __pycache__/
 ### JVM crash logs ###
 hs_err_pid*.log
 replay_pid*.log
+
+### Unpacked by LWJGL beside the game when it finds no other place ###
+.lwjgl/

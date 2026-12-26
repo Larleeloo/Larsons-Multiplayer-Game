@@ -30,6 +30,15 @@ final class Maker {
         return this;
     }
 
+    /** ... as three rows of four numbers say. */
+    Maker at(double[] rows) {
+        for (int i = 0; i < 3; i++) {
+            System.arraycopy(rows, i * 4, turn, i * 3, 3);
+            turn[9 + i] = rows[i * 4 + 3];
+        }
+        return this;
+    }
+
     /** ... only turned. */
     Maker at(double x, double y, double z, double yaw) {
         return at(x, y, z, yaw, 0, 0);

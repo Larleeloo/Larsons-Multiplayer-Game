@@ -18,7 +18,7 @@ public final class Tour {
     }
 
     /** Through {@code stops}, six numbers each: where, and what is looked at. */
-    Tour(List<float[]> stops) {
+    public Tour(List<float[]> stops) {
         this.stops = List.copyOf(stops);
     }
 

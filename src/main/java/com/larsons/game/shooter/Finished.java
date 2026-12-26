@@ -71,14 +71,14 @@ final class Finished extends Layout {
         }
     }
 
-    private static List<double[]> rows(Map<String, Object> j, String key) {
+    static List<double[]> rows(Map<String, Object> j, String key) {
         List<double[]> out = new ArrayList<>();
         for (Object row : (List<?>) j.get(key)) out.add(((List<?>) row).stream().mapToDouble(v -> ((Number) v).doubleValue()).toArray());
         return out;
     }
 
     /** Each triangle with corners of its own, which look the way it does. */
-    private static Ground.Part part(String name, Ground.Kind kind, float[] at, int[] of) {
+    static Ground.Part part(String name, Ground.Kind kind, float[] at, int[] of) {
         float[] places = new float[of.length * 3], ways = new float[of.length * 3];
         int[] triangles = new int[of.length];
         for (int t = 0; t < of.length; t += 3) {
