@@ -400,6 +400,28 @@ public final class Land {
         return -16 + 0.22 * Math.max(0, Math.min(100, far - 40)) + up * (0.25 + 1.1 * room.noise(x, z, 170, 91)) + 0.16 * up * room.noise(x, z, 41, 92);
     }
 
+    /** Those hills are drawn as so many rings, one after the other, with so many corners each. */
+    public static final int RINGS = 16, ROUND = 180;
+
+    /** How far from the middle of the room ring {@code j} is, metres. */
+    public double ring(int j) {
+        return half + 70 + 1100 * StrictMath.pow(j / (double) RINGS, 1.9);
+    }
+
+    /** How high those hills are at (x, z) as they are drawn: flat between the corners of two rings. */
+    double hill(double x, double z) {
+        double r = Math.sqrt(x * x + z * z), t = (StrictMath.atan2(x, z) / (2 * Math.PI) + 1) * ROUND;
+        int j = 0, i = (int) t;
+        while (j < RINGS - 1 && ring(j + 1) < r) j++;
+        double u = Math.max(0, Math.min(1, (r - ring(j)) / (ring(j + 1) - ring(j)))), v = t - i, a = hill(j, i), c = hill(j + 1, i + 1);
+        return u > v ? a + (hill(j + 1, i) - a) * (u - v) + (c - a) * v : a + (hill(j, i + 1) - a) * (v - u) + (c - a) * u;
+    }
+
+    private double hill(int j, int i) {
+        double r = ring(j), t = 2 * Math.PI * i / ROUND;
+        return ridge(r * StrictMath.sin(t), r * StrictMath.cos(t));
+    }
+
     /** What there is to walk on, for {@link Ground}: turf and mud alike, flagstones, and what is under water, which slows one. */
     void parts(List<Ground.Part> into) {
         Maker[] of = {new Maker(), new Maker(), new Maker()};

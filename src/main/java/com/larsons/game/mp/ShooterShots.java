@@ -52,8 +52,8 @@ final class ShooterShots {
         boolean jumps;
     }
 
-    /** The fire at the mouth of somebody's gun, for a moment, and going where the gun goes: along which way, how large, its rim's colour, whether lightning is in it, and which of the many shapes it can have. */
-    private record Flame(Fighter by, double dx, double dy, double dz, Mouth mouth, double size, double[] rim, boolean jumps, long shape, double[] age) {}
+    /** The fire at the mouth of a gun ({@code at}: it moves with that), for a moment: along which way, how large, its rim's colour, whether lightning is in it, and which of the many shapes it can have. */
+    private record Flame(double[] at, double dx, double dy, double dz, Mouth mouth, double size, double[] rim, boolean jumps, long shape, double[] age) {}
 
     /** A barrel that still smokes, and how much; or out of which cold vapour sinks. */
     private static final class Hot {
@@ -73,7 +73,7 @@ final class ShooterShots {
     ShooterShots(Scene scene, ShooterDust dust) {
         this.scene = scene;
         this.dust = dust;
-        flashes = new ShooterFlashes(scene, FLASHES);
+        flashes = new ShooterFlashes(scene, dust, FLASHES);
     }
 
     private double any(double from, double to) {
@@ -117,7 +117,7 @@ final class ShooterShots {
         // (one's own is close by: smaller, and smaller yet when one looks over the gun or through a scope, so as not to hide what one shoots at)
         boolean scoped = own && by.scoped();
         double size = (scoped ? 0.16 : own ? 0.80 - 0.30 * by.aim : 1.0) * (loads == Ammo.FIRE ? 1.15 : 1);
-        if (flames.size() < 40) flames.add(new Flame(by, dx, dy, dz, is, size, rim, loads == Ammo.ELECTRIC, random.nextLong(), new double[1]));
+        if (flames.size() < 40) flames.add(new Flame(m, dx, dy, dz, is, size, rim, loads == Ammo.ELECTRIC, random.nextLong(), new double[1]));
         if (!near) return;
         flashes.light(m[0] + dx * 0.25, m[1] + 0.06, m[2] + dz * 0.25, lamp(loads), is.watts * (own ? 0.45 : 0.7), Math.max(0.050, is.lasts * 1.08), false);
         boolean large = is.sparks > 5;
@@ -148,6 +148,25 @@ final class ShooterShots {
         h.by = by;
         h.cold = loads == Ammo.ICE;
         h.heat = Math.min(1.6, h.heat + is.heat);
+    }
+
+    /**
+     * One of the dead fires a gun of its own, whose mouth is at {@code at} and stays there however that moves, the way (dx, dy, dz): old powder, {@code size} times as much of it as a player's
+     * gun of the type {@code gun} takes. {@code floor}: how high the ground is there; {@code near}: whether it is near enough to light up the room.
+     */
+    void theirs(double[] at, double dx, double dy, double dz, Gun.Kind gun, double size, double floor, boolean near) {
+        Mouth is = MOUTHS[gun.ordinal()];
+        if (flames.size() < 40) flames.add(new Flame(at, dx, dy, dz, is, size, FIRE, false, random.nextLong(), new double[1]));
+        if (!near) return;
+        flashes.light(at[0] + dx * 0.3 * size, at[1] + dy * 0.3 * size + 0.06, at[2] + dz * 0.3 * size, lamp(Ammo.KINETIC), is.watts * size, Math.max(0.050, is.lasts * 1.08), false);
+        for (int i = 0; i < is.sparks; i++) {
+            double k = any(4, 13), out = 0.18;
+            dust.spark(at[0], at[1], at[2], (dx + any(-out, out)) * k, (dy + any(-out, out)) * k + 0.4, (dz + any(-out, out)) * k, any(0.0018, 0.0038), ShooterDust.EMBERS, any(14, 34), floor, any(0.10, 0.40));
+        }
+        for (int i = 0; i < is.smoke; i++) {
+            double k = any(0.6, 4), out = 0.15;
+            dust.smoke(at[0], at[1], at[2], (dx + any(-out, out)) * k, (dy + any(-out, out)) * k, (dz + any(-out, out)) * k, 0.035 * size, any(0.25, 0.42) * size, 0.34, any(0.8, 1.8));
+        }
     }
 
     /** What a launcher blows out of its other end. */
@@ -267,7 +286,7 @@ final class ShooterShots {
     /** A star of fire round the mouth, tongues of it ahead, and a glow of its rim's colour round it all. */
     private void burns(Flame f) {
         Mouth is = f.mouth;
-        double[] m = f.by.muzzle(), c = f.rim;
+        double[] m = f.at, c = f.rim;
         double t = f.age[0] / is.lasts, k = 1 - t * t, size = f.size * (0.62 + 0.38 * Math.min(1, t * 5));
         Random r = new Random(f.shape);
         double wide = is.star * size, far = is.tongue * size;

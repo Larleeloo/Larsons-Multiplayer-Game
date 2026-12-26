@@ -43,7 +43,7 @@ final class ShooterHud {
 
     static final float[] GLASS = Theme.rgb(18, 12, 18, 0.72f), WHITE = Theme.rgb(255, 255, 255, 1f), PALE = Theme.rgb(214, 219, 232, 1f),
             FAINT = Theme.rgb(166, 170, 188, 1f), CHOSEN = Theme.rgb(110, 214, 255, 1f), GOLD = Theme.rgb(255, 206, 92, 1f), DARK = Theme.rgb(0, 0, 0, 1f),
-            STRUCK = Theme.rgb(255, 170, 120, 1f), RED = Theme.rgb(238, 84, 76, 1f), GREEN = Theme.rgb(128, 226, 150, 1f), AMBER = Theme.rgb(255, 176, 84, 1f),
+            STRUCK = Theme.rgb(255, 170, 120, 1f), BOSS = Theme.rgb(214, 62, 54, 1f), RED = Theme.rgb(238, 84, 76, 1f), GREEN = Theme.rgb(128, 226, 150, 1f), AMBER = Theme.rgb(255, 176, 84, 1f),
             BLESSED = Theme.rgb(120, 255, 200, 1f);
     /** What fire does to them, bit by bit. */
     private static final float[] BURNT = Theme.rgb(255, 150, 66, 1f);
@@ -222,9 +222,9 @@ final class ShooterHud {
         }
     }
 
-    /** How a room is described at its door. */
+    /** How a room is described at its door: how large it is, or who waits there. */
     static String room(Site s) {
-        return s.size().label + ", " + s.size().across + " m" + (s.foul() ? ", fog and mud" : "");
+        return (s.boss() == null ? s.size().label : s.boss().label + "'s lair") + ", " + s.size().across + " m" + (s.foul() ? ", fog and mud" : "");
     }
 
     /** What is behind the doors that stand, and who waits at them. */
@@ -724,12 +724,59 @@ final class ShooterHud {
         }
     }
 
+    /** The boss of this room; how much of it and of the overshield round it is left, 0 to 1; how much of it was a moment ago; and how far its bar has come in, 0 to 1. */
+    private Monster.Kind boss;
+    private double bossLeft, bossShield, bossHad, bossIn;
+    /** How long that part of its bar still shows which it has just lost, seconds. */
+    private double bossHurt;
+
+    /** How it goes with the room's boss, at the top of the screen, with a mark at every quarter of its health; how high that is (0: there is none, or none any more). */
+    float boss(Play play) {
+        Monster.Kind kind = null;
+        double left = 0, shield = 0;
+        for (int i = 0; i < Arena.MONSTERS && kind == null; i++) {
+            if (!play.monster(i, spot) || !Monster.kind(spot.is).boss()) continue;
+            kind = Monster.kind(spot.is);
+            left = Monster.state(spot.is) == Monster.DOWN ? 0 : Monster.health(spot.is);
+            shield = Monster.shield(spot.is);
+        }
+        if (kind != null) {
+            if (kind != boss) {
+                bossLeft = bossHad = 1;
+                bossIn = 0;
+            }
+            if (left < bossLeft - 1e-6) bossHurt = 0.45;
+            boss = kind;
+            bossLeft = left;
+            bossShield = shield;
+        }
+        bossIn = Math.clamp(bossIn + step * (kind != null ? 1.6 : -0.9), 0, 1);
+        if (bossIn <= 0) boss = null;
+        if (boss == null) return 0;
+        bossHurt = Math.max(0, bossHurt - step);
+        if (bossHurt == 0) bossHad = Math.max(bossLeft, bossHad - step * 0.45);
+        float a = (float) (bossIn * bossIn * (3 - 2 * bossIn)), w = Math.clamp(ui.width() - 596f, 300, 620), h = 72, x = (ui.width() - w) / 2, y = 18 - 14 * (1 - a), bx = x + 20, by = y + 46, bw = w - 40, bh = 12;
+        ui.rounded(x, y, w, h, 8, Theme.withAlpha(GLASS, GLASS[3] * a));
+        ui.textCentered(ui.large, boss.label, ui.width() / 2f, y + 6, Theme.withAlpha(WHITE, a));
+        if (bossShield > 0) {
+            ui.rounded(bx, by - 8, bw, 5, 2.5f, Theme.withAlpha(ShooterPockets.SHIELD, 0.20f * a));
+            ui.rounded(bx, by - 8, (float) Math.max(5, bw * bossShield), 5, 2.5f, Theme.withAlpha(ShooterPockets.SHIELD, a));
+        }
+        ui.rounded(bx, by, bw, bh, 4, Theme.withAlpha(PALE, 0.20f * a));
+        if (bossHad > bossLeft) ui.rounded(bx, by, (float) Math.max(8, bw * bossHad), bh, 4, Theme.withAlpha(PALE, 0.80f * a));
+        if (bossLeft > 0) ui.rounded(bx, by, (float) Math.max(8, bw * bossLeft), bh, 4, Theme.withAlpha(BOSS, a));
+        for (int i = 1; i < 4; i++) ui.rect(bx + bw * i / 4 - 1, by - 1, 2, bh + 2, Theme.withAlpha(DARK, 0.85f * a));
+        // (what is said below it moves up once there is nothing left of it to be seen)
+        return (h + 8) * (float) Math.min(1, bossIn * 4);
+    }
+
     /** That a door takes everyone along, in how many seconds, and what is behind it; how high that is (0: none does). */
     float leaving(Play play) {
         int to = play.goingTo();
         if (to < 0 || to >= play.doors().size()) return 0;
         Door d = play.doors().get(to);
-        String n = String.valueOf((int) Math.ceil(play.going())), say = "through the door: " + d.says().toLowerCase(Locale.ROOT) + ", " + room(d.to()).toLowerCase(Locale.ROOT);
+        String room = room(d.to()), n = String.valueOf((int) Math.ceil(play.going()));
+        String say = "through the door: " + d.says().toLowerCase(Locale.ROOT) + ", " + (d.to().boss() == null ? room.toLowerCase(Locale.ROOT) : "the " + room);
         float nw = ui.title.width(n), sw = ui.body.width(say), w = nw + sw + 58, h = 74, x = (ui.width() - w) / 2, y = 18;
         glass(x, y, w, h);
         ui.text(ui.title, n, x + 20, y + 2, MORE[d.more()]);

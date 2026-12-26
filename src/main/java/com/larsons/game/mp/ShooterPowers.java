@@ -48,7 +48,7 @@ final class ShooterPowers {
         this.dust = dust;
         this.elements = elements;
         this.cast = cast;
-        flashes = new ShooterFlashes(scene, 3);
+        flashes = new ShooterFlashes(scene, dust, 3);
         for (int i = 0; i < ones.length; i++) {
             ones[i] = new One();
             ones[i].shield.anew(i * 0.371);

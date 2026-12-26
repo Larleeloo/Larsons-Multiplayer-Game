@@ -41,9 +41,10 @@ public final class Arena {
 
     /**
      * What the news in a packet is of: a bolt thrown; one that struck somebody; something of yours that hit; you were hit; what you
-     * got; what you took; a box of ammo opened; a grenade or a rocket of somebody else's on its way, and where it went off.
+     * got; what you took; a box of ammo opened; a grenade or a rocket of somebody else's on its way, and where it went off; and a boss that has lost
+     * another quarter of its health.
      */
-    static final int BOLT = 1, STRUCK = 2, HIT = 3, HURT = 4, GAIN = 5, TOOK = 6, BOX = 7, LAUNCH = 8, BURST = 9;
+    static final int BOLT = 1, STRUCK = 2, HIT = 3, HURT = 4, GAIN = 5, TOOK = 6, BOX = 7, LAUNCH = 8, BURST = 9, QUARTER = 10;
     /** How something hit, as bits, beside {@link Monster#ENDED} and the two after that: in the head; it was a fire burning on. */
     static final int HEAD = 1, BURNT = 16;
     /** In {@link #TOOK}: not into a hand but into the bag, from here on; and in {@link #HURT}: by nobody but yourself. */
@@ -67,7 +68,8 @@ public final class Arena {
     private static final int PATIENCE = 10 * Motion.RATE;
 
     /** Danger in a room for one player: in the first one, and what each one more adds; for a party it is this power of their number times that. */
-    private static final double DANGER = 8.5, DANGER_MORE = 1.4, PARTY = 0.9;
+    private static final double DANGER = 8.5, DANGER_MORE = 1.4;
+    static final double PARTY = 0.9;
     /** The most monsters at once: ever, for one player, for each one more; and one more every so many rooms. */
     private static final int CROWD = 60, CROWD_FIRST = 7, CROWD_EACH = 4, CROWD_ROOMS = 4;
     /** Ammo and coins of a monster, for each point of danger, for the whole party, and how much more in each room; the chance of a gun, and of an item. */
@@ -89,6 +91,12 @@ public final class Arena {
     private static final int SCRAPES = 50, SCRAPES_AFTER = 8 * Motion.RATE, LAST = 90;
     /** What a shove does and what a grenade does right where it goes off, in the first room. */
     private static final double SHOVE = 10, BLAST = 90;
+    /** What a bloated corpse does to the monsters round it when it bursts, in the first room, and how far that reaches, metres. */
+    private static final double BURSTS = 60, BURSTS_FAR = 3.2;
+    /** What each quarter of a boss's health gives everybody who stands; and how much of the usual danger comes besides a boss. */
+    static final double QUARTER_MENDS = 60, BESIDES = 0.25;
+    /** What is on a risen guard's body takes so much off every hit that is not in its helmet's slit. */
+    private static final double ARMOUR = 0.8;
     /** How long an ice grenade freezes, ticks; and how far a kinetic one throws them back, times as far as a shove. */
     private static final int FREEZES = 4 * Motion.RATE;
     private static final double THROWS = 2;
@@ -100,9 +108,6 @@ public final class Arena {
 
     /** Something a player must hear of. */
     private record News(int number, byte[] says) {}
-
-    /** A strike of a monster's at tick {@code at}. */
-    private record Blow(int at, int from, double x, double y, double z, double yaw, double harm) {}
 
     /** A player in it. */
     static final class Seat {
@@ -168,6 +173,8 @@ public final class Arena {
     final Ground.Feel feel = new Ground.Feel();
     final Paths paths;
     final Paths.Flow flow;
+    /** The same for those who are too wide for some of it (null: there are none here). */
+    private Paths.Flow broad;
     /** Everywhere one gets to from where the party came in. */
     private final boolean[] within;
     private final Pack pack;
@@ -200,12 +207,12 @@ public final class Arena {
 
     // how far the room is
     private int phase, since, arrived = -1;
-    /** A monster that is still to come, and whether it will have an overshield. */
-    private record Due(Monster.Kind kind, boolean shielded) {}
-
     /** What is still to come, in which order; how many of them come at a time, how many of these are still under way, for how long. */
-    private final ArrayDeque<Due> coming = new ArrayDeque<>();
+    private final ArrayDeque<Monster.Kind> coming = new ArrayDeque<>();
     private int wave, more, waits, waves, crowd, party = 1;
+    /** What comes besides a boss, a group for each quarter of its health; and the boss (null: there is none, or not yet). */
+    private final List<List<Monster.Kind>> groups = new ArrayList<>();
+    private Monster boss;
     /** What there is twice as much of here (-1: nothing). */
     private final int plenty;
     /** Whether this is a challenge: ammo neither comes back by itself nor is handed out, it lies about in boxes, for all to share. */
@@ -368,7 +375,7 @@ public final class Arena {
         rules();
         for (Monster m : monsters) m.tick(this, random, monsters);
         bolts.removeIf(b -> tick - b.start - b.life > REWIND + 2);
-        blows.removeIf(b -> tick - b.at > REWIND + 2);
+        blows.removeIf(b -> tick - b.over() > REWIND + 2);
         if (tick % EVERY == 0) {
             remember();
             for (Seat s : seats) if (s != null) tell(s);
@@ -449,19 +456,11 @@ public final class Arena {
             for (Seat e : seats) if (e != null && e != s) e.tell(words);
         }
         for (Blow o : blows) {
-            if (o.at <= from || o.at > to || !reaches(o, b)) continue;
-            hurt(s, o.harm, o.from, -1);
+            double much = o.strikes(this, s.number, b, from, to);
+            if (much <= 0) continue;
+            if (o.feeds) monsters.get(o.from).feeds(much);
+            hurt(s, much, o.from, -1);
         }
-    }
-
-    static boolean reaches(double x, double y, double z, double yaw, Body b) {
-        double dx = b.x - x, dz = b.z - z, far = Math.sqrt(dx * dx + dz * dz);
-        if (far > Monster.REACH || Math.abs(b.y - y) > 1.5) return false;
-        return far < 0.4 || dx / far * StrictMath.sin(yaw) + dz / far * StrictMath.cos(yaw) > 0.55;
-    }
-
-    private static boolean reaches(Blow o, Body b) {
-        return reaches(o.x, o.y, o.z, o.yaw, b);
     }
 
     // ---- what is done to the monsters
@@ -489,7 +488,7 @@ public final class Arena {
         shot.fire(ground, feel, trails, seen, g, b.shots, b.x, b.eyes(), b.z, b.yaw, b.pitch, b.aim(), b.has(Item.AUTO_AIM), (o, way) -> {
             int m = o.monster;
             if (m < 0 || !here(m, seen)) return;
-            harm[m] += each * (o.head ? g.kind.critical : 1);
+            harm[m] += each * (o.head ? g.kind.critical : monsters.get(m).kind == Monster.Kind.GUARD ? ARMOUR : 1);
             if (o.head) heads[m]++;
             alongX = way[0];
             alongZ = way[2];
@@ -503,7 +502,7 @@ public final class Arena {
             double much = harm[i];
             int head = heads[i];
             harm[i] = heads[i] = 0;
-            if (!m.there() || m.state == Monster.DOWN) continue;
+            if (!m.there() || Monster.gone(m.state)) continue;
             boolean more = b.has(Item.ELEMENT);
             int how = m.hit(much, b.loads(), more || random.nextDouble() < Ammo.holds(g.kind), more, alongX, alongZ, s);
             hit(s, m, much, how | (head > 0 ? HEAD : 0), head * 2 >= g.kind.pellets);
@@ -521,7 +520,7 @@ public final class Arena {
 
     /** {@code m} was hit for {@code much} by something of {@code s}'s, and this is how: they are told, and if that was the end of it everybody has something of it. */
     private void hit(Seat s, Monster m, double much, int how, boolean head) {
-        s.tell(words.reset().u8(HIT).u8(m.slot).u8(how).i16((int) Math.min(65535, Math.round(much))).u8((int) Math.ceil(255 * m.health / m.whole)));
+        if (s != null) s.tell(words.reset().u8(HIT).u8(m.slot).u8(how).i16((int) Math.min(65535, Math.round(much))).u8((int) Math.ceil(255 * m.health / m.whole)));
         if ((how & Monster.ENDED) != 0) fell(m, s, head);
     }
 
@@ -538,7 +537,7 @@ public final class Arena {
         Body b = s.body;
         double fx = StrictMath.sin(b.yaw), fz = StrictMath.cos(b.yaw), does = SHOVE * grown();
         for (Monster m : monsters) {
-            if (!m.there() || m.state == Monster.DOWN || !here(m.slot, seen)) continue;
+            if (!m.there() || Monster.gone(m.state) || !here(m.slot, seen)) continue;
             double dx = spot.x - b.x, dz = spot.z - b.z, far = Math.sqrt(dx * dx + dz * dz);
             if (far > Hands.SHOVE_REACH + m.kind.wide || Math.abs(spot.y - b.y) > 2) continue;
             if (far < 0.3) {
@@ -581,7 +580,7 @@ public final class Arena {
         double x = c.x + c.nx * 0.15, y = c.y + c.ny * 0.15, z = c.z + c.nz * 0.15, blast = BLAST * grown();
         boolean any = false;
         for (Monster m : monsters) {
-            if (!m.there() || m.state == Monster.DOWN || !here(m.slot, seen)) continue;
+            if (!m.there() || Monster.gone(m.state) || !here(m.slot, seen)) continue;
             double mx = spot.x, my = spot.y, mz = spot.z, dx = mx - x, dz = mz - z, flat = Math.sqrt(dx * dx + dz * dz);
             double up = Math.max(my, Math.min(my + m.kind.tall, y)) - y, away = Math.hypot(Math.max(0, flat - m.kind.wide), up);
             if (away > c.far() || !open(x, y, z, mx, my + m.kind.tall * 0.5, mz) && !open(x, y, z, mx, my + m.kind.tall * 0.9, mz)) continue;
@@ -604,7 +603,7 @@ public final class Arena {
                 }
                 case ELECTRIC -> {
                     much *= 0.6;
-                    how = m.strips() ? Monster.SHIELD_HIT | Monster.SHIELD_GONE : 0;
+                    how = m.strips();
                     how |= m.hit(much, Ammo.ELECTRIC, false, false, dx, dz, s);
                 }
                 case KINETIC -> {
@@ -633,18 +632,40 @@ public final class Arena {
     // ---- what they leave behind
 
     /** That was the end of {@code m}: points for whoever did it (null: they are gone), ammo and coins for everybody, now and then an item, and rarely a gun. */
-    private void fell(Monster m, Seat by, boolean head) {
+    void fell(Monster m, Seat by, boolean head) {
         if (m.kind == Monster.Kind.DUMMY || number == 0) return;
+        m.slain = by;
         double d = m.danger;
         if (by != null) {
             points(by, 10 * d * (1 + 0.1 * (number - 1)));
             by.hero.kills++;
             if (head) by.hero.heads++;
         }
+        // (a boss has had three quarters of its ammo taken off it already, one with each of its health)
+        spoils(m, d, m.kind.boss() ? 0.25 : 1);
+        for (double guns = d * GUN * (plenty == Door.GUNS ? 2 : 1); random.nextDouble() < guns; guns--) {
+            int p = beside(m, m.kind.boss());
+            if (p >= 0) put(Loot.gun(paths.x(p), paths.y(p), paths.z(p), Gun.find(random, number)));
+        }
+        for (double items = d * ITEM * (plenty == Door.ITEMS ? 2 : 1); random.nextDouble() < items; items--) {
+            // (beside what else may have fallen there)
+            int p = beside(m, true);
+            if (p >= 0) put(Loot.item(paths.x(p), paths.y(p), paths.z(p), item(random)));
+        }
+    }
+
+    /** The place where {@code m} lies, or ({@code apart}) one near that where nothing else does; -1: there is none. */
+    private int beside(Monster m, boolean apart) {
+        int at = where(m), p = at < 0 || !apart ? -1 : spot(paths.x(at), paths.y(at), paths.z(at), 0, m.kind.boss() ? 7 : 3, 0.1);
+        return p < 0 ? at : p;
+    }
+
+    /** What {@code m} had on it of ammo and coins, {@code share} of it: something for everybody. */
+    private void spoils(Monster m, double d, double share) {
         int n = Math.max(1, count());
         Ammo kind = kind();
-        double ammo = d * AMMO * (1 + AMMO_MORE * (number - 1)) * (1 + 0.06 * (n - 1)) / n * (0.7 + 0.6 * random.nextDouble()) * (plenty == Door.AMMO ? 2 : 1);
-        double coins = d * COINS * (1 + COINS_MORE * (number - 1)) / n * (plenty == Door.COINS ? 2 : 1);
+        double ammo = share * d * AMMO * (1 + AMMO_MORE * (number - 1)) * (1 + 0.06 * (n - 1)) / n * (0.7 + 0.6 * random.nextDouble()) * (plenty == Door.AMMO ? 2 : 1);
+        double coins = share * d * COINS * (1 + COINS_MORE * (number - 1)) / n * (plenty == Door.COINS ? 2 : 1);
         if (challenge) {
             // it falls where they fall, once it is enough for a box
             spilled += ammo;
@@ -661,15 +682,40 @@ public final class Arena {
             s.hero.coins += c;
             s.tell(words.reset().u8(GAIN).u8(kind.ordinal()).i16(a).i16(c));
         }
-        if (random.nextDouble() < d * GUN * (plenty == Door.GUNS ? 2 : 1)) {
-            int p = where(m);
-            if (p >= 0) put(Loot.gun(paths.x(p), paths.y(p), paths.z(p), Gun.find(random, number)));
+    }
+
+    /** {@code m}, a boss, has lost {@code which} quarters of its health: that does everybody good, some of what it has on it falls off, and more of the others come. */
+    void quarter(Monster m, int which) {
+        words.reset().u8(QUARTER).u8(m.slot).u8(which);
+        for (Seat s : seats) {
+            if (s == null || s.state == AWAY) continue;
+            if (s.stands()) s.hero.health = Math.min(Hero.FULL, s.hero.health + QUARTER_MENDS);
+            s.tell(words);
         }
-        if (random.nextDouble() < d * ITEM * (plenty == Door.ITEMS ? 2 : 1)) {
-            // (beside what else may have fallen there)
-            int at = where(m), p = at < 0 ? -1 : spot(paths.x(at), paths.y(at), paths.z(at), 0, 3, 0.1);
-            if (p < 0) p = at;
-            if (p >= 0) put(Loot.item(paths.x(p), paths.y(p), paths.z(p), item(random)));
+        if (number > 0) spoils(m, m.danger, 0.25);
+        if (!groups.isEmpty()) coming.addAll(groups.remove(0));
+    }
+
+    /** A bloated corpse bursts: whoever is near it had better not be, and the other monsters are no better off. */
+    void bursts(Monster m) {
+        blows.add(new Blow(tick, m, m.strike).round(m.kind.reach + 0.3).between(-9, 2.4).deep(2.6).fades(0.45));
+        double does = BURSTS * grown();
+        for (Monster o : monsters) {
+            if (o == m || !o.there() || Monster.gone(o.state) || o.kind == Monster.Kind.DUMMY) continue;
+            double dx = o.x - m.x, dz = o.z - m.z, flat = Math.sqrt(dx * dx + dz * dz), away = Math.max(0, flat - o.kind.wide);
+            if (away > BURSTS_FAR || Math.abs(o.y - m.y) > 2.5) continue;
+            double much = does * (1 - 0.6 * away / BURSTS_FAR), l = Math.max(0.05, flat);
+            hit(m.slain, o, much, o.hit(much, Ammo.KINETIC, false, false, dx / l, dz / l, null), false);
+        }
+    }
+
+    /** What it runs through goes flying: the lesser ones in {@code m}'s way at (x, z). */
+    void tramples(Monster m, double x, double z, double near) {
+        for (Monster o : monsters) {
+            if (o == m || !o.fights() || Monster.passes(o.state) || o.kind.boss() || Math.abs(o.y - m.y) > 2) continue;
+            double dx = o.x - x, dz = o.z - z, l = Math.hypot(dx, dz);
+            if (l > near + o.kind.wide) continue;
+            o.shoved((dx + StrictMath.sin(m.yaw)) / (l + 1), (dz + StrictMath.cos(m.yaw)) / (l + 1), 0);
         }
     }
 
@@ -959,8 +1005,20 @@ public final class Arena {
             if (n == 0) return;
             for (int i = n; i < SEATS; i++) next[i] = null;
             flow.begin(places, n, 150);
+            if (broad != null && !broad.working()) broad.begin(places, n, 150);
         }
         if (flow.more(2000)) System.arraycopy(next, 0, after, 0, SEATS);
+        if (broad != null) broad.more(1500);
+    }
+
+    /** The way to the nearest of them for {@code m}. */
+    Paths.Flow flow(Monster m) {
+        return m.kind.wide > 0.6 && broad != null && broad.told() ? broad : flow;
+    }
+
+    /** One that wide needs ways it can walk. */
+    private void broad(Monster.Kind k) {
+        if (k.wide > 0.6 && broad == null) broad = paths.flow(k.slim() + 0.15);
     }
 
     private final Seat[] next = new Seat[SEATS];
@@ -1072,16 +1130,18 @@ public final class Arena {
         party = 0;
         for (Seat s : seats) if (s != null) party++;
         double danger = (DANGER + DANGER_MORE * (number - 1)) * room.site.size().more * Math.pow(party, PARTY);
-        double ghosts = Math.min(0.4, 0.2 + 0.02 * number);
-        List<Due> all = new ArrayList<>();
-        while (danger > 0.4) {
-            Monster.Kind k = random.nextDouble() < ghosts ? Monster.Kind.GHOST : Monster.Kind.ZOMBIE;
-            boolean shielded = k == Monster.Kind.GHOST && number >= Monster.SHIELDS_FROM && random.nextDouble() < Monster.SHIELDED;
-            all.add(new Due(k, shielded));
-            danger -= shielded ? Monster.SHIELDED_DANGER : k.danger;
+        Monster.Kind boss = room.site.boss();
+        if (boss != null) {
+            // (it comes first, and by itself; what else there is comes with each quarter of its health)
+            coming.add(boss);
+            List<Monster.Kind> all = Company.pick(random, number, danger * BESIDES);
+            for (int i = 0; i < 3; i++) groups.add(new ArrayList<>());
+            for (int i = 0; i < all.size(); i++) groups.get(i % 3).add(all.get(i));
+            wave = Math.max(3, all.size());
+        } else {
+            coming.addAll(Company.pick(random, number, danger));
+            wave = Math.max(3, (int) Math.ceil(coming.size() / 3.0));
         }
-        coming.addAll(all);
-        wave = Math.max(3, (int) Math.ceil(all.size() / 3.0));
         crowd = Math.min(CROWD, CROWD_FIRST + CROWD_EACH * (party - 1) + number / CROWD_ROOMS);
         more = 0;
     }
@@ -1094,27 +1154,40 @@ public final class Arena {
 
     /** How many are still to be beaten. */
     int left() {
-        return coming.size() + fighting();
+        int n = coming.size() + fighting();
+        // (what a boss still holds back)
+        if (boss != null && boss.fights() || room.site.boss() != null && boss == null) for (List<Monster.Kind> g : groups) n += g.size();
+        return n;
     }
 
     /** Whether these are the last few: they are in more of a hurry. */
     boolean few() {
-        return phase == FIGHT && coming.isEmpty() && fighting() <= 3;
+        return phase == FIGHT && coming.isEmpty() && fighting() <= 3 && (boss == null || !boss.fights());
     }
 
     private void waves() {
         int alive = fighting();
-        if (more == 0 && !coming.isEmpty() && alive <= wave / 4) {
+        // (with a boss there the others come when it calls them; once it has fallen no more do)
+        boolean calls = boss != null && boss.fights();
+        if (boss != null && !calls && (!coming.isEmpty() || !groups.isEmpty())) {
+            coming.clear();
+            groups.clear();
+            more = 0;
+        }
+        if (more == 0 && !coming.isEmpty() && (calls || alive <= wave / 4)) {
             more = Math.min(wave, coming.size());
             // (after the first one they are given a moment)
             waits = waves++ == 0 ? 20 : (int) ((1.2 + room.site.size().across / 28.0) * Motion.RATE);
         }
         if (more > 0 && --waits <= 0 && alive < crowd && tick % 5 == 0) {
-            int p = lair();
+            Monster.Kind k = coming.peekFirst();
+            int p = lair(k);
             Monster m = p < 0 ? null : monster();
             if (m != null) {
-                Due d = coming.pollFirst();
-                m.come(d.kind(), d.shielded(), paths.x(p), paths.y(p), paths.z(p), toward(p), number, party, random);
+                coming.pollFirst();
+                broad(k);
+                m.come(k, paths.x(p), paths.y(p), paths.z(p), toward(p), number, party, random);
+                if (k.boss()) boss = m;
                 unearth(m);
                 more--;
             }
@@ -1122,7 +1195,7 @@ public final class Arena {
         // one that finds no way comes up again somewhere nearer
         for (Monster m : monsters) {
             if (!m.fights() || m.lost < 10 * Motion.RATE || m.lost < 25 * Motion.RATE && seen(m.x, m.y + 1, m.z)) continue;
-            int p = lair();
+            int p = lair(m.kind);
             if (p >= 0) {
                 m.put(paths.x(p), paths.y(p), paths.z(p), toward(p));
                 unearth(m);
@@ -1134,7 +1207,7 @@ public final class Arena {
 
     /** Where there are graves, those who go on foot come out of one: not too near, not too far, in anybody's sight or not. */
     private void unearth(Monster m) {
-        if (graves.isEmpty() || m.kind != Monster.Kind.ZOMBIE) return;
+        if (graves.isEmpty() || !m.kind.digs()) return;
         double start = room.site.size().start, near = start * 0.5, far = start * 1.4, best = -1e9;
         Grave at = null;
         for (Grave g : graves) {
@@ -1159,14 +1232,15 @@ public final class Arena {
         return s == null ? 0 : StrictMath.atan2(s.body.x - paths.x(p), s.body.z - paths.z(p));
     }
 
-    /** Where the next one comes up: so far from the party along the way there, and out of their sight if there is such a place. */
-    private int lair() {
-        double start = room.site.size().start * (room.site.foul() ? 0.75 : 1), near = start * 0.7, far = start * 1.35;
+    /** Where the next one comes up, a {@code k}: so far from the party along the way there, and out of their sight if there is such a place. */
+    private int lair(Monster.Kind k) {
+        if (k.boss() && room.lair != null) return paths.at(room.lair[0], room.lair[1], room.lair[2]);
+        double wide = k.wide > 0.45 ? k.wide + 0.2 : 0, start = room.site.size().start * (room.site.foul() ? 0.75 : 1), near = start * 0.7, far = start * 1.35;
         int best = -1, looked = 0;
         for (int i = 0; i < 700 && looked < 16; i++) {
             int p = random.nextInt(paths.count());
             float way = flow.far(p);
-            if (way < near || way > far || !within[p] || alone(paths.x(p), paths.z(p)) < Math.min(4.5, near)) continue;
+            if (way < near || way > far || !within[p] || alone(paths.x(p), paths.z(p)) < Math.min(4.5, near) || wide > 0 && i < 500 && !paths.open(p, wide)) continue;
             looked++;
             best = p;
             if (!seen(paths.x(p), paths.y(p) + 1, paths.z(p))) break;
@@ -1351,7 +1425,7 @@ public final class Arena {
 
     /** Whether nothing stands between {@code m}'s head and a player's. */
     boolean clear(Monster m, Body b) {
-        return sees(m.x, m.y + m.kind.tall * 0.85, m.z, b);
+        return sees(m.x, m.y + Math.max(m.kind.tall * 0.85, 0.7), m.z, b);
     }
 
     /** ... or between (x, y, z) and that. */
@@ -1360,29 +1434,41 @@ public final class Arena {
         return l < 0.5 || !ground.rays.blocked((float) x, (float) y, (float) z, (float) (dx / l), (float) (dy / l), (float) (dz / l), (float) (l - 0.3), feel.ray);
     }
 
-    /** How many monsters do {@code what} to {@code s} just now. */
-    int busy(Seat s, int what) {
+    /** How many monsters do one of these things ({@link Shape#states}) to {@code s} just now; to anybody, if that is null. */
+    int busy(Seat s, long what) {
         int n = 0;
-        for (Monster m : monsters) if (m.after == s && m.state == what) n++;
+        for (Monster m : monsters) if ((s == null || m.after == s) && m.there() && (what >>> m.state & 1) != 0) n++;
         return n;
     }
 
-    /** {@code m} throws at {@code b}. */
-    void bolt(Monster m, Body b) {
-        double x = m.x + StrictMath.sin(m.yaw) * (m.kind.wide + 0.1), y = m.y + m.kind.tall * 0.8, z = m.z + StrictMath.cos(m.yaw) * (m.kind.wide + 0.1);
-        double dx = b.x - x, dy = b.y + b.tall() * 0.6 - y, dz = b.z - z;
-        Bolt o = Bolt.thrown(ground, feel, ++thrown, m.slot, tick, x, y, z, StrictMath.atan2(dx, dz), StrictMath.atan2(dy, Math.sqrt(dx * dx + dz * dz)),
-                m.kind == Monster.Kind.ZOMBIE);
-        o.harm = m.strike * (m.kind == Monster.Kind.ZOMBIE ? 0.6 : 1);
+    /** How many players stand no farther than {@code far} from there, and about as high. */
+    int within(double x, double y, double z, double far) {
+        int n = 0;
+        for (Seat s : seats) if (s != null && s.stands() && Math.abs(s.body.y - y) < 3 && Math.hypot(s.body.x - x, s.body.z - z) < far) n++;
+        return n;
+    }
+
+    /** One of the players who stand, whoever it may be (null: none does). */
+    Seat anyone(Random n) {
+        Seat one = null;
+        int k = 0;
+        for (Seat s : seats) if (s != null && s.stands() && n.nextInt(++k) == 0) one = s;
+        return one;
+    }
+
+    /** {@code m} lets something fly from (x, y, z), that way. */
+    void bolt(Monster m, Bolt.Sort sort, double x, double y, double z, double yaw, double pitch, double harm) {
+        Bolt o = Bolt.thrown(ground, feel, ++thrown, m.slot, tick, x, y, z, yaw, pitch, sort);
+        o.harm = harm;
         bolts.add(o);
         words.reset().u8(BOLT);
         o.write(words);
         for (Seat s : seats) if (s != null && Math.hypot(s.body.x - x, s.body.z - z) < TOLD) s.tell(words);
     }
 
-    /** {@code m} strikes at what is in front of it. */
-    void blow(Monster m) {
-        blows.add(new Blow(tick, m.slot, m.x, m.y, m.z, m.yaw, m.strike));
+    /** A strike falls. */
+    void blow(Blow b) {
+        blows.add(b);
     }
 
     // ---- what the players are told
@@ -1561,6 +1647,16 @@ public final class Arena {
         return shrine;
     }
 
+    /** How many play. */
+    int party() {
+        return party;
+    }
+
+    /** The boss of this room (null: there is none, or not yet). */
+    Monster boss() {
+        return boss;
+    }
+
     /** A monster more, right there: for whoever tries something. */
     Monster add(Monster.Kind k, double x, double y, double z) {
         return add(k, false, x, y, z);
@@ -1568,7 +1664,9 @@ public final class Arena {
 
     Monster add(Monster.Kind k, boolean shielded, double x, double y, double z) {
         Monster m = monster();
+        broad(k);
         m.come(k, shielded, x, y, z, 0, Math.max(1, number), party, random);
+        if (k.boss()) boss = m;
         return m;
     }
 

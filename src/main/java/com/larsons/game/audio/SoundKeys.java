@@ -111,9 +111,10 @@ public final class SoundKeys {
      * earth, wood and in water, jumping and landing, a dash, a slide, pulling oneself up, a shove, being hit, one's heart when
      * there is little of one left, oneself and a friend down, somebody up again. The dead: how they come up out of earth, stone or
      * mist, how they groan and whisper on their way, strike or throw, are hit, die and fall; a ghost's fire in the air and as it
-     * breaks. The room: its air, its fires, what stirs in it far off, graves and doors of all kinds opening, what comes through an
-     * open one, the shrine as it rises and as it stands. What is found in it. And how a run goes: more monsters, the room cleared,
-     * the last seconds before a door and the way through it, the end.
+     * breaks; and for each other kind its own voice, its step, what it strikes with, its end and what falls off it. The room:
+     * its air, its fires, what stirs in it far off, graves and doors of all kinds opening, what comes through an open one, the
+     * shrine as it rises and as it stands. What is found in it. And how a run goes: more monsters, the room cleared, the last
+     * seconds before a door and the way through it, the end.
      */
     public static final List<String> SHOOTER_SOUNDS = List.of("pistol", "smg", "machine_gun", "lmg", "shotgun", "sniper", "rocket", "rocket_flies",
             "pump", "pump_shut", "bolt_back", "bolt_shut", "case", "shell", "reload", "fills", "loaded", "shell_in", "magazine_out", "magazine_in",
@@ -125,10 +126,20 @@ public final class SoundKeys {
             "hurt", "heart", "fall", "friend_down", "up", "digs", "slab", "rise", "appears", "drags", "groan", "zombie", "grunt",
             "zombie_dies", "body", "whisper", "ghost", "ghost_dies", "cold_fire", "cold_hit", "air_tomb", "air_yard", "far_tomb",
             "far_yard", "fire", "thud", "gate", "creaks", "door", "beyond", "shrine", "shrine_hums", "lid", "ammo", "take", "coins",
-            "wave", "clear", "tick", "go", "over");
+            "wave", "clear", "tick", "go", "over",
+            // each kind of monster beyond the first two, and the three bosses
+            "crawler", "crawler_leaps", "crawler_dies", "scrabbles", "mummy", "mummy_strikes", "mummy_dies", "treads", "growls", "barks", "snaps",
+            "yelps", "hound_dies", "paws", "chain", "gurgles", "swells", "splits", "giant", "giant_strikes", "giant_grunts", "giant_dies", "swings",
+            "shovel", "lantern", "topples", "teeth", "rifle", "stabs", "bones", "bones_fall", "iron_falls", "guard", "guard_shouts", "guard_dies",
+            "armor", "armor_falls", "spectre", "spectre_throws", "spectre_dies", "crown", "wraith", "wraith_cries", "drinks", "wraith_dies", "weeps",
+            "draws_breath", "screams", "banshee_dies", "reaper", "reaper_roars", "scythe", "scythe_bites", "reaper_sinks", "reaper_rises",
+            "reaper_throws", "reaper_dies", "hooves", "snorts", "beast_roars", "jaws", "ribs", "crashes", "stamps", "beast_moans", "breaks_ground",
+            "beast_dies", "great_heart", "iron_foot", "bell", "whistle", "winds_up", "great_gun", "drill", "drill_bites", "vents", "iron_doors",
+            "seethes", "iron_rain", "engine");
 
     /** Those of {@link #SHOOTER_SOUNDS} that go on as long as what they are the sound of is there. */
-    public static final List<String> SHOOTER_HELD = List.of("rocket_flies", "burning", "cold_fire", "air_tomb", "air_yard", "fire", "beyond", "shrine_hums");
+    public static final List<String> SHOOTER_HELD = List.of("rocket_flies", "burning", "cold_fire", "air_tomb", "air_yard", "fire", "beyond", "shrine_hums",
+            "drinks", "drill", "engine");
 
     /**
      * The interface: a button clicked, the keyboard's or the controller's
@@ -516,6 +527,86 @@ public final class SoundKeys {
             case "tick" -> "Looter-shooter: a second before a door takes you along";
             case "go" -> "Looter-shooter: through the door";
             case "over" -> "Looter-shooter: the run is over";
+            case "crawler" -> "Looter-shooter: a crawler rattles on its way";
+            case "crawler_leaps" -> "Looter-shooter: a crawler about to leap";
+            case "crawler_dies" -> "Looter-shooter: a crawler's end";
+            case "scrabbles" -> "Looter-shooter: a crawler's hands on the ground";
+            case "mummy" -> "Looter-shooter: a mummy breathes";
+            case "mummy_strikes" -> "Looter-shooter: a mummy about to strike";
+            case "mummy_dies" -> "Looter-shooter: a mummy's end";
+            case "treads" -> "Looter-shooter: a heavy step of one of the dead";
+            case "growls" -> "Looter-shooter: a grave hound growls";
+            case "barks" -> "Looter-shooter: a grave hound about to leap";
+            case "snaps" -> "Looter-shooter: a grave hound snaps";
+            case "yelps" -> "Looter-shooter: a grave hound is hit";
+            case "hound_dies" -> "Looter-shooter: a grave hound's end";
+            case "paws" -> "Looter-shooter: a grave hound runs";
+            case "chain" -> "Looter-shooter: a grave hound's chain";
+            case "gurgles" -> "Looter-shooter: a bloated corpse gurgles";
+            case "swells" -> "Looter-shooter: a bloated corpse about to burst";
+            case "splits" -> "Looter-shooter: a bloated corpse bursts";
+            case "giant" -> "Looter-shooter: a gravedigger breathes";
+            case "giant_strikes" -> "Looter-shooter: a gravedigger about to strike";
+            case "giant_grunts" -> "Looter-shooter: a gravedigger is hit, or flings earth";
+            case "giant_dies" -> "Looter-shooter: a gravedigger's end";
+            case "swings" -> "Looter-shooter: a gravedigger's shovel comes through the air";
+            case "shovel" -> "Looter-shooter: a gravedigger's shovel goes into the ground";
+            case "lantern" -> "Looter-shooter: a gravedigger's lantern swings";
+            case "topples" -> "Looter-shooter: something as heavy as a horse falls down";
+            case "teeth" -> "Looter-shooter: a skeleton's teeth chatter";
+            case "rifle" -> "Looter-shooter: a skeleton's rifle fired";
+            case "stabs" -> "Looter-shooter: a skeleton about to stab";
+            case "bones" -> "Looter-shooter: a skeleton's step";
+            case "bones_fall" -> "Looter-shooter: a skeleton falls apart";
+            case "iron_falls" -> "Looter-shooter: a gun or a shovel falls to the ground";
+            case "guard" -> "Looter-shooter: a risen guard breathes in its helmet";
+            case "guard_shouts" -> "Looter-shooter: a risen guard about to fire";
+            case "guard_dies" -> "Looter-shooter: a risen guard's end";
+            case "armor" -> "Looter-shooter: a risen guard's step";
+            case "armor_falls" -> "Looter-shooter: a risen guard's armor falls to the ground";
+            case "spectre" -> "Looter-shooter: a spectre hums";
+            case "spectre_throws" -> "Looter-shooter: a spectre about to throw";
+            case "spectre_dies" -> "Looter-shooter: a spectre's end";
+            case "crown" -> "Looter-shooter: a spectre's crown falls and rolls away";
+            case "wraith" -> "Looter-shooter: a wraith whispers";
+            case "wraith_cries" -> "Looter-shooter: a wraith takes hold";
+            case "drinks" -> "Looter-shooter: a wraith drinks";
+            case "wraith_dies" -> "Looter-shooter: a wraith's end";
+            case "weeps" -> "Looter-shooter: a banshee weeps";
+            case "draws_breath" -> "Looter-shooter: a banshee about to scream";
+            case "screams" -> "Looter-shooter: a banshee screams";
+            case "banshee_dies" -> "Looter-shooter: a banshee's end";
+            case "reaper" -> "Looter-shooter: the Pale Reaper breathes";
+            case "reaper_roars" -> "Looter-shooter: the Pale Reaper roars";
+            case "scythe" -> "Looter-shooter: the Pale Reaper's scythe comes through the air";
+            case "scythe_bites" -> "Looter-shooter: the Pale Reaper's scythe goes into the ground";
+            case "reaper_sinks" -> "Looter-shooter: the Pale Reaper sinks into the ground";
+            case "reaper_rises" -> "Looter-shooter: the Pale Reaper rises";
+            case "reaper_throws" -> "Looter-shooter: the Pale Reaper about to throw";
+            case "reaper_dies" -> "Looter-shooter: the Pale Reaper's end";
+            case "hooves" -> "Looter-shooter: the Barrow Beast's step";
+            case "snorts" -> "Looter-shooter: the Barrow Beast snorts";
+            case "beast_roars" -> "Looter-shooter: the Barrow Beast roars";
+            case "jaws" -> "Looter-shooter: the Barrow Beast about to bite";
+            case "ribs" -> "Looter-shooter: the Barrow Beast's ribs clap";
+            case "crashes" -> "Looter-shooter: the Barrow Beast runs into a wall";
+            case "stamps" -> "Looter-shooter: a boss stamps";
+            case "beast_moans" -> "Looter-shooter: the Barrow Beast is dizzy";
+            case "breaks_ground" -> "Looter-shooter: a boss breaks out of the ground";
+            case "beast_dies" -> "Looter-shooter: the Barrow Beast's end";
+            case "great_heart" -> "Looter-shooter: the Barrow Beast's heart";
+            case "iron_foot" -> "Looter-shooter: the Iron Sexton's step";
+            case "bell" -> "Looter-shooter: the Iron Sexton's bell";
+            case "whistle" -> "Looter-shooter: the Iron Sexton's steam whistle";
+            case "winds_up" -> "Looter-shooter: the Iron Sexton's gun begins to turn";
+            case "great_gun" -> "Looter-shooter: the Iron Sexton's gun fired";
+            case "drill" -> "Looter-shooter: the Iron Sexton's drill";
+            case "drill_bites" -> "Looter-shooter: the Iron Sexton's drill goes into something";
+            case "vents" -> "Looter-shooter: the Iron Sexton lets off steam";
+            case "iron_doors" -> "Looter-shooter: the Iron Sexton's furnace falls shut";
+            case "seethes" -> "Looter-shooter: the Iron Sexton about to burst";
+            case "iron_rain" -> "Looter-shooter: what is left of the Iron Sexton comes down";
+            case "engine" -> "Looter-shooter: the Iron Sexton's engine";
             default -> s;
         };
     }

@@ -15,6 +15,7 @@ import com.larsons.game.shooter.Stash;
 import com.larsons.game.util.Json;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -24,6 +25,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 /**
  * What stands about in the looter-shooter's rooms and what is held in them: its guns, its monsters, the doors, the shrine, boxes of
@@ -79,10 +82,9 @@ final class ShooterProps {
     static final double LUMP = 0.1;
     /** One of the coins the dead had on them. */
     final Prop coin;
-    /** The zombies and the ghosts out of the workshop; null: they are not there, and gray ones stand in for them. */
-    Risen.Kin risen;
-    Wraith.Kin wraith;
-    private Model.Data coming, drifting;
+    /** The monsters out of the workshop; for one that is not there a gray one stands in ({@link #monsters}). */
+    final Map<Monster.Kind, Creature.Kin> kin = new EnumMap<>(Monster.Kind.class);
+    private final Map<Monster.Kind, CompletableFuture<Model.Data>> coming = new EnumMap<>(Monster.Kind.class);
     private final List<Prop> all = new ArrayList<>();
 
     /** How high a door is, and how much of its frame stands to each side of its middle, metres. */
@@ -97,12 +99,22 @@ final class ShooterProps {
     /** All of them (any thread). {@code folder}: where the workshop's things are; {@code textures}: what they are made of. */
     ShooterProps(Path folder, Textures textures) throws IOException {
         Path things = folder.resolve("things");
-        coming = made(folder, "risen");
-        drifting = made(folder, "wraith");
+        // (the monsters take the longest: they come when they are ready)
+        for (Monster.Kind k : Monster.Kind.values()) {
+            Path file = folder.resolve("monsters").resolve(file(k) + ".glb");
+            if (kin(k) == null || !Files.isRegularFile(file)) continue;
+            coming.put(k, CompletableFuture.supplyAsync(() -> {
+                try {
+                    return textures.model(file);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }));
+        }
         for (Gun.Kind k : Gun.Kind.values()) pieces.put(k, Pieces.load(things, k.label.replace(' ', '_').toLowerCase(Locale.ROOT), textures, ShooterProps::beside));
-        monsters.put(Monster.Kind.ZOMBIE, zombie());
-        monsters.put(Monster.Kind.GHOST, ghost());
-        monsters.put(Monster.Kind.DUMMY, Prop.load(things, "straw_man", textures));
+        for (Monster.Kind k : Monster.Kind.values()) {
+            monsters.put(k, k == Monster.Kind.DUMMY ? Prop.load(things, "straw_man", textures) : k.shape() ? rods(k) : k.floats > 0 ? floating(k) : standing(k));
+        }
         all.addAll(monsters.values());
         for (int i = 0; i < doors.length; i++) all.add(doors[i] = door(i));
         for (int i = 0; i < signs.length; i++) all.add(signs[i] = Prop.load(things, "sign_" + SIGNS[i], textures));
@@ -137,14 +149,44 @@ final class ShooterProps {
         for (Pieces p : pieces.values()) p.upload();
         allItems.upload();
         allLamps.upload();
-        if (coming != null) risen = new Risen.Kin(Model.upload(coming));
-        if (drifting != null) wraith = new Wraith.Kin(Model.upload(drifting));
-        coming = drifting = null;
     }
 
-    private static Model.Data made(Path folder, String monster) throws IOException {
-        Path file = folder.resolve("monsters").resolve(monster + ".glb");
-        return Files.isRegularFile(file) ? Model.read(file) : null;
+    /** One more of the monsters is put on the card, if one has been read since (the window's thread). True: all of them are there. */
+    boolean monsters() {
+        for (var e : coming.entrySet()) {
+            if (!e.getValue().isDone()) continue;
+            Monster.Kind k = e.getKey();
+            kin.put(k, kin(k).apply(Model.upload(coming.remove(k).join())));
+            break;
+        }
+        return coming.isEmpty();
+    }
+
+    /** The file of a kind, in the workshop's {@code monsters}. */
+    static String file(Monster.Kind k) {
+        return k == Monster.Kind.ZOMBIE ? "risen" : k.name().toLowerCase(Locale.ROOT);
+    }
+
+    /** What moves those of a kind once their model is there; null: nothing does yet. */
+    static Function<Model, Creature.Kin> kin(Monster.Kind k) {
+        return switch (k) {
+            case ZOMBIE -> Risen.Kin::new;
+            case GHOST -> Ghost.Kin::new;
+            case CRAWLER -> Crawler.Kin::new;
+            case BLOATED -> Bloated.Kin::new;
+            case GRAVEDIGGER -> Gravedigger.Kin::new;
+            case MUMMY -> Mummy.Kin::new;
+            case HOUND -> Hound.Kin::new;
+            case SKELETON -> Rifleman.Kin::new;
+            case GUARD -> Guard.Kin::new;
+            case SPECTRE -> Spectre.Kin::new;
+            case WRAITH -> Wraith.Kin::new;
+            case BANSHEE -> Banshee.Kin::new;
+            case REAPER -> Reaper.Kin::new;
+            case BEAST -> Beast.Kin::new;
+            case SEXTON -> Sexton.Kin::new;
+            default -> null;
+        };
     }
 
     void close() {
@@ -152,10 +194,10 @@ final class ShooterProps {
         for (Pieces p : pieces.values()) p.close();
         allItems.close();
         allLamps.close();
-        if (risen != null) risen.model.close();
-        if (wraith != null) wraith.model.close();
-        risen = null;
-        wraith = null;
+        for (CompletableFuture<Model.Data> c : coming.values()) c.thenAccept(Model.Data::free);
+        coming.clear();
+        for (Creature.Kin k : kin.values()) k.model().close();
+        kin.clear();
     }
 
     /** A map of these: a name and what belongs to it, one after the other. */
@@ -176,6 +218,13 @@ final class ShooterProps {
     /** Gun {@code g} as it is held: out of the workshop (3D-Modeling, {@code looter_shooter/guns.py}), its parts by its colour (the window's thread). */
     Held held(Gun g) {
         return guns.computeIfAbsent(g, k -> put(k, pieces.get(k.kind)));
+    }
+
+    private final Map<Gun.Kind, Prop> spent = new EnumMap<>(Gun.Kind.class);
+
+    /** What a gun of the type {@code k} throws out when it has fired. */
+    Prop spent(Gun.Kind k) {
+        return spent.computeIfAbsent(k, of -> pieces.get(of).prop(pieces.get(of).name + " round", "round 0"));
     }
 
     /** What {@code g} looks like from its left side, for its symbol: white, more or less bright. */
@@ -227,8 +276,28 @@ final class ShooterProps {
                 "eyes", map("colour", List.of(0.0, 0.0, 0.0), "rough", 1.0, "glow", List.of(r, g, b, 14.0))));
     }
 
-    private static Prop zombie() throws IOException {
-        Shaper s = new Shaper("zombie", gray(1.0, 0.55, 0.12));
+    /** How large one is against its gray shape: that of a man is made for a zombie, that of a floating one for a ghost. */
+    static double size(Monster.Kind k) {
+        return k.shape() || k == Monster.Kind.DUMMY ? 1 : k.tall / (k.floats > 0 ? 1.5 : 1.8);
+    }
+
+    /** One that is more than an upright post: the rods that the rules have it made of, and two eyes at the foremost of them. */
+    private static Prop rods(Monster.Kind k) throws IOException {
+        Shaper s = new Shaper(k.name().toLowerCase(Locale.ROOT), gray(1.0, 0.55, 0.12));
+        double[] face = null;
+        for (double[] r : k.rods()) {
+            s.of(r[7] > 0 ? "limbs" : "body");
+            boolean ball = r[0] == r[3] && r[1] == r[4] && r[2] == r[5];
+            if (ball) s.ball(r[0], r[1], r[2], r[6], r[6], r[6]);
+            else s.post(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[6], 0.9);
+            if (ball && (face == null || r[2] > face[2])) face = r;
+        }
+        if (face != null) eyes(s, face[6] * 0.36, face[1] + face[6] * 0.15, face[2] + face[6] * 0.90, face[6] * 0.11);
+        return s.prop();
+    }
+
+    private static Prop standing(Monster.Kind k) throws IOException {
+        Shaper s = new Shaper(k.name().toLowerCase(Locale.ROOT), k == Monster.Kind.MUMMY ? gray(0.30, 1.0, 0.54) : gray(1.0, 0.55, 0.12));
         for (int side = -1; side <= 1; side += 2) {
             s.of("limbs").post(side * 0.105, 0.03, -0.01 + side * 0.09, side * 0.10, 0.47, 0.02 + side * 0.05, 0.055, 0.065, 0.9)
                     .post(side * 0.10, 0.44, 0.02 + side * 0.05, side * 0.09, 0.90, 0, 0.065, 0.088, 0.9)
@@ -243,8 +312,8 @@ final class ShooterProps {
         return s.prop();
     }
 
-    private static Prop ghost() throws IOException {
-        Shaper s = new Shaper("ghost", gray(0.20, 0.62, 1.0));
+    private static Prop floating(Monster.Kind k) throws IOException {
+        Shaper s = new Shaper(k.name().toLowerCase(Locale.ROOT), gray(0.20, 0.62, 1.0));
         s.of("body").post(0, 0.02, -0.10, 0, 0.62, 0, 0.045, 0.20, 1).post(0, 0.50, 0, 0, 1.13, 0, 0.19, 0.235, 0.9).ball(0, 1.08, 0, 0.30, 0.13, 0.17)
                 .ball(0, 1.34, 0.03, 0.135, 0.165, 0.150);
         for (int side = -1; side <= 1; side += 2) {

@@ -49,7 +49,7 @@ final class People implements AutoCloseable {
     /** Everybody's bones, this frame's and the last one's in turn. */
     private final int[] buffer = new int[2], texture = new int[2];
     private long frame;
-    /** What a material without a texture of its own is drawn with: white; no bumps; as rough as it says, without dye. */
+    /** What a material without a texture of its own is drawn with: white; no bumps; as rough and as much metal as it says, without dye. */
     private final int white, flat, even;
     private final FloatBuffer data = MemoryUtil.memAllocFloat(MOST * 12);
     private final Map<Model.Part, Copies> copies = new HashMap<>();
@@ -78,7 +78,7 @@ final class People implements AutoCloseable {
         glBindBuffer(GL_TEXTURE_BUFFER, 0);
         white = one(1, 1, 1);
         flat = one(0.5f, 0.5f, 1);
-        even = one(0, 1, 0);
+        even = one(0, 1, 1);
     }
 
     private static int one(float r, float g, float b) {

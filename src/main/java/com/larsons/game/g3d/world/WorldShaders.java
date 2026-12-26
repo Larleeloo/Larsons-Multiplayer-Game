@@ -397,8 +397,8 @@ final class WorldShaders {
                     }
                     if (uAs.x < 1.5) {
                         covers = texture(uRough, vUv).r;
-                        // (from inside it is darker: a hood with a face in it)
-                        float shines = uSpirit.w * (gl_FrontFacing ? 1.0 : 0.4) * mix(0.35, 1.5, rises) * (0.04 + rim);
+                        // (from inside it is darker: a hood with a face in it; and a whole fold of it seen along is no white wall)
+                        float shines = uSpirit.w * (gl_FrontFacing ? 1.0 : 0.4) * mix(0.35, 1.5, rises) * (0.04 + rim / (1.0 + 1.3 * rim));
                         vec3 shine = uSpirit.rgb * (shines + heart * (1.3 - covers)) + burns;
                         covers *= hem(vOwn, rises) * left;
                         if (uAs.x < 0.5) {

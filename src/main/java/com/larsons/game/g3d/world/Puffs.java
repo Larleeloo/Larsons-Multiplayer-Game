@@ -103,7 +103,7 @@ public final class Puffs {
                         bool burns = aHow.w > 1.5;
                         // (and right beside a strong one it does not let all of that through)
                         vec3 light = (around(at, gl_Position) + moonAt(at)) * 2.2;
-                        light /= 1.0 + max(light.r, max(light.g, light.b)) * (burns ? 0.55 : 0.28);
+                        light /= 1.0 + max(light.r, max(light.g, light.b)) * 0.55;
                         vLight = (burns ? vec3(0.060, 0.055, 0.050) : aColour.rgb) * (light + (burns ? 0.0 : aColour.w));
                         vFire = aColour;
                         vAt = c;
@@ -137,10 +137,11 @@ public final class Puffs {
                             fire = c * (most * hot * hot * hot);
                             bright = 0.55 + 0.9 * n;
                         } else if (vHow.z > 0.5) {
-                            // three edges, no two splinters alike, and two faces that stand differently in the light
+                            // three edges, no two splinters alike and none of them straight, and two faces that stand differently in the light
                             if (behind < 0.0) discard;
                             float t = vHow.y * 6.2832;
-                            float e = max(max(dot(vAt, vec2(cos(t), sin(t))), dot(vAt, vec2(cos(t + 1.7), sin(t + 1.7)))), max(dot(vAt, vec2(cos(t + 3.3), sin(t + 3.3))) * 1.5, dot(vAt, vec2(cos(t + 4.9), sin(t + 4.9))) * 1.2));
+                            vec2 at = vAt + (vec2(texture(uNoise, vec3(vAt * 0.16 + t, t * 0.7)).r, texture(uNoise, vec3(vAt * 0.16 - t, t * 1.3)).r) - 0.5) * 1.1;
+                            float e = max(max(dot(at, vec2(cos(t), sin(t))), dot(at, vec2(cos(t + 1.7), sin(t + 1.7)))), max(dot(at, vec2(cos(t + 3.3), sin(t + 3.3))) * 1.5, dot(at, vec2(cos(t + 4.9), sin(t + 4.9))) * 1.2));
                             a = clamp((0.62 - e) / max(fwidth(e), 1e-4) + 0.5, 0.0, 1.0);
                             bright = dot(vAt, vec2(sin(t * 1.7), cos(t * 1.7))) > 0.1 ? 1.35 : 0.65;
                         } else {

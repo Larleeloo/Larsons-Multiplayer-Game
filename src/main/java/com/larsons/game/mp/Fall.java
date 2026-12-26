@@ -8,13 +8,13 @@ import com.larsons.game.g3d.world.Rays;
  * ground as it happens to. Eighteen points joined by rods - hips, chest, head, limbs - that bounce off the room; the body's
  * bones follow them ({@link #into}). It begins in whatever pose the body was in.
  */
-final class Fall {
+final class Fall extends Down {
 
     private static final int HIPS = 0, CHEST = 1, NECK = 2, HEAD = 3, ARMS = 4, ELBOWS = 6, WRISTS = 8, THIGHS = 10, KNEES = 12, ANKLES = 14, TOES = 16, ALL = 18;
     /** How thick it is at each of them, metres. */
     private static final double[] THICK = {0.10, 0.11, 0.07, 0.10, 0.07, 0.07, 0.045, 0.045, 0.04, 0.04, 0.09, 0.09, 0.055, 0.055, 0.05, 0.05, 0.03, 0.03};
     /** How heavy, against each other. */
-    private static final double[] LIGHT = {0.5, 0.45, 0.7, 0.8, 0.8, 0.8, 1.4, 1.4, 1.8, 1.8, 0.7, 0.7, 1.1, 1.1, 1.4, 1.4, 2.0, 2.0};
+    private static final double[] WEIGHS = {0.5, 0.45, 0.7, 0.8, 0.8, 0.8, 1.4, 1.4, 1.8, 1.8, 0.7, 0.7, 1.1, 1.1, 1.4, 1.4, 2.0, 2.0};
     private static final double STEP = 1 / 120.0, GRAVITY = 13.5;
 
     /** A rod between two points: as long as it was (or no shorter than {@code long_} if {@code least}), and how firmly. */
@@ -26,20 +26,24 @@ final class Fall {
     private final double[][] at = new double[ALL][3], was = new double[ALL][3], first = new double[ALL][3];
     private final double[] floor = new double[ALL];
     private final Rod[] rods;
+    private final double[] light = WEIGHS.clone(), thick = new double[ALL];
     /** How each of its bones was turned when it began, and those of its back. */
     private final double[][] turns, back = new double[3][];
     private final Bvh.Hit hit = new Bvh.Hit();
     private double left;
-    double age;
 
     /**
      * Of the body whose bones {@code limbs} has just posed and which stands at {@code stands}; it was going (vx, vy, vz), and is
-     * struck at {@code where} (null: nowhere) with ({@code hx}, {@code hy}, {@code hz}) metres a second.
+     * struck at {@code where} (null: nowhere) with ({@code hx}, {@code hy}, {@code hz}) metres a second. {@code legs}: how much lighter than a
+     * body's its legs are (one that has none to speak of is not held down by them). {@code size}: how large it is against a man, {@code girth}: how thick its trunk is, {@code crown}: where the
+     * middle of its head is from its joint, in the head's own axes.
      */
-    Fall(Limbs limbs, float[] stands, Rays rays, double vx, double vy, double vz, double[] where, double hx, double hy, double hz) {
+    Fall(Limbs limbs, float[] stands, Rays rays, double vx, double vy, double vz, double[] where, double hx, double hy, double hz, double legs, double size, double girth, double[] crown) {
         this.limbs = limbs;
         this.rays = rays;
         this.stands = stands.clone();
+        for (int i = KNEES; i < ALL; i++) light[i] *= legs;
+        for (int i = 0; i < ALL; i++) thick[i] = THICK[i] * (i == HIPS || i == CHEST ? girth : size);
         int[] bones = {limbs.hips, limbs.spine[2], limbs.neck, limbs.head, limbs.arm[0], limbs.arm[1], limbs.fore[0], limbs.fore[1], limbs.hand[0], limbs.hand[1],
                 limbs.thigh[0], limbs.thigh[1], limbs.shin[0], limbs.shin[1], limbs.foot[0], limbs.foot[1], limbs.toes[0], limbs.toes[1]};
         turns = new double[ALL][];
@@ -49,12 +53,13 @@ final class Fall {
             turns[i] = limbs.turn(bones[i], new double[4]);
             if (i == HEAD) {
                 // (the middle of the head, not the joint it sits on)
-                Limbs.rotate(turns[i], 0, 0.13, 0.02, head);
+                Limbs.rotate(turns[i], crown[0], crown[1], crown[2], head);
                 for (int k = 0; k < 3; k++) first[i][k] += head[k];
             }
             Rags.room(stands, first[i][0], first[i][1], first[i][2], at[i]);
         }
         for (int i = 0; i < 3; i++) back[i] = limbs.turn(limbs.spine[i], new double[4]);
+        double wide = Math.max(0.17 * size, 0.13 * girth);
         rods = new Rod[]{
                 rod(ARMS, ELBOWS, 1), rod(ELBOWS, WRISTS, 1), rod(ARMS + 1, ELBOWS + 1, 1), rod(ELBOWS + 1, WRISTS + 1, 1),
                 rod(THIGHS, KNEES, 1), rod(KNEES, ANKLES, 1), rod(THIGHS + 1, KNEES + 1, 1), rod(KNEES + 1, ANKLES + 1, 1), rod(ANKLES, TOES, 1), rod(ANKLES + 1, TOES + 1, 1),
@@ -64,8 +69,8 @@ final class Fall {
                 rod(THIGHS, CHEST, 0.35), rod(THIGHS + 1, CHEST, 0.35), rod(THIGHS, ARMS, 0.06), rod(THIGHS + 1, ARMS + 1, 0.06), rod(THIGHS, ARMS + 1, 0.05), rod(THIGHS + 1, ARMS, 0.05),
                 rod(HEAD, ARMS, 0.06), rod(HEAD, ARMS + 1, 0.06), rod(HEAD, CHEST, 0.08),
                 least(THIGHS, ANKLES, 0.52), least(THIGHS + 1, ANKLES + 1, 0.52), least(ARMS, WRISTS, 0.40), least(ARMS + 1, WRISTS + 1, 0.40), least(KNEES, TOES, 0.85), least(KNEES + 1, TOES + 1, 0.85),
-                new Rod(KNEES, KNEES + 1, 0.12, 0.5, true), new Rod(ANKLES, ANKLES + 1, 0.10, 0.5, true), new Rod(HEAD, HIPS, 0.42, 0.6, true),
-                new Rod(WRISTS, CHEST, 0.17, 0.5, true), new Rod(WRISTS + 1, CHEST, 0.17, 0.5, true)};
+                new Rod(KNEES, KNEES + 1, 0.12 * size, 0.5, true), new Rod(ANKLES, ANKLES + 1, 0.10 * size, 0.5, true), new Rod(HEAD, HIPS, 0.42 * size, 0.6, true),
+                new Rod(WRISTS, CHEST, wide, 0.5, true), new Rod(WRISTS + 1, CHEST, wide, 0.5, true)};
         for (int i = 0; i < ALL; i++) {
             double near = where == null ? 0 : Math.exp(-(sq(at[i][0] - where[0]) + sq(at[i][1] - where[1]) + sq(at[i][2] - where[2])) / (2 * 0.24 * 0.24));
             double k = 0.18 + 1.0 * near;
@@ -84,31 +89,25 @@ final class Fall {
         return new Rod(a, b, share * (apart(first[a], first[a + 2]) + apart(first[a + 2], first[b])), 0.8, true);
     }
 
-    /** Whether it lies still by now. */
-    boolean lies() {
-        double v = 0;
-        for (int i = 0; i < ALL; i++) v = Math.max(v, apart(at[i], was[i]) / STEP);
-        return v < 0.35;
-    }
-
-    /** Where the middle of it is in the room, into {@code out}. */
+    @Override
     double[] middle(double[] out) {
         for (int k = 0; k < 3; k++) out[k] = (at[HIPS][k] + at[CHEST][k]) / 2;
         return out;
     }
 
-    /** How high the ground under it is. */
+    @Override
     double low() {
-        return floor[HIPS] > -1e8 ? floor[HIPS] : at[HIPS][1] - THICK[HIPS];
+        return floor[HIPS] > -1e8 ? floor[HIPS] : at[HIPS][1] - thick[HIPS];
     }
 
-    /** One of its points, and how fast that comes down on the ground just now, metres a second. */
+    @Override
     double lands() {
         double v = 0;
-        for (int i : new int[]{HIPS, CHEST, HEAD}) if (at[i][1] - floor[i] < THICK[i] + 0.03) v = Math.max(v, (was[i][1] - at[i][1]) / STEP);
+        for (int i : new int[]{HIPS, CHEST, HEAD}) if (at[i][1] - floor[i] < thick[i] + 0.03) v = Math.max(v, (was[i][1] - at[i][1]) / STEP);
         return v;
     }
 
+    @Override
     void update(double dt) {
         age += dt;
         // what is under each of them, once a frame
@@ -133,7 +132,7 @@ final class Fall {
             }
             // not through a wall
             if (l > 0.012 && (i == CHEST || i == HIPS || i == HEAD || i == KNEES || i == KNEES + 1 || i == WRISTS || i == WRISTS + 1)
-                    && rays.hit((float) p[0], (float) p[1], (float) p[2], (float) (vx / l), (float) (vy / l), (float) (vz / l), (float) (l + THICK[i]), hit) && Math.abs(hit.ny) < 0.7) {
+                    && rays.hit((float) p[0], (float) p[1], (float) p[2], (float) (vx / l), (float) (vy / l), (float) (vz / l), (float) (l + thick[i]), hit) && Math.abs(hit.ny) < 0.7) {
                 double in = vx * hit.nx + vy * hit.ny + vz * hit.nz;
                 if (in < 0) {
                     vx -= 1.2 * in * hit.nx;
@@ -151,7 +150,7 @@ final class Fall {
                 double[] a = at[r.a], b = at[r.b];
                 double dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], d = Math.max(1e-6, Math.sqrt(dx * dx + dy * dy + dz * dz));
                 if (r.least && d >= r.long_) continue;
-                double wa = LIGHT[r.a], wb = LIGHT[r.b], k = (d - r.long_) / d * r.firm / (wa + wb);
+                double wa = light[r.a], wb = light[r.b], k = (d - r.long_) / d * r.firm / (wa + wb);
                 a[0] += dx * k * wa;
                 a[1] += dy * k * wa;
                 a[2] += dz * k * wa;
@@ -161,7 +160,7 @@ final class Fall {
             }
             for (int s = 0; s < 2; s++) knee(s);
             for (int i = 0; i < ALL; i++) {
-                double low = floor[i] + THICK[i];
+                double low = floor[i] + thick[i];
                 if (at[i][1] >= low) continue;
                 at[i][1] = low;
                 // the ground holds it
@@ -206,7 +205,7 @@ final class Fall {
         return out;
     }
 
-    /** Pose the body's bones as it lies (they were given to {@link Limbs#take} as they were when it began, or any other way). */
+    @Override
     void into() {
         double[][] p = new double[ALL][];
         for (int i = 0; i < ALL; i++) p[i] = own(i);

@@ -49,6 +49,10 @@ final class Rags {
     double wind = 0.9;
     /** How much of the way the body goes is taken from it: at 1 it hangs as if the body stood still. */
     double spared = 0;
+    /** How much it wants to be where the body would have it, times what each strand was given. */
+    double wants = 1;
+    /** What blows it one way, metres a second a second. */
+    final double[] blows = new double[3];
 
     /** {@code firsts}: the bones that the strands begin with. {@code last}: how long the last bone of each is. */
     Rags(Skeleton sk, String[] firsts, double[] last, double[] stiff) {
@@ -170,10 +174,10 @@ final class Rags {
             double[] p = s.at[i], o = s.was[i];
             double gust = w * i / n, went = 0;
             for (int k = 0; k < 3; k++) {
-                double v = (p[k] - o[k]) * keep, pull = (s.goes[i][k] - p[k]) * s.stiff / i;
+                double v = (p[k] - o[k]) * keep, pull = (s.goes[i][k] - p[k]) * s.stiff * wants / i;
                 o[k] = p[k];
                 double push = k == 1 ? -heavy : gust * Math.sin(time * (2.3 + k) + s.at[0][2 - k] * 1.7 + i);
-                p[k] += v + (pull + push) * STEP * STEP;
+                p[k] += v + (pull + push + blows[k] * i / n) * STEP * STEP;
                 went += sq(p[k] - o[k]);
             }
             // (however hard it is pulled it does not whip)

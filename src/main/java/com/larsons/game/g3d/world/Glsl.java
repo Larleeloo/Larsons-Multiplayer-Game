@@ -108,7 +108,7 @@ final class Glsl {
 
     /** The lamps: which of them reach a place, and how much of one's light gets there past what stands in the way. */
     static final String LIGHT = """
-            uniform samplerBuffer uLamps;       // five texels a lamp: place, reach | colour, size | way, cone | its shadow | that of what moves
+            uniform samplerBuffer uLamps;       // five texels a lamp: place, reach | colour, size | way, cone | its shadow (none: how much the air takes on) | that of what moves
             uniform usamplerBuffer uCells;      // a cell: where its lamps' numbers start, and how many
             uniform sampler2DShadow uShadows;
 
@@ -687,11 +687,11 @@ final class Glsl {
             Made surface(vec3 p, vec3 n, vec3 at, vec3 way, vec2 uv, vec4 marks, float corner) {
                 Made m;
                 vec4 c = texture(uColour, uv) * uBase * marks;
-                vec2 cloth = texture(uRough, uv).rg;
+                vec3 cloth = texture(uRough, uv).rgb;   // dye, how rough, how much metal
                 covers = c.a;
                 m.colour = uDye.w > 0.5 ? max(c.rgb + cloth.r * uDye.rgb, 0.0) : c.rgb * uTint;
                 m.rough = clamp(uSkin.x * cloth.g, 0.05, 1.0);
-                m.metal = uSkin.y;
+                m.metal = uSkin.y * cloth.b;
                 m.bumps = 0.0;
                 m.way = way;
                 if (uSkin.z > 0.0) {

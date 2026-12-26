@@ -269,12 +269,12 @@ public final class Motion {
         s.vz = z * v;
     }
 
-    /** How far into another one may press before going no farther, metres; and how fast one is eased out of them again, metres a tick. */
-    private static final double GIVES = 0.12, EASES = 0.035;
+    /** How far into another one may press before going no farther, metres; how fast one is eased out of them again, metres a tick; and how fast out of what is wider than that. */
+    private static final double GIVES = 0.12, EASES = 0.035, HEAVES = 0.105, LARGE = 0.65;
 
     /** A tick's way through the room, a piece at a time. Whether any of {@code others} is in the way. */
     private static boolean go(Ground g, Ground.Feel f, Body s, Posts others) {
-        double tall = s.tall(), x0 = s.x, y0 = s.y, z0 = s.z, outX = 0, outZ = 0;
+        double tall = s.tall(), x0 = s.x, y0 = s.y, z0 = s.z, outX = 0, outZ = 0, most = 0;
         // (a dash goes between them)
         if (others != null && s.dash == 0) {
             for (int i = 0; i < others.count; i++) {
@@ -288,18 +288,19 @@ public final class Motion {
                     dx /= d;
                     dz /= d;
                 }
-                double deep = Math.min(1, (room - d) / GIVES), into = s.vx * dx + s.vz * dz;
+                double deep = Math.min(1, (room - d) / GIVES), into = s.vx * dx + s.vz * dz, eases = others.wide[i] > LARGE ? HEAVES : EASES;
                 if (into < 0) {
                     s.vx -= dx * into * deep;
                     s.vz -= dz * into * deep;
                 }
-                outX += dx * EASES * deep;
-                outZ += dz * EASES * deep;
+                outX += dx * eases * deep;
+                outZ += dz * eases * deep;
+                most = Math.max(most, eases);
             }
             double out = Math.sqrt(outX * outX + outZ * outZ);
-            if (out > EASES) {
-                outX *= EASES / out;
-                outZ *= EASES / out;
+            if (out > most) {
+                outX *= most / out;
+                outZ *= most / out;
             }
         }
         double wantX = s.vx * TICK + outX, wantZ = s.vz * TICK + outZ;

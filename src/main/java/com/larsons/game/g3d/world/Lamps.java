@@ -78,7 +78,9 @@ final class Lamps implements AutoCloseable {
             lampData.put(l.x).put(l.y).put(l.z).put(l.reach);
             lampData.put(l.r * w).put(l.g * w).put(l.b * w).put(l.size);
             lampData.put(l.wayX).put(l.wayY).put(l.wayZ).put(l.cone);
-            lampData.put(shadows == null || l.tile < 0 ? NONE : shadows.box(l.tile, l.aimed()));
+            // (one that throws none says there how much of its light the air takes on)
+            if (shadows == null || l.tile < 0) lampData.put(l.airy).put(0).put(0).put(0);
+            else lampData.put(shadows.box(l.tile, l.aimed()));
             lampData.put(shadows == null || l.moving < 0 ? NONE : shadows.box(l.moving, l.aimed()));
         }
         lampData.flip();

@@ -766,7 +766,7 @@ class RunTest {
         }
         assertTrue(alike < rooms * 0.04, alike + " of " + rooms + " were of the same kind as the one before");
         assertEquals(EnumSet.allOf(Site.Style.class), styles);
-        assertEquals(EnumSet.complementOf(EnumSet.of(Site.Size.GATEHOUSE)), sizes);
+        assertEquals(EnumSet.complementOf(EnumSet.of(Site.Size.GATEHOUSE, Site.Size.LAIR)), sizes);
         assertTrue(foul > rooms * 0.22 && foul < rooms * 0.40, foul + " of " + rooms + " had fog and mud");
     }
 

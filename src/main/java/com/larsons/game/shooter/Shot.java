@@ -89,8 +89,10 @@ public final class Shot {
         for (int i = 0; i < monsters.length; i++) {
             if ((through >>> i & 1) != 0 || monsters[i] == null || !monsters[i].at(seen, spot)) continue;
             Monster.Kind k = Monster.kind(spot.is);
-            if (k == null || Monster.state(spot.is) == Monster.DOWN) continue;
-            meet(i, k, thick, ox, oy, oz, way);
+            int state = Monster.state(spot.is);
+            if (k == null || Monster.gone(state)) continue;
+            if (k.shape == null) meet(i, k, thick, ox, oy, oz, way);
+            else meet(i, k.shape, state, thick, ox, oy, oz, way);
         }
         x = ox + way[0] * went;
         y = oy + way[1] * went;
@@ -109,11 +111,12 @@ public final class Shot {
             if (t == null || !t.at(seen, spot)) continue;
             Monster.Kind k = Monster.kind(spot.is);
             int state = Monster.state(spot.is);
-            if (k == null || state == Monster.DOWN || state == Monster.RISE) continue;
-            double x = spot.x - ox, y = spot.y + k.tall - k.head - oy, z = spot.z - oz, l = Math.sqrt(x * x + y * y + z * z);
+            if (k == null || Monster.gone(state) || state == Monster.RISE) continue;
+            k.weak(spot, line);
+            double x = line[0] - ox, y = line[1] - oy, z = line[2] - oz, l = Math.sqrt(x * x + y * y + z * z);
             if (l > FINDS_FAR || l < 0.3) continue;
             double near = (x * fx + y * fy + z * fz) / l;
-            if (near <= best || g.rays.blocked((float) ox, (float) oy, (float) oz, (float) (x / l), (float) (y / l), (float) (z / l), (float) (l - k.head), f.ray)) continue;
+            if (near <= best || g.rays.blocked((float) ox, (float) oy, (float) oz, (float) (x / l), (float) (y / l), (float) (z / l), (float) (l - k.weakWide(state)), f.ray)) continue;
             best = near;
             found = true;
             this.yaw = StrictMath.atan2(x, z);
@@ -148,6 +151,19 @@ public final class Shot {
             t = ((way[1] < 0 ? top : 0) - y) / way[1];
             double px = x + way[0] * t, pz = z + way[2] * t;
             if (t >= 0 && t < went && px * px + pz * pz <= wide * wide) take(t, i, false);
+        }
+    }
+
+    /** ... or something with a shape of its own, which goes round with it. */
+    private void meet(int i, Shape s, int state, double thick, double ox, double oy, double oz, double[] way) {
+        double x = ox - spot.x, y = oy - spot.y, z = oz - spot.z, mid = y - s.middle, r = s.reach + thick;
+        double along = -(x * way[0] + mid * way[1] + z * way[2]), off = x * x + mid * mid + z * z - along * along;
+        if (off > r * r || along < -r || along - r > went) return;
+        double cos = StrictMath.cos(spot.yaw), sin = StrictMath.sin(spot.yaw), px = x * cos - z * sin, pz = x * sin + z * cos, wx = way[0] * cos - way[2] * sin, wz = way[0] * sin + way[2] * cos;
+        for (int k = 0; k < s.rods.length; k++) {
+            if (!s.rods[k].there(state)) continue;
+            double t = s.meets(k, px, y, pz, wx, way[1], wz, thick);
+            if (t < went) take(t, i, (s.rods[k].open() >>> state & 1) != 0);
         }
     }
 

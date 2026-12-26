@@ -43,9 +43,16 @@ public final class Posts {
             if (t == null || t.empty() || !t.at(seen, spot)) continue;
             Monster.Kind k = Monster.kind(spot.is);
             int state = Monster.state(spot.is);
-            if (k == null || state == Monster.DOWN || state == Monster.FLOWN || state == Monster.RISE || state == Monster.GRAVE) continue;
+            if (k == null || Monster.passes(state)) continue;
             double dx = spot.x - b.x, dz = spot.z - b.z;
-            if (dx * dx + dz * dz < 4) add(spot.x, spot.y, spot.z, k.wide, k.tall);
+            if (k.shape == null) {
+                if (dx * dx + dz * dz < 4) add(spot.x, spot.y, spot.z, k.wide, k.tall);
+                continue;
+            }
+            double far = k.shape.reach + 2;
+            if (dx * dx + dz * dz > far * far) continue;
+            double s = StrictMath.sin(spot.yaw), c = StrictMath.cos(spot.yaw);
+            for (Shape.Post p : k.shape.posts) add(spot.x + s * p.ahead(), spot.y, spot.z + c * p.ahead(), p.wide(), p.tall());
         }
         return this;
     }

@@ -184,12 +184,28 @@ public final class Model implements AutoCloseable {
     public static final class Data {
         final Gltf gltf;
         final Pixels[] images;
+        /** Its textures packed (null: they are as they were in the file, in {@link #images}). */
+        final Packed[] packed;
         final String name;
 
-        Data(String name, Gltf gltf, Pixels[] images) {
+        Data(String name, Gltf gltf, Pixels[] images, Packed[] packed) {
             this.name = name;
             this.gltf = gltf;
             this.images = images;
+            this.packed = packed;
+        }
+
+        /** What its textures will take on the card, if they are packed, bytes. */
+        public long bytes() {
+            long n = 0;
+            if (packed != null) for (Packed p : packed) if (p != null) n += p.bytes();
+            return n;
+        }
+
+        /** It is not needed after all. */
+        public void free() {
+            for (Pixels p : images) if (p != null) p.free();
+            if (packed != null) for (Packed p : packed) if (p != null) p.free();
         }
 
         public Gltf gltf() {
@@ -220,8 +236,112 @@ public final class Model implements AutoCloseable {
             if (img.file() != null) SharedTextures.read(img.file());
             else images[i] = decode(img.name(), img.bytes());
         }
-        String name = file.getFileName().toString().replaceFirst("\\.(glb|gltf)$", "");
-        return new Data(name, g, images);
+        return new Data(name(file), g, images, null);
+    }
+
+    private static String name(Path file) {
+        return file.getFileName().toString().replaceFirst("\\.(glb|gltf)$", "");
+    }
+
+    /**
+     * Read {@code file} and pack its pictures the way graphics cards keep them, each halved {@code halvings} times first ({@link Packed}; any thread): for those of
+     * whom there are many kinds in a room at once. {@code pack}: whether the card reads such ones ({@link Packed#packs}); if not they stay plain.
+     */
+    public static Data read(Path file, int halvings, boolean pack) throws IOException {
+        Gltf g = Gltf.load(file);
+        Packed[] out = new Packed[g.textures.size()];
+        for (Gltf.Material m : g.materials) {
+            colours(g, m.baseColorTexture, !"OPAQUE".equals(m.alphaMode), halvings, pack, out);
+            colours(g, m.emissiveTexture, false, halvings, pack, out);
+            shapes(g, m.normalTexture, m.metallicRoughnessTexture, m.normalScale, halvings, pack, out);
+        }
+        return new Data(name(file), g, new Pixels[g.images.size()], out);
+    }
+
+    private static Packed.Px picture(Gltf g, int texture) throws IOException {
+        Gltf.Image i = g.images.get(g.textures.get(texture).image());
+        return Packed.decode(i.name(), i.bytes());
+    }
+
+    private static void colours(Gltf g, int texture, boolean holes, int halvings, boolean pack, Packed[] out) throws IOException {
+        if (texture < 0 || out[texture] != null) return;
+        Packed.Px p = picture(g, texture);
+        for (int i = 0; i < halvings && p.w() > 256; i++) p = Packed.halfColour(p);
+        List<ByteBuffer> levels = new ArrayList<>();
+        int w = p.w(), h = p.h();
+        while (true) {
+            levels.add(pack ? Packed.blocks(p, holes ? 2 : 0) : Packed.plain(p));
+            if (p.w() == 1 && p.h() == 1) break;
+            p = Packed.halfColour(p);
+        }
+        out[texture] = new Packed(w, h, !pack ? GL_SRGB8_ALPHA8 : holes ? Packed.DXT5_SRGB : Packed.DXT1_SRGB, pack, levels);
+    }
+
+    /**
+     * How its bumps face, and beside dye and metal how rough it is: where the smaller copies leave bumps out, it is so much rougher. ({@code normal}
+     * or {@code rough} below 0: it has none.)
+     */
+    private static void shapes(Gltf g, int normal, int rough, float scale, int halvings, boolean pack, Packed[] out) throws IOException {
+        if (normal < 0 && rough < 0 || normal >= 0 && out[normal] != null || rough >= 0 && out[rough] != null) return;
+        Packed.Px n = normal < 0 ? null : picture(g, normal), r = rough < 0 ? null : picture(g, rough);
+        if (n == null) n = one(r, 128, 128);
+        if (r == null) r = one(n, 0, 255);
+        while (n.w() > r.w()) n = Packed.halfColour(n);
+        while (r.w() > n.w()) r = Packed.halfColour(r);
+        for (int o = 0; o < n.p().length; o += 4) {
+            // (blue: how much alike the ways are that it stands for; and the roughness first, as rooms have it)
+            n.p()[o + 2] = -1;
+            byte dye = r.p()[o];
+            r.p()[o] = r.p()[o + 1];
+            r.p()[o + 1] = dye;
+        }
+        List<ByteBuffer> ns = new ArrayList<>(), rs = new ArrayList<>();
+        int w = 0, h = 0;
+        for (int i = 0; ; i++) {
+            if (i >= halvings || n.w() <= 256) {
+                if (w == 0) {
+                    w = n.w();
+                    h = n.h();
+                }
+                ns.add(pack ? Packed.blocks(n, 1) : Packed.plain(n));
+                Packed.Px made = rougher(n, r, scale);
+                rs.add(pack ? Packed.blocks(made, 0) : Packed.plain(made));
+                if (n.w() == 1 && n.h() == 1) break;
+            }
+            Packed.Px[] half = Packed.halfShape(n, r);
+            n = half[0];
+            r = half[1];
+        }
+        Packed a = new Packed(w, h, pack ? GL_COMPRESSED_RG_RGTC2 : GL_RG8, pack, ns), b = new Packed(w, h, pack ? Packed.DXT1 : GL_RGBA8, pack, rs);
+        if (normal >= 0) out[normal] = a;
+        else a.free();
+        if (rough >= 0) out[rough] = b;
+        else b.free();
+    }
+
+    /** As large as {@code like}, and all the same. */
+    private static Packed.Px one(Packed.Px like, int red, int green) {
+        byte[] p = new byte[like.p().length];
+        for (int o = 0; o < p.length; o += 4) {
+            p[o] = (byte) red;
+            p[o + 1] = (byte) green;
+        }
+        return new Packed.Px(like.w(), like.h(), p);
+    }
+
+    /** Dye, roughness and metal, as the shaders read them: rougher where the bumps of {@code n} have been averaged away. */
+    private static Packed.Px rougher(Packed.Px n, Packed.Px r, float scale) {
+        byte[] out = new byte[r.p().length];
+        Packed.rows(r.h(), y -> {
+            for (int o = y * r.w() * 4; o < (y + 1) * r.w() * 4; o += 4) {
+                double l = Math.max(0.3, (n.p()[o + 2] & 255) / 255.0), own = (r.p()[o] & 255) / 255.0;
+                out[o] = r.p()[o + 1];
+                out[o + 1] = l > 0.998 ? r.p()[o] : (byte) Math.round(255 * Math.sqrt(Math.sqrt(Math.min(1, own * own * own * own + 2 * (1 - l) / l * scale * scale))));
+                out[o + 2] = r.p()[o + 2];
+                out[o + 3] = -1;
+            }
+        });
+        return new Packed.Px(r.w(), r.h(), out);
     }
 
     /** A PNG's or a JPEG's pixels ({@code name} for what is said if they cannot be read; then null). */
@@ -273,6 +393,10 @@ public final class Model implements AutoCloseable {
                 ? Math.min(8f, glGetFloat(0x84FF)) : 0;          // GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT
         Map<Path, Integer> outside = new HashMap<>();
         for (int i = 0; i < textures.length; i++) {
+            if (d.packed != null) {
+                if (d.packed[i] != null) textures[i] = d.packed[i].upload(8);
+                continue;
+            }
             Gltf.Texture t = g.textures.get(i);
             if (t.image() < 0 || t.image() >= d.images.length) continue;
             int as = format[i];

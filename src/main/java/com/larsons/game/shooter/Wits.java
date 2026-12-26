@@ -8,7 +8,7 @@ import java.util.concurrent.CompletableFuture;
 /**
  * How somebody plays whom the program runs ({@code mp/Bot}), so that the looter-shooter can be tried without fifteen
  * friends, and so that a computer can play hundreds of runs to find out how hard it is. They shoot at what they see, not
- * all too well, step aside of what is thrown at them, keep out of reach, shove what comes too near, help up whoever is
+ * all too well, step aside of what is thrown at them, keep out of reach, get out of the way of what a monster is about to do, shove what comes too near, help up whoever is
  * down, take the better gun, load what the monster before them likes least, fetch ammo and items where they lie about, use
  * those when they need them, throw a grenade where several stand together, and go where the player goes whom they follow. They
  * press the keys anyone has, and know no more of the others than their own copy of the room shows.
@@ -154,7 +154,12 @@ public final class Wits {
             mx = x;
             mz = z;
         }
-        if (dodge(p, b, dt)) {
+        if (beware(p, b)) {
+            mx = outX;
+            mz = outZ;
+            // (nobody looks down their sights then)
+            keys.buttons &= ~Keys.AIM;
+        } else if (dodge(p, b, dt)) {
             mx = dodgeX;
             mz = dodgeZ;
         }
@@ -194,7 +199,7 @@ public final class Wits {
         way = null;
         ways = 0;
         foe = -1;
-        time = since = saw = 0;
+        time = since = saw = goes = 0;
         phase = -1;
         slot = b.gun;
         ask = 0;
@@ -261,7 +266,7 @@ public final class Wits {
             // nobody comes: go and look for them
             double least2 = 1e9;
             for (int i = 0; i < Arena.MONSTERS; i++) {
-                if (!p.monster(i, spot) || Monster.kind(spot.is) == Monster.Kind.DUMMY || Monster.state(spot.is) == Monster.DOWN) continue;
+                if (!p.monster(i, spot) || Monster.kind(spot.is) == Monster.Kind.DUMMY || Monster.gone(Monster.state(spot.is))) continue;
                 double d = Math.hypot(spot.x - b.x, spot.z - b.z) * (before == HUNT && Math.hypot(spot.x - goalX, spot.z - goalZ) < 3 ? 0.7 : 1);
                 if (d >= least2) continue;
                 least2 = d;
@@ -393,7 +398,7 @@ public final class Wits {
     private int beside(Play p, double x, double z) {
         int n = -1;
         for (int i = 0; i < Arena.MONSTERS; i++) {
-            if (p.monster(i, spot) && Monster.kind(spot.is) != Monster.Kind.DUMMY && Monster.state(spot.is) != Monster.DOWN && Math.hypot(spot.x - x, spot.z - z) < 4) n++;
+            if (p.monster(i, spot) && Monster.kind(spot.is) != Monster.Kind.DUMMY && !Monster.gone(Monster.state(spot.is)) && Math.hypot(spot.x - x, spot.z - z) < 4) n++;
         }
         return Math.max(0, n);
     }
@@ -525,6 +530,125 @@ public final class Wits {
         return false;
     }
 
+    /** What each monster is doing, and since when; and the last wave that ran out over the ground: from where, since when, and whether they saw it (0: there is none). */
+    private final int[] does = new int[Arena.MONSTERS];
+    private final double[] began = new double[Arena.MONSTERS];
+    private double waveX, waveZ, waved;
+    private double outX, outZ;
+    /** Until when they still go that way, and whether they are down on their knees: nobody stands up in the very moment in which a blow falls. */
+    private double goes;
+    private boolean ducks;
+
+    /** Whether they see what the one in place {@code i} is up to; each time anew. {@code large}: it can hardly be overlooked. */
+    private boolean notices(Play p, int i, boolean large) {
+        long h = (Double.doubleToLongBits(began[i]) ^ i * 0x9E3779B97F4A7C15L ^ p.number * 0x5bd1e995L) * 0xBF58476D1CE4E5B9L;
+        return ((h ^ h >>> 31) >>> 40) / (double) (1 << 24) < (large ? Math.min(0.97, 1.4 * alert - 0.05) : alert);
+    }
+
+    /** Whether one of the monsters is about to do something that would hit them where they are, and they have seen it: then ({@code outX}, {@code outZ}) is the way out of it. */
+    private boolean beware(Play p, Body b) {
+        double worst = 0;
+        for (int i = 0; i < Arena.MONSTERS; i++) {
+            if (!p.monster(i, spot)) {
+                does[i] = -1;
+                continue;
+            }
+            Monster.Kind k = Monster.kind(spot.is);
+            int state = Monster.state(spot.is), was = does[i];
+            if (state != was) {
+                boolean seen = was >= 0 && notices(p, i, true);
+                does[i] = state;
+                began[i] = time;
+                if (k.boss() && (was == Monster.SLAM || was == Monster.LEAP) && seen) {
+                    waveX = spot.x;
+                    waveZ = spot.z;
+                    waved = time;
+                }
+            }
+            if (state == Monster.WALK || k == Monster.Kind.DUMMY) continue;
+            double x = b.x - spot.x, z = b.z - spot.z, d = Math.max(0.01, Math.hypot(x, z)), ago = (time - began[i]) * Motion.RATE;
+            if (d > 28 || !notices(p, i, k.boss())) continue;
+            // (how far they are before it, and to its left)
+            double s = Math.sin(spot.yaw), c = Math.cos(spot.yaw), on = x * s + z * c, left = x * c - z * s, away = 0, aside = 0;
+            switch (state) {
+                case Monster.STRIKE, Monster.SPIN -> {
+                    away = k.boss() && on > -1 && d < 6.6 || k == Monster.Kind.GRAVEDIGGER && d < 4.1 ? 3 : 0;
+                    if (away > 0 && ago > 6 && d < 5.8) dash(b);
+                }
+                case Monster.SWELL -> away = d < 5 ? 3 : 0;
+                case Monster.SCREAM -> away = d > 4.5 && d < 13.5 ? 1 : 0;
+                case Monster.SWEEP -> {
+                    // out of it, or down under it
+                    away = d < 6.8 ? 2 : 0;
+                    if (away > 0 && ago > 22 && d < 6.4 && b.ground) keys.buttons |= Keys.CROUCH;
+                }
+                case Monster.EMERGE -> {
+                    away = d < 7 ? 3 : 0;
+                    if (away > 0 && ago > 12) dash(b);
+                }
+                case Monster.REAP -> {
+                    aside = on > -1 && on < 8.4 && Math.abs(left) < 2 ? 3 : 0;
+                    if (aside > 0 && ago > 36) dash(b);
+                }
+                case Monster.PAW, Monster.CHARGE -> {
+                    aside = on > -1 && Math.abs(left) < 3 ? 4 : 0;
+                    if (state == Monster.CHARGE && aside > 0 && on < 7) dash(b);
+                }
+                case Monster.DRILL -> {
+                    aside = on > -1 && on < 14 && Math.abs(left) < 2.6 ? 4 : 0;
+                    if (aside > 0 && ago > 40 && on < 6) dash(b);
+                }
+                case Monster.LEAP -> {
+                    // (it comes down where they were when it took off)
+                    aside = k.boss() ? 3 : d < 7 && on > 0 ? 1.2 : 0;
+                    if (aside > 0 && (k.boss() ? ago > 56 && d < 9 : ago > 12 && d < 5)) dash(b);
+                }
+                case Monster.DRAIN -> {
+                    away = Monster.prey(spot.is) == p.number && d < 9.5 ? 1.5 : 0;
+                    if (away > 0 && ago > 14 && d > 5) dash(b);
+                }
+                case Monster.SLAM -> {
+                    away = d < 5.5 ? 3 : 0;
+                    if (away > 0 && ago > 8) dash(b);
+                }
+                case Monster.AIM, Monster.FIRE -> aside = k.boss() ? Math.abs(left) < 4 ? 1.5 : 0 : Monster.prey(spot.is) == p.number && (ago > 26 || state == Monster.FIRE) ? 1 : 0;
+                default -> {}
+            }
+            double v = Math.max(away, aside) / (1 + 0.05 * d);
+            if (v <= worst) continue;
+            worst = v;
+            double side = left >= 0 ? 1 : -1;
+            // (which way one jumps from a gun that is aimed at one, nobody can know)
+            if (!k.boss() && (state == Monster.AIM || state == Monster.FIRE)) side = (long) (began[i] * 7919) % 2 == 0 ? 1 : -1;
+            double gx = away > 0 ? x / d : c * side, gz = away > 0 ? z / d : -s * side;
+            // (not into a wall: round to that side of it where there is room)
+            if (wall(p, b, gx, gz, 0.7, 1.6) < 1.5) {
+                double t = away > 0 ? 1 : 0, ox = away > 0 ? gz * step : -gx, oz = away > 0 ? -gx * step : -gz;
+                gx = ox + 0.2 * t * gx;
+                gz = oz + 0.2 * t * gz;
+            }
+            outX = gx;
+            outZ = gz;
+        }
+        if (worst > 0) {
+            goes = time + 0.25;
+            ducks = (keys.buttons & Keys.CROUCH) != 0;
+        } else if (time < goes) {
+            worst = 1;
+            if (ducks) keys.buttons |= Keys.CROUCH;
+        }
+        if (waved > 0) {
+            double d = Math.hypot(b.x - waveX, b.z - waveZ), in = waved + Math.max(0, d - 3.3) / 13 - time;
+            if (in < -0.2 || d > 9.5) {
+                waved = 0;
+            } else if (in < 0.15 && b.ground) {
+                press(Keys.JUMP);
+                waved = 0;
+            }
+        }
+        return worst > 0;
+    }
+
     /** How far it is to a wall from {@code high} above their feet, along (dx, dz); at most {@code far}. */
     private double wall(Play p, Body b, double dx, double dz, double high, double far) {
         return p.room.ground().rays.hit((float) b.x, (float) (b.y + high), (float) b.z, (float) dx, 0, (float) dz, (float) far, hit) ? hit.t : far;
@@ -539,10 +663,13 @@ public final class Wits {
         double fx = spot.x - b.x, fz = spot.z - b.z, far = Math.max(0.01, Math.hypot(fx, fz));
         fx /= far;
         fz /= far;
-        boolean close = b.held().kind == Gun.Kind.SHOTGUN;
-        double to = far > (close ? 9 : 16) ? 0.6 : far < (close ? 4 : 7) ? -1 : 0;
+        Monster.Kind k = Monster.kind(spot.is);
+        boolean close = b.held().kind == Gun.Kind.SHOTGUN, large = k.wide > 0.55, dazed = Monster.state(spot.is) == Monster.DAZED;
+        double most = close || dazed ? 9 : 16, least = (close || dazed ? 4 : 7) + (large && !dazed ? 2.5 : 0) + (k == Monster.Kind.BLOATED ? 2 : 0);
+        double to = far > most ? 0.6 : far < least ? -1 : 0;
+        // (round to where its weak spot is, if that is behind it)
+        if (k == Monster.Kind.SEXTON) step = -fx * Math.cos(spot.yaw) + fz * Math.sin(spot.yaw) > 0 ? 1 : -1;
         double wx = fx * to - fz * step * 0.9, wz = fz * to + fx * step * 0.9;
-        double most = -1e9;
         for (int i = 0; i < 16; i++) {
             double a = i * Math.PI / 8, x = Math.sin(a), z = Math.cos(a);
             double v = x * wx + z * wz + 0.35 * (x * wayFX + z * wayFZ);
@@ -552,18 +679,21 @@ public final class Wits {
         }
         crowd = 0;
         for (int m = 0; m < Arena.MONSTERS; m++) {
-            if (!p.monster(m, spot) || Monster.state(spot.is) == Monster.DOWN) continue;
-            double x = spot.x - b.x, z = spot.z - b.z, d = Math.hypot(x, z);
-            if (d > 6 || d < 0.01) continue;
+            if (!p.monster(m, spot) || Monster.gone(Monster.state(spot.is))) continue;
+            double x = spot.x - b.x, z = spot.z - b.z, d = Math.hypot(x, z), wide = Monster.kind(spot.is).wide;
+            if (d > 6 + 2 * wide || d < 0.01) continue;
+            // (as near as the nearest of it)
+            if (wide > 0.55) d = Math.max(0.5, d - wide);
             if (d < 3) crowd++;
             for (int i = 0; i < 16; i++) {
                 double a = i * Math.PI / 8, on = (Math.sin(a) * x + Math.cos(a) * z) / d;
                 if (on > 0.2) sides[i] -= on * 5 / Math.max(1, d);
             }
         }
+        double best = -1e9;
         for (int i = 0; i < 16; i++) {
-            if (sides[i] <= most) continue;
-            most = sides[i];
+            if (sides[i] <= best) continue;
+            best = sides[i];
             wayFX = Math.sin(i * Math.PI / 8);
             wayFZ = Math.cos(i * Math.PI / 8);
         }
@@ -587,7 +717,7 @@ public final class Wits {
     /** Whom to fight: the nearest monster they can see, looked for now and then. */
     private void look(Play p, Body b, double dt) {
         fights += dt;
-        if (foe >= 0 && (!p.monster(foe, spot) || Monster.state(spot.is) == Monster.DOWN)) {
+        if (foe >= 0 && (!p.monster(foe, spot) || Monster.gone(Monster.state(spot.is)))) {
             foe = -1;
             looks = Math.min(looks, 0.12);
         }
@@ -597,13 +727,15 @@ public final class Wits {
         int before = foe;
         foe = -1;
         for (int i = 0; i < Arena.MONSTERS; i++) {
-            if (!p.monster(i, spot) || Monster.kind(spot.is) == Monster.Kind.DUMMY || Monster.state(spot.is) == Monster.DOWN) continue;
-            double dx = spot.x - b.x, dy = spot.y + Monster.kind(spot.is).tall * 0.7 - b.eyes(), dz = spot.z - b.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (!p.monster(i, spot) || Monster.kind(spot.is) == Monster.Kind.DUMMY || Monster.gone(Monster.state(spot.is))) continue;
+            Monster.Kind k = Monster.kind(spot.is);
+            double dx = spot.x - b.x, dy = spot.y + k.tall * 0.7 - b.eyes(), dz = spot.z - b.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
             // (what is behind them they notice only once it is near)
             boolean behind = Math.abs(wrap(Math.atan2(dx, dz) - yaw)) > 1.2;
-            double v = d * (i == before ? 0.7 : behind ? 1.6 : 1);
+            double v = d * (i == before ? 0.7 : behind ? 1.6 : 1) * presses(p, k);
             if (v > least || behind && d > 9 && i != before) continue;
-            if (p.room.ground().rays.hit((float) b.x, (float) b.eyes(), (float) b.z, (float) (dx / d), (float) (dy / d), (float) (dz / d), (float) Math.max(0.1, d - 0.4), hit)) continue;
+            // (of what is that large one sees some of it wherever it stands)
+            if (hidden(p, b, dx, dy, dz) && (k.tall < 2.2 || hidden(p, b, dx, spot.y + 1 - b.eyes(), dz))) continue;
             least = v;
             foe = i;
         }
@@ -616,6 +748,24 @@ public final class Wits {
         }
     }
 
+    /** Whether something stands before what is so far from their eyes. */
+    private boolean hidden(Play p, Body b, double dx, double dy, double dz) {
+        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return p.room.ground().rays.hit((float) b.x, (float) b.eyes(), (float) b.z, (float) (dx / d), (float) (dy / d), (float) (dz / d), (float) Math.max(0.1, d - 0.4), hit);
+    }
+
+    /** How near the one in {@code spot}, a {@code k}, seems to be against how near it is: what is about to do something, or can be hurt right now, comes first. */
+    private double presses(Play p, Monster.Kind k) {
+        return switch (Monster.state(spot.is)) {
+            case Monster.SCREAM, Monster.DRAIN -> Monster.prey(spot.is) == p.number || k == Monster.Kind.BANSHEE ? 0.45 : 0.8;
+            case Monster.SWELL, Monster.DAZED, Monster.VENT -> 0.5;
+            // (whatever else is near comes before a boss)
+            default -> k.boss() ? 1.5 : k == Monster.Kind.BLOATED ? 0.8 : 1;
+        };
+    }
+
+    private final double[] at = new double[3];
+
     /** Aim at them, and fire once the gun is about on them. */
     private void fight(Play p, Body b, double dt) {
         if (!p.monster(foe, spot)) return;
@@ -623,20 +773,29 @@ public final class Wits {
         // (how far off they are wanders about)
         offYaw += -offYaw * dt * 2 + random.nextGaussian() * poor * Math.sqrt(dt) * 1.8;
         offPitch += -offPitch * dt * 2 + random.nextGaussian() * poor * 0.6 * Math.sqrt(dt) * 1.8;
-        double dx = spot.x - b.x, dy = spot.y + (head ? k.tall - k.head : k.tall * 0.6) - b.eyes(), dz = spot.z - b.z, flat = Math.max(0.01, Math.hypot(dx, dz));
+        // (a weak spot that is open for a moment only is what everybody aims at who knows of it)
+        boolean open = k.weak(spot, at), there = head || k.boss() && open && notices(p, foe, true);
+        double dx = spot.x - b.x, dy = spot.y + k.tall * 0.6 - b.eyes(), dz = spot.z - b.z;
+        if (there || k.shape != null) {
+            if (!there) k.body(spot, at);
+            dx = at[0] - b.x;
+            dy = at[1] - b.eyes();
+            dz = at[2] - b.z;
+        }
+        double flat = Math.max(0.01, Math.hypot(dx, dz));
         double to = Math.atan2(dx, dz), up = Math.atan2(dy, flat);
         turn(to + offYaw, up + offPitch, dt);
         Gun g = b.held();
-        double wide = g.kind.scope() ? Math.max(0.008, 0.25 / flat) : Math.max(g.kind.pellets > 1 ? Math.toRadians(g.spread) * 0.8 : 0.03, 0.42 / flat);
+        double wide = g.kind.scope() ? Math.max(0.008, 0.25 / flat) : Math.max(g.kind.pellets > 1 ? Math.toRadians(g.spread) * 0.8 : 0.03, Math.max(0.42, k.wide * 0.8) / flat);
         double off = Math.max(Math.abs(wrap(to - yaw)), Math.abs(up - pitch) / 1.5);
-        if (flat > 9 && g.kind.pellets == 1) keys.buttons |= Keys.AIM;
+        if (flat > (k.boss() ? 14 : 9) && g.kind.pellets == 1) keys.buttons |= Keys.AIM;
         wait -= dt;
         if (off < wide && wait <= 0 && (g.kind.pellets == 1 || flat < 16)) keys.buttons |= Keys.FIRE;
         // (nobody fires a rocket at their own feet)
         if (g.kind.launches() && flat < ROCKETS) keys.buttons &= ~Keys.FIRE;
         // (with nothing left in it, it is reloaded by itself; before that only when there is time)
         if (b.loaded[b.gun] < g.magazine * 0.25 && flat > 9) keys.buttons |= Keys.RELOAD;
-        if (flat < 2.5 && b.shove == 0 && Math.abs(wrap(to - yaw)) < 0.9 && Monster.state(spot.is) != Monster.FLOWN) press(Keys.SHOVE);
+        if (flat < 2.5 && b.shove == 0 && !k.boss() && Math.abs(wrap(to - yaw)) < 0.9 && Monster.state(spot.is) != Monster.FLOWN) press(Keys.SHOVE);
         else if ((flat < 1.9 || crowd > 2) && b.shove > 0 && random.nextDouble() < dt * 2) dash(b);
     }
 

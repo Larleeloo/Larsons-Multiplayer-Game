@@ -146,4 +146,28 @@ class LampPlacesTest {
         for (Lamp l : lamps) assertEquals(l.shadow, l.tile >= 0);
         apart(places, SIZE, lamps);
     }
+
+    /** A door may lead to a room like the one it is in: then what is seen through it is drawn with the same lamps, but into a map of its own. */
+    @Test
+    void twoMapsMayShareTheirLamps() {
+        Random r = new Random(5);
+        List<Lamp> lamps = lamps(160, 90, r);
+        LampPlaces here = new LampPlaces(SIZE), there = new LampPlaces(1024);
+        boolean[] done = new boolean[1];
+        do frame(here, lamps, 10, 5, 8, done); while (!done[0]);
+        int had = have(lamps);
+        for (int round = 0; round < 60; round++) {
+            // (the other one begins anew every now and then)
+            if (round % 20 == 0) there.clear();
+            frame(there, lamps, -30, 20 - round * 0.5, 2, done);
+            apart(there, 1024, lamps);
+            assertTrue(frame(here, lamps, 10, 5, 2, done).isEmpty(), "nothing has changed here");
+            apart(here, SIZE, lamps);
+            assertEquals(had, have(lamps));
+        }
+        lamps.subList(0, 80).clear();
+        frame(there, lamps, -30, 20, 2, done);
+        frame(here, lamps, 10, 5, 2, done);
+        apart(here, SIZE, lamps);
+    }
 }

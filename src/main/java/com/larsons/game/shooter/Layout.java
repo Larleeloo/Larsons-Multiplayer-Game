@@ -66,6 +66,8 @@ public abstract class Layout {
     public double[] chest;
     /** ... and where one can buy things (null: nowhere). */
     public double[] shop;
+    /** Where the boss of this room waits for them (null: there is none): x, y, z. */
+    public double[] lair;
     private Ground ground;
     /** What stands in for something that comes from the workshop: one runs into it, but it is not to be drawn. */
     public static final String UNSEEN = "unseen";

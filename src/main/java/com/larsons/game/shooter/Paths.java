@@ -489,10 +489,20 @@ public final class Paths {
         private byte[] how = new byte[count()], howNow = new byte[count()], whose = new byte[count()], whoseNow = new byte[count()];
         private final Heap heap = new Heap();
         private double far;
-        private boolean working;
+        private boolean working, told;
+        /** How much room there is to each side everywhere, and how much of it whoever goes this way needs (0: it does not matter). */
+        private final float[] room;
+        private final double needs;
 
-        Flow() {
+        Flow(double needs) {
+            this.needs = needs;
+            room = needs > 0 ? room() : null;
             Arrays.fill(cost, Float.MAX_VALUE);
+        }
+
+        /** Whether it has been worked out once. */
+        boolean told() {
+            return told;
         }
 
         /** Begin again, from {@code places} (the first {@code n} of them), as far as {@code far} metres of way from them. */
@@ -535,6 +545,7 @@ public final class Paths {
             }
             if (heap.size > 0) return false;
             working = false;
+            told = true;
             float[] c = cost;
             cost = costNow;
             costNow = c;
@@ -551,7 +562,8 @@ public final class Paths {
         }
 
         private void relax(int q, int p, int by) {
-            float c = costNow[p] + (float) cost(q, p, by);
+            // (where it is too narrow one goes only if there is no other way at all)
+            float c = costNow[p] + (float) cost(q, p, by) * (room != null && room[q] < needs ? 9 : 1);
             if (c >= costNow[q]) return;
             costNow[q] = c;
             nextNow[q] = p;
@@ -581,6 +593,41 @@ public final class Paths {
     }
 
     public Flow flow() {
-        return new Flow();
+        return new Flow(0);
+    }
+
+    /** ... for somebody who needs {@code room} metres to each side, and goes a long way round for it. */
+    Flow flow(double room) {
+        return new Flow(room);
+    }
+
+    private float[] room;
+
+    /** How far it is from each place to the nearest wall, edge or step, metres, as far as one walks there. */
+    synchronized float[] room() {
+        if (room != null) return room;
+        float[] r = new float[count()];
+        Arrays.fill(r, Float.MAX_VALUE);
+        Heap h = new Heap();
+        for (int p = 0; p < r.length; p++) {
+            boolean edge = false;
+            for (int d = 0; d < 8; d++) edge |= walks[p * 8 + d] < 0;
+            if (!edge) continue;
+            r[p] = (float) WIDE;
+            h.push(p, r[p]);
+        }
+        while (h.size > 0) {
+            float at = h.least();
+            int p = h.pop();
+            if (at > r[p]) continue;
+            for (int d = 0; d < 8; d++) {
+                int q = walks[p * 8 + d];
+                float c = at + (float) (cell * ((d & 1) == 0 ? 1 : 1.41421356));
+                if (q < 0 || c >= r[q]) continue;
+                r[q] = c;
+                h.push(q, c);
+            }
+        }
+        return room = r;
     }
 }

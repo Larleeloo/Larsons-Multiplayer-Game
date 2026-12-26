@@ -25,6 +25,7 @@ final class Limbs {
     private final Skeleton sk;
     /** The bones it looks after, parents first, and for each of them those of these that hang from it. */
     private final int[] order;
+    private final boolean able;
     private final int[][] under;
     /** The turn and the place of each in the model's space; and of what the hips hang from. */
     private final double[] turn, at;
@@ -47,7 +48,8 @@ final class Limbs {
         return bones.length;
     }
 
-    Limbs(Skeleton sk) {
+    /** {@code more}: bones of its own besides a person's that are to be placed as well (a belly, a weapon): each after what it hangs from. */
+    Limbs(Skeleton sk, String... more) {
         this.sk = sk;
         hips = sk.bone("Hips");
         neck = sk.bone("Neck");
@@ -66,7 +68,8 @@ final class Limbs {
         }
         int[] all = {hips, spine[0], spine[1], spine[2], neck, head, shoulder[0], arm[0], fore[0], hand[0], shoulder[1], arm[1], fore[1], hand[1],
                 thigh[0], shin[0], foot[0], toes[0], thigh[1], shin[1], foot[1], toes[1]};
-        order = Arrays.stream(all).filter(i -> i >= 0).toArray();
+        able = Arrays.stream(all).allMatch(i -> i >= 0);
+        order = java.util.stream.IntStream.concat(Arrays.stream(all), Arrays.stream(more).mapToInt(sk::bone)).filter(i -> i >= 0).toArray();
         under = new int[sk.size()][];
         for (int i : order) {
             boolean[] below = sk.below(i);
@@ -91,7 +94,7 @@ final class Limbs {
 
     /** Whether this body has all the bones it takes. */
     boolean able() {
-        return order.length == 22;
+        return able;
     }
 
     /** Work on {@code pose} from now on, as it stands. */
@@ -191,6 +194,12 @@ final class Limbs {
         changed(bone);
     }
 
+    /** Put a bone's joint at (x, y, z) and turn it to {@code to}, wherever what it hangs from is. */
+    void put(int bone, double x, double y, double z, double[] to) {
+        set(bone, to);
+        move(bone, x - x(bone), y - y(bone), z - z(bone));
+    }
+
     // ---- reaching
 
     /** How long an arm or a leg is from its joint at the body to the one at its end. */
@@ -213,6 +222,11 @@ final class Limbs {
     /** Put an ankle at (x, y, z), the knee pointing the way (px, py, pz). The foot keeps its turn to the shin. */
     void step(int side, double x, double y, double z, double px, double py, double pz) {
         bend(thigh[side], shin[side], foot[side], x, y, z, px, py, pz, 1, false);
+    }
+
+    /** ... of a leg that no person has: {@code upper}, {@code lower} and {@code end} are the bones at its three joints. */
+    void step(int upper, int lower, int end, double x, double y, double z, double px, double py, double pz) {
+        bend(upper, lower, end, x, y, z, px, py, pz, 1, false);
     }
 
     private void bend(int upper, int lower, int end, double tx, double ty, double tz, double px, double py, double pz, double sign, boolean elbow) {
