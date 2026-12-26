@@ -41,6 +41,8 @@ public final class Skeleton {
     private final Map<Integer, Integer> byNode = new HashMap<>();
 
     private final float[] local = new float[16];
+    /** How much farther some bones hang from the ones above them than the model has it (three numbers a bone), or null. */
+    private final float[] hang;
 
     /**
      * A bone that takes a part, {@code share}, of the turn of {@code of} along {@code limb}: of the limb's own turn
@@ -99,6 +101,38 @@ public final class Skeleton {
             rolled[j] = true;
         }
         rolls = rl.toArray(Roll[]::new);
+        hang = null;
+    }
+
+    private Skeleton(Skeleton s, float[] hang) {
+        names = s.names;
+        parents = s.parents;
+        order = s.order;
+        inverseBind = s.inverseBind;
+        base = s.base;
+        rest = s.rest;
+        nodes = s.nodes;
+        byName.putAll(s.byName);
+        byNode.putAll(s.byNode);
+        rolls = s.rolls;
+        rolled = s.rolled;
+        this.hang = hang;
+    }
+
+    /**
+     * These bones, some of them farther from the ones above them: by {@code more} (by name: metres, along the axes of the bone above), as the
+     * shoulders of someone broader are ({@link Form#hang}). Poses and clips are the same for both.
+     */
+    public Skeleton hung(Map<String, float[]> more) {
+        if (more.isEmpty() && hang == null) return this;
+        float[] h = null;
+        for (Map.Entry<String, float[]> e : more.entrySet()) {
+            Integer b = byName.get(e.getKey());
+            if (b == null) continue;
+            if (h == null) h = new float[names.length * 3];
+            for (int k = 0; k < 3; k++) h[b * 3 + k] += e.getValue()[k];
+        }
+        return new Skeleton(this, h);
     }
 
     /** How bone {@code b} lay on bone {@code a} when the mesh was bound to them: a turn (3 x 3, by columns). */
@@ -220,6 +254,7 @@ public final class Skeleton {
             if (rolled[j]) continue;
             int o = j * STRIDE;
             M4.fromTRS(pose, o + T, pose, o + R, pose, o + S, local, 0);
+            if (hang != null) for (int k = 0; k < 3; k++) local[12 + k] += hang[j * 3 + k];
             int p = parents[j];
             if (p >= 0) M4.mul(world, p * 16, local, 0, world, j * 16);
             else M4.mul(base[j], 0, local, 0, world, j * 16);

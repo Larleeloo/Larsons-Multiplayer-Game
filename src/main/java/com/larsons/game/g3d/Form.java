@@ -20,16 +20,27 @@ import static org.lwjgl.opengl.GL33C.*;
  * corner, how far it goes and how the way it faces turns, each part's one after another. The vertex shaders add them
  * before the bones move anything. In the texels' fourth numbers is how much farther (up, then ahead) the corner goes when
  * its eye shuts: lids drawn to meet on the model's own face would not on every other.
+ *
+ * <p>Hair is made room for here, too: under a hat it lies as flat as the hat leaves room, and what falls over a hood or a
+ * collar goes over it, however thick that is ({@link Gltf.Node#under}).
  */
 public final class Form implements AutoCloseable {
 
+    /** What tints hair of the head: what hats press down and collars hold off. */
+    private static final String HAIR = "hair";
+    /** How far off the cage hair always stays, metres. */
+    private static final float LEAST = 0.0025f;
+
     private int buffer, texture;
     private long held;
+    /** What the texture is to hold (null: it does). */
+    private float[] made;
     private final Map<Model.Part, Integer> at = new IdentityHashMap<>();
     private Map<String, float[]> hang = Map.of();
 
-    /** Its texture, or 0: everything is as the model has it. */
+    /** Its texture, or 0: everything is as the model has it. On the GL thread. */
     public int texture() {
+        if (made != null) upload();
         return at.isEmpty() ? 0 : texture;
     }
 
@@ -44,35 +55,73 @@ public final class Form implements AutoCloseable {
         return hang;
     }
 
-    /** Work it out anew, for the parts {@code shown} says and the sliders as {@code sliders} gives them (-1 to 1). On the GL thread. */
+    /** Work it out anew, for the parts {@code shown} says and the sliders as {@code sliders} gives them (-1 to 1). */
     public void set(Model m, Predicate<String> shown, ToDoubleFunction<String> sliders) {
         at.clear();
+        made = null;
         hang = Map.of();
         Cage c = m.cage;
         if (c == null) return;
         Map<String, float[]> far = new LinkedHashMap<>();
         float[] fine = c.sum(sliders, far);
         hang = far;
-        if (fine == null) return;
-        float[] over = c.smoothed(fine);
-        float[] turned = turned(c, fine), turnedOver = turned(c, over);
+        // the hat's room and the collar's thickness, wherever more than one says something
+        float[] under = null, over = null;
+        for (Model.Part p : m.parts) {
+            if (p.node < 0 || !shown.test(p.name)) continue;
+            Gltf.Node node = m.gltf.nodes.get(p.node);
+            if (node.under != null) {
+                if (under == null) under = node.under.clone();
+                else for (int i = 0; i < under.length; i++) if (node.under[i] > 0 && (under[i] == 0 || node.under[i] < under[i])) under[i] = node.under[i];
+            }
+            if (node.over != null) {
+                if (over == null) over = node.over.clone();
+                else for (int i = 0; i < over.length; i++) over[i] = Math.max(over[i], node.over[i]);
+            }
+        }
+        boolean fits = under != null || over != null;
+        if (fine == null && !fits) return;
+        float[] smooth = fine == null ? null : c.smoothed(fine);
+        float[] turned = fine == null ? null : turned(c, fine), turnedOver = fine == null ? null : turned(c, smooth);
         int n = 0;
         Map<Model.Part, Integer> where = new HashMap<>();
         for (Model.Part p : m.parts) {
-            if (p.source.cage == null || !shown.test(p.name)) continue;
+            if (p.source.cage == null || !shown.test(p.name) || fine == null && !hair(m, p)) continue;
             where.put(p, n * 2);
             n += p.vertexCount;
         }
-        long texels = n * 2L;
-        if (n == 0 || texels > glGetInteger(GL_MAX_TEXTURE_BUFFER_SIZE)) return;
-        FloatBuffer out = MemoryUtil.memAllocFloat((int) texels * 4);
-        try {
-            for (Model.Part p : m.parts) {
-                Integer o = where.get(p);
-                if (o == null) continue;
-                boolean smooth = p.source.cage[3] == 1;
-                gather(p.source, c, smooth ? over : fine, smooth ? turnedOver : turned, out, o * 4);
+        if (n == 0) return;
+        float[] out = new float[n * 8];
+        for (Map.Entry<Model.Part, Integer> e : where.entrySet()) {
+            Gltf.Primitive p = e.getKey().source;
+            int o = e.getValue() * 4;
+            if (fine != null) {
+                boolean eased = p.cage[3] == 1;
+                gather(p, c, eased ? smooth : fine, eased ? turnedOver : turned, out, o);
             }
+            if (fits && hair(m, e.getKey())) settle(p, c, under, over, out, o);
+        }
+        made = out;
+        at.putAll(where);
+    }
+
+    private static boolean hair(Model m, Model.Part p) {
+        if (p.material < 0) return false;
+        Model.Material t = m.materials.get(p.material);
+        return t.kind == Model.Material.HAIR && HAIR.equals(t.tint);
+    }
+
+    private void upload() {
+        long texels = made.length / 4;
+        if (texels > glGetInteger(GL_MAX_TEXTURE_BUFFER_SIZE)) {
+            made = null;
+            at.clear();
+            return;
+        }
+        FloatBuffer out = MemoryUtil.memAllocFloat(made.length);
+        try {
+            out.put(made).flip();
+            made = null;
             if (buffer == 0) {
                 buffer = glGenBuffers();
                 texture = glGenTextures();
@@ -91,7 +140,56 @@ public final class Form implements AutoCloseable {
         } finally {
             MemoryUtil.memFree(out);
         }
-        at.putAll(where);
+    }
+
+    /**
+     * Hair where something is worn on it or under it: as far off the skin as it may be. Layers of it stay in their order: under a hat of room r what was h off
+     * is about h r / (h + r) off, over a collar as thick as t it is at least t and a third of h.
+     */
+    private static void settle(Gltf.Primitive p, Cage c, float[] under, float[] over, float[] out, int o) {
+        for (int i = 0; i < p.vertexCount; i++, o += 8) {
+            float x = p.positions[i * 3], y = p.positions[i * 3 + 1], z = p.positions[i * 3 + 2], room = 0, thick = 0;
+            float nx = 0, ny = 0, nz = 0;
+            boolean free = under == null;
+            for (int k = 0; k < 3; k++) {
+                float h = p.hold[i * 4 + k];
+                if (h == 0) continue;
+                int q = p.cage[i * 4 + k], j = q * 3;
+                x -= h * c.at[j];
+                y -= h * c.at[j + 1];
+                z -= h * c.at[j + 2];
+                nx += h * c.facing[j];
+                ny += h * c.facing[j + 1];
+                nz += h * c.facing[j + 2];
+                if (under != null) {
+                    if (under[q] == 0) free = true;
+                    room += h * under[q];
+                }
+                if (over != null) thick += h * over[q];
+            }
+            float h = (float) Math.sqrt(x * x + y * y + z * z), flat = h;
+            if (h < 1e-5f) continue;
+            // (not flatter than the skin is round between the cage's corners)
+            float up = h - LEAST;
+            if (!free && up > 0) {
+                room = Math.max(room - LEAST, 0.0005f);
+                flat = LEAST + up * room / (up + room);
+            }
+            float k = flat / h - 1;
+            out[o] += k * x;
+            out[o + 1] += k * y;
+            out[o + 2] += k * z;
+            if (thick > 0) {
+                float more = thick + 0.002f + 0.3f * flat - flat;
+                // (no more than there is of it: at its edge it is not there all at once)
+                if (more > 0) {
+                    more *= Math.min(1, thick / 0.004f);
+                    out[o] += more * nx;
+                    out[o + 1] += more * ny;
+                    out[o + 2] += more * nz;
+                }
+            }
+        }
     }
 
     /** The way each corner of the cage faces once it has gone {@code d}. */
@@ -102,7 +200,7 @@ public final class Form implements AutoCloseable {
     }
 
     /** What the corners of {@code p} do when the cage's go {@code d} and face {@code to}: into {@code out} from {@code o}. */
-    private static void gather(Gltf.Primitive p, Cage c, float[] d, float[] to, FloatBuffer out, int o) {
+    private static void gather(Gltf.Primitive p, Cage c, float[] d, float[] to, float[] out, int o) {
         int[] on = p.cage;
         float[] hold = p.hold, was = c.facing, nrm = p.normals;
         for (int i = 0; i < p.vertexCount; i++, o += 8) {
@@ -126,13 +224,14 @@ public final class Form implements AutoCloseable {
                     lidZ += h * c.shut[q] * (d[l + 2] - d[j + 2]);
                 }
             }
-            out.put(o, x).put(o + 1, y).put(o + 2, z).put(o + 3, lidY).put(o + 7, lidZ);
+            out[o] = x;
+            out[o + 1] = y;
+            out[o + 2] = z;
+            out[o + 3] = lidY;
+            out[o + 7] = lidZ;
             // the turn that takes the way the body faced here to the way it does now, for what lies on it here
             float la = (float) Math.sqrt(ax * ax + ay * ay + az * az), lb = (float) Math.sqrt(bx * bx + by * by + bz * bz);
-            if (la < 1e-6f || lb < 1e-6f || nrm == null) {
-                out.put(o + 4, 0).put(o + 5, 0).put(o + 6, 0);
-                continue;
-            }
+            if (la < 1e-6f || lb < 1e-6f || nrm == null) continue;
             ax /= la;
             ay /= la;
             az /= la;
@@ -143,8 +242,9 @@ public final class Form implements AutoCloseable {
             float vx = ay * bz - az * by, vy = az * bx - ax * bz, vz = ax * by - ay * bx;
             float nx = nrm[i * 3], ny = nrm[i * 3 + 1], nz = nrm[i * 3 + 2];
             float cx = vy * nz - vz * ny, cy = vz * nx - vx * nz, cz = vx * ny - vy * nx;
-            out.put(o + 4, cx + (vy * cz - vz * cy) * w).put(o + 5, cy + (vz * cx - vx * cz) * w)
-                    .put(o + 6, cz + (vx * cy - vy * cx) * w);
+            out[o + 4] = cx + (vy * cz - vz * cy) * w;
+            out[o + 5] = cy + (vz * cx - vx * cz) * w;
+            out[o + 6] = cz + (vx * cy - vy * cx) * w;
         }
     }
 
@@ -154,6 +254,7 @@ public final class Form implements AutoCloseable {
         if (buffer != 0) glDeleteBuffers(buffer);
         texture = buffer = 0;
         held = 0;
+        made = null;
         at.clear();
     }
 }

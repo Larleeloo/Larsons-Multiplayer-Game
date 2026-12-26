@@ -99,6 +99,12 @@ public final class Gltf {
         public float[] t = {0, 0, 0}, r = {0, 0, 0, 1}, s = {1, 1, 1};
         public int mesh = -1, skin = -1, light = -1;
         public Map<String, Object> extras = Map.of();
+        /**
+         * Of a hat: for each corner of the model's {@link Cage} how much room there is for hair under it, metres (0:
+         * all the room there is); of a shirt: how far off the skin it is, where hair falls over it (0: it is not
+         * there). Custom properties {@code under} and {@code over}: accessors. Null: it says nothing of it.
+         */
+        public float[] under, over;
     }
 
     public static final class Skin {
@@ -395,9 +401,19 @@ public final class Gltf {
                 n.light = num(obj(ext, "KHR_lights_punctual"), "light", -1);
             }
             n.extras = extras(m);
+            n.under = metres(n.extras.get("under"));
+            n.over = metres(n.extras.get("over"));
             nodes.add(n);
         }
         for (int i = 0; i < nodes.size(); i++) for (int c : nodes.get(i).children) nodes.get(c).parent = i;
+    }
+
+    /** The numbers of an accessor, tenths of a millimetre each, as metres. */
+    private float[] metres(Object accessor) {
+        if (!(accessor instanceof Number i)) return null;
+        float[] a = floats(i.intValue());
+        for (int k = 0; k < a.length; k++) a[k] *= 1e-4f;
+        return a;
     }
 
     private void readSkins() {

@@ -2,9 +2,11 @@ package com.larsons.game.tools;
 
 import com.larsons.game.g3d.Camera;
 import com.larsons.game.g3d.Clip;
+import com.larsons.game.g3d.Form;
 import com.larsons.game.g3d.M4;
 import com.larsons.game.g3d.Model;
 import com.larsons.game.g3d.Renderer;
+import com.larsons.game.g3d.Skeleton;
 import com.larsons.game.lobby.Appearance;
 import com.larsons.game.mp.Assets;
 import com.larsons.game.mp.Avatar;
@@ -139,15 +141,20 @@ public final class ModelSheet {
             }
             Avatar.Body body = bodies.get(tile.body);
             // "hide=a,b" in the look (not a slot): leave out the parts of those items (body: the skin);
-            // "show=a,b": these parts too, whether the look has them or not; "lit=yes": light-up soles lit, as a footfall
+            // "show=a,b": these parts too, whether the look has them or not; "slide=waist:-1,hips:0.5": sliders; "lit=yes": light-up soles lit, as a footfall
             // lights them in the game
             List<String> hide = new ArrayList<>(), more = new ArrayList<>();
+            Map<String, Double> slide = new HashMap<>();
             boolean lit = false;
             StringBuilder rest = new StringBuilder();
             for (String kv : tile.look.split(";")) {
                 if (kv.startsWith("hide=")) hide.addAll(List.of(kv.substring(5).split(",")));
                 else if (kv.startsWith("show=")) more.addAll(List.of(kv.substring(5).split(",")));
-                else if (kv.startsWith("lit=")) lit = !kv.equals("lit=no");
+                else if (kv.startsWith("slide=")) {
+                    for (String one : kv.substring(6).split(",")) {
+                        slide.put(one.substring(0, one.indexOf(':')).strip(), Double.parseDouble(one.substring(one.indexOf(':') + 1)));
+                    }
+                } else if (kv.startsWith("lit=")) lit = !kv.equals("lit=no");
                 else if (!kv.isBlank()) rest.append(rest.isEmpty() ? "" : ";").append(kv);
             }
             Appearance asked = rest.isEmpty() ? Cosmetics.defaults(tile.body)
@@ -164,15 +171,17 @@ public final class ModelSheet {
                 tints.put("lights_r", new float[]{0.05f, 0.9f, 1f});
             }
 
-            float[] pose = model.skeleton.newPose(), world = new float[model.skeleton.size() * 16],
-                    skin = new float[model.skeleton.size() * 16];
-            model.skeleton.rest(pose);
+            Form form = new Form();
+            form.set(model, show::contains, k -> slide.getOrDefault(k, 0.0));
+            Skeleton sk = model.skeleton.hung(form.hang());
+            float[] pose = sk.newPose(), world = new float[sk.size() * 16], skin = new float[sk.size() * 16];
+            sk.rest(pose);
             if (!tile.clip.equals("rest")) {
                 Clip c = model.clip(tile.clip);
                 if (c == null) System.out.println("no clip " + tile.clip + " in " + tile.body);
                 else c.sample((float) tile.time, true, pose);
             }
-            model.skeleton.skin(pose, world, skin);
+            sk.skin(pose, world, skin);
             double[] aim = frame(model, world, tile.frame);
             double half = aim[3] / 2, dist = half / Math.tan(cam.fovY / 2) + 0.05;
             double yaw = Math.toRadians(tile.yaw), lift = Math.toRadians(switch (tile.frame) {
@@ -195,8 +204,9 @@ public final class ModelSheet {
             r.light(new Renderer.Light().set((float) (aim[0] - Math.sin(yaw) * 3), (float) (aim[1] + 1.5),
                     (float) (aim[2] - Math.cos(yaw) * 3), 22, 22, 26, 0));
             r.draw(model, M4.identity(), skin, p -> show.contains(p.name), tints::get, 1,
-                    name -> morphs.stream().anyMatch(name::startsWith) ? 1 : 0);
+                    name -> slide.containsKey(name) ? slide.get(name) : morphs.stream().anyMatch(name::startsWith) ? 1 : 0, form);
             r.end(tw, th);
+            form.close();
             grab(sheet, g, buf, tile, i, cols, tw, th);
             GLFW.glfwSwapBuffers(win);
         }

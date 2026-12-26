@@ -1050,6 +1050,9 @@ public final class Renderer implements AutoCloseable {
 
             // Hair under one lamp: a strand shines along a ring round it, once off its outside, in the lamp's colour, and once,
             // broader and farther down, through it, in its own. ``along``: which way the strands lie.
+            // how light the strand here is against the others: a highlight falls on some and not on the ones under them
+            float strand = 1.0;
+
             vec3 hairLit(vec3 L, vec3 V, vec3 N, vec3 along, vec3 colour, float free) {
                 // (between two corners whose strands lie against each other there is no way they lie: no shine)
                 float sure = smoothstep(0.35, 0.85, length(vOpen.xyz));
@@ -1058,10 +1061,9 @@ public final class Renderer implements AutoCloseable {
                 float th = dot(up, H), tl = dot(low, H);
                 float NoL = dot(N, L);
                 float lit = clamp(NoL * 0.65 + 0.35, 0.0, 1.0);
-                float first = pow(sqrt(max(1.0 - th * th, 0.0)), 110.0), second = pow(sqrt(max(1.0 - tl * tl, 0.0)), 22.0);
-                float on = smoothstep(-0.15, 0.45, NoL) * free * sure;
-                float grain = 0.55 + 0.9 * dot(colour, vec3(0.333)) / max(max(colour.r, max(colour.g, colour.b)), 1e-3);
-                return colour * lit * free / PI + on * (vec3(0.045) * first * grain + colour * 0.34 * second);
+                float first = pow(sqrt(max(1.0 - th * th, 0.0)), 80.0), second = pow(sqrt(max(1.0 - tl * tl, 0.0)), 18.0);
+                float on = smoothstep(-0.15, 0.45, NoL) * free * sure * strand;
+                return colour * lit * free / PI + on * (vec3(0.017) * first + colour * 0.26 * second);
             }
 
             // N turned as the normal map says: its right and its up are found from how the texture lies on what is
@@ -1111,6 +1113,7 @@ public final class Renderer implements AutoCloseable {
                     dish = normalize(N - (right * from.x + down * from.y) / LIMBUS * 0.95);
                 }
                 if (uHasBase == 1) base *= texture(uBaseTex, uv);
+                if (uKind == 3) strand = min(pow(base.g / 0.42, 1.7), 2.2);
                 vec3 cloth = uHasRough == 1 ? texture(uRoughTex, vUv).rgb : vec3(0.0, 1.0, 1.0);
                 if (uDyed == 1) base.rgb = max(base.rgb + cloth.r * uDye, 0.0);
                 else base.rgb *= uTint;
