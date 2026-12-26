@@ -89,7 +89,7 @@ final class Fog implements AutoCloseable {
                         float on = aimed(aim, to / sqrt(d2 + 1e-6));
                         if (on <= 0.0) continue;
                         vec4 b = texelFetch(uLamps, l + 3);
-                        if (b.w != 0.0) on *= lampShade(b, -to, vec3(0.0), q.w, aim);
+                        on *= b.w != 0.0 ? lampShade(b, -to, vec3(0.0), q.w, aim) : b.x;
                         vec4 e = texelFetch(uLamps, l + 4);
                         if (e.w != 0.0) on *= lampShade(e, -to, vec3(0.0), q.w, aim);
                         gain += texelFetch(uLamps, l + 1).rgb * (fade(d2 + 0.05, q.w) * uFogColour.w * on);

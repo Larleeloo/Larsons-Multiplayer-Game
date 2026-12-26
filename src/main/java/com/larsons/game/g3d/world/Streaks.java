@@ -14,7 +14,7 @@ import static org.lwjgl.opengl.GL33C.*;
  */
 public final class Streaks {
 
-    private static final int NUMBERS = 12;
+    private static final int NUMBERS = 16;
     /** The most that are drawn in one frame. */
     private static final int MOST = 2048;
 
@@ -82,7 +82,26 @@ public final class Streaks {
         put(x, y, z, dx, high, dz, wide, r, g, b, 8, own);
     }
 
+    /** How many places along an edge a {@link #sheet} takes. */
+    public static final int EDGE = 5;
+
+    /**
+     * The light that hangs in the air where an edge went, between two moments: {@link #EDGE} places along it now ({@code now}, from {@code a} on, three numbers
+     * each, the last at its tip) and a moment before. {@code left}, 0 to 1: how much of this light is left there by now.
+     */
+    public void sheet(double[] now, int a, double[] before, int b, double red, double green, double blue, double left) {
+        for (int i = 0; i < EDGE - 1; i++, a += 3, b += 3) {
+            double sx = now[a + 3] - now[a], sy = now[a + 4] - now[a + 1], sz = now[a + 5] - now[a + 2];
+            put(now[a], now[a + 1], now[a + 2], before[b] - now[a], before[b + 1] - now[a + 1], before[b + 2] - now[a + 2], before[b + 3] - before[b] - sx, red, green, blue,
+                    9 + i + 0.9 * Math.max(0, Math.min(1, left)), before[b + 4] - before[b + 1] - sy, sx, sy, sz, before[b + 5] - before[b + 2] - sz);
+        }
+    }
+
     private void put(double x, double y, double z, double dx, double dy, double dz, double wide, double r, double g, double b, double kind, double own) {
+        put(x, y, z, dx, dy, dz, wide, r, g, b, kind, own, 0, 0, 0, 0);
+    }
+
+    private void put(double x, double y, double z, double dx, double dy, double dz, double wide, double r, double g, double b, double kind, double own, double sx, double sy, double sz, double more) {
         if (count == MOST) return;
         int o = count++ * NUMBERS;
         if (o + NUMBERS > all.length) all = Arrays.copyOf(all, all.length * 2);
@@ -98,6 +117,10 @@ public final class Streaks {
         all[o + 9] = (float) g;
         all[o + 10] = (float) b;
         all[o + 11] = (float) own;
+        all[o + 12] = (float) sx;
+        all[o + 13] = (float) sy;
+        all[o + 14] = (float) sz;
+        all[o + 15] = (float) more;
     }
 
     /** What draws them. */
@@ -111,8 +134,10 @@ public final class Streaks {
             shader = Glsl.link("world streaks", "#define FOG_POWER 1.6\n", Glsl.FRAME + """
                     layout(location = 0) in vec4 aFrom;     // where it begins, and how wide it is
                     layout(location = 1) in vec4 aAlong;    // from there to its end; w: 0 a line, 1 a ball, 2 a burst of fire, 3 a tongue of it, 4 a beam,
-                                                            // 5 lightning, 6 a ring (the way it faces, as long as it is thick), 7 a flame, 8 many of them
+                                                            // 5 lightning, 6 a ring (the way it faces, as long as it is thick), 7 a flame, 8 many of them,
+                                                            // 9 to 12 one of the four strips of a sheet, from its heel to its tip, and how much is left of it
                     layout(location = 2) in vec4 aLight;    // w: which of many shapes the fire has
+                    layout(location = 3) in vec4 aSide;     // of a sheet: along its edge; how that changes on the way is in the w of three of these
                     uniform vec2 uPixel;                    // how large a pixel is, a metre off
                     out vec2 vAt;
                     out float vDepth;
@@ -122,6 +147,13 @@ public final class Streaks {
                         vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
                         vAt = c;
                         vKind = vec3(aAlong.w, aLight.w, length(aAlong.xyz));
+                        if (aAlong.w > 8.9) {
+                            vec2 k = c * 0.5 + 0.5;
+                            vLight = aLight.rgb;
+                            gl_Position = uSteady * vec4(aFrom.xyz + aAlong.xyz * k.y + (aSide.xyz + vec3(aFrom.w, aLight.w, aSide.w) * k.y) * k.x, 1.0);
+                            vDepth = gl_Position.w;
+                            return;
+                        }
                         if (aAlong.w > 5.5 && aAlong.w < 6.5) {
                             vec3 way = aAlong.xyz / max(vKind.z, 1e-5), a = normalize(cross(way, abs(way.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
                             vLight = aLight.rgb;
@@ -171,7 +203,12 @@ public final class Streaks {
                     void main() {
                         vec3 c = vLight;
                         float k, px = fwidth(vAt.x);
-                        if (vKind.x > 7.5) {
+                        if (vKind.x > 8.9) {
+                            // (u: from its heel to its tip; v: from now back to the moment before)
+                            float strip = floor(vKind.x + 0.01) - 9.0, u = (strip + vAt.x * 0.5 + 0.5) * 0.25, v = vAt.y * 0.5 + 0.5, left = (vKind.x - 9.0 - strip) / 0.9;
+                            float lines = clamp(0.62 + 0.55 * wave(vec3(u * 9.0, 0.5, 3.5)) + 0.35 * wave(vec3(u * 31.0, 7.5, 1.5)), 0.12, 1.6);
+                            k = sq(mix(1.0, left, v)) * lines * smoothstep(0.0, 0.22, u) * (0.30 + 0.70 * u * u) * (smoothstep(1.0, 0.955, u) + 1.4 * exp(-sq((u - 0.955) / 0.022)));
+                        } else if (vKind.x > 7.5) {
                             float v = vAt.y * 0.5 + 0.5, up = v * vKind.z, t = uEye.w, n = vKind.y * 91.0, most = max(vLight.r, max(vLight.g, vLight.b));
                             float a = wave(vec3(vAt.x * 1.0 + n, up * 0.75 - t * 4.2, n + t * 0.5)), b = wave(vec3(vAt.x * 2.6 - n, up * 1.7 - t * 7.6, n * 1.7 + t * 0.9));
                             float u = vAt.x + 0.24 * a * v;
@@ -197,6 +234,8 @@ public final class Streaks {
                             k = r >= 1.0 ? 0.0 : smoothstep(0.0, 0.16, in_) * exp(-2.6 * max(in_ - 0.16, 0.0)) * smoothstep(1.0, 0.985, r);
                             // (torn into rays, for it is air and dust that runs out)
                             k *= clamp(0.55 + 0.50 * wave(vec3(way * 9.0 - n, r * 1.3)) + 0.35 * wave(vec3(way * 21.0 + n, r * 2.1)), 0.05, 1.7);
+                            // (one that runs over the player is not to blind them)
+                            k *= 0.06 + 0.94 * smoothstep(0.4, 5.0, vDepth);
                         } else if (vKind.x > 4.5) {
                             // (it is brighter at one moment than at the next, and pinned down at both ends)
                             float jump = floor(uEye.w * 30.0 + vKind.y * 13.0), far = vKind.z, y = (vAt.y * 0.5 + 0.5) * (far + 2.0) - 1.0;
@@ -251,7 +290,7 @@ public final class Streaks {
             glBindVertexArray(vao);
             glBindBuffer(GL_ARRAY_BUFFER, buffer);
             glBufferData(GL_ARRAY_BUFFER, (long) MOST * NUMBERS * 4, GL_STREAM_DRAW);
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < NUMBERS / 4; i++) {
                 glEnableVertexAttribArray(i);
                 glVertexAttribPointer(i, 4, GL_FLOAT, false, NUMBERS * 4, i * 16L);
                 glVertexAttribDivisor(i, 1);

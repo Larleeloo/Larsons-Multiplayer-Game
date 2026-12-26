@@ -255,6 +255,10 @@ final class Places {
     }
 
     void choose() {
+        if (o.site.boss() != null) {
+            middle(new Lairs(o).of(o.site.boss()));
+            return;
+        }
         List<Idea> large = mixed(List.of(
                 new Idea(-13.7, -24.2, 11.6, 9.6, this::chapel), new Idea(-14, -14, 14, 14, this::calvary), new Idea(-17.5, -28, 17.5, 4.5, this::barrow),
                 new Idea(-15.5, -15.5, 15.5, 10.5, this::square), new Idea(-12.8, -11, 12.8, 11, this::court), new Idea(-14.5, -10, 14.5, 10, this::diggers),
@@ -280,9 +284,9 @@ final class Places {
             small = after(mixed(own), small);
         }
         Site.Size s = o.site.size();
-        int hearts = s == Site.Size.FIELD ? 1 : s == Site.Size.STADIUM ? 8 : 34, others = s == Site.Size.FIELD ? 6 : s == Site.Size.STADIUM ? 18 : 60;
+        int hearts = s.field() ? 1 : s == Site.Size.STADIUM ? 8 : 34, others = s.field() ? 6 : s == Site.Size.STADIUM ? 18 : 60;
         for (int i = 0; i < hearts; i++) place(large.get(i % large.size()), i == 0, 6);
-        if (s == Site.Size.FIELD && o.next() < 0.6) place(large.get(1), false, 5);
+        if (s.field() && o.next() < 0.6) place(large.get(1), false, 5);
         for (int i = 0; i < others; i++) place(small.get(i % small.size()), false, 5);
     }
 
@@ -296,6 +300,15 @@ final class Places {
         List<Idea> l = new ArrayList<>(of);
         for (int i = l.size() - 1; i > 0; i--) java.util.Collections.swap(l, i, o.upTo(i + 1));
         return l;
+    }
+
+    /** It is what the room is there for. */
+    private void middle(Idea idea) {
+        double at = -o.half + (o.spans / 2) * Outdoors.SPAN;
+        Frame f = new Frame(idea, at, at, o.upTo(4), o.next() < 0.5);
+        all.add(f);
+        f.level(9);
+        idea.lay.accept(f);
     }
 
     /** Find room for it: near the middle, or wherever it is farthest from all others; {@code apart}: so far at least. */
@@ -800,7 +813,7 @@ final class Places {
     void wet() {
         if (swamp != null) return;
         Site.Size s = o.site.size();
-        int n = s == Site.Size.FIELD ? 6 : s == Site.Size.STADIUM ? 20 : 60;
+        int n = s.field() ? 6 : s == Site.Size.STADIUM ? 20 : 60;
         if (!o.site.foul()) n /= 6;
         for (int i = 0; i < n; i++) {
             double r = o.site.foul() ? 2.6 + 3.6 * o.next() : 1.8 + 1.6 * o.next(), e = o.half - 8 - r;
@@ -824,7 +837,7 @@ final class Places {
 
     void beside(List<double[]> ways) {
         Site.Size s = o.site.size();
-        double apart = s == Site.Size.FIELD ? 12 : s == Site.Size.STADIUM ? 18 : 27;
+        double apart = s.field() ? 12 : s == Site.Size.STADIUM ? 18 : 27;
         List<double[]> hang = new ArrayList<>();
         for (double[] w : ways) {
             double gone = apart * (0.2 + 0.5 * o.next()), wet = 4 + 6 * o.next();
@@ -891,7 +904,7 @@ final class Places {
         } else if (over < 0.26) stand("kerb", mx, mz, yaw, 1, 0);
         else if (over < 0.36) stand("ledger stone", mx, mz, yaw, 1, 0);
         double light = o.next();
-        if (light < (o.site.size() == Site.Size.FIELD ? 0.09 : 0.03)) stand("grave light", x + 0.42 * fx + 0.2 * fz, z + 0.42 * fz - 0.2 * fx, yaw, 1, 0);
+        if (light < (o.site.size().field() ? 0.09 : 0.03)) stand("grave light", x + 0.42 * fx + 0.2 * fz, z + 0.42 * fz - 0.2 * fx, yaw, 1, 0);
         return true;
     }
 
@@ -899,12 +912,12 @@ final class Places {
     void fill() {
         filling = true;
         Site.Size s = o.site.size();
-        double g = s == Site.Size.FIELD ? 7.6 : s == Site.Size.STADIUM ? 9.5 : 13;
+        double g = s.field() ? 7.6 : s == Site.Size.STADIUM ? 9.5 : 13;
         int n = (int) Math.floor((2 * o.half - 6) / g);
         double from = -n * g / 2;
         for (int k = 0; k < n; k++) {
             for (int i = 0; i < n; i++) {
-                double x = from + (i + 0.25 + 0.5 * o.next()) * g, z = from + (k + 0.25 + 0.5 * o.next()) * g, t = o.noise(x, z, s == Site.Size.FIELD ? 27 : 42, 85), luck = o.next();
+                double x = from + (i + 0.25 + 0.5 * o.next()) * g, z = from + (k + 0.25 + 0.5 * o.next()) * g, t = o.noise(x, z, s.field() ? 27 : 42, 85), luck = o.next();
                 if (swamp != null) {
                     swamp.fill(x, z);
                     continue;
@@ -919,7 +932,7 @@ final class Places {
                 else stand("thorns " + (1 + o.upTo(2)), x, z, o.next() * 6.28, 0.8 + 0.6 * o.next(), 0);
             }
         }
-        if (swamp != null) swamp.reeds(s == Site.Size.FIELD ? 190 : s == Site.Size.STADIUM ? 560 : 1500);
+        if (swamp != null) swamp.reeds(s.field() ? 190 : s == Site.Size.STADIUM ? 560 : 1500);
     }
 
     private void rows(double x, double z, double yaw, double g) {
@@ -973,8 +986,10 @@ final class Places {
         for (int i = 0; i < lights; i++) far("crook lantern", 12 + 60 * o.next(), 1.2, o.next() * 6.283);
         for (int i = 0; i < 11; i++) {
             // (and far off, on the hills after those, the next places)
-            double t = (i + 0.7 * o.next()) * 2 * Math.PI / 11, d = o.half + 150 + 230 * o.next(), x = d * StrictMath.sin(t), z = d * StrictMath.cos(t);
-            o.beyond.add(new Layout.Copy("far " + (1 + o.upTo(6)), x, land.ridge(x, z), z, t + Math.PI, 0.9 + (d - o.half) / 190, o.next() < 0.5, 0.5));
+            double t = (i + 0.7 * o.next()) * 2 * Math.PI / 11, d = o.half + 150 + 230 * o.next(), sin = StrictMath.sin(t), cos = StrictMath.cos(t), size = 0.9 + (d - o.half) / 190, y = 1e9;
+            // (each is a row of buildings, and none of them may hang in the air where the hill falls away: their walls go down three metres, as large as they are)
+            for (int e = -2; e <= 2; e++) y = Math.min(y, land.hill(d * sin + 10.5 * e * size * cos, d * cos - 10.5 * e * size * sin));
+            o.beyond.add(new Layout.Copy("far " + (1 + o.upTo(6)), d * sin, y + 1.5 * size, d * cos, t + Math.PI, size, o.next() < 0.5, 0.5));
         }
         if (ruins != null) for (int i = 0; i < houses * 5; i++) far(Ruins.BEYOND[o.upTo(Ruins.BEYOND.length)], 6 + 60 * o.next(), 1, o.next() * 6.283);
         for (int i = 0; i < houses; i++) far(new String[]{"chapel", "mausoleum", "pyramid", "rotunda", "lantern of the dead", "obelisk"}[o.upTo(6)], 34 + 45 * o.next(), 1.1, o.upTo(4) * QUARTER);

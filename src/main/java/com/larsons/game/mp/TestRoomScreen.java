@@ -122,8 +122,8 @@ final class TestRoomScreen extends Screen {
     // the dead: what they are made of (null: not read yet, or not in this copy), and those that are here
     private TestCrowd.Kin kin;
     private TestCrowd crowd;
-    /** Which of them stands before the player: none, a zombie, a ghost; and how many have so far. */
-    private Monster.Kind before;
+    /** Which of them stands before the player (null: none of them), and how many have so far; and which did when everything had to be read anew, and is to stand there again. */
+    private Monster.Kind before, still;
     private int stood;
 
     // the speed test: asked about, under way, or read out
@@ -249,7 +249,7 @@ final class TestRoomScreen extends Screen {
                 scenes.put(r.place, r.scene);
                 ways.put(r.place, r.way);
                 if (r.picture != null && !pictures.containsKey(r.place)) pictures.put(r.place, Texture.of(r.picture, false));
-                if (r.dead != null) kin = TestCrowd.Kin.of(r.dead);
+                if (r.dead != null) kin = TestCrowd.Kin.of(r.dead, folder, textures);
                 if (world != null) textures.show(world.quality);
             } catch (CompletionException e) {
                 failed = !there(arcade) ? "The looter-shooter's test rooms are not in this copy of the game."
@@ -258,7 +258,11 @@ final class TestRoomScreen extends Screen {
                 return;
             }
         }
-        if (textures != null && !textures.serves(want)) free();             // finer pictures are wanted than were read
+        if (textures != null && !textures.serves(want)) {                   // finer pictures are wanted than were read
+            Monster.Kind k = before;
+            free();
+            still = k;
+        }
         if (textures == null) textures = new Textures(folder.resolve("surfaces"), want);
         if (!scenes.containsKey(place)) {
             Place p = place;
@@ -270,7 +274,7 @@ final class TestRoomScreen extends Screen {
                     BufferedImage picture = null;
                     Path file = folder.resolve("pictures").resolve(p.room + ".jpg");
                     if (Files.isRegularFile(file)) picture = ImageIO.read(file.toFile());
-                    Model.Data[] dead = first ? TestCrowd.Kin.read(folder) : null;
+                    Model.Data[] dead = first ? TestCrowd.Kin.read(folder, t) : null;
                     if (p.site.size().finished()) {
                         Scene s = Scene.load(folder.resolve("rooms"), p.room, folder.resolve("things"), t);
                         return new Read(p, s, new TestWay(s.room.file), null, picture, dead);
@@ -331,6 +335,12 @@ final class TestRoomScreen extends Screen {
         }
         Scene s = scenes.get(place);
         if (feet == null) pose();
+        if (still != null) {
+            see();
+            stood--;
+            stand(still);
+            still = null;
+        }
         if (!asked) asAsked();
         s.update(dt);
         if (running) {
@@ -382,9 +392,10 @@ final class TestRoomScreen extends Screen {
         camera.pitch = pitch;
     }
 
-    /** One of the dead comes to stand before the player: a zombie, then a ghost, then nobody. */
+    /** The next of the dead comes to stand before the player; after the last of them nobody does, and then the first again. */
     private void another() {
-        stand(before == null ? Monster.Kind.ZOMBIE : before == Monster.Kind.ZOMBIE ? Monster.Kind.GHOST : null);
+        int next = TestCrowd.KINDS.indexOf(before) + 1;
+        stand(next < TestCrowd.KINDS.size() ? TestCrowd.KINDS.get(next) : null);
         Sounds.play(SoundKeys.ui("tab"));
     }
 
@@ -402,7 +413,7 @@ final class TestRoomScreen extends Screen {
 
     /**
      * What the command line opens ({@code --open=}, {@code --camera=}): the menu, the speed test's question, the target picture,
-     * rain, a zombie or a ghost before the player.
+     * rain, one of the dead before the player, by its name.
      */
     private void asAsked() {
         asked = true;
@@ -415,9 +426,9 @@ final class TestRoomScreen extends Screen {
                 case "rain" -> raining = true;
                 case "bare" -> bare = true;
                 case "picture" -> held = true;
-                case "zombie" -> comes = Monster.Kind.ZOMBIE;
-                case "ghost" -> comes = Monster.Kind.GHOST;
-                default -> {}
+                default -> {
+                    for (Monster.Kind k : TestCrowd.KINDS) if (o.equalsIgnoreCase(k.name())) comes = k;
+                }
             }
         }
         double[] c = arcade.options().camera();
@@ -701,15 +712,16 @@ final class TestRoomScreen extends Screen {
     private void words() {
         Input in = ui.input();
         double fps = arcade.pacer().fps();
-        tag(String.format(Locale.ROOT, "%s  \u00b7  %s  \u00b7  %." + (fps < 9.5 ? 1 : 0) + "f frames a second", place.label, quality().label, fps), 20, 20);
+        String who = before == null ? "" : "  \u00b7  " + before.label + (crowd != null && crowd.waits() ? " is on the way" : ", " + (TestCrowd.KINDS.indexOf(before) + 1) + " of " + TestCrowd.KINDS.size());
+        tag(String.format(Locale.ROOT, "%s  \u00b7  %s  \u00b7  %." + (fps < 9.5 ? 1 : 0) + "f frames a second", place.label, quality().label, fps) + who, 20, 20);
         boolean open = scenes.get(place).room.file.moon != null, target = pictures.containsKey(place);
         List<String> lines = new ArrayList<>();
         if (in.usingPad()) {
-            lines.add((target ? "View (hold): the picture it is made after  \u00b7  " : "") + "RT: shoot  \u00b7  B (hold): crouch  \u00b7  LB: a zombie, a ghost, nobody" + (open ? "  \u00b7  X: rain" : ""));
+            lines.add((target ? "View (hold): the picture it is made after  \u00b7  " : "") + "RT: shoot  \u00b7  B (hold): crouch  \u00b7  LB: the next of the dead" + (open ? "  \u00b7  X: rain" : ""));
             lines.add("D-pad left / right: quality  \u00b7  Y: " + place.other().label.toLowerCase(Locale.ROOT) + "  \u00b7  Menu: speed test, leave");
         } else {
             lines.add((target ? in.label(Action.PLAYERS) + " (hold): the picture it is made after  \u00b7  " : "") + "Click: shoot  \u00b7  " + in.label(Action.LOBBY_SPRINT) + ": run  \u00b7  "
-                    + in.label(Action.LOBBY_CROUCH) + ": crouch  \u00b7  E: a zombie, a ghost, nobody" + (open ? "  \u00b7  R: rain" : ""));
+                    + in.label(Action.LOBBY_CROUCH) + ": crouch  \u00b7  E: the next of the dead" + (open ? "  \u00b7  R: rain" : ""));
             lines.add("1 to 4: Low to Ultra  \u00b7  G: " + place.other().label.toLowerCase(Locale.ROOT) + "  \u00b7  " + in.label(Action.HIDE_HUD) + ": hide this  \u00b7  "
                     + in.label(Action.PAUSE) + ": speed test, leave");
         }

@@ -100,10 +100,12 @@ public final class Bubbles {
                     uniform float uPixel;                   // how large a pixel is, a metre off
                     layout(location = 0) out vec4 oLight;
                     float rnd(vec2 v) { return fract(sin(dot(v, vec2(12.9898, 78.233)) + vHow.z * 37.0) * 43758.5453); }
+                    // how many times as wide as one round a person: what a hit does to it, and its panes, are no larger on a giant
+                    float large() { return max(vMid.w / 0.70, 1.0); }
                     // what a hit does at p on it: a flash where it was, and a ring that runs out over it
                     float struck(vec4 hit, vec3 p) {
                         if (hit.w > 1.5) return 0.0;
-                        float off = acos(clamp(dot(p, hit.xyz), -1.0, 1.0));
+                        float off = acos(clamp(dot(p, hit.xyz), -1.0, 1.0)) * large();
                         return exp(-off * 4.0) * exp(-hit.w * 8.0) * 2.2 + exp(-sq((off - 0.10 - hit.w * 4.6) / (0.10 + 0.25 * hit.w))) * exp(-hit.w * 3.6);
                     }
                     void main() {
@@ -123,8 +125,7 @@ public final class Bubbles {
                             vec3 p = from + d * t, n = normalize(p / size);
                             float edge = 1.0 - abs(dot(n, ray)), rim = edge * edge * edge, k;
                             if (vHow.x > 0.5) {
-                                const float ROUND = 13.0;
-                                float u = atan(p.x, p.z) / 6.2832 * ROUND, v = asin(clamp(p.y, -1.0, 1.0)) * vLight.w / vMid.w * ROUND / 6.2832 * 0.62 + 0.25;
+                                float ROUND = floor(13.0 * pow(large(), 0.75) + 0.5), u = atan(p.x, p.z) / 6.2832 * ROUND, v = asin(clamp(p.y, -1.0, 1.0)) * vLight.w / vMid.w * ROUND / 6.2832 * 0.62 + 0.25;
                                 vec2 q = vec2(u + v, u - v), l = abs(fract(q) - 0.5);
                                 float wide = 0.022 + uPixel * t * ROUND / (6.2832 * vMid.w), lead = 1.0 - smoothstep(wide * 0.6, wide * 1.7, 0.5 - max(l.x, l.y));
                                 // (no two panes let through as much; and of a shield that is going more and more are gone)

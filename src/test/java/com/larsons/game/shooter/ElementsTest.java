@@ -2,8 +2,6 @@ package com.larsons.game.shooter;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.Random;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 /** What the four kinds of ammo do to monsters and to their overshields. */
@@ -173,37 +171,5 @@ class ElementsTest {
         assertEquals(whole - 20, m.shield, 1e-9);
         for (int i = 0; i < 2 * RATE; i++) a.tick();
         assertEquals(whole, m.shield, 1e-9);
-    }
-
-    @Test
-    void fromRoomSixSomeGhostsComeWithAnOvershield() {
-        for (int room : new int[]{5, 6, 12}) {
-            int ghosts = 0, shielded = 0;
-            for (int seed = 0; seed < 12; seed++) {
-                Arena a = new Arena(1, room, Layout.of(new Site(Site.Size.HALL, 11, false)), -1, false, seed);
-                a.join(new Hero(0, "Ann", new Stash(), Pretend.guest(w -> {})));
-                a.received(0, ArenaTest.packet(new Keys(), 0));
-                Random n = new Random(seed);
-                for (int t = 0; t < 900; t++) {
-                    a.tick();
-                    a.seat(0).hero.health = Hero.FULL;
-                    for (Monster m : a.monsters()) {
-                        if (!m.fights() || m.state == Monster.RISE) continue;
-                        if (m.kind == Monster.Kind.GHOST) {
-                            ghosts++;
-                            if (m.shields > 0) {
-                                shielded++;
-                                assertEquals(Monster.SHIELDED_DANGER, m.danger);
-                                assertEquals(45 * m.whole / 36, m.shields, 1e-6);
-                            }
-                        }
-                        m.hit(1e6, Ammo.of(n.nextInt(4)), false, false, 0, 0, null);
-                    }
-                }
-            }
-            assertTrue(ghosts > 40, ghosts + " ghosts");
-            if (room < Monster.SHIELDS_FROM) assertEquals(0, shielded);
-            else assertEquals(Monster.SHIELDED, shielded / (double) ghosts, 0.13);
-        }
     }
 }

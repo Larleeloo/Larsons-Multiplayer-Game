@@ -61,7 +61,7 @@ class WaysTest {
         /** Whether {@code m} is close enough to strike. */
         boolean near(Monster m) {
             Body b = arena.body(0);
-            return Math.hypot(m.x - b.x, m.z - b.z) < Monster.REACH && Math.abs(m.y - m.kind.floats - b.y) < 1.5;
+            return Math.hypot(m.x - b.x, m.z - b.z) < m.kind.reach && Math.abs(m.y - m.kind.floats - b.y) < 1.5;
         }
 
         /** Somewhere one gets to them from, {@code least} to {@code most} metres of way off, and no higher than {@code high}. */

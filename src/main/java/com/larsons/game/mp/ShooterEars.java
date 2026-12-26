@@ -38,8 +38,8 @@ final class ShooterEars {
     }
 
     static {
-        of(0.80, 9, 1, 160, 6, "pistol", "smg", "machine_gun", "lmg", "shotgun", "sniper", "rocket");
-        of(1, 14, 1.2, 240, 3, "blast", "blast_kinetic", "blast_fire", "blast_ice", "blast_electric");
+        of(0.80, 9, 1, 160, 6, "pistol", "smg", "machine_gun", "lmg", "shotgun", "sniper", "rocket", "rifle", "great_gun");
+        of(1, 14, 1.2, 240, 3, "blast", "blast_kinetic", "blast_fire", "blast_ice", "blast_electric", "splits");
         of(0.55, 5, 0.6, 40, 3, "fire_shot", "ice_shot", "electric_shot");
         of(0.75, 3.5, 0.9, 45, 3, "hit_fire", "hit_ice", "hit_electric");
         of(1, 5, 0.8, 80, 4, "rocket_flies");
@@ -58,6 +58,23 @@ final class ShooterEars {
         of(0.85, 3, 0.8, 34, 3, "dash", "slide", "climb", "shove", "body");
         of(0.75, 5, 1.2, 70, 4, "groan", "zombie", "grunt", "zombie_dies", "ghost", "ghost_dies");
         of(0.90, 3.5, 1.3, 40, 3, "whisper", "appears");
+        // the voices of the dead, and what they strike with
+        of(0.75, 5, 1.2, 70, 4, "crawler", "crawler_leaps", "crawler_dies", "mummy", "mummy_strikes", "mummy_dies", "growls", "barks", "snaps", "yelps", "hound_dies", "gurgles", "swells", "teeth", "stabs",
+                "guard", "guard_shouts", "guard_dies");
+        of(0.85, 4.5, 1.3, 70, 3, "spectre", "spectre_throws", "spectre_dies", "wraith", "wraith_cries", "wraith_dies", "weeps", "draws_breath", "banshee_dies");
+        of(0.90, 7, 1.2, 90, 3, "giant", "giant_strikes", "giant_grunts", "giant_dies", "swings", "shovel");
+        of(1, 10, 1.4, 130, 2, "screams");
+        of(0.90, 3, 0.6, 40, 3, "drinks");
+        // their feet, and what they carry
+        of(0.75, 2.2, 0.9, 30, 6, "scrabbles", "paws", "bones", "armor");
+        of(0.75, 1.8, 0.7, 20, 3, "chain", "lantern");
+        of(0.80, 4, 1, 50, 4, "treads", "bones_fall", "armor_falls", "crown", "iron_falls", "topples");
+        // the three great ones
+        of(1, 11, 1.4, 160, 2, "reaper", "reaper_roars", "reaper_sinks", "reaper_rises", "reaper_throws", "reaper_dies", "beast_roars", "beast_moans", "beast_dies", "breaks_ground", "whistle", "winds_up",
+                "vents", "seethes", "iron_rain", "bell");
+        of(0.95, 8, 1.1, 110, 3, "scythe", "scythe_bites", "snorts", "jaws", "ribs", "crashes", "stamps", "great_heart", "drill_bites", "iron_doors");
+        of(0.90, 6, 1, 90, 6, "hooves", "iron_foot");
+        of(0.90, 6, 0.7, 90, 2, "drill", "engine");
         of(1, 7, 1.2, 90, 4, "gate", "door", "creaks", "shrine", "thud", "slab", "digs", "rise");
         of(0.85, 3, 0.9, 45, 3, "into_stone", "into_wood", "into_iron", "into_earth", "struck_rags", "torn", "cold_hit");
         of(1, 1.7, 0.35, 17, 4, "fire");
@@ -74,7 +91,8 @@ final class ShooterEars {
     }
 
     /** Those that are so loud that for a moment one hears little else. */
-    private static final Set<String> DEAFENS = Set.of("pistol", "smg", "machine_gun", "lmg", "shotgun", "sniper", "rocket", "blast", "blast_kinetic", "blast_fire", "blast_ice", "blast_electric");
+    private static final Set<String> DEAFENS = Set.of("pistol", "smg", "machine_gun", "lmg", "shotgun", "sniper", "rocket", "blast", "blast_kinetic", "blast_fire", "blast_ice", "blast_electric",
+            "rifle", "great_gun", "splits");
     /** The air of a place under a roof, and of one under the sky. */
     private static final String INSIDE = "tomb", OUTSIDE = "yard";
     /** No more fires than this are heard at once, and none again within so many seconds of another of the same sounds. */
@@ -96,6 +114,7 @@ final class ShooterEars {
         private double x, y, z, loud;
         /** How freely it comes here, 0 (a wall is between) to 1, and in how many seconds to look again; how far off it was a frame ago. */
         private double open = 1, looks = 0.1 + random.nextDouble() * 0.2, off = -1;
+        private boolean fades;
 
         private Heard(String sound, Carries carries, boolean own, boolean loops) {
             this.sound = sound;
@@ -116,7 +135,20 @@ final class ShooterEars {
         void stop() {
             voice.stop();
         }
+
+        /** It dies away in no time: whoever made it has something else to say. */
+        void fades() {
+            fades = true;
+        }
     }
+
+    /** What goes on only for as long as somebody says so every frame ({@link #keeps}); {@code said}: whether they have since the last one. */
+    private static final class Kept {
+        Heard heard;
+        boolean said;
+    }
+
+    private final Map<Object, Map<String, Kept>> kept = new java.util.IdentityHashMap<>();
 
     private final Scene scene;
     private final boolean roofed;
@@ -150,6 +182,8 @@ final class ShooterEars {
             case GRAVEYARD -> new Echo.Room(26, 1.2, 1800, 0.05, 0.12, new double[]{0.19, 0.22, -0.5}, new double[]{0.34, 0.14, 0.7}, new double[]{0.55, 0.07, 0.1});
             case HOUSE -> new Echo.Room(7, 0.9, 3000, 0.34, 0.20);
             case HALL -> new Echo.Room(14, 1.8, 3600, 0.30, 0.27);
+            // walls and vaults all round it, and what lives here is loud
+            case LAIR -> new Echo.Room(30, 1.9, 2200, 0.10, 0.20, new double[]{0.13, 0.26, -0.6}, new double[]{0.21, 0.20, 0.6}, new double[]{0.40, 0.12, 0.1});
             default -> new Echo.Room(28, 1.1, 1700, 0.05, 0.10, new double[]{Math.min(0.5, wide * 0.7 / 343), 0.16, -0.4}, new double[]{Math.min(0.9, wide * 1.3 / 343), 0.10, 0.5});
         };
         wet = roofed ? 0.42 : 0.55;
@@ -162,6 +196,19 @@ final class ShooterEars {
     /** {@code sound} is made at (x, y, z), {@code loud} times as loud as it is as a rule. */
     void hear(String sound, double x, double y, double z, double loud) {
         begin(sound, x, y, z, loud, false, false);
+    }
+
+    /** ... and goes along with whoever makes it ({@link Heard#at}); null: it is too far off to be heard. */
+    Heard says(String sound, double x, double y, double z, double loud) {
+        return begin(sound, x, y, z, loud, false, false);
+    }
+
+    /** {@code by} makes this sound for as long as they say so every frame: a machine that runs, somebody who drinks. */
+    void keeps(Object by, String sound, double x, double y, double z, double loud) {
+        Kept k = kept.computeIfAbsent(by, b -> new HashMap<>()).computeIfAbsent(sound, n -> new Kept());
+        k.said = true;
+        if (k.heard != null) k.heard.at(x, y, z, loud);
+        else if (Math.sqrt((x - this.x) * (x - this.x) + (y - this.y) * (y - this.y) + (z - this.z) * (z - this.z)) < CARRIES.getOrDefault(sound, ANY).reach) k.heard = goesOn(sound, x, y, z, loud);
     }
 
     /** One that comes from nowhere in the room: what the game tells one, or one's own body. */
@@ -259,6 +306,19 @@ final class ShooterEars {
             begun = true;
             Sounds.room(room);
         }
+        // (what nobody has kept going since the last frame ends)
+        for (var of = kept.values().iterator(); of.hasNext(); ) {
+            Map<String, Kept> theirs = of.next();
+            theirs.values().removeIf(k -> {
+                if (k.said) {
+                    k.said = false;
+                    return false;
+                }
+                if (k.heard != null) k.heard.fades();
+                return true;
+            });
+            if (theirs.isEmpty()) of.remove();
+        }
         faint += ((down ? 1 : 0) - faint) * Math.min(1, dt * (down ? 2.5 : 4));
         rings *= Math.exp(-dt / DEAF);
         double[] to = new double[5];
@@ -275,6 +335,11 @@ final class ShooterEars {
                     h.open += Math.clamp(open - h.open, -0.5, 0.5);
                 }
                 if (h.loops) flies(h, dt);
+            }
+            if (h.fades && (h.loud *= Math.exp(-dt / 0.045)) < 0.01) {
+                h.stop();
+                all.remove(i);
+                continue;
             }
             comes(h, to);
             h.voice.setVolume(h.level * to[0]);
@@ -348,6 +413,7 @@ final class ShooterEars {
     void leaves() {
         for (Heard h : all) if (h.loops) h.stop();
         all.removeIf(h -> h.loops);
+        kept.clear();
         burning.clear();
         if (air != null) air.stop();
         air = null;

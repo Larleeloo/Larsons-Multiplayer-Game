@@ -59,12 +59,18 @@ final class ShooterLitter {
 
     /** {@code s} leaves a gun. */
     void add(Fighter.Spent s) {
-        boolean small = s.prop().reach() < 0.03;
+        add(s, 1);
+    }
+
+    /** ... of a gun {@code size} times as large. */
+    void add(Fighter.Spent s, double size) {
+        boolean small = s.prop().reach() * size < 0.03;
         Bit b = add(s.prop(), s.matrix()[12], s.matrix()[13], s.matrix()[14], s.vx(), s.vy(), s.vz());
         Arm.dye(b.thing, s.rgb(), 0.02);
         b.sound = small ? "case" : "shell";
         b.tumbles = small ? 26 : 12;
-        b.high = small ? 0.006 : 0.012;
+        b.high = (small ? 0.006 : 0.012) * size;
+        b.size = size;
         // its own axes, square to each other again, and what they were drawn out to
         double[] t = b.turned;
         for (int i = 0; i < 9; i++) t[i] = b.wide[i] = s.matrix()[i / 3 * 4 + i % 3];

@@ -181,6 +181,30 @@ final class ShooterDust {
         light(BALL, x, y, z, wide, to, of, bright, lasts);
     }
 
+    /** Where one looks from. */
+    private double eyeX, eyeY, eyeZ;
+
+    /** One looks from (x, y, z) now. */
+    void eye(double x, double y, double z) {
+        eyeX = x;
+        eyeY = y;
+        eyeZ = z;
+    }
+
+    /** How much one can bear, 0 to 1, of a light so {@code wide} round (x, y, z): right before the eye it would be all there is to see. */
+    double bears(double x, double y, double z, double wide) {
+        return Math.clamp(far(x, y, z) / (3.5 * wide), 0.07, 1);
+    }
+
+    /** How much there is to see, 0 to 1, of a cloud so {@code wide} round (x, y, z): whoever stands in it looks out through it, also when a gun's flash lights it up. */
+    private double thins(double x, double y, double z, double wide) {
+        return Math.clamp(far(x, y, z) / (1.8 * wide) - 0.25, 0, 1);
+    }
+
+    private double far(double x, double y, double z) {
+        return Math.sqrt((x - eyeX) * (x - eyeX) + (y - eyeY) * (y - eyeY) + (z - eyeZ) * (z - eyeZ));
+    }
+
     /** Fire that bursts out to all sides and is over at once. */
     void burst(double x, double y, double z, double wide, double to, double[] of, double bright, double lasts) {
         light(BURST, x, y, z, wide, to, of, bright, lasts);
@@ -285,11 +309,11 @@ final class ShooterDust {
         }
     }
 
-    /** A ghost's bolt breaks on something that faces the way (nx, ny, nz): cold fire that runs out over it, and embers of it that fly off. */
-    void breaks(double x, double y, double z, double nx, double ny, double nz) {
-        for (int i = 0; i < 9; i++) {
+    /** A ghost's bolt breaks on something that faces the way (nx, ny, nz): cold fire that runs out over it, and embers of it that fly off. {@code much}: how much of the fire; less of it right before the eye. */
+    void breaks(double x, double y, double z, double nx, double ny, double nz, double much) {
+        for (int i = 0; i < 2 + 7 * much; i++) {
             double k = any(0.8, 2.6);
-            glowing(x + nx * 0.06, y + ny * 0.06, z + nz * 0.06, nx * any(0.2, 1.0) + any(-k, k), ny * any(0.2, 1.0) + any(-k, k), nz * any(0.2, 1.0) + any(-k, k), any(0.06, 0.12), any(0.30, 0.55), 0.22, SPIRIT, 1.3, any(0.35, 0.8));
+            glowing(x + nx * 0.06, y + ny * 0.06, z + nz * 0.06, nx * any(0.2, 1.0) + any(-k, k), ny * any(0.2, 1.0) + any(-k, k), nz * any(0.2, 1.0) + any(-k, k), any(0.06, 0.12), any(0.30, 0.55), 0.22 * much, SPIRIT, 1.3, any(0.35, 0.8) * (0.4 + 0.6 * much));
         }
         for (int i = 0; i < 22; i++) {
             double k = any(1.0, 4.5);
@@ -391,20 +415,21 @@ final class ShooterDust {
             b.turn += b.spins * dt;
             b.wide += b.grows * dt;
             switch (b.kind) {
-                case CHIP -> out.chip(b.x, b.y, b.z, b.wide * Math.min(1, (1 - k) * 6), b.turn, b.r, b.g, b.b, b.own, b.glow);
+                // (one that flies past right before the eye would be a black square there: it looks no larger than from two metres off)
+                case CHIP -> out.chip(b.x, b.y, b.z, b.wide * Math.min(1, (1 - k) * 6) * Math.min(1, far(b.x, b.y, b.z) / 2), b.turn, b.r, b.g, b.b, b.own, b.glow);
                 case SPARK -> {
                     // (as the eye keeps it: as long as it flies in a sixtieth of a second and a bit)
                     double v = b.glow * (1 - k * k), l = 0.022;
                     lines.line(b.x - b.vx * l, b.y - b.vy * l, b.z - b.vz * l, b.x, b.y, b.z, b.wide, b.r * v, b.g * v, b.b * v);
                 }
                 case FIRE -> out.fire(b.x, b.y, b.z, b.wide, b.turn, b.thick * Math.min(1, k * 14) * Math.pow(1 - k, 1.3), b.r, b.g, b.b, b.own, Math.max(0, 1 - k / b.glow));
-                default -> out.cloud(b.x, b.y, b.z, b.wide, b.turn, b.thick * Math.min(1, k * 9) * (1 - k) * (1 - k * 0.4), b.r, b.g, b.b, b.own, b.glow);
+                default -> out.cloud(b.x, b.y, b.z, b.wide, b.turn, b.thick * Math.min(1, k * 9) * (1 - k) * (1 - k * 0.4) * thins(b.x, b.y, b.z, b.wide), b.r, b.g, b.b, b.own, b.glow == 0 ? 0 : b.glow * bears(b.x, b.y, b.z, 0.6 * b.wide));
             }
         }
     }
 
     /** One of those that are light alone, {@code k} of its time over, 0 to 1. */
-    private static void shines(Bit b, double k, Streaks lines) {
+    private void shines(Bit b, double k, Streaks lines) {
         double v = (1 - k) * (1 - k);
         switch (b.kind) {
             case ARC -> lines.arc(b.x, b.y, b.z, b.tx, b.ty, b.tz, b.wide, b.r * (1 - k * k), b.g * (1 - k * k), b.b * (1 - k * k), b.own);
@@ -413,8 +438,11 @@ final class ShooterDust {
                 double wide = b.from + b.grows * (1 - (1 - k) * (1 - k) * (1 - 0.4 * k));
                 lines.ring(b.x, b.y, b.z, b.tx, b.ty, b.tz, wide, b.thick, b.r * v, b.g * v, b.b * v, b.own);
             }
-            case BALL -> lines.ball(b.x, b.y, b.z, b.from + b.grows * Math.sqrt(k), b.r * v, b.g * v, b.b * v);
-            case BURST -> lines.burst(b.x, b.y, b.z, b.from + b.grows * Math.sqrt(k), b.r * v, b.g * v, b.b * v, b.own);
+            case BALL, BURST -> {
+                double wide = b.from + b.grows * Math.sqrt(k), q = v * bears(b.x, b.y, b.z, wide);
+                if (b.kind == BALL) lines.ball(b.x, b.y, b.z, wide, b.r * q, b.g * q, b.b * q);
+                else lines.burst(b.x, b.y, b.z, wide, b.r * q, b.g * q, b.b * q, b.own);
+            }
             default -> {
                 double stands = Math.min(1, k * b.lasts * 7) * Math.min(1, (1 - k) * 2.4);
                 lines.flame(b.x, b.y, b.z, b.thick * (0.25 + 0.75 * stands), b.wide * (0.5 + 0.5 * stands), b.r * stands, b.g * stands, b.b * stands, b.own);

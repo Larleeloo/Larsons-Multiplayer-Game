@@ -277,9 +277,9 @@ final class ShooterLand {
 
     private Mesh hills() {
         Mesh m = new Mesh();
-        int round = 180, deep = 16;
+        int round = Land.ROUND, deep = Land.RINGS;
         for (int j = 0; j <= deep; j++) {
-            double r = land.half + 70 + 1100 * Math.pow(j / (double) deep, 1.9);
+            double r = land.ring(j);
             for (int i = 0; i < round; i++) {
                 double t = 2 * Math.PI * i / round, x = r * Math.sin(t), z = r * Math.cos(t), e = 4 + r * 0.01;
                 double nx = land.ridge(x - e, z) - land.ridge(x + e, z), nz = land.ridge(x, z - e) - land.ridge(x, z + e), l = Math.sqrt(nx * nx + 4 * e * e + nz * nz);

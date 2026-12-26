@@ -30,6 +30,8 @@ public final class Lamp {
     public int flicker;
     /** Whether things stand in its light; a flash that lasts a moment need not. */
     public boolean shadow = true;
+    /** How much of its light the air round it takes on, 0 to 1, if it throws no shadow: in thick air a flash right before the eye would be all there is to see. */
+    public float airy = 1;
     /** How big it is, metres: a small one shines sharper on what is wet. */
     public float size = 0.05f;
     /**
@@ -65,6 +67,7 @@ public final class Lamp {
         l.inSoft = inSoft;
         l.flicker = flicker;
         l.shadow = shadow;
+        l.airy = airy;
         l.size = size;
         l.wayX = wayX;
         l.wayY = wayY;

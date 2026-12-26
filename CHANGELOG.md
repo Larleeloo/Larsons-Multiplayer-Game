@@ -9,6 +9,49 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.23.0
+
+**The looter-shooter's dead are complete: twelve kinds of monsters and three
+bosses, each with a look, a voice, a way of fighting and an end of its own.**
+
+- **Ten more kinds of monsters**, one after the other over the first ten rooms.
+  Up close: crawlers, mummies, grave hounds that circle you and leap, and the
+  gravedigger, a giant whose shovel hits everything around him. From afar:
+  skeletons with old rifles, spectres that send three bolts at a time, wraiths
+  that drain you, and from the tenth room risen guards in armor with machine
+  guns. And two that hit an area: the bloated corpse bursts, and the banshee
+  screams.
+- **There is a way out of everything they do.** Each shows what it is about to do
+  first: run across a rifle's aim, step out from under the shovel, stop the
+  banshee while she draws breath, get something between you and a wraith. A
+  bloated corpse that is shot among the others takes them along.
+- **Three bosses, one in every tenth room.** The doors before it say whose lair is
+  behind them, so you choose: the **Pale Reaper**, three times your height, with
+  its scythe; the **Barrow Beast** on its six legs, whose charges you want to
+  miss; or the **Iron Sexton**, a gravedigger's walking machine with a gun and a
+  drill. Each has a weak spot, each grows with how far you are and how many you
+  are, and every quarter of its health you take gives all of you health and
+  ammo. None comes back before you have met the others.
+- **You can tell them apart in the fog**, by their outlines and by their eyes:
+  amber, green, pale blue, and red for those who carry guns.
+- **Each ends in its own way**: a skeleton falls to a heap of bones, a spectre's
+  robe falls empty and its crown rolls away, a wraith tears apart into smoke, a
+  banshee gives out her light, and the Sexton's boiler bursts.
+- **80 new sounds**, most of them in several variations, all made for this game:
+  every monster breathes, walks, cries and strikes in its own way, and you hear
+  a blow coming.
+- **Look at them in peace.** In the rooms to walk round in, **E** (LB) now brings
+  all twelve and the three bosses before you, one after the other.
+- **Overshields** belong to the spectres, the wraiths, the banshees, the guards and
+  the bosses now, and no longer to ghosts.
+- **The bots** know how to get out of the way of all of it, and how to beat each
+  boss.
+- **Fixed:** in rain, haze and fog the flash of your own gun lit up all the air
+  before you, and you saw nothing else while you fired.
+- **Fixed:** seen from the side, a ghost's shroud showed straight edges, and a fold
+  of it turned into a white wall.
+- **Fixed:** some of the towers on the hills far off hung a little above them.
+
 ## 0.22.0
 
 **Every room of the looter-shooter is finished stone, wood and earth now: seven

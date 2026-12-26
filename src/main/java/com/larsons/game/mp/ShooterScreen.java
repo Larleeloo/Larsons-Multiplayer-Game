@@ -302,7 +302,9 @@ final class ShooterScreen extends Screen {
                 put(o, ONE_BY_ONE);
                 break;
             }
-            if (look == null && l.ready != null && props != null) {
+            // (in the gatehouse nobody meets a monster: those can still be on their way)
+            boolean all = props != null && props.monsters();
+            if (look == null && l.ready != null && props != null && (all || here.equals(Site.GATEHOUSE))) {
                 look = l.ready;
                 cast = new ShooterCast(arcade, play, look, props);
             }
@@ -484,6 +486,9 @@ final class ShooterScreen extends Screen {
         double[] eye = around || watched >= 0 ? null : new double[]{camera.x, camera.y, camera.z, yaw, pitch, ahead(), Math.tan(camera.fovY / 2) / near()};
         cast.offers = s.trip().stash().offers;
         cast.update(dt, eye, new double[]{camera.x, camera.y, camera.z, camera.yaw});
+        quake = Math.max(quake, cast.shaken);
+        if (cast.shaken > 0.1) shake(cast.shaken, cast.shaken * 0.6, 0.25);
+        cast.shaken = 0;
         for (Play.Event e; (e = play.event()) != null; ) happened(e);
         goes(s, dt);
         look.scene.update(dt);
@@ -899,6 +904,7 @@ final class ShooterScreen extends Screen {
                 sound(t.item() == null ? "take" : "pick");
                 shake(0.2, 0.3, 0.10);
             }
+            case Play.Quarter q -> hud.note("+60 health for everyone", ShooterHud.GREEN);
         }
     }
 
@@ -1104,6 +1110,7 @@ final class ShooterScreen extends Screen {
             if (!b.down) hud.pockets.ready(b, in);
         }
         float y = 18 + hud.leaving(play);
+        y += hud.boss(play);
         if (gate && out == 0 && play.goingTo() < 0 && !covered) y += hud.top("Stand before a door to set out. Everyone here goes along.", y);
         else if (out > 0) y += 44;
         if (gate && !covered && s.arena() != null && s.arena().challenge()) y += hud.top("Challenge: ammo does not come back by itself. Look for the boxes: one opened is ammo for everyone.", y);

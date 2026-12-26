@@ -1,5 +1,8 @@
 package com.larsons.game.g3d.world;
 
+import com.larsons.game.g3d.Model;
+import com.larsons.game.g3d.Packed;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
@@ -22,7 +25,7 @@ public final class Textures implements AutoCloseable {
 
     /** Out of {@code folder}, as finely as {@code q} has them (the window's thread: it asks the card what it can read). */
     public Textures(Path folder, Quality q) {
-        this(folder, q, Pictures.packs());
+        this(folder, q, Packed.packs());
     }
 
     Textures(Path folder, Quality q, boolean pack) {
@@ -41,6 +44,11 @@ public final class Textures implements AutoCloseable {
                 throw new UncheckedIOException(e);
             }
         }));
+    }
+
+    /** Read a model with bones, its pictures as finely as those here and packed as they are (any thread). It is whoever's who asks for it. */
+    public Model.Data model(Path file) throws IOException {
+        return Model.read(file, quality.halvings, pack);
     }
 
     /** Start reading all that {@code f} is made of. */

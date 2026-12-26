@@ -46,10 +46,10 @@ final class Outdoors extends Layout {
         super(site);
         size = site.size();
         boolean home = size == Site.Size.GATEHOUSE;
-        spans = home ? Gatehouse.SPANS : size == Site.Size.FIELD ? 24 : size == Site.Size.STADIUM ? 55 : 119;
+        spans = home ? Gatehouse.SPANS : size == Site.Size.LAIR ? 20 : size == Site.Size.FIELD ? 24 : size == Site.Size.STADIUM ? 55 : 119;
         half = spans * HALF;
         swamp = site.style() == Site.Style.SWAMP;
-        steep = home || size == Site.Size.FIELD ? 0.42 : size == Site.Size.STADIUM ? 0.75 : 1;
+        steep = home || size.field() ? 0.42 : size == Site.Size.STADIUM ? 0.75 : 1;
         boolean five = size == Site.Size.FIVE;
         land = new Land(this, half, five ? HALF : SPAN / 4, five ? 4 : 2, this::hills);
         if (swamp) land.flood(0);
@@ -141,7 +141,7 @@ final class Outdoors extends Layout {
     }
 
     private void gates() {
-        int[] each = size == Site.Size.FIELD ? new int[]{2, 1, 2, 1} : size == Site.Size.STADIUM ? new int[]{2, 2, 2, 2} : new int[]{3, 3, 3, 3};
+        int[] each = size == Site.Size.LAIR ? new int[]{1, 2, 1, 1} : size == Site.Size.FIELD ? new int[]{2, 1, 2, 1} : size == Site.Size.STADIUM ? new int[]{2, 2, 2, 2} : new int[]{3, 3, 3, 3};
         int turn = upTo(4);
         way = upTo(each[0] + each[1] + each[2] + each[3]);
         for (int s = 0; s < 4; s++) {

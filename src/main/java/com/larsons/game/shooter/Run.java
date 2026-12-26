@@ -22,8 +22,8 @@ import java.util.concurrent.Executor;
  */
 public final class Run {
 
-    /** After every so many rooms there is a shrine to send things home from. */
-    static final int SHRINE = 5;
+    /** After every so many rooms there is a shrine to send things home from; and every so many a boss waits. */
+    static final int SHRINE = 5, BOSS = 10;
     /** From this room on one in about three has fog and mud. */
     private static final int FOUL_FROM = 4;
     private static final double FOUL = 0.35;
@@ -96,6 +96,8 @@ public final class Run {
     private List<Next> next = List.of();
     /** Where they have been lately, the last room first; from one run to the next. */
     private final List<Site> been = new ArrayList<>();
+    /** The bosses they have not met yet since they last had met all of them. */
+    private final List<Monster.Kind> bosses = new ArrayList<>(List.of(Monster.Kind.REAPER, Monster.Kind.BEAST, Monster.Kind.SEXTON));
     /** The doors have been told as they are to be, and where they rose. */
     private boolean told, risen;
     /** Whether the next run is to be a challenge, and whether this one is. */
@@ -274,8 +276,9 @@ public final class Run {
         List<Next> all = new ArrayList<>();
         List<Site> offered = new ArrayList<>();
         n = Math.min(n, number == 0 ? 3 : 4);
+        Collections.shuffle(bosses, random);
         for (int i = 0; i < n; i++) {
-            Site site = choose(at, Math.max(1, party), offered);
+            Site site = offer(at, Math.max(1, party), offered);
             offered.add(site);
             all.add(new Next(more.get(i % more.size()), CompletableFuture.supplyAsync(() -> build(site), maker)));
         }
@@ -287,6 +290,11 @@ public final class Run {
             gate.doors(List.of());
             for (Hero h : heroes) if (h != null && gate.seat(h.number) != null) h.guest.doors(gate.visit, List.of(), null);
         }
+    }
+
+    /** What is behind one more of the doors to room {@code at}, besides those behind the others. Each tenth is a boss's: every door leads to another one then, as long as there are any they have not met. */
+    Site offer(int at, int party, List<Site> offered) {
+        return at % BOSS == 0 && only == null ? Site.lair(bosses.get(offered.size() % bosses.size()), random.nextInt(1 << 28)) : choose(at, party, offered);
     }
 
     /**
@@ -316,6 +324,9 @@ public final class Run {
     void remember(Site s) {
         been.add(0, s);
         if (been.size() > REMEMBERS) been.remove(REMEMBERS);
+        if (s.boss() == null) return;
+        bosses.remove(s.boss());
+        if (bosses.isEmpty()) bosses.addAll(List.of(Monster.Kind.REAPER, Monster.Kind.BEAST, Monster.Kind.SEXTON));
     }
 
     /** How large a room may be: the smallest are there for everyone, the largest take a party. Not twice the same if it can be helped. */
@@ -342,8 +353,9 @@ public final class Run {
             Paths p = Paths.of(l);
             if (i > 6 || fit(l, p)) return new Built(l, p);
             Site.Style style = site.style();
+            Monster.Kind boss = site.boss();
             do site = new Site(site.size(), site.number() + 7919, site.foul());
-            while (site.style() != style);
+            while (site.style() != style || site.boss() != boss);
         }
     }
 

@@ -5,6 +5,7 @@ import com.larsons.game.g3d.world.RoomFile;
 import com.larsons.game.shooter.Ammo;
 import com.larsons.game.shooter.Gun;
 import com.larsons.game.shooter.Item;
+import com.larsons.game.shooter.Monster;
 import com.larsons.game.shooter.Stash;
 import com.larsons.game.util.Json;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -24,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * What the workshop has made for the looter-shooter ({@code assets/shooter}) is what the game looks for, and no heavier than
- * the style guide allows (3D-Modeling, {@code looter_shooter/README.md}): 25,000 triangles a monster, 20,000 a gun in the
- * hand, 8,000 a showpiece, 3,000 a larger prop, 1,500 a small one.
+ * the style guide allows (3D-Modeling, {@code looter_shooter/README.md}): 25,000 triangles a monster, 60,000 a boss, 20,000 a
+ * gun in the hand, 8,000 a showpiece, 3,000 a larger prop, 1,500 a small one.
  */
 class ShooterModelsTest {
 
@@ -63,29 +65,72 @@ class ShooterModelsTest {
         }
     }
 
-    @Test
-    void theZombieHasWhatItWearsAndHowItMoves() throws IOException {
-        Gltf g = Gltf.load(FOLDER.resolve("monsters").resolve("risen.glb"));
-        hasLimbs(bones(g), "the zombie");
-        Set<String> clips = new HashSet<>();
-        for (Gltf.Animation a : g.animations) clips.add(a.name);
-        for (String m : List.of("walk", "jog", "run")) for (char c = 'a'; c <= 'c'; c++) assertTrue(clips.contains(m + " " + c), m + " " + c + " of " + clips);
-        assertTrue(clips.containsAll(List.of("idle", "strike", "grab", "throw", "flown")), clips.toString());
-        Map<String, Integer> t = parts(g);
-        assertEquals(Set.of("Body", "Eyes", "Hair", "Trousers", "Shirt", "Coat"), t.keySet());
-        // (a coat or a shirt, never both)
-        int most = t.values().stream().mapToInt(i -> i).sum() - Math.min(t.get("Shirt"), t.get("Coat"));
-        assertTrue(most <= 25_000, "at its most " + most + ": " + t);
+    /** The parts of each monster, as the game asks for them by name: one that is called something else has no glow, or hangs on all of its kind alike. */
+    private static Set<String> wears(Monster.Kind k) {
+        return switch (k) {
+            case ZOMBIE -> Set.of("Body", "Eyes", "Hair", "Trousers", "Shirt", "Coat");
+            case GHOST -> Set.of("Bones", "Shroud", "Eyes");
+            case CRAWLER -> Set.of("Body", "Spine", "Shirt", "Hair", "Eyes");
+            case SKELETON -> Set.of("Bones", "Feet", "Coat", "Hat", "Belts", "Boots", "Rifle", "Eyes");
+            case MUMMY -> Set.of("Body", "Mask", "Ends", "Skirts", "Eyes");
+            case HOUND -> Set.of("Body", "Collar", "Fur", "Eyes");
+            case BLOATED -> Set.of("Body", "Rope", "Glow", "Shirt", "Hair", "Eyes");
+            case SPECTRE -> Set.of("Robe", "Mantle", "Collar", "Hood", "Crown", "Chain", "Hands", "Eyes");
+            case GRAVEDIGGER -> Set.of("Body", "Apron", "Scarf", "Lantern", "Shovel", "Glow", "Eyes");
+            case WRAITH -> Set.of("Body", "Cloak", "Shroud", "Shawl", "Cowl", "Bands", "Throat", "Eyes");
+            case BANSHEE -> Set.of("Body", "Gown", "Over", "Girdle", "Sleeves", "Hair", "Locks", "Throat", "Eyes");
+            case GUARD -> Set.of("Body", "Flange", "Spikes", "Keys", "Cloth", "Cloak", "Gun", "Eyes");
+            case REAPER -> Set.of("Robe", "Coat", "Cape", "Hood", "Skull", "Hands", "Belt", "Trophies", "Glass", "Sand", "Scythe", "Edge", "Halo", "Eyes");
+            case BEAST -> Set.of("Hide", "Mound", "Skull", "Jaw", "Horns", "Ribs", "Legs", "Tail", "Stones", "Spears", "Roots", "Core", "Fur", "Eyes");
+            case SEXTON -> Set.of("Body", "Works", "Driver", "Fire", "Heat", "Lamp", "Eyes");
+            case DUMMY -> Set.of();
+        };
+    }
+
+    /** The bones each has besides a person's: what it carries, and what else of it moves. */
+    private static List<String> own(Monster.Kind k) {
+        return switch (k) {
+            case BLOATED -> List.of("belly");
+            case SKELETON -> List.of("rifle", "hat");
+            case GUARD -> List.of("gun");
+            case GRAVEDIGGER -> List.of("shovel", "lantern 1");
+            case SPECTRE -> List.of("crown");
+            case REAPER -> List.of("scythe", "skull");
+            default -> List.of();
+        };
+    }
+
+    /** So many ways to walk each of those on two feet has; 0: it has no clips, the game moves it bone by bone. */
+    private static int gaits(Monster.Kind k) {
+        return switch (k) {
+            case ZOMBIE -> 3;
+            case MUMMY, SKELETON -> 2;
+            case BLOATED, GRAVEDIGGER, GUARD -> 1;
+            default -> 0;
+        };
     }
 
     @Test
-    void theGhostHasItsBonesAndItsShroud() throws IOException {
-        Gltf g = Gltf.load(FOLDER.resolve("monsters").resolve("wraith.glb"));
-        hasLimbs(bones(g), "the ghost");
-        Map<String, Integer> t = parts(g);
-        assertEquals(Set.of("Bones", "Shroud", "Eyes"), t.keySet());
-        int all = t.values().stream().mapToInt(i -> i).sum();
-        assertTrue(all <= 25_000, all + ": " + t);
+    void everyMonsterHasWhatTheGameLooksForAndIsNoHeavierThanItMayBe() throws IOException {
+        for (Monster.Kind k : Monster.Kind.values()) {
+            if (k == Monster.Kind.DUMMY) continue;
+            Gltf g = Gltf.load(FOLDER.resolve("monsters").resolve(ShooterProps.file(k) + ".glb"));
+            Map<String, Integer> t = parts(g);
+            assertEquals(wears(k), t.keySet(), k + "'s parts");
+            int all = t.values().stream().mapToInt(i -> i).sum();
+            // (a coat or a shirt, never both)
+            if (k == Monster.Kind.ZOMBIE) all -= Math.min(t.get("Shirt"), t.get("Coat"));
+            assertTrue(all <= (k.boss() ? 60_000 : 25_000), k + " has " + all + " triangles: " + t);
+            Set<String> bones = bones(g);
+            // (the hound and the Beast go on four legs and on six, and the Sexton is a machine)
+            if (k != Monster.Kind.HOUND && k != Monster.Kind.BEAST && k != Monster.Kind.SEXTON) hasLimbs(bones, k.label);
+            for (String b : own(k)) assertTrue(bones.contains(b), k + " has no " + b + ": " + bones);
+            Set<String> clips = new HashSet<>();
+            for (Gltf.Animation a : g.animations) clips.add(a.name);
+            for (String m : List.of("walk", "jog", "run")) for (int i = 0; i < gaits(k); i++) assertTrue(clips.contains(m + " " + (char) ('a' + i)), k + ", " + m + " " + i + " of " + clips);
+            if (gaits(k) > 0) assertTrue(clips.containsAll(List.of("idle", "flown")), k + ": " + clips);
+            if (k == Monster.Kind.ZOMBIE) assertTrue(clips.containsAll(List.of("strike", "grab", "throw")), clips.toString());
+        }
     }
 
     @Test
@@ -163,20 +208,23 @@ class ShooterModelsTest {
     /** (Light on a corner that faces no way is no number at all, and the picture once went black from the tip of a ghost's finger that had some.) */
     @Test
     void everyCornerSaysWhichWayItFaces() throws IOException {
-        for (Path p : List.of(FOLDER.resolve("monsters").resolve("risen.glb"), FOLDER.resolve("monsters").resolve("wraith.glb"),
-                Path.of("assets", "models", "lobby_masculine.glb"), Path.of("assets", "models", "lobby_feminine.glb"))) {
-            for (Gltf.Mesh m : Gltf.load(p).meshes) for (Gltf.Primitive q : m.primitives) face(q.normals, p + ", " + m.name);
-        }
+        List<Path> bodies = new ArrayList<>(List.of(Path.of("assets", "models", "lobby_masculine.glb"), Path.of("assets", "models", "lobby_feminine.glb")));
+        bodies.addAll(in("monsters", ".glb"));
+        for (Path p : bodies) for (Gltf.Mesh m : Gltf.load(p).meshes) for (Gltf.Primitive q : m.primitives) face(q.normals, p + ", " + m.name);
         for (String folder : List.of("things", "rooms")) {
-            List<Path> all;
-            try (Stream<Path> in = Files.list(FOLDER.resolve(folder))) {
-                all = in.filter(f -> f.toString().endsWith(".shapes")).toList();
-            }
-            assertFalse(all.isEmpty(), folder);
-            for (Path p : all) {
+            for (Path p : in(folder, ".shapes")) {
                 String name = p.getFileName().toString().replace(".shapes", "");
                 for (RoomFile.Shape s : RoomFile.read(FOLDER.resolve(folder), name).shapes) face(s.ways, folder + "/" + name + ", " + s.name);
             }
+        }
+    }
+
+    /** The files of one kind in one of the workshop's folders: there are some. */
+    private static List<Path> in(String folder, String kind) throws IOException {
+        try (Stream<Path> all = Files.list(FOLDER.resolve(folder))) {
+            List<Path> out = all.filter(f -> f.toString().endsWith(kind)).toList();
+            assertFalse(out.isEmpty(), folder);
+            return out;
         }
     }
 

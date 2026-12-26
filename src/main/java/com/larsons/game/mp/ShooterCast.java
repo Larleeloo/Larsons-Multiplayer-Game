@@ -1,5 +1,6 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.g3d.M4;
 import com.larsons.game.g3d.world.Bvh;
 import com.larsons.game.g3d.world.Glimpse;
 import com.larsons.game.g3d.world.Lamp;
@@ -44,18 +45,18 @@ import java.util.function.Function;
 final class ShooterCast {
 
     /** The colour of the ghosts' bolts, and of what flies off a monster. */
-    private static final double[] BOLT = {0.36, 0.60, 1.0}, CHIPS = {0.80, 0.86, 1.0};
+    static final double[] BOLT = {0.36, 0.60, 1.0}, CHIPS = {0.80, 0.86, 1.0};
     /** Farther off than this no mark is left on a wall, and no lamp is lit for a shot, metres. */
-    private static final double MARKS = 80, LIT = 45;
+    static final double MARKS = 80, LIT = 45;
     /** So far before where the rules had a shot end it is looked at again where it goes into a finished room, metres. */
     private static final double NEARLY = 0.7;
-    /** So many lamps at most for the ghosts' bolts and for ghosts; so many stones in the air; and so many bits to the tail of a bolt. */
-    private static final int GLOWS = 6, COLDS = 6, STONES = 24, TAIL = 9;
+    /** So many lamps at most for the ghosts' bolts; so many stones in the air; and so many bits to the tail of a bolt. */
+    private static final int GLOWS = 6, STONES = 24, TAIL = 9;
 
     private final Arcade arcade;
     private final Play play;
     private final ShooterProps props;
-    private final Scene scene;
+    final Scene scene;
     private final ShooterLook look;
 
     /** The player's own body, and the others' by their places (null: nobody there). */
@@ -68,41 +69,6 @@ final class ShooterCast {
     private boolean outside, climbed;
     /** What this player's gun was loaded with a frame ago. */
     private Ammo loads;
-
-    /**
-     * A monster as it is shown; for how long it has been doing what it does, in ticks of its own, of which one that is cold has fewer ({@link
-     * Monster#pace}), and at which of the host's that was so; how far it has gone and how fast it goes.
-     */
-    private static final class Shown {
-        /** What it is drawn as: a thing without bones, or one of the workshop's dead. */
-        Thing thing;
-        Risen risen;
-        Wraith wraith;
-        Monster.Kind kind;
-        int is;
-        double in, last, gone, x, z, vx, vz, speed;
-        final double[] at = new double[3];
-        /** What fire, cold and lightning do to it if it is a thing; and which way the last shot went that struck it. */
-        private final ShooterElements.Taken own = new ShooterElements.Taken();
-        final double[] struck = new double[3];
-        /** When it is heard next, and when it may cry out again over being hit ({@link #time}). */
-        double speaks, hurts;
-
-        ShooterElements.Taken taken() {
-            return risen != null ? risen.taken : wraith != null ? wraith.taken : own;
-        }
-    }
-
-    /** How high above its feet the middle of each kind of monster is, and how far from there an overshield round it reaches, to each side and up, metres. */
-    private static final double[][] ROUND = {{0.94, 0.62, 1.10}, {0.62, 0.70, 1.06}, {1.00, 0.70, 1.08}};
-    /** Places on one without bones: on a sack of straw with its arms out. */
-    private static final double[][] STRAW = {{0, 1.56, 0}, {0, 1.14, 0}, {0, 0.80, 0}, {0.36, 1.32, 0}, {-0.36, 1.32, 0}, {0.56, 1.32, 0}, {-0.56, 1.32, 0}};
-
-    private final Shown[] monsters = new Shown[Arena.MONSTERS];
-    /** Those who have fallen and lie there until they are dust, and those whom nobody needs just now. */
-    private final List<Risen> fallen = new ArrayList<>(), spare = new ArrayList<>();
-    /** The same of the ghosts: those who burn away. */
-    private final List<Wraith> burning = new ArrayList<>(), idle = new ArrayList<>();
 
     /** Light that is there for a moment and dies away. */
     private record Spark(double x, double y, double z, double wide, double[] colour, double strong, double lasts, double[] age) {}
@@ -125,6 +91,7 @@ final class ShooterCast {
     private final List<Spark> sparks = new ArrayList<>();
 
     private final Lamp[] glows = new Lamp[GLOWS];
+    private final ShooterMonsters monsters;
 
     private final Trail.Spot spot = new Trail.Spot();
     private final Bvh.Hit hit = new Bvh.Hit();
@@ -137,6 +104,8 @@ final class ShooterCast {
     /** What one sees of a room through a door that leads there; null: nothing yet. Whoever draws all this fills that in. */
     Function<Site, Glimpse> behind = s -> null;
     private double earX, earY, earZ;
+    /** How hard the ground has shaken under whoever looks on since that was last asked for, 0 to 1 ({@link #shakes}); who asks sets it back to 0. */
+    double shaken;
 
     ShooterCast(Arcade arcade, Play play, ShooterLook look, ShooterProps props) {
         this.arcade = arcade;
@@ -158,8 +127,7 @@ final class ShooterCast {
         me = new Fighter(arcade.assets().body(arcade.lobby().look.body()), props, play.room.ground());
         in(me);
         for (int i = 0; i < glows.length; i++) glows[i] = new Lamp();
-        for (int i = 0; i < colds.length; i++) colds[i] = new Lamp();
-        for (int i = 0; i < monsters.length; i++) monsters[i] = new Shown();
+        monsters = new ShooterMonsters(this, play, scene, props, elements);
         for (int i = 0; i < stones.length; i++) {
             scene.things.add(stones[i] = new Thing(props.stone));
             stones[i].shown = false;
@@ -214,15 +182,14 @@ final class ShooterCast {
         earX = away[0];
         earY = away[1];
         earZ = away[2];
+        dust.eye(earX, earY, earZ);
         Pack.Stat is = play.stat(play.number);
         ears.update(dt, earX, earY, earZ, away[3], is.there ? is.health / 100.0 : 1, is.there && is.state == Arena.DOWN);
         own(dt, eye);
         for (int i = 0; i < others.length; i++) other(i, dt);
         double now = play.moment() / Trail.TICK;
-        for (int i = 0; i < monsters.length; i++) monster(i, now, dt);
+        monsters.update(now, dt);
         treads();
-        fallen(dt);
-        burning(dt);
         scene.streaks.clear();
         scene.bubbles.clear();
         flying = 0;
@@ -231,7 +198,7 @@ final class ShooterCast {
         powers.update(dt);
         elements.update(dt);
         gains.update(dt);
-        shine();
+        monsters.shine();
         for (int i = flying; i < stones.length; i++) stones[i].shown = false;
         finds.update(dt);
         if (shop != null) shop.update(dt, offers);
@@ -248,7 +215,7 @@ final class ShooterCast {
         scene.feet.clear();
         treads(me);
         for (Fighter f : others) if (f != null) treads(f);
-        for (Shown m : monsters) if (m.risen != null && m.is != 0) scene.feet.add(new float[]{(float) m.at[0], (float) m.at[1], (float) m.at[2], 0.42f});
+        monsters.treads();
     }
 
     private void treads(Fighter f) {
@@ -396,7 +363,7 @@ final class ShooterCast {
         return edge(f.x, f.y, f.z, Math.hypot(f.vx, f.vz) > 0.5 ? Math.atan2(f.vx, f.vz) : f.yaw);
     }
 
-    private double[] edge(double x, double y, double z, double way) {
+    double[] edge(double x, double y, double z, double way) {
         double dx = Math.sin(way), dz = Math.cos(way);
         Bvh rays = play.room.ground().rays;
         for (double off = 0.35; off < 0.8; off += 0.12) {
@@ -407,368 +374,6 @@ final class ShooterCast {
             return new double[]{x + dx * in, top, z + dz * in, dx, dz};
         }
         return null;
-    }
-
-    // ------------------------------------------------------------------------------------------------ the monsters
-
-    private static double smooth(double t) {
-        double k = Math.max(0, Math.min(1, t));
-        return k * k * (3 - 2 * k);
-    }
-
-    /** What there is on {@code m} just now: a burning one, a cold one, one with an overshield round it. */
-    private void taken(Shown m, double dt) {
-        ShooterElements.Taken t = m.taken();
-        boolean burns = Monster.burns(m.is);
-        int cold = Monster.cold(m.is);
-        double shield = Monster.shield(m.is);
-        if (!burns && cold == 0 && shield <= 0 && !t.shows()) return;
-        double[][] at = new double[Limbs.PLACES][3];
-        int n = m.risen != null ? m.risen.places(at) : m.wraith != null ? m.wraith.places(at) : STRAW.length;
-        if (m.risen == null && m.wraith == null) for (int j = 0; j < n; j++) Rags.room(m.thing.matrix, STRAW[j][0], STRAW[j][1], STRAW[j][2], at[j]);
-        double[] round = ROUND[m.kind.ordinal()];
-        elements.on(t, burns, cold, shield, dt, at, n, m.vx, m.vz, m.at[0], m.at[1] + round[0], m.at[2], round[1], round[2], 1,
-                m.risen != null ? m.risen.figure.taken : m.wraith != null ? m.wraith.figure.taken : m.thing.taken);
-    }
-
-    /** ... on one that lies there, or burns away, with so much of it left: what had hold of it does not let go of it before that. */
-    private void taken(ShooterElements.Taken t, double dt, double[][] at, int n, double left, float[] shows) {
-        if (t.shows()) elements.on(t, t.lit, t.chill, 0, dt, at, n, 0, 0, at[1][0], at[1][1], at[1][2], 0.6, 0.6, left, shows);
-    }
-
-    /** One that was frozen through has been struck down: it falls to pieces where it stands. */
-    private void shatters(Shown m) {
-        double[][] at = new double[Limbs.PLACES][3];
-        int n = m.risen != null ? m.risen.places(at) : m.wraith.places(at);
-        elements.shatters(at, n, m.at[1] - m.kind.floats, m.struck[0], m.struck[1], m.struck[2]);
-        lets(m);
-    }
-
-    /** The zombie in place {@code i}, {@code t} ticks into what it does; {@code dt} seconds of its own time have gone by. */
-    private void zombie(int i, Shown m, boolean begins, double t, double dt) {
-        int state = Monster.state(spot.is);
-        if (m.risen == null) {
-            // (it has fallen already, and lies there without this place)
-            if (state == Monster.DOWN && !begins) return;
-            m.risen = spare.isEmpty() ? new Risen(props.risen, play.room.ground()) : spare.removeLast();
-            m.risen.comes(i * 7919L + Math.round(spot.x * 3) * 104729L + Math.round(spot.z * 3) * 15485863L);
-            scene.figures.add(m.risen.figure);
-        }
-        Risen r = m.risen;
-        r.x = spot.x;
-        r.y = spot.y;
-        r.z = spot.z;
-        r.yaw = spot.yaw;
-        r.state = state;
-        r.ticks = t;
-        if (begins && state == Monster.GRAVE) r.edge = rim();
-        else if (begins && state == Monster.CLIMB) r.edge = edge(spot.x, spot.y, spot.z, spot.yaw);
-        r.prey = nearest(spot.x, spot.y, spot.z);
-        r.update(dt);
-        if (state == Monster.GRAVE) doors.climbs(spot.x, spot.z, spot.yaw, t / Monster.GRAVES);
-        else if (state == Monster.THROW && t < Monster.THROWS) held.add(new double[]{r.palm[0], r.palm[1], r.palm[2], i * 2.4});
-        if (r.stepped) stepsUp(spot.x, spot.y, spot.z, m.speed);
-        if (!r.falls()) {
-            taken(m, whole);
-            return;
-        }
-        fallen.add(r);
-        m.risen = null;
-    }
-
-    /** The ghost in place {@code i}, {@code t} ticks into what it does. */
-    private void ghost(int i, Shown m, boolean begins, double t, double dt) {
-        int state = Monster.state(spot.is);
-        if (m.wraith == null) {
-            if (state == Monster.DOWN && !begins) return;
-            m.wraith = idle.isEmpty() ? new Wraith(props.wraith) : idle.removeLast();
-            m.wraith.comes(i * 7919L + Math.round(spot.x * 3) * 104729L + Math.round(spot.z * 3) * 15485863L);
-            scene.figures.add(m.wraith.figure);
-        }
-        Wraith w = m.wraith;
-        w.x = spot.x;
-        w.y = spot.y;
-        w.z = spot.z;
-        w.yaw = spot.yaw;
-        w.state = state;
-        w.ticks = t;
-        w.prey = nearest(spot.x, spot.y, spot.z);
-        w.update(dt);
-        shining.add(w);
-        if (!w.falls()) {
-            taken(m, whole);
-            return;
-        }
-        burning.add(w);
-        m.wraith = null;
-    }
-
-    /** The ghosts of this frame that give light. */
-    private final List<Wraith> shining = new ArrayList<>();
-    private final Lamp[] colds = new Lamp[COLDS];
-
-    /** The nearest ghosts light what is round them; and what one of them is about to throw grows between its hands. */
-    private void shine() {
-        shining.sort(java.util.Comparator.comparingDouble(w -> far(w.heart[0], w.heart[1], w.heart[2])));
-        int lit = 0;
-        for (Wraith w : shining) {
-            double off = far(w.heart[0], w.heart[1], w.heart[2]);
-            if (w.grown > 0) {
-                double k = w.grown * (0.9 + 0.1 * Math.sin(time * 31)) * faint(off), size = 0.04 + 0.09 * w.grown;
-                scene.streaks.ball(w.fire[0], w.fire[1], w.fire[2], size * 2.1, BOLT[0] * 1.3 * k, BOLT[1] * 1.3 * k, BOLT[2] * 1.3 * k);
-                scene.streaks.ball(w.fire[0], w.fire[1], w.fire[2], size * 0.8, 2.6 * k, 4.6 * k, 7 * k);
-            }
-            if (lit == colds.length || off > LIT || w.watts < 0.2) continue;
-            Lamp l = colds[lit++].set(w.heart[0], w.heart[1], w.heart[2], new float[]{(float) Wraith.COLD[0], (float) Wraith.COLD[1], (float) Wraith.COLD[2]}, w.watts);
-            l.shadow = false;
-            if (!scene.lamps.contains(l)) scene.lamps.add(l);
-        }
-        for (int i = lit; i < colds.length; i++) scene.lamps.remove(colds[i]);
-        shining.clear();
-    }
-
-    /** The ghosts that have been shot down burn away, from the hem up. */
-    private void burning(double dt) {
-        double[] middle = new double[3];
-        for (int i = burning.size() - 1; i >= 0; i--) {
-            double[][] at = new double[Limbs.PLACES][3];
-            Wraith w = burning.get(i);
-            w.update(dt);
-            if (w.taken.shows()) taken(w.taken, dt, at, w.places(at), 1 - w.figure.gone, w.figure.taken);
-            double now = w.burnt(middle);
-            if (now > 0 && now < 1) dust.wisps(middle[0], middle[1], middle[2], now, dt);
-            shining.add(w);
-            if (!w.gone()) continue;
-            burning.remove(i);
-            scene.figures.remove(w.figure);
-            idle.add(w);
-        }
-    }
-
-    /** A monster that is not there any more, or another kind now. */
-    private void lets(Shown m) {
-        if (m.thing != null) scene.things.remove(m.thing);
-        m.thing = null;
-        if (m.wraith != null) {
-            scene.figures.remove(m.wraith.figure);
-            idle.add(m.wraith);
-            m.wraith = null;
-        }
-        if (m.risen == null) return;
-        scene.figures.remove(m.risen.figure);
-        spare.add(m.risen);
-        m.risen = null;
-    }
-
-    private void fallen(double dt) {
-        double[] middle = new double[3];
-        for (int i = fallen.size() - 1; i >= 0; i--) {
-            Risen r = fallen.get(i);
-            double before = r.crumbled(middle);
-            r.update(dt);
-            if (r.taken.shows()) {
-                double[][] at = new double[Limbs.PLACES][3];
-                taken(r.taken, dt, at, r.places(at), 1 - r.figure.gone, r.figure.taken);
-            }
-            double now = r.crumbled(middle);
-            if (r.thud > 0) {
-                dust.crumbles(middle[0], middle[1] - 0.1, middle[2], 0.45, Math.min(0.7, 0.16 * r.thud), ShooterDust.EARTH);
-                hear("body", middle[0], middle[1], middle[2], Math.min(1, 0.30 * r.thud));
-            }
-            if (now > 0 && before < 1) dust.fades(middle[0], middle[1], middle[2], now, dt);
-            if (!r.gone()) continue;
-            fallen.remove(i);
-            scene.figures.remove(r.figure);
-            spare.add(r);
-        }
-    }
-
-    /** Where the eyes of the nearest of the players are, if they are near. */
-    private double[] nearest(double x, double y, double z) {
-        double[] at = null;
-        double most = 14 * 14;
-        for (int i = -1; i < others.length; i++) {
-            Fighter f = i < 0 ? me : others[i];
-            if (f == null || f.figure.worn.isEmpty()) continue;
-            double d = (f.x - x) * (f.x - x) + (f.z - z) * (f.z - z) + (f.y - y) * (f.y - y);
-            if (d >= most) continue;
-            most = d;
-            at = new double[]{f.x, f.y + (f.down ? 0.55 : f.crouching ? 1.05 : 1.55), f.z};
-        }
-        return at;
-    }
-
-    /** The rim of the grave it gets out of, on the side it does ({@link Monster#GRAVE}). */
-    private double[] rim() {
-        double dx = Math.sin(spot.yaw), dz = Math.cos(spot.yaw), from = spot.y + Monster.BURIED + 1.2;
-        double high = play.room.ground().rays.hit((float) (spot.x + dx * 0.75), (float) from, (float) (spot.z + dz * 0.75), 0, -1, 0, 2.6f, hit) ? from - hit.t : spot.y + Monster.BURIED;
-        return new double[]{spot.x + dx * 0.40, high, spot.z + dz * 0.40, dx, dz};
-    }
-
-    /** A foot of one of the dead comes down. */
-    private void stepsUp(double x, double y, double z, double speed) {
-        double d = far(x, y, z);
-        if (d > 16) return;
-        hear("drags", x, y, z, speed > 3 ? 1.1 : 0.8);
-    }
-
-    /** A monster in place {@code i}. One without bones leans, rocks, topples and rises as a whole. */
-    private void monster(int i, double now, double dt) {
-        Shown m = monsters[i];
-        if (!play.monster(i, spot)) {
-            lets(m);
-            m.is = 0;
-            return;
-        }
-        Monster.Kind k = Monster.kind(spot.is);
-        int state = Monster.state(spot.is);
-        boolean boned = k == Monster.Kind.ZOMBIE && props.risen != null || k == Monster.Kind.GHOST && props.wraith != null;
-        boolean anew = m.is == 0 || m.kind != k || Monster.other(spot.is, m.is), begins = anew || state != Monster.state(m.is);
-        double pace = state == Monster.FLOWN || state == Monster.DOWN ? 1 : Monster.pace(Monster.cold(spot.is)), every = Math.max(1e-3, dt), soon = Math.min(1, dt * 8);
-        m.in = begins ? 0 : m.in + (now - m.last) * pace;
-        m.last = now;
-        if (anew) {
-            m.x = spot.x;
-            m.z = spot.z;
-            m.speed = m.vx = m.vz = 0;
-            java.util.Arrays.fill(m.struck, 0);
-        }
-        double gone = Math.hypot(spot.x - m.x, spot.z - m.z);
-        m.gone += gone;
-        m.speed += (Math.min(8, gone / every) - m.speed) * soon;
-        m.vx += (Math.clamp((spot.x - m.x) / every, -8, 8) - m.vx) * soon;
-        m.vz += (Math.clamp((spot.z - m.z) / every, -8, 8) - m.vz) * soon;
-        m.x = spot.x;
-        m.z = spot.z;
-        if (boned) {
-            // (one that is frozen through when it is struck down falls to pieces, and cries out no more)
-            boolean breaks = begins && !anew && state == Monster.DOWN && m.kind == k && m.taken().chill == 3 && (m.risen != null || m.wraith != null);
-            if (anew) {
-                lets(m);
-                m.speaks = time + 1 + 5 * Math.random();
-            }
-            if (begins && !breaks) voice(k, state);
-            if (begins && !anew && state == Monster.DOWN) gains.falls(spot.x, spot.y + 0.95 - k.floats * 0.4, spot.z, spot.y - k.floats);
-            mutters(m, k);
-            m.kind = k;
-            m.is = spot.is;
-            m.at[0] = spot.x;
-            m.at[1] = spot.y;
-            m.at[2] = spot.z;
-            whole = dt;
-            if (breaks) shatters(m);
-            else if (k == Monster.Kind.GHOST) ghost(i, m, begins, m.in, dt * pace);
-            else zombie(i, m, begins, m.in, dt * pace);
-            return;
-        }
-        if (m.risen != null || m.wraith != null) lets(m);
-        if (m.thing == null || m.kind != k) {
-            if (m.thing != null) scene.things.remove(m.thing);
-            m.thing = new Thing(props.monsters.get(k));
-            m.kind = k;
-            scene.things.add(m.thing);
-        }
-        if (begins) voice(k, state);
-        if (begins && !anew && state == Monster.DOWN && k != Monster.Kind.DUMMY) gains.falls(spot.x, spot.y + 0.95 - k.floats * 0.4, spot.z, spot.y - k.floats);
-        if (anew) m.own.anew(i * 0.371);
-        m.is = spot.is;
-        double t = m.in, up = 0, lean = 0, rock = 0, turn = 0, own = i * 2.4;
-        switch (k) {
-            case ZOMBIE -> {
-                double step = m.gone / 0.72 * Math.PI, w = Math.min(1, m.speed);
-                rock = 0.075 * Math.sin(step) * w;
-                up = 0.03 * Math.abs(Math.cos(step)) * w;
-                turn = 0.10 * Math.sin(step) * w;
-                // (the faster it comes the farther it leans into it)
-                lean = 0.05 * w + 0.11 * smooth((m.speed - 2.8) / 2);
-            }
-            case GHOST -> {
-                up = 0.07 * Math.sin(time * 1.9 + own);
-                rock = 0.05 * Math.sin(time * 1.3 + own * 2);
-                lean = Math.min(0.24, m.speed * 0.07);
-            }
-            case DUMMY -> {}
-        }
-        switch (state) {
-            case Monster.THROW -> {
-                double u = Math.min(1, t / Monster.THROWS);
-                lean += u < 0.75 ? -0.28 * smooth(u / 0.75) : -0.28 + 0.60 * smooth((u - 0.75) / 0.25);
-                // what it is about to throw: a stone in its hands, or fire growing in front of it
-                double y = spot.y + k.tall * 0.8, ahead = k.wide + 0.1, x = spot.x + Math.sin(spot.yaw) * ahead, z = spot.z + Math.cos(spot.yaw) * ahead;
-                if (k == Monster.Kind.ZOMBIE) held.add(new double[]{spot.x + Math.sin(spot.yaw) * (0.56 - 0.30 * smooth(u / 0.75)), spot.y + 1.42 + 0.30 * smooth(u / 0.75), spot.z + Math.cos(spot.yaw) * (0.56 - 0.30 * smooth(u / 0.75)), own});
-                else spark(x, y, z, 0.05 + 0.20 * u, BOLT, 5 * u, 0, new double[1]);
-            }
-            case Monster.STRIKE -> {
-                double u = Math.min(1, t / Monster.STRIKES);
-                lean += u < 0.6 ? -0.34 * smooth(u / 0.6) : u < 0.86 ? -0.34 + 0.95 * smooth((u - 0.6) / 0.26) : 0.61 * (1 - smooth((u - 0.86) / 0.14));
-            }
-            case Monster.FLOWN -> lean -= 0.62 * (1 - smooth(t / Monster.FLIES));
-            case Monster.HURT -> lean -= 0.20 * Math.sin(Math.PI * Math.min(1, t / Monster.HURTS));
-            case Monster.DOWN -> {
-                double u = Math.min(1, t / Monster.FALLS), fall = Math.min(1, u / 0.42);
-                lean = lean * (1 - fall) - 1.5 * fall * fall;
-                rock *= 1 - fall;
-                up += k.floats > 0 ? -k.floats * fall * fall : 0;
-                up += 0.16 * fall - 0.7 * smooth((u - 0.62) / 0.38);
-            }
-            case Monster.RISE -> {
-                double u = Math.min(1, t / Monster.RISES);
-                up -= (k.tall + k.floats) * (1 - smooth(u));
-                rock += 0.08 * Math.sin(t * 0.9) * (1 - u);
-            }
-            case Monster.GRAVE -> doors.climbs(spot.x, spot.z, spot.yaw, t / Monster.GRAVES);
-            case Monster.CLIMB -> {
-                if (k == Monster.Kind.ZOMBIE) {
-                    lean += 0.42;
-                    rock += 0.10 * Math.sin(t * 0.55);
-                }
-            }
-            default -> {}
-        }
-        place(m.thing, spot.x, spot.y + up, spot.z, spot.yaw + turn, lean, rock);
-        m.thing.shown = true;
-        m.at[0] = spot.x;
-        m.at[1] = spot.y;
-        m.at[2] = spot.z;
-        taken(m, dt);
-    }
-
-    /** How long this frame is for whom no cold holds back, seconds. */
-    private double whole;
-
-    /** Stones in the monsters' hands: where, and how each is turned. */
-    private final List<double[]> held = new ArrayList<>();
-
-    /** What a monster is heard to do as it begins to: come up, throw, strike, die. */
-    private void voice(Monster.Kind k, int state) {
-        if (k == Monster.Kind.DUMMY) return;
-        boolean ghost = k == Monster.Kind.GHOST;
-        String what = switch (state) {
-            case Monster.RISE -> ghost ? "appears" : "rise";
-            case Monster.THROW, Monster.STRIKE -> ghost ? "ghost" : "zombie";
-            case Monster.DOWN -> ghost ? "ghost_dies" : "zombie_dies";
-            default -> null;
-        };
-        if (what != null) hear(what, spot.x, spot.y + 1.4, spot.z, 1);
-    }
-
-    /** Somebody among them groans or whispers now and then as they come, never two at once. */
-    private void mutters(Shown m, Monster.Kind k) {
-        if (time < m.speaks || time < speaks || Monster.state(spot.is) != Monster.WALK) return;
-        m.speaks = time + 5 + 8 * Math.random();
-        speaks = time + 0.5 + 0.9 * Math.random();
-        hear(k == Monster.Kind.GHOST ? "whisper" : "groan", spot.x, spot.y + 1.5, spot.z, 0.75 + 0.35 * Math.random());
-    }
-
-    /** When the next of them may be heard ({@link #time}). */
-    private double speaks;
-
-    /** A shot has gone into {@code m} at (x, y, z). */
-    private void struck(Shown m, double x, double y, double z) {
-        hear(m.wraith != null ? "torn" : "struck_rags", x, y, z, 1);
-        if (m.risen == null || time < m.hurts) return;
-        m.hurts = time + 0.7 + 0.8 * Math.random();
-        hear("grunt", x, y, z, 0.8);
     }
 
     /** Stand {@code t} at (x, y, z), turned {@code yaw}, leaning ahead by {@code lean} and over to its left by {@code rock}, both about its feet. */
@@ -791,8 +396,8 @@ final class ShooterCast {
 
     private void bolts(double now, double dt) {
         int lit = 0;
-        for (double[] h : held) stone(h[0], h[1], h[2], h[3]);
-        held.clear();
+        for (double[] h : monsters.held) stone(h[0], h[1], h[2], h[3]);
+        monsters.held.clear();
         for (Bolt b : play.bolts()) {
             if (!b.flies(now)) continue;
             Flying f = flights.get(b);
@@ -801,27 +406,33 @@ final class ShooterCast {
             f.y = b.y(now);
             f.z = b.z(now);
             f.seen = time;
-            if (f.heard != null) f.heard.at(f.x, f.y, f.z, 1);
-            else if (!b.stone && far(f.x, f.y, f.z) < 22) f.heard = ears.goesOn("cold_fire", f.x, f.y, f.z, 1);
-            if (b.stone) {
-                stone(b.x(now), b.y(now), b.z(now), b.number + time * 9);
+            if (b.sort == Bolt.Sort.STONE) {
+                stone(f.x, f.y, f.z, b.number + time * 9);
                 continue;
             }
-            double x = b.x(now), y = b.y(now), z = b.z(now), beat = 0.85 + 0.15 * Math.sin(time * 23 + b.number);
-            double back = Math.min(1.1, (now - b.start) * Motion.TICK * Bolt.SPEED) / Bolt.SPEED, bx = x - b.vx * back, by = y - b.vy * back, bz = z - b.vz * back;
-            // (the nearer it comes to the eye the fainter: one that strikes home must not fill the picture with light)
-            double k = beat * faint(far(x, y, z));
-            scene.streaks.ball(x, y, z, 0.27, BOLT[0] * 1.8 * k, BOLT[1] * 1.8 * k, BOLT[2] * 1.8 * k);
-            scene.streaks.ball(x, y, z, 0.11, 4 * k, 6 * k, 9 * k);
+            Air air = AIR.get(b.sort);
+            if (b.sort.lead()) {
+                lead(b, f, air, now);
+                continue;
+            }
+            if (f.heard != null) f.heard.at(f.x, f.y, f.z, 1);
+            else if (far(f.x, f.y, f.z) < 22) f.heard = ears.goesOn("cold_fire", f.x, f.y, f.z, 1);
+            double x = f.x, y = f.y, z = f.z, beat = 0.85 + 0.15 * Math.sin(time * 23 + b.number), v = b.sort.speed, w = air.wide;
+            double back = Math.min(air.tail, (now - b.start) * Motion.TICK * v) / v, bx = x - b.vx * back, by = y - b.vy * back, bz = z - b.vz * back;
+            // (the nearer it comes to the eye the fainter, and its tail when one looks along that: one that strikes home must not fill the picture with light)
+            double off = far(x, y, z), k = beat * Math.min(1, off / 5) * faint(off), along = ((x - earX) * b.vx + (y - earY) * b.vy + (z - earZ) * b.vz) / Math.max(1e-6, off * v), across = Math.sqrt(Math.max(0, 1 - along * along));
+            scene.streaks.ball(x, y, z, w, air.rgb[0] * 1.4 * k, air.rgb[1] * 1.4 * k, air.rgb[2] * 1.4 * k);
+            double core = b.sort == Bolt.Sort.COLD ? 0.45 * k : 0.6 * k;
+            scene.streaks.ball(x, y, z, w * 0.36, 3 * core, 5 * core, 9 * core);
             // what it leaves behind it: less and less of it, and wisps that drift off
             for (int j = 1; j <= TAIL; j++) {
                 double u = (double) j / TAIL, tx = x + (bx - x) * u + 0.035 * u * Math.sin(time * 19 + j * 1.9), ty = y + (by - y) * u + 0.035 * u * Math.cos(time * 17 + j * 2.3), tz = z + (bz - z) * u;
-                double l = 1.7 * (1 - u) * (1 - u) * beat * faint(far(tx, ty, tz));
-                scene.streaks.ball(tx, ty, tz, 0.21 - 0.13 * u, BOLT[0] * l, BOLT[1] * l, BOLT[2] * l);
+                double l = 1.7 * (1 - u) * (1 - u) * (0.12 + 0.88 * across) * k;
+                scene.streaks.ball(tx, ty, tz, w * (0.78 - 0.48 * u), air.rgb[0] * l, air.rgb[1] * l, air.rgb[2] * l);
             }
             if (far(x, y, z) < LIT) dust.trails(x, y, z, b.vx * back, b.vy * back, b.vz * back, dt);
             if (lit < GLOWS && far(x, y, z) < LIT) {
-                Lamp lamp = glows[lit++].set(x, y, z, new float[]{(float) BOLT[0], (float) BOLT[1], (float) BOLT[2]}, 26 * beat);
+                Lamp lamp = glows[lit++].set(x, y, z, new float[]{(float) air.rgb[0], (float) air.rgb[1], (float) air.rgb[2]}, (float) (air.watts * beat));
                 lamp.shadow = false;
                 if (!scene.lamps.contains(lamp)) scene.lamps.add(lamp);
             }
@@ -835,6 +446,23 @@ final class ShooterCast {
         });
     }
 
+    /** What each sort of them looks like: the colour of its light and how strongly it lights what it passes, how wide its glow is, and how long its tail, metres. */
+    private record Air(double[] rgb, double watts, double wide, double tail) {}
+
+    private static final Map<Bolt.Sort, Air> AIR = new java.util.EnumMap<>(Map.of(Bolt.Sort.FIRE, new Air(BOLT, 26, 0.27, 1.1), Bolt.Sort.ORB, new Air(new double[]{0.46, 0.54, 1.0}, 24, 0.24, 1.7),
+            Bolt.Sort.COLD, new Air(new double[]{0.18, 0.40, 0.62}, 16, 0.36, 1.8), Bolt.Sort.BALL, new Air(new double[]{1.0, 0.66, 0.30}, 0, 0.020, 2.4),
+            Bolt.Sort.ROUND, new Air(new double[]{1.0, 0.26, 0.09}, 0, 0.022, 1.5), Bolt.Sort.SLUG, new Air(new double[]{1.0, 0.22, 0.06}, 0, 0.034, 1.5)));
+
+    /** Lead that comes at them: slower than theirs, and red, so that one sees it and can get out of its way. */
+    private void lead(Bolt b, Flying f, Air air, double now) {
+        double v = b.sort.speed, back = Math.min(air.tail, (now - b.start) * Motion.TICK * v) / v, k = faint(far(f.x, f.y, f.z));
+        for (int j = 0; j < 2; j++) {
+            double part = back * (j == 0 ? 1 : 0.45), m = k * (j == 0 ? 2.2 : 5), wide = air.wide * (j == 0 ? 1 : 0.6);
+            scene.streaks.line(f.x - b.vx * part, f.y - b.vy * part, f.z - b.vz * part, f.x, f.y, f.z, wide, air.rgb[0] * m, air.rgb[1] * m, air.rgb[2] * m);
+        }
+        scene.streaks.ball(f.x, f.y, f.z, air.wide * 2.6, air.rgb[0] * 3.4 * k, air.rgb[1] * 3.4 * k, air.rgb[2] * 3.4 * k);
+    }
+
     /** One of what is in the air: where it was last seen, and when; and what is heard of it (null: nothing). */
     private static final class Flying {
         ShooterEars.Heard heard;
@@ -846,16 +474,17 @@ final class ShooterCast {
     /** {@code b} has met something where it was last seen, or a little farther on. */
     private void breaks(Bolt b, Flying f) {
         if (f.heard != null) f.heard.stop();
-        double v = Bolt.SPEED, dx = b.vx / v, dy = b.vy / v, dz = b.vz / v;
+        double v = b.sort.speed, dx = b.vx / v, dy = b.vy / v, dz = b.vz / v;
         boolean wall = scene.room.rays.hit((float) (f.x - dx * 0.3), (float) (f.y - dy * 0.3), (float) (f.z - dz * 0.3), (float) dx, (float) dy, (float) dz, 1.6f, hit);
         double on = wall ? hit.t - 0.3 : 0, x = f.x + dx * on, y = f.y + dy * on, z = f.z + dz * on;
         double nx = wall ? hit.nx : -dx, ny = wall ? hit.ny : -dy, nz = wall ? hit.nz : -dz, side = nx * dx + ny * dy + nz * dz > 0 ? -1 : 1;
-        if (b.stone) {
+        if (b.sort == Bolt.Sort.STONE || b.sort.lead()) {
             if (wall) dust.hit(x, y, z, nx * side, ny * side, nz * side, made(hit.triangle), false, 1);
             hear(wall ? into(hit.triangle) : "body", x, y, z, 1);
             return;
         }
-        if (far(x, y, z) < MARKS) dust.breaks(x, y, z, nx * side, ny * side, nz * side);
+        double off = far(x, y, z);
+        if (off < MARKS) dust.breaks(x, y, z, nx * side, ny * side, nz * side, Math.clamp(off / 4, 0.15, 1));
         spark(x + nx * side * 0.05, y + ny * side * 0.05, z + nz * side * 0.05, 0.42, BOLT, 3.2, 0.20, new double[1]);
         hear("cold_hit", x, y, z, 1);
     }
@@ -873,14 +502,15 @@ final class ShooterCast {
         return Math.clamp((metres - 0.5) / 2.5, 0.0, 1.0);
     }
 
-    private void spark(double x, double y, double z, double wide, double[] colour, double strong, double lasts, double[] age) {
+    void spark(double x, double y, double z, double wide, double[] colour, double strong, double lasts, double[] age) {
         if (sparks.size() < 160) sparks.add(new Spark(x, y, z, wide, colour, strong, lasts, age));
     }
 
     private void sparks(double dt) {
         for (int i = sparks.size() - 1; i >= 0; i--) {
             Spark s = sparks.get(i);
-            double k = s.lasts <= 0 ? 1 : Math.max(0, 1 - s.age[0] / s.lasts), v = s.strong * k * k;
+            // (right before the eye it would be all one sees)
+            double k = s.lasts <= 0 ? 1 : Math.max(0, 1 - s.age[0] / s.lasts), v = s.strong * k * k * Math.clamp(far(s.x, s.y, s.z) / (12 * s.wide), 0.05, 1);
             scene.streaks.ball(s.x, s.y, s.z, s.wide * (1.4 - 0.4 * k), s.colour[0] * v, s.colour[1] * v, s.colour[2] * v);
             s.age[0] += dt;
             if (s.age[0] >= s.lasts) sparks.remove(i);
@@ -910,9 +540,7 @@ final class ShooterCast {
                 charges.ends(c);
                 blasts.bursts(c);
                 hear(c.item == Item.BLAST ? "blast" : "blast_" + name(c.item == null ? c.loads : c.item), c.x, c.y + 0.3, c.z, 1);
-                if (c.item == Item.ELECTRIC || c.item == null && c.loads == Ammo.ELECTRIC) for (Shown m : monsters) {
-                    if (m.is != 0 && Math.hypot(m.at[0] - c.x, m.at[2] - c.z) < c.far() && Math.abs(m.at[1] + 0.9 - c.y) < c.far()) ShooterElements.charge(m.taken(), 1.5);
-                }
+                if (c.item == Item.ELECTRIC || c.item == null && c.loads == Ammo.ELECTRIC) monsters.charge(c.x, c.y, c.z, c.far());
             }
             case Play.Used u -> powers.used(u.who(), u.item());
             case Play.Opened o -> {
@@ -922,6 +550,7 @@ final class ShooterCast {
                 gains.bursts(f.x + 0.75 * Math.sin(f.yaw), f.y + 0.35, f.z + 0.75 * Math.cos(f.yaw), f.y, o.kind(), o.ammo(), 0);
                 if (f != me) hear("ammo", f.x, f.y + 0.3, f.z, 1);
             }
+            case Play.Quarter q -> {}
         }
     }
 
@@ -965,35 +594,25 @@ final class ShooterCast {
             ay += p.dy();
             az += p.dz();
             double tx = e.x() + p.dx() * p.went(), ty = e.y() + p.dy() * p.went(), tz = e.z() + p.dz() * p.went();
-            Shown m = p.monster() >= 0 ? monsters[p.monster()] : null;
-            boolean shielded = m != null && m.kind != null && Monster.shield(m.is) > 0;
-            if (m != null) {
-                m.struck[0] = p.dx();
-                m.struck[1] = p.dy();
-                m.struck[2] = p.dz();
-            }
+            int m = p.monster();
+            boolean shielded = m >= 0 && monsters.shielded(m);
+            if (m >= 0) monsters.struck(m, p.dx(), p.dy(), p.dz());
             if (shielded) {
                 // (it gets no farther than the overshield)
-                double[] round = ROUND[m.kind.ordinal()];
-                double back = elements.meets(m.taken(), m.at[0], m.at[1] + round[0], m.at[2], round[1], round[2], tx, ty, tz, p.dx(), p.dy(), p.dz(), e.loads(), heavy);
+                double back = monsters.meets(m, tx, ty, tz, p.dx(), p.dy(), p.dz(), e.loads(), heavy);
                 tx -= p.dx() * back;
                 ty -= p.dy() * back;
                 tz -= p.dz() * back;
-            } else if (m != null && e.loads() == Ammo.ELECTRIC) ShooterElements.charge(m.taken(), heavy);
+            } else if (m >= 0 && e.loads() == Ammo.ELECTRIC) monsters.charge(m, heavy);
             // (it leaves the gun and ends where the eye saw it end)
             if (pellet || p == longest) shots.flies(from, tx, ty, tz, e.gun(), e.loads(), rgb, pellet);
             if (shielded) continue;
             boolean near = far(tx, ty, tz) < LIT, shows = near && n++ < SHOWN;
             if (n == 1 && shows && e.loads() != Ammo.KINETIC) hear("hit_" + name(e.loads()), tx, ty, tz, Math.min(1.2, 0.75 + 0.25 * heavy));
             // (of a shotgun's many two are heard)
-            if (m != null && (m.risen != null || m.wraith != null) && met++ < 2) struck(m, tx, ty, tz);
-            if (m != null && m.risen != null) {
-                m.risen.hit(tx, ty, tz, p.dx(), p.dy(), p.dz(), pellet ? 0.42 : Math.min(1.6, heavy));
-                dust.struck(tx, ty, tz, p.dx(), p.dy(), p.dz(), pellet, p.head(), m.at[1]);
-            } else if (m != null && m.wraith != null) {
-                m.wraith.hit(tx, ty, tz, p.dx(), p.dy(), p.dz(), pellet ? 0.42 : Math.min(1.6, heavy));
-                dust.torn(tx, ty, tz, p.dx(), p.dy(), p.dz(), pellet, p.head(), m.at[1]);
-            } else if (m != null) {
+            if (m >= 0 && monsters.hit(m, tx, ty, tz, p.dx(), p.dy(), p.dz(), pellet ? 0.42 : Math.min(1.6, heavy), pellet, p.head(), met < 2)) {
+                met++;
+            } else if (m >= 0) {
                 for (int i = 0; i < (pellet ? 1 : 4); i++) {
                     spark(tx + (Math.random() - 0.5) * 0.18, ty + (Math.random() - 0.5) * 0.18, tz + (Math.random() - 0.5) * 0.18, 0.05 + 0.05 * Math.random(), CHIPS, 3, 0.12, new double[1]);
                 }
@@ -1001,7 +620,7 @@ final class ShooterCast {
             } else if (p.triangle() >= 0 && far(tx, ty, tz) < MARKS) {
                 mark(e, p, world, now, met++ < 2, shows, heavy);
             }
-            if (m != null && shows) blasts.body(e.loads(), tx, ty, tz, p.dx(), p.dy(), p.dz(), heavy, m.at[1]);
+            if (m >= 0 && shows) blasts.body(e.loads(), tx, ty, tz, p.dx(), p.dy(), p.dz(), heavy, monsters.at(m)[1]);
         }
         double l = Math.max(1e-6, Math.sqrt(ax * ax + ay * ay + az * az));
         shots.fired(f, ax / l, ay / l, az / l, e.gun(), e.loads(), rgb, own, far(from[0], from[1], from[2]) < LIT);
@@ -1094,16 +713,69 @@ final class ShooterCast {
 
     /** Where the monster nearest to (x, y, z) is, or null: there is none near. */
     double[] threat(double x, double y, double z) {
-        double[] at = null;
-        double most = 20;
-        for (Shown m : monsters) {
-            if (m.is == 0 || m.kind == Monster.Kind.DUMMY || Monster.state(m.is) == Monster.DOWN) continue;
-            double d = Math.abs(m.at[0] - x) + Math.abs(m.at[1] - y) + Math.abs(m.at[2] - z);
-            if (d >= most) continue;
-            most = d;
-            at = m.at;
-        }
-        return at;
+        return monsters.threat(x, y, z);
+    }
+
+    /** Something heavy comes down on the ground at (x, y, z), and {@code sound} is heard: {@code k}, 1 for a shovel with a giant behind it. */
+    void slams(String sound, double x, double y, double z, double k) {
+        blasts.slams(x, y, z, k);
+        hear(sound, x, y, z, Math.min(1.2, 0.4 + 0.6 * k));
+        shakes(x, y, z, 0.35 * k);
+    }
+
+    /** ... and it runs out through the ground, from {@code from} metres to {@code to}, {@code fast} metres a second. */
+    void waves(double x, double y, double z, double from, double to, double fast) {
+        blasts.waves(x, y, z, from, to, fast);
+    }
+
+    /** The ground shakes from (x, y, z), so hard (1: like a rocket's blast), for whoever looks on and is near. */
+    void shakes(double x, double y, double z, double hard) {
+        double near = Math.max(0, 1 - far(x, y, z) / 26);
+        shaken = Math.max(shaken, Math.min(1, hard) * near * near);
+    }
+
+    /** One of the dead fires a gun of its own, {@code size} times as large as a player's of the type {@code gun}: {@link ShooterShots#theirs}. */
+    void shoots(double[] at, double dx, double dy, double dz, Gun.Kind gun, double size, double floor) {
+        shots.theirs(at, dx, dy, dz, gun, size, floor, far(at[0], at[1], at[2]) < LIT);
+    }
+
+    /** The colour of brass that has lain in the ground. */
+    private static final int TARNISHED = 0x6B5A34;
+
+    /** ... and the case leaves it at (x, y, z), its length along the way {@code yaw}, so fast. */
+    void spends(double x, double y, double z, double vx, double vy, double vz, double yaw, Gun.Kind gun, double size) {
+        if (far(x, y, z) > 25) return;
+        float[] m = new float[16];
+        M4.placement(x, y, z, yaw, 1, m, 0);
+        litter.add(new Fighter.Spent(props.spent(gun), m, vx, vy, vz, TARNISHED), size);
+    }
+
+    /** A blade goes into the ground at (x, y, z). */
+    void digs(double x, double y, double z) {
+        blasts.digs(x, y, z);
+        hear("shovel", x, y, z, 0.55);
+    }
+
+    /** A bloated corpse bursts, its middle at (x, y, z). */
+    void splits(double x, double y, double z) {
+        blasts.splits(x, y, z);
+        hear("splits", x, y, z, 1);
+    }
+
+    /** A boiler bursts, its middle at (x, y, z). */
+    void boils(double x, double y, double z) {
+        blasts.boils(x, y, z);
+        shakes(x, y, z, 1.6);
+        hear("blast_fire", x, y, z, 1.4);
+        hear("blast_kinetic", x, y, z, 1.2);
+    }
+
+    ShooterGains gains() {
+        return gains;
+    }
+
+    ShooterDoors doors() {
+        return doors;
     }
 
     /** Where one looks from. */
@@ -1156,11 +828,11 @@ final class ShooterCast {
 
     /** Where monster {@code i} stands, or stood last. */
     double[] monster(int i) {
-        return monsters[i].at;
+        return monsters.at(i);
     }
 
     /** What kind it is (null: there has been none). */
     Monster.Kind kind(int i) {
-        return monsters[i].kind;
+        return monsters.kind(i);
     }
 }

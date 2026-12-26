@@ -25,8 +25,8 @@ mini-games come later; for now each runs the same stand-in, Lucky Draw, so
 the wagers can be played for real. The first of them is being made: a
 **looter-shooter**. It can already be played from start to end, alone or up to
 sixteen together: clear a room, choose a door, and send home what you want to
-keep before you all go down. Its guns, its loot and its rooms are finished, and
-so are two of its monsters.
+keep before you all go down. Its guns, its loot, its rooms, its twelve kinds of
+monsters and its three bosses are finished.
 
 Built in Java on OpenGL 3.3, from the engine of
 [Larson's Game](https://github.com/Larleeloo/Larsons-Game), with its own
@@ -80,7 +80,7 @@ networking, characters and room. The models come from the
 </p>
 <p align="center">
   <img src="docs/arcade/looter-shooter-flooded.jpg" width="49%" alt="A flooded tomb of the looter-shooter, an SMG that glows light blue in hand and fires lightning at a ghost: brick vaults on round columns that stand in dark water, a boat, one zombie on fire that is mirrored in it and one turned to ice, moonlight falling through a hole in the vault, and along the foot of the screen what you carry and the four kinds of ammo">
-  <img src="docs/arcade/looter-shooter-graveyard.jpg" width="49%" alt="The looter-shooter's graveyard at night, a rocket launcher in hand: its rocket has just burst among the monsters on the wet path before a chapel with lit stained glass, the damage written over each of them, while a zombie with glowing amber eyes comes past a hooded statue that holds candles">
+  <img src="docs/arcade/looter-shooter-graveyard.jpg" width="49%" alt="The looter-shooter's graveyard at night, an SMG that glows turquoise in hand: a mummy, a bloated corpse with fire in the cracks of its belly, the gravedigger with his shovel and a lantern at his belt, and a zombie come up the path between the graves, a ghost and a spectre hold balls of cold light behind them, a banshee screams, a rocket launcher lies on the path to be picked up, and beyond the graves stand church towers and ruins against the clouds">
 </p>
 
 ## Contents
@@ -226,10 +226,11 @@ networking, characters and room. The models come from the
   there is of it can be played from its own page: a run for up to sixteen
   players (or bots), through room after room with no last one. All seven types
   of gun, four kinds of ammo, the powerups and grenades and the shop are
-  finished, and so are the zombie, the ghost and all kinds of rooms: crypts,
-  catacombs, chapels, flooded tombs, graveyards, ruins and swamps, from a house
-  to five stadiums, put together anew each time. Four rooms can be looked at in
-  peace too, and a speed test says how well this computer draws them.
+  finished, and so are twelve kinds of monsters, three bosses and all kinds of
+  rooms: crypts, catacombs, chapels, flooded tombs, graveyards, ruins and
+  swamps, from a house to five stadiums, put together anew each time. Four rooms
+  and all of the monsters can be looked at in peace too, and a speed test says
+  how well this computer draws them.
 - **As close to real time as it gets.** The host runs the lobby 60 times a
   second; your own moves show the moment you make them (the game predicts
   them and corrects quietly if the host disagrees), and everyone else is
@@ -1138,8 +1139,8 @@ looter-shooter** in the lobby's menu (**Esc**), on the host's screen and under
 The game from start to end, as far as it is made. You meet in a gatehouse,
 choose a door, and go through room after room, each a little harder than the
 last. There is no last room: it goes on until everybody is down at once. The
-rooms, the guns, the ammo, the items and the shop are finished, and so are two
-of the monsters. The others, the bosses and the music are still to come.
+rooms, the monsters, the bosses, the guns, the ammo, the items and the shop are
+finished. The music and the last word on how hard it all is are still to come.
 
 <p align="center">
   <img src="docs/arcade/looter-shooter-run.jpg" width="80%" alt="In the middle of a run: four players on a hill in a graveyard 500 meters wide, a sniper rifle with a brass scope in hand, zombies and a ghost coming up between the graves, a friend firing beside you, and beyond them a castle wall with fires on it, a ruined abbey, chapels with lit windows and hills under a cloudy night sky">
@@ -1163,14 +1164,51 @@ of the monsters. The others, the bosses and the music are still to come.
 
   <img src="docs/arcade/looter-shooter-rooms.jpg" width="100%" alt="Six rooms the game has put together: a crypt, its long nave in torchlight with moonlight falling through the broken vault; a catacomb, a tunnel between a wall of stacked bones and shelves for the dead; a chapel's aisle with stained glass and a black and white marble floor; a flooded tomb, a boat in the dark water before brick arches; a ruined abbey beside a moonlit path; and a swamp in fog, a hut on stilts behind a tree on its roots">
 
-- **Zombies** come on foot by the shortest way there is, up stairs and over
-  whatever you could climb yourself, and bite; where they cannot get to you
-  they throw stones. Where there are graves they climb out of them. **Ghosts**
-  float, keep their distance and throw cold fire, slow enough to step out of
-  its way; from the sixth room on some of them have an **overshield** round
-  them, which has to go first. Each of them shows what it is about to do before
-  it does it, and you hear where it is. A **shove** throws back whatever is in
+- **Twelve kinds of monsters** turn up one after the other over the first ten
+  rooms. You can tell them apart by their outlines in fog, their eyes say what
+  they are (amber for those out of the graves, green for mummies, pale blue for
+  whatever floats, red for those who carry guns), and you hear where each of
+  them is. Every one shows what it is about to do before it does it, and there
+  is a way out of everything they do. A **shove** throws back whatever is in
   front of you.
+
+  <img src="docs/arcade/looter-shooter-monsters.jpg" width="100%" alt="The twelve monsters in a graveyard at night: a zombie, dried onto its bones; a ghost, a skeleton in a glowing shroud; a crawler, half a zombie on its hands; a skeleton in a hat and boots, taking aim with a rifle; a mummy with green eyes, both arms raised; a grave hound, all ribs and teeth; a bloated corpse, fire in the cracks of its belly; a spectre, a king's robes and an iron crown with nobody in them; the gravedigger, a giant with his shovel raised and a lantern at his belt; a wraith, black and in rags, its claws spread; a banshee with her hair standing on end, screaming; and a risen guard in plate armor with a machine gun and a red light behind its visor">
+
+  | | From room | What it does | What helps |
+  |---|---|---|---|
+  | **Zombie** | 1 | Walks at you and claws; throws stones where it cannot get to you | Step back from the blow, or shove it |
+  | **Ghost** | 1 | Floats over everything and throws cold fire | A step aside: its fire is slow |
+  | **Crawler** | 2 | Half a zombie, low and quick | Aim low |
+  | **Skeleton** | 3 | Takes aim with an old rifle from far off, then has to load; a bayonet up close | Run across its aim |
+  | **Mummy** | 4 | Slow and tough; one blow with both arms | Step back while its arms are up |
+  | **Grave hound** | 5 | Runs circles round you almost as fast as you sprint, then leaps | Step aside when it crouches |
+  | **Bloated corpse** | 5 | Bursts when it reaches you, or when it is shot, and hurts everyone near it | Shoot it while it is among the others |
+  | **Spectre** | 6 | Has an overshield, keeps its distance and sends three bolts, one after the other | Keep moving to one side |
+  | **Gravedigger** | 7 | A giant whose shovel comes down before him, or goes all round him | Keep out of its reach; he is slow to turn |
+  | **Wraith** | 8 | Has an overshield, is quick, and drains you from a few steps away | Hit it hard, or get something between you |
+  | **Banshee** | 9 | Has an overshield, draws breath and screams at everyone within 12 meters | Shoot or shove her before the scream comes |
+  | **Risen guard** | 10 | Has an overshield, armor and a machine gun | Run across its fire, and aim for the slit in its helmet |
+
+  An **overshield** is a second bar over a monster's health: burning does
+  nothing to it, and electric ammo tears it off.
+- **Every tenth room is a boss's lair**, and each door before it says whose. None
+  of the three comes back before you have met the others. Each is stronger the
+  farther you are and the more of you there are; each has a spot that hurts it
+  far more than any other; and every quarter of its health that you take gives
+  all of you 60 health and some ammo, and calls some of the dead to its side.
+
+  <img src="docs/arcade/looter-shooter-bosses.jpg" width="100%" alt="The three bosses in the same graveyard: the Pale Reaper, a hooded giant with a scythe and an hourglass; the Barrow Beast, a horned skull on six legs of bone with standing stones and spears on its back; and the Iron Sexton, a walking machine of iron with a chapel's porch for a chest, a gun for one arm and a drill for the other">
+
+  - **The Pale Reaper**, three times your height, sweeps its scythe in wide arcs
+    you can slide under, drives it into the ground where it sticks, and sinks
+    away to rise behind one of you. Its face is bare under the hood while the
+    scythe is up.
+  - **The Barrow Beast** has six legs of bone and hide. It charges, leaps, and
+    slams the ground, and the wave of that has to be jumped over. A charge that
+    misses leaves it dizzy, with its ribs open over what glows between them.
+  - **The Iron Sexton** is a gravedigger's walking machine with something dead at
+    the levers, a gun on one arm and a drill on the other. The furnace on its
+    back is open to whoever gets behind it.
 - **Guns** come in seven types: pistol, SMG, shotgun, machine gun, LMG, sniper
   rifle and rocket launcher. A gun's color says what it does: red is damage and
   fire rate, green is accuracy and kick, blue is handling, reload and magazine,
@@ -1280,13 +1318,13 @@ or climb out.
 **The tomb**, **The graveyard**, **A flooded tomb** and **A ruined abbey** on the
 page lead into four of the rooms with nothing to fight in them, to walk round and
 look at in peace: at the stone, the light, and - one at a time, right in front
-of you - the dead.
+of you - all twelve monsters and the three bosses.
 
 | | Keyboard and mouse | Xbox controller |
 |---|---|---|
 | Walk, look, run, crouch | As in the lobby | As in the lobby |
 | Shoot (a mark in what is hit, its sparks and chips) | Click, or hold | RT |
-| A zombie to look at, then a ghost, then nobody | E | LB |
+| The next of the dead to look at: twelve monsters, three bosses, then nobody | E | LB |
 | The picture the room is made after (hold; the tomb and the graveyard) | Tab | View |
 | Rain, in the graveyard | R | X |
 | The next room | G | Y |
@@ -1493,7 +1531,7 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | `--open=watchpinball`, `--open=watchpinball:N` | In the lobby: watching pinball table 1 (or N) over its player's shoulder (the bots play a game now and then when nobody real is near). |
 | `--open=slots`, `--open=slots:N`, `+play` | In the lobby: walking into the casino to slot machine 1 (or N, 1 to 32) and sitting down on its stool; with `play`, Auto spinning until stopped. With `--bots=3` the bots take the machines beside it and play too. `--open=gift:600+slots+play` gives yourself tokens first. |
 | `--open=blackjack`, `--open=blackjack:N`, `+play` | In the lobby: walking into the casino to blackjack table 1 (or N, 1 to 4) and sitting down on a stool; with `play`, a bet each round (Same bet each round) and the hands played by the book. With `--bots=4` the bots come and sit down too, and rounds are dealt. `--open=gift:600+blackjack+play` gives yourself tokens first. |
-| `--open=pause\|speedtest\|rain\|picture\|zombie\|ghost\|bare` | In a test room: its menu, the speed test's question, rain, the picture it is made after, a zombie or a ghost standing before you, or no words on the screen; several joined by `+`. |
+| `--open=pause\|speedtest\|rain\|picture\|zombie\|bare` | In a test room: its menu, the speed test's question, rain, the picture it is made after, one of the dead standing before you (`zombie`, `ghost`, `crawler`, `skeleton`, `mummy`, `hound`, `bloated`, `spectre`, `gravedigger`, `wraith`, `banshee`, `guard`, `reaper`, `beast`, `sexton`), or no words on the screen; several joined by `+`. |
 | `--camera=x,y,z,yaw,pitch` | The camera put there (metres and degrees), the arcade carrying on; in a test room, stood there. The casino is 100 m away along -z: its entrance's middle is at (0, 0, -86) and its own (x, z) is at (x, z - 100) (`--camera=0,1.75,-95,0,-3` looks from inside it out through its entrance). |
 | `--shot=file.png --frames=N` | A picture after N frames, then close (how this README's pictures were taken). |
 
@@ -1617,9 +1655,11 @@ and `kit_things.py` (what stands about in them) build a family of them each,
 surface is made of). The parts
 the guns are put together from, the items, the shop, the shrine and the boxes of
 ammo are in `things/`,
-and each surface's colour, bumps and roughness in `surfaces/`. The zombie and
-the ghost (`risen.py`, `wraith.py`) are in `monsters/`; they move by
-recordings from Carnegie Mellon University's motion capture database
+and each surface's colour, bumps and roughness in `surfaces/`. The twelve
+monsters and the three bosses are in `monsters/`, one script each (`risen.py`,
+the zombie, `ghost.py`, `crawler.py` and so on, to `reaper.py`, `beast.py` and
+`sexton.py`); those on two feet move by recordings from Carnegie Mellon
+University's motion capture database
 (mocap.cs.cmu.edu, created with funding from NSF EIA-0196217). What one walks on,
 runs into and shoots at in a room is much plainer than what one sees of it:
 `<room>.ground` and `kit/<family>.ground`, in `src/main/resources/shooter/`,
@@ -1825,14 +1865,28 @@ The tests run a host and players on real sockets on the test machine.
   wherever you stand; at High and Ultra the nearest one is drawn anew every
   second or third frame. The light that falls out of it is that room's.
 - **The looter-shooter's dead** walk, limp, run, strike and throw by
-  recordings of people, bent into what a dead man makes of them; the game sets
-  their feet where the ground is, lets their rags and shrouds swing (`Rags`),
-  bends them where they are hit, and when they fall works out each joint of
-  the fall itself (`Fall`, `Risen`, `Wraith`).
+  recordings of people, bent into what a dead man makes of them (`Bodied`,
+  `Walker`). What nobody could record is worked out bone by bone: a crawler on
+  its hands, a hound at a gallop, six legs, whatever floats, a machine that
+  walks (`Crawler`, `Hound`, `Beast`, `Floater`, `Sexton`). The game sets
+  their feet where the ground is (`Steps`), gives them what they carry into both
+  hands (`Held`), lets their rags and shrouds swing (`Rags`), bends them where
+  they are hit, and when they fall works out each joint of the fall itself
+  (`Fall`), or each piece of one that comes apart (`Pieces`).
+- **What they do** is the host's to say: each kind has habits of its own
+  (`shooter/Habits`, `shooter/Bosses`), and which kinds come into a room, and
+  how many, goes by how far the party is and how many they are
+  (`shooter/Company`). A blow is an area and a moment (`shooter/Blow`: a circle,
+  an arc, a wave that runs out over the ground), so that one can be out of it in
+  time, or over it, or under it. What can be hit of one is a few rods
+  (`shooter/Shape`), and some of these are only open now and then: the weak
+  spots of the bosses.
 - **Its sounds** are heard from where they are made: the mixer turns each to
   the ear it comes to, softens it by how far off it is and dulls it by the wall
   that stands between, and what goes to the room's walls comes back from them
-  (`audio/SoundMixer`, `audio/Echo`, `ShooterEars`).
+  (`audio/SoundMixer`, `audio/Echo`, `ShooterEars`). Each monster has a voice,
+  steps and an end of its own (`ShooterVoices`). All of them are made in code, by
+  `tools/sounds/looter_shooter.py` and `looter_monsters.py`.
 - **The looter-shooter's rooms are planned** by the program, out of a size and a
   number (`shooter/Layout`), the same to the last bit on every computer: none
   is ever sent or kept. With a roof over them (`Indoors`) halls, aisles, cells
@@ -1921,7 +1975,7 @@ The tests run a host and players on real sockets on the test machine.
   [`larsons unfinished game/`](larsons%20unfinished%20game/README.md), laid
   out as it was here: the engine the mini-games can draw on. The build does
   not compile or test it; its README says how to bring a piece back.
-- **The tests.** `./gradlew test`: 722 tests, all of them the arcade's - the
+- **The tests.** `./gradlew test`: 756 tests, all of them the arcade's - the
   host and players over real sockets (joining, moving, chat, a change of
   clothes, a full lobby, another version, closing the lobby, removing a
   player), the casino's tables and machines over real sockets (hold'em,
@@ -1999,11 +2053,15 @@ The tests run a host and players on real sockets on the test machine.
   too tall to climb, along narrow edges, through ten rooms picked at random,
   and stones for whoever stands where nobody can walk to), its guns, what
   their color says and which parts it picks, the four kinds of ammo and what
-  each does to a monster, every powerup and grenade, rockets, the bag, what
+  each does to a monster, every powerup and grenade, rockets, the bag, each kind
+  of monster's attack and the way out of it, which kinds come into which room, the
+  three bosses (their weak spots, what a quarter of their health brings, a door to
+  each of them), bots who know how to fight them, what
   monsters leave behind, the shop and its prices, the rules of a run (who goes
   through a door and when, going down and being helped up, what a room pays,
   who gets the gun, the shrine, the chest, what is lost at the end), the
-  models of all of it no heavier than they may be, sixteen players and sixty
+  models of all of it no heavier than they may be and with every part and bone the
+  game asks for, sixteen players and sixty
   monsters over a bad line (nobody put right on a good one, hits judged as
   they were seen, packets of nonsense dropped), bots playing room after room
   over such a line, a party setting out in a lobby over real sockets and what
@@ -2017,9 +2075,9 @@ The tests run a host and players on real sockets on the test machine.
 ## What comes next
 
 - **The looter-shooter**, the first of the cabinets' own games: it can be
-  played from start to end, and its guns, its loot, its rooms and two monsters
-  are finished. Next come ten more monsters and three bosses, then its music.
-  It moves into cabinet 3 for good, with wagers, once it is done.
+  played from start to end, and all that is in it is finished but its music.
+  That comes next, together with the last word on how hard it is. Then it moves
+  into cabinet 3 for good, with wagers.
 - **The other mini-games**: walk up to a cabinet, press E, and play - alone or
   against the others in the lobby.
 - **The rest of the casino's games**: craps and the big wheels, at their

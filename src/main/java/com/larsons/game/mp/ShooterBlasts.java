@@ -1,7 +1,6 @@
 package com.larsons.game.mp;
 
 import com.larsons.game.g3d.world.Bvh;
-import com.larsons.game.g3d.world.RoomFile;
 import com.larsons.game.g3d.world.Scene;
 import com.larsons.game.g3d.world.Stains;
 import com.larsons.game.shooter.Ammo;
@@ -26,6 +25,9 @@ final class ShooterBlasts {
     /** The wave of a blow on its way: from where, how far it goes, and how long it has been. */
     private record Front(double x, double y, double z, double far, double own, double[] age) {}
 
+    /** What runs out through the ground from where something huge has stamped on it: between which distances, how fast, how far it is by now. */
+    private record Wave(Place at, double from, double to, double fast, double own, double[] out) {}
+
     private final Scene scene;
     private final ShooterDust dust;
     /** What a triangle of the room is made of, as {@link ShooterDust} has it. */
@@ -33,24 +35,15 @@ final class ShooterBlasts {
     final ShooterScars scars = new ShooterScars();
     final ShooterFlashes flashes;
     private final List<Front> fronts = new ArrayList<>();
+    private final List<Wave> waves = new ArrayList<>();
     private final Bvh.Hit hit = new Bvh.Hit();
     private final Random random = new Random();
-    /** How much light the tomb's air takes on of a lamp in it; and what a blast's lamps are brought down to in thicker air, or that would be all one sees of it. */
-    private static final double CLEAR = 1.2e-5;
-    private final double dims;
 
     ShooterBlasts(Scene scene, ShooterDust dust, IntFunction<double[]> made) {
         this.scene = scene;
         this.dust = dust;
         this.made = made;
-        flashes = new ShooterFlashes(scene, 5);
-        RoomFile.Fog air = scene.room.file.fog;
-        dims = Math.max(0.2, Math.pow(Math.max(1, air.lit() * air.thick() / CLEAR), -0.6));
-    }
-
-    /** The light a blast throws round it for a moment ({@link ShooterFlashes#light}). */
-    private void lights(double x, double y, double z, double[] of, double watts, double lasts, boolean jumps) {
-        flashes.light(x, y, z, of, watts * dims, lasts, jumps);
+        flashes = new ShooterFlashes(scene, dust, 5);
     }
 
     private double any(double from, double to) {
@@ -72,6 +65,33 @@ final class ShooterBlasts {
             scene.bubbles.front(f.x, f.y, f.z, 0.3 + (f.far - 0.3) * (1 - (1 - t) * (1 - t)), 0.34, 0.32, 0.28, k, f.own);
             f.age[0] += dt;
         }
+        for (int i = waves.size() - 1; i >= 0; i--) if (runs(waves.get(i), dt)) waves.remove(i);
+    }
+
+    /** What glows in the ground where a wave runs through it. */
+    private static final double[] BELOW = {1.0, 0.56, 0.20};
+
+    /** A stamp at (x, y, z) runs out through the ground, from {@code from} metres to {@code to}, {@code fast} metres a second: a low wall of earth, with light in the cracks before it, so that one sees when to jump. */
+    void waves(double x, double y, double z, double from, double to, double fast) {
+        waves.add(new Wave(ground(x, y, z), from, to, fast, random.nextDouble(), new double[]{from, 0}));
+    }
+
+    /** A wave goes on for {@code dt} seconds; whether it is over. */
+    private boolean runs(Wave w, double dt) {
+        double r = w.out[0], on = Math.min(w.to, r + w.fast * dt), left = 1 - (r - w.from) / (w.to - w.from), k = Math.min(1, left * 3);
+        if (r >= w.to) return true;
+        Place p = w.at;
+        scene.streaks.ring(p.x, p.floor + 0.14, p.z, 0, 1, 0, r + 0.12, 0.34 / (r + 0.12), BELOW[0] * 0.8 * k, BELOW[1] * 0.8 * k, BELOW[2] * 0.8 * k, w.own);
+        // (as much earth for every metre of it, however long it has become)
+        for (w.out[1] += (on * on - r * r) * 3.0; w.out[1] >= 1; w.out[1]--) {
+            double a = any(0, 6.283), s = Math.sin(a), c = Math.cos(a), at = any(r, on + 0.05), way = clear(p, s, c, at);
+            if (way < at) continue;
+            double px = p.x + s * at, pz = p.z + c * at;
+            if (random.nextInt(5) < 3) dust.cloud(px, p.floor + 0.08, pz, s * 3.4 + any(-0.4, 0.4), any(0.9, 2.3), c * 3.4 + any(-0.4, 0.4), 0.16, any(0.5, 0.8), 0.42 * k, p.of, any(0.35, 0.75));
+            else dust.chip(px, p.floor + 0.06, pz, s * 2.4 + any(-0.8, 0.8), any(1.6, 3.4), c * 2.4 + any(-0.8, 0.8), any(0.015, 0.060), random.nextInt(3) == 0 ? p.of : ShooterDust.EARTH, p.floor, any(0.5, 1.2));
+        }
+        w.out[0] = on;
+        return false;
     }
 
     // ------------------------------------------------------------------------------------------------ shots
@@ -204,6 +224,99 @@ final class ShooterBlasts {
         }
     }
 
+    /** Where the ground is under (x, y, z), a little above it, and what it is made of. */
+    private Place ground(double x, double y, double z) {
+        boolean there = scene.room.rays.hit((float) x, (float) (y + 0.8), (float) z, 0, -1, 0, 2.4f, hit);
+        double floor = there ? y + 0.8 - hit.t : y;
+        return new Place(x, floor + 0.08, z, 0, 1, 0, floor, there, made.apply(there ? hit.triangle : -1));
+    }
+
+    /** Something heavy comes down on the ground at (x, y, z): what lay there flies up, and dust runs out from it. */
+    void slams(double x, double y, double z, double k) {
+        Place p = ground(x, y, z);
+        double q = Math.sqrt(k);
+        debris(p, (int) (13 * k), (int) (22 * k), 0.50 * q, 0.75 * q);
+        for (int i = 0; i < 7 * k; i++) dust.cloud(p.x + any(-0.2, 0.2) * k, p.floor + 0.1, p.z + any(-0.2, 0.2) * k, any(-0.8, 0.8), any(0.6, 2.2) * q, any(-0.8, 0.8), 0.18 * q, any(0.6, 1.0) * q, 0.45, p.of, any(0.8, 1.6));
+        stirs(p, 1.7 * k, 0.26, (int) (12 * k), 0.8);
+    }
+
+    /** A blade goes into it: a little earth comes up beside it. */
+    void digs(double x, double y, double z) {
+        Place p = ground(x, y, z);
+        for (int i = 0; i < 12; i++) dust.chip(p.x, p.floor + 0.05, p.z, any(-1.4, 1.4), any(0.8, 2.4), any(-1.4, 1.4), any(0.012, 0.035), i % 2 == 0 ? p.of : ShooterDust.EARTH, p.floor, any(0.7, 1.6));
+        for (int i = 0; i < 4; i++) dust.cloud(p.x, p.floor + 0.08, p.z, any(-0.6, 0.6), any(0.2, 0.8), any(-0.6, 0.6), 0.10, any(0.35, 0.55), 0.35, p.of, any(0.5, 1.0));
+    }
+
+    /** What has gone foul in a bloated corpse, as light and as a cloud. */
+    private static final double[] FOUL = {1.0, 0.60, 0.20}, WIND = {0.30, 0.27, 0.13};
+
+    /** A bloated corpse bursts, its middle at (x, y, z): what was alight in it, the wind it held, and what is left of its bones and its clothes. */
+    void splits(double x, double y, double z) {
+        boolean ground = scene.room.rays.hit((float) x, (float) y, (float) z, 0, -1, 0, 2.2f, hit);
+        Place p = new Place(x, y, z, 0, 0, 0, ground ? y - hit.t : y - 2.2, ground, made.apply(ground ? hit.triangle : -1));
+        double[] v = new double[3];
+        fronts.add(new Front(x, y - 0.3, z, 3.0, random.nextDouble(), new double[1]));
+        dust.ball(x, y, z, 0.45, 1.5, FOUL, 6, 0.12);
+        dust.burst(x, y, z, 0.5, 1.5, FOUL, 5, 0.14);
+        flashes.light(x, y + 0.5, z, new double[]{1, 0.60, 0.20}, 1500, 0.50, false);
+        for (int i = 0; i < 26; i++) {
+            out(p, 0.8, v);
+            double go = any(1.5, 7.5), large = any(0.9, 1.7);
+            dust.glowing(x + v[0] * 0.25, y + v[1] * 0.25, z + v[2] * 0.25, v[0] * go, v[1] * go * 0.7 + 0.3, v[2] * go, large * 0.3, large, any(0.35, 0.6), WIND, any(0.15, 0.7), any(0.9, 2.4));
+        }
+        for (int i = 0; i < 14; i++) {
+            out(p, 0.8, v);
+            double go = any(1, 4.5);
+            dust.cloud(x + v[0] * 0.3, y + v[1] * 0.3, z + v[2] * 0.3, v[0] * go, v[1] * go + 0.4, v[2] * go, 0.2, any(0.6, 1.1), 0.5, ShooterDust.RAGS, any(0.8, 1.8));
+        }
+        for (int i = 0; i < 64; i++) {
+            // (rags fly wide and slowly, bones hard)
+            out(p, 1, v);
+            boolean rag = i % 5 < 2;
+            double go = rag ? any(1.5, 6) : any(3, 11);
+            dust.chip(x + v[0] * 0.2, y + v[1] * 0.2, z + v[2] * 0.2, v[0] * go, v[1] * go + (rag ? 2.6 : 1.8), v[2] * go, rag ? any(0.025, 0.075) : any(0.010, 0.032), rag ? ShooterDust.RAGS : ShooterDust.BONE, p.floor, any(1.6, 3.6));
+        }
+        for (int i = 0; i < 34; i++) {
+            out(p, 1, v);
+            double go = any(3, 13);
+            dust.spark(x, y, z, v[0] * go, v[1] * go + 1.5, v[2] * go, any(0.0022, 0.0048), ShooterDust.EMBERS, any(16, 40), p.floor, any(0.30, 1.1));
+        }
+        if (!ground) return;
+        dust.ring(x, p.floor + 0.12, z, 0, 1, 0, 0.5, 2.8, 0.20, FOUL, 0.22, 0.32);
+        stirs(p, 2.8, 0.32, 22, 0.8);
+        scars.add(Stains.SOOT, x, p.floor, z, 0, 1, 0, 1.3, 0.08, 1.2, 12, 6);
+    }
+
+    /** The colour of steam, as light. */
+    static final double[] STEAM = {0.50, 0.53, 0.56};
+
+    /** A boiler bursts, its middle at (x, y, z): the fire that was in it, its steam, and the iron it was made of. */
+    void boils(double x, double y, double z) {
+        boolean ground = scene.room.rays.hit((float) x, (float) y, (float) z, 0, -1, 0, 3.4f, hit);
+        Place p = new Place(x, y, z, 0, 0, 0, ground ? y - hit.t : y - 3.4, ground, made.apply(ground ? hit.triangle : -1));
+        double[] v = new double[3];
+        fireball(p, 1.45, 7);
+        fronts.add(new Front(x, y - 0.4, z, 8, random.nextDouble(), new double[1]));
+        flashes.light(x, y + 1.0, z, new double[]{1, 0.62, 0.30}, 5200, 0.55, false);
+        for (int i = 0; i < 44; i++) {
+            // (its steam is out before one sees where from)
+            out(p, 0.6, v);
+            double go = any(5, 15), large = any(1.0, 2.0);
+            dust.glowing(x + v[0] * 0.5, y + v[1] * 0.4, z + v[2] * 0.5, v[0] * go, v[1] * go * 0.7 + 0.4, v[2] * go, large * 0.30, large, any(0.30, 0.50), STEAM, any(0.10, 0.30), any(1.2, 3.2));
+        }
+        for (int i = 0; i < 90; i++) {
+            out(p, 1, v);
+            double go = any(4, 15);
+            dust.chip(x + v[0] * 0.4, y + v[1] * 0.4, z + v[2] * 0.4, v[0] * go, v[1] * go + 3.0, v[2] * go, any(0.015, 0.075), i % 4 == 0 ? ShooterDust.WOOD : ShooterDust.IRON, p.floor, any(2.0, 4.2));
+        }
+        for (int i = 0; i < 60; i++) {
+            out(p, 1, v);
+            double go = any(5, 19);
+            dust.spark(x, y, z, v[0] * go, v[1] * go + 2.5, v[2] * go, any(0.0028, 0.0065), ShooterDust.EMBERS, any(20, 48), p.floor, any(0.5, 1.8));
+        }
+        if (ground) burnsOn(new Place(x, p.floor + 0.1, z, 0, 1, 0, p.floor, true, p.of), 4.2, 12);
+    }
+
     private Place place(Charge c) {
         double x = c.x + c.nx * 0.12, y = c.y + c.ny * 0.12, z = c.z + c.nz * 0.12;
         boolean ground = scene.room.rays.hit((float) x, (float) (y + 0.25), (float) z, 0, -1, 0, 1.9f, hit);
@@ -270,7 +383,7 @@ final class ShooterBlasts {
         dust.ball(p.x, p.y, p.z, 0.35 * k, 1.5 * k, FLASH, 9, 0.11);
         dust.ball(p.x, p.y + 0.2, p.z, 0.9 * k, 2.6 * k, ShooterDust.FLAMES, 1.1, 0.34);
         dust.burst(p.x, p.y, p.z, 0.6 * k, 1.7 * k, ShooterDust.FLAMES, 6, 0.13);
-        lights(p.x + p.nx * 0.5, p.y + 1.1, p.z + p.nz * 0.5, new double[]{1, 0.55, 0.22}, 2300 * k, 0.60, false);
+        flashes.light(p.x + p.nx * 0.5, p.y + 1.1, p.z + p.nz * 0.5, new double[]{1, 0.55, 0.22}, 2300 * k, 0.60, false);
         for (int i = 0; i < 26 * k; i++) {
             out(p, 0.85, v);
             double go = any(2.5, 10.5) * k, large = any(0.55, 1.1) * k;
@@ -316,7 +429,7 @@ final class ShooterBlasts {
             if (i % 2 == 0) scars.add(Stains.SOOT, x, y, z, 0, 1, 0, any(0.35, 0.6), 0.4, lasts + 0.6, lasts + 6, 5);
         }
         dust.later = 0;
-        lights(p.x, p.floor + 0.8, p.z, new double[]{1, 0.50, 0.17}, 190, 2.8, false);
+        flashes.light(p.x, p.floor + 0.8, p.z, new double[]{1, 0.50, 0.17}, 190, 2.8, false);
     }
 
     /** How far one gets from it that way over the ground, {@code r} metres at the most, before there is a wall. */
@@ -328,7 +441,7 @@ final class ShooterBlasts {
         double[] v = new double[3];
         dust.ball(p.x, p.y, p.z, 0.3 * k, 1.3 * k, PALE, 7, 0.10);
         dust.ball(p.x, p.y + 0.2, p.z, 0.9 * k, 2.9 * k, ShooterDust.COLD, 0.55, 0.45);
-        lights(p.x + p.nx * 0.5, p.y + 1.1, p.z + p.nz * 0.5, new double[]{0.45, 0.76, 1}, 1300 * k, 0.65, false);
+        flashes.light(p.x + p.nx * 0.5, p.y + 1.1, p.z + p.nz * 0.5, new double[]{0.45, 0.76, 1}, 1300 * k, 0.65, false);
         for (int i = 0; i < 52 * k; i++) {
             out(p, 1, v);
             double go = any(3, 11) * Math.sqrt(k);
@@ -361,7 +474,7 @@ final class ShooterBlasts {
         double top = Math.max(p.y, p.floor + 0.55);
         dust.ball(p.x, p.y, p.z, 0.25 * k, 1.0 * k, WHITE, 9, 0.09);
         dust.ball(p.x, top, p.z, 0.7 * k, 2.2 * k, ShooterDust.BRIGHT, 0.9, 0.40);
-        lights(p.x + p.nx * 0.5, top + 0.8, p.z + p.nz * 0.5, new double[]{1, 0.82, 0.48}, 2000 * k, 0.65, true);
+        flashes.light(p.x + p.nx * 0.5, top + 0.8, p.z + p.nz * 0.5, new double[]{1, 0.82, 0.48}, 2000 * k, 0.65, true);
         for (int i = 0; i < 18 * k; i++) {
             // to the ground all round, one after the other
             double a = i * 2.399 + any(-0.3, 0.3), r = clear(p, Math.sin(a), Math.cos(a), any(0.25, 0.85) * far), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
@@ -397,7 +510,7 @@ final class ShooterBlasts {
     private void blow(Place p, double k, double far) {
         fronts.add(new Front(p.x, p.floor + Math.min(0.4, p.y - p.floor), p.z, far * k * 0.9, random.nextDouble(), new double[1]));
         dust.ball(p.x, p.y, p.z, 0.3 * k, 1.1 * k, BLOW, 3.5, 0.09);
-        lights(p.x + p.nx * 0.5, p.y + 1.1, p.z + p.nz * 0.5, new double[]{1, 0.93, 0.80}, 700 * k, 0.20, false);
+        flashes.light(p.x + p.nx * 0.5, p.y + 1.1, p.z + p.nz * 0.5, new double[]{1, 0.93, 0.80}, 700 * k, 0.20, false);
         if (p.ground) {
             dust.ring(p.x, p.floor + 0.12, p.z, 0, 1, 0, 0.5, far * k, 0.24, BLOW, 0.20, 0.38);
             stirs(p, far * k, 0.38, (int) (46 * k), 1);

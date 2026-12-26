@@ -95,7 +95,7 @@ final class ShooterElements {
         this.dust = dust;
         this.litter = litter;
         this.cast = cast;
-        flashes = new ShooterFlashes(scene, 3);
+        flashes = new ShooterFlashes(scene, dust, 3);
         for (int i = 0; i < LAMPS; i++) {
             lamps[i] = new Lamp();
             lamps[i].shadow = false;
@@ -167,7 +167,9 @@ final class ShooterElements {
                     dust.arc(e[0], e[1], e[2], g[0], g[1], g[2], 0.10, ShooterDust.BRIGHT, 4.5 * t.charged, any(0.05, 0.10));
                 }
             }
-            if (t.seen > 0) scene.bubbles.shield(o.x, o.y, o.z, o.wide, o.high, SHIELD[0], SHIELD[1], SHIELD[2], (t.within ? 1.6 * Math.exp(-5 * t.hits[3]) : 0.85) * t.seen, t.shield, t.own, t.hits);
+            // (one as large as a house must not hide whom it is round)
+            double much = t.within ? 1.6 * Math.exp(-5 * t.hits[3]) : o.high > 2 ? 0.28 : 0.50;
+            if (t.seen > 0) scene.bubbles.shield(o.x, o.y, o.z, o.wide, o.high, SHIELD[0], SHIELD[1], SHIELD[2], much * t.seen, t.shield, t.own, t.hits);
             if (t.burst < BURSTS) {
                 double u = t.burst / BURSTS;
                 scene.bubbles.front(o.x, o.y, o.z, o.wide * (1.1 + 1.5 * Math.sqrt(u)), SHIELD[0] * 2, SHIELD[1] * 2, SHIELD[2] * 2, (1 - u) * (1 - u), t.own);

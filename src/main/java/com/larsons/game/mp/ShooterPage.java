@@ -140,7 +140,7 @@ final class ShooterPage extends Screen {
         float w = Math.min(1080, ui.width() - 32), h = Math.min(660, ui.height() - 32), x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
         ui.panel(x, y, w, h);
         float cx = x + 26, cw = w - 52, cy = y + 16;
-        cy += Neon.heading(ui, "The looter-shooter", "The new game for cabinet 3, still being made. All its kinds of rooms are there now; most of its monsters are still to come.", cx, cy, cw) + 6;
+        cy += Neon.heading(ui, "The looter-shooter", "The new game for cabinet 3, still being made. All its rooms, monsters and bosses are there now; its music is still to come.", cx, cy, cw) + 6;
         float foot = y + h - 62, gap = 16, lw = (cw - gap) * 0.54f, rw = cw - gap - lw, rx = cx + lw + gap, high = foot - 14 - cy;
         game(cx, cy, lw, high);
 

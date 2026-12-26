@@ -180,7 +180,6 @@ public final class WorldRenderer implements AutoCloseable {
         moving.clear();
         lit.clear();
         s.lamps(lit);
-        for (Lamp l : lit) l.tile = l.moving = -1;
         fresh = true;
         shadows.begin();
         depth.use();

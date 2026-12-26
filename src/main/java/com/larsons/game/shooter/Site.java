@@ -15,7 +15,9 @@ public record Site(Size size, int number, boolean foul) {
         HOUSE("House", 16, 0.75, 7, 1), HALL("Hall", 40, 1, 14, 1), FIELD("Field", 100, 1.3, 30, 1),
         STADIUM("Stadium", 230, 1.7, 45, 3), FIVE("Five stadiums", 500, 2.3, 55, 6),
         /** Rooms that are finished ({@link Finished}): {@link Site#number} is the gate one comes in by. */
-        TOMB("Tomb", 42, 1.1, 13, 1), GRAVEYARD("Graveyard", 92, 1.3, 26, 1);
+        TOMB("Tomb", 42, 1.1, 13, 1), GRAVEYARD("Graveyard", 92, 1.3, 26, 1),
+        /** Where a boss waits ({@link Site#boss}). */
+        LAIR("Lair", 84, 1, 24, 1);
 
         public final String label;
         /** How wide it is, metres. */
@@ -38,6 +40,11 @@ public record Site(Size size, int number, boolean foul) {
             return this == HOUSE || this == HALL || this == TOMB;
         }
 
+        /** Whether it is under the sky, and one sees from one end of it to the other. */
+        boolean field() {
+            return this == FIELD || this == LAIR;
+        }
+
         /** Whether it was built in the workshop, and is the same every time. */
         public boolean finished() {
             return this == TOMB || this == GRAVEYARD;
@@ -55,8 +62,21 @@ public record Site(Size size, int number, boolean foul) {
         }
     }
 
+    private static final Monster.Kind[] BOSSES = {Monster.Kind.REAPER, Monster.Kind.BEAST, Monster.Kind.SEXTON};
+
+    /** Who waits there (null: there is no boss in it). */
+    public Monster.Kind boss() {
+        return size == Size.LAIR ? BOSSES[Math.floorMod(number, BOSSES.length)] : null;
+    }
+
+    /** The lair of that one, {@code luck} times another. */
+    static Site lair(Monster.Kind boss, int luck) {
+        for (int i = 0; ; i++) if (BOSSES[i] == boss) return new Site(Size.LAIR, luck * BOSSES.length + i, false);
+    }
+
     /** Goes by its number, so that whoever knows that knows this too. There is fog in every swamp, and most fog is in one. */
     public Style style() {
+        if (size == Size.LAIR) return boss() == Monster.Kind.BEAST ? Style.RUINS : Style.GRAVEYARD;
         if (size == Size.TOMB) return Style.CRYPT;
         if (size == Size.GATEHOUSE || size == Size.GRAVEYARD) return Style.GRAVEYARD;
         int h = (number ^ number >>> 15) * 0x2C1B3C6D;
@@ -74,6 +94,7 @@ public record Site(Size size, int number, boolean foul) {
 
     /** ... and which one it has, if it is under the sky; by its number, too. */
     public Night night() {
+        if (size == Size.LAIR) return boss() == Monster.Kind.REAPER ? Night.HAZY : boss() == Monster.Kind.BEAST ? Night.CLEAR : Night.RAIN;
         return foul ? Night.FOUL : NIGHTS[light(NIGHTS.length)];
     }
 

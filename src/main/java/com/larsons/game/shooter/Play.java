@@ -27,7 +27,7 @@ public final class Play {
     }
 
     /** Something that has just happened, to be shown and heard. */
-    public sealed interface Event permits Fired, Launched, Burst, Hit, Hurt, Shoved, Used, Gained, Took, Opened {}
+    public sealed interface Event permits Fired, Launched, Burst, Hit, Hurt, Shoved, Used, Gained, Took, Opened, Quarter {}
 
     /** The player in place {@code who} fired a gun of this kind, loaded with that, from their eyes at (x, y, z). (A rocket has no pellets: {@link Launched}.) */
     public record Fired(int who, Gun.Kind gun, Ammo loads, double x, double y, double z, List<Pellet> pellets) implements Event {}
@@ -68,6 +68,9 @@ public final class Play {
 
     /** The player in place {@code who} has opened a box of ammo, and this is what this player gets out of it. */
     public record Opened(int who, Ammo kind, int ammo) implements Event {}
+
+    /** Monster {@code monster}, a boss, has lost {@code which} quarters of its health (1 to 3): that has done everybody good. */
+    public record Quarter(int monster, int which) implements Event {}
 
     /** Inputs kept to be played again (four seconds of them); how many each packet says once more; how many ticks a frame may bring. */
     private static final int KEPT = 256, AGAIN = 3, AT_ONCE = 8;
@@ -419,6 +422,10 @@ public final class Play {
                 Ammo kind = Ammo.of(r.u8());
                 int ammo = r.u16();
                 if (k >= 0) event(new Opened(who, kind, ammo));
+            }
+            case Arena.QUARTER -> {
+                int monster = r.u8(), which = r.u8();
+                if (k >= 0) event(new Quarter(monster, which));
             }
             case Arena.LAUNCH -> {
                 Charge c = Charge.readStart(r, tick);

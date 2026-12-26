@@ -213,6 +213,86 @@ The things played on in the room itself: the air hockey table's puck off the mal
   looter_shooter/tick.mp3                        Looter-shooter: a second before a door takes you along looter_shooter/tick
   looter_shooter/go.mp3                          Looter-shooter: through the door                 looter_shooter/go
   looter_shooter/over.mp3                        Looter-shooter: the run is over                  looter_shooter/over
+  looter_shooter/crawler.mp3                     Looter-shooter: a crawler rattles on its way     looter_shooter/crawler
+  looter_shooter/crawler_leaps.mp3               Looter-shooter: a crawler about to leap          looter_shooter/crawler_leaps
+  looter_shooter/crawler_dies.mp3                Looter-shooter: a crawler's end                  looter_shooter/crawler_dies
+  looter_shooter/scrabbles.mp3                   Looter-shooter: a crawler's hands on the ground  looter_shooter/scrabbles
+  looter_shooter/mummy.mp3                       Looter-shooter: a mummy breathes                 looter_shooter/mummy
+  looter_shooter/mummy_strikes.mp3               Looter-shooter: a mummy about to strike          looter_shooter/mummy_strikes
+  looter_shooter/mummy_dies.mp3                  Looter-shooter: a mummy's end                    looter_shooter/mummy_dies
+  looter_shooter/treads.mp3                      Looter-shooter: a heavy step of one of the dead  looter_shooter/treads
+  looter_shooter/growls.mp3                      Looter-shooter: a grave hound growls             looter_shooter/growls
+  looter_shooter/barks.mp3                       Looter-shooter: a grave hound about to leap      looter_shooter/barks
+  looter_shooter/snaps.mp3                       Looter-shooter: a grave hound snaps              looter_shooter/snaps
+  looter_shooter/yelps.mp3                       Looter-shooter: a grave hound is hit             looter_shooter/yelps
+  looter_shooter/hound_dies.mp3                  Looter-shooter: a grave hound's end              looter_shooter/hound_dies
+  looter_shooter/paws.mp3                        Looter-shooter: a grave hound runs               looter_shooter/paws
+  looter_shooter/chain.mp3                       Looter-shooter: a grave hound's chain            looter_shooter/chain
+  looter_shooter/gurgles.mp3                     Looter-shooter: a bloated corpse gurgles         looter_shooter/gurgles
+  looter_shooter/swells.mp3                      Looter-shooter: a bloated corpse about to burst  looter_shooter/swells
+  looter_shooter/splits.mp3                      Looter-shooter: a bloated corpse bursts          looter_shooter/splits
+  looter_shooter/giant.mp3                       Looter-shooter: a gravedigger breathes           looter_shooter/giant
+  looter_shooter/giant_strikes.mp3               Looter-shooter: a gravedigger about to strike    looter_shooter/giant_strikes
+  looter_shooter/giant_grunts.mp3                Looter-shooter: a gravedigger is hit, or flings earth looter_shooter/giant_grunts
+  looter_shooter/giant_dies.mp3                  Looter-shooter: a gravedigger's end              looter_shooter/giant_dies
+  looter_shooter/swings.mp3                      Looter-shooter: a gravedigger's shovel comes through the air looter_shooter/swings
+  looter_shooter/shovel.mp3                      Looter-shooter: a gravedigger's shovel goes into the ground looter_shooter/shovel
+  looter_shooter/lantern.mp3                     Looter-shooter: a gravedigger's lantern swings   looter_shooter/lantern
+  looter_shooter/topples.mp3                     Looter-shooter: something as heavy as a horse falls down looter_shooter/topples
+  looter_shooter/teeth.mp3                       Looter-shooter: a skeleton's teeth chatter       looter_shooter/teeth
+  looter_shooter/rifle.mp3                       Looter-shooter: a skeleton's rifle fired         looter_shooter/rifle
+  looter_shooter/stabs.mp3                       Looter-shooter: a skeleton about to stab         looter_shooter/stabs
+  looter_shooter/bones.mp3                       Looter-shooter: a skeleton's step                looter_shooter/bones
+  looter_shooter/bones_fall.mp3                  Looter-shooter: a skeleton falls apart           looter_shooter/bones_fall
+  looter_shooter/iron_falls.mp3                  Looter-shooter: a gun or a shovel falls to the ground looter_shooter/iron_falls
+  looter_shooter/guard.mp3                       Looter-shooter: a risen guard breathes in its helmet looter_shooter/guard
+  looter_shooter/guard_shouts.mp3                Looter-shooter: a risen guard about to fire      looter_shooter/guard_shouts
+  looter_shooter/guard_dies.mp3                  Looter-shooter: a risen guard's end              looter_shooter/guard_dies
+  looter_shooter/armor.mp3                       Looter-shooter: a risen guard's step             looter_shooter/armor
+  looter_shooter/armor_falls.mp3                 Looter-shooter: a risen guard's armor falls to the ground looter_shooter/armor_falls
+  looter_shooter/spectre.mp3                     Looter-shooter: a spectre hums                   looter_shooter/spectre
+  looter_shooter/spectre_throws.mp3              Looter-shooter: a spectre about to throw         looter_shooter/spectre_throws
+  looter_shooter/spectre_dies.mp3                Looter-shooter: a spectre's end                  looter_shooter/spectre_dies
+  looter_shooter/crown.mp3                       Looter-shooter: a spectre's crown falls and rolls away looter_shooter/crown
+  looter_shooter/wraith.mp3                      Looter-shooter: a wraith whispers                looter_shooter/wraith
+  looter_shooter/wraith_cries.mp3                Looter-shooter: a wraith takes hold              looter_shooter/wraith_cries
+  looter_shooter/drinks.mp3                      Looter-shooter: a wraith drinks (held)           looter_shooter/drinks
+  looter_shooter/wraith_dies.mp3                 Looter-shooter: a wraith's end                   looter_shooter/wraith_dies
+  looter_shooter/weeps.mp3                       Looter-shooter: a banshee weeps                  looter_shooter/weeps
+  looter_shooter/draws_breath.mp3                Looter-shooter: a banshee about to scream        looter_shooter/draws_breath
+  looter_shooter/screams.mp3                     Looter-shooter: a banshee screams                looter_shooter/screams
+  looter_shooter/banshee_dies.mp3                Looter-shooter: a banshee's end                  looter_shooter/banshee_dies
+  looter_shooter/reaper.mp3                      Looter-shooter: the Pale Reaper breathes         looter_shooter/reaper
+  looter_shooter/reaper_roars.mp3                Looter-shooter: the Pale Reaper roars            looter_shooter/reaper_roars
+  looter_shooter/scythe.mp3                      Looter-shooter: the Pale Reaper's scythe comes through the air looter_shooter/scythe
+  looter_shooter/scythe_bites.mp3                Looter-shooter: the Pale Reaper's scythe goes into the ground looter_shooter/scythe_bites
+  looter_shooter/reaper_sinks.mp3                Looter-shooter: the Pale Reaper sinks into the ground looter_shooter/reaper_sinks
+  looter_shooter/reaper_rises.mp3                Looter-shooter: the Pale Reaper rises            looter_shooter/reaper_rises
+  looter_shooter/reaper_throws.mp3               Looter-shooter: the Pale Reaper about to throw   looter_shooter/reaper_throws
+  looter_shooter/reaper_dies.mp3                 Looter-shooter: the Pale Reaper's end            looter_shooter/reaper_dies
+  looter_shooter/hooves.mp3                      Looter-shooter: the Barrow Beast's step          looter_shooter/hooves
+  looter_shooter/snorts.mp3                      Looter-shooter: the Barrow Beast snorts          looter_shooter/snorts
+  looter_shooter/beast_roars.mp3                 Looter-shooter: the Barrow Beast roars           looter_shooter/beast_roars
+  looter_shooter/jaws.mp3                        Looter-shooter: the Barrow Beast about to bite   looter_shooter/jaws
+  looter_shooter/ribs.mp3                        Looter-shooter: the Barrow Beast's ribs clap     looter_shooter/ribs
+  looter_shooter/crashes.mp3                     Looter-shooter: the Barrow Beast runs into a wall looter_shooter/crashes
+  looter_shooter/stamps.mp3                      Looter-shooter: a boss stamps                    looter_shooter/stamps
+  looter_shooter/beast_moans.mp3                 Looter-shooter: the Barrow Beast is dizzy        looter_shooter/beast_moans
+  looter_shooter/breaks_ground.mp3               Looter-shooter: a boss breaks out of the ground  looter_shooter/breaks_ground
+  looter_shooter/beast_dies.mp3                  Looter-shooter: the Barrow Beast's end           looter_shooter/beast_dies
+  looter_shooter/great_heart.mp3                 Looter-shooter: the Barrow Beast's heart         looter_shooter/great_heart
+  looter_shooter/iron_foot.mp3                   Looter-shooter: the Iron Sexton's step           looter_shooter/iron_foot
+  looter_shooter/bell.mp3                        Looter-shooter: the Iron Sexton's bell           looter_shooter/bell
+  looter_shooter/whistle.mp3                     Looter-shooter: the Iron Sexton's steam whistle  looter_shooter/whistle
+  looter_shooter/winds_up.mp3                    Looter-shooter: the Iron Sexton's gun begins to turn looter_shooter/winds_up
+  looter_shooter/great_gun.mp3                   Looter-shooter: the Iron Sexton's gun fired      looter_shooter/great_gun
+  looter_shooter/drill.mp3                       Looter-shooter: the Iron Sexton's drill (held)   looter_shooter/drill
+  looter_shooter/drill_bites.mp3                 Looter-shooter: the Iron Sexton's drill goes into something looter_shooter/drill_bites
+  looter_shooter/vents.mp3                       Looter-shooter: the Iron Sexton lets off steam   looter_shooter/vents
+  looter_shooter/iron_doors.mp3                  Looter-shooter: the Iron Sexton's furnace falls shut looter_shooter/iron_doors
+  looter_shooter/seethes.mp3                     Looter-shooter: the Iron Sexton about to burst   looter_shooter/seethes
+  looter_shooter/iron_rain.mp3                   Looter-shooter: what is left of the Iron Sexton comes down looter_shooter/iron_rain
+  looter_shooter/engine.mp3                      Looter-shooter: the Iron Sexton's engine (held)  looter_shooter/engine
 
 
 MUSIC

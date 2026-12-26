@@ -1910,8 +1910,7 @@ def write_mp3(x, path):
 
 
 def make(job):
-    name, k, out = job
-    f, takes, db, loops = SOUNDS[name]
+    name, k, out, (f, takes, db, loops) = job
     x = f(np.random.default_rng(zlib.crc32(f"{name}{k}".encode())), k)
     if x.ndim == 1:
         x = settle(x, db)
@@ -1938,7 +1937,7 @@ def main():
     if shutil.which("ffmpeg") is None:
         sys.exit("ffmpeg is needed to write MP3s")
     os.makedirs(a.to, exist_ok=True)
-    jobs = [(n, k, a.to) for n in names for k in range(SOUNDS[n][1])]
+    jobs = [(n, k, a.to, SOUNDS[n]) for n in names for k in range(SOUNDS[n][1])]
     with ProcessPoolExecutor() as pool:
         for n in dict.fromkeys(pool.map(make, jobs)):
             print("wrote", n)

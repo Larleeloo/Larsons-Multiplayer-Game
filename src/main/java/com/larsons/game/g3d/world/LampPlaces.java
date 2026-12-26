@@ -1,12 +1,17 @@
 package com.larsons.game.g3d.world;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Who has which part of the shadow map ({@link Shadows}). There is room in it for a few dozen lamps, and a large room has hundreds: those get a place that count
  * most from where the player is, the finest places first, and as the player walks on the places go from one lamp to the next. Nothing but arithmetic: whoever asks
  * draws what stands still into the places that have changed hands.
+ *
+ * <p>Two maps may have places for the same lamps: a door can lead to a room like the one it is in, and what is seen through it is drawn with a map of its own. So
+ * who has what is kept here, and a lamp's own {@link Lamp#tile} is only told it for as long as one draws with this map ({@link #rank}).
  */
 final class LampPlaces {
 
@@ -21,8 +26,9 @@ final class LampPlaces {
     private final List<float[]> blocks = new ArrayList<>();
     /** The blocks given back. */
     private final List<Integer> spare = new ArrayList<>();
-    /** The lamps that have one. */
+    /** The lamps that have one, and which. */
     private final List<Lamp> have = new ArrayList<>();
+    private final Map<Lamp, Integer> theirs = new IdentityHashMap<>();
     /** There is no room left for a new block of six tiles as wide as this, nor for a single one for a lamp that would be served as well by such a six. */
     private int full, narrow;
 
@@ -39,6 +45,7 @@ final class LampPlaces {
         blocks.clear();
         spare.clear();
         have.clear();
+        theirs.clear();
         full = narrow = Integer.MAX_VALUE;
     }
 
@@ -91,18 +98,19 @@ final class LampPlaces {
     }
 
     /**
-     * Put {@code lamps} in order: those first of whose light most could meet an eye at (x, y, z). Those that had a place and are not among them have given it back
-     * after that.
+     * Put {@code lamps} in order: those first of whose light most could meet an eye at (x, y, z), and each of them told which place it has here. Those that had one
+     * and are not among them have given it back after that.
      */
     void rank(List<Lamp> lamps, double x, double y, double z) {
         for (Lamp l : have) l.counts = -1;
         for (Lamp l : lamps) {
             double dx = l.x - x, dy = l.y - y, dz = l.z - z;
             l.counts = (float) (l.watts / (4 + dx * dx + dy * dy + dz * dz));
+            l.tile = theirs.getOrDefault(l, -1);
         }
         have.removeIf(l -> {
             if (l.counts >= 0) return false;
-            spare.add(l.tile);
+            spare.add(theirs.remove(l));
             l.tile = l.moving = -1;
             return true;
         });
@@ -136,19 +144,25 @@ final class LampPlaces {
                 // they change places, if that one has any use for what this one had
                 block = from.tile;
                 if (had >= 0 && fine(had, from.aimed()) > 0) {
-                    from.tile = had;
+                    gets(from, had);
                     if (!changed.contains(from)) changed.add(from);
                     had = -1;
                 } else {
                     from.tile = from.moving = -1;
                     have.remove(from);
+                    theirs.remove(from);
                     changed.remove(from);
                 }
             }
             if (had >= 0) spare.add(had);
-            l.tile = block;
+            gets(l, block);
             if (!changed.contains(l)) changed.add(l);
         }
         return true;
+    }
+
+    private void gets(Lamp l, int block) {
+        l.tile = block;
+        theirs.put(l, block);
     }
 }
