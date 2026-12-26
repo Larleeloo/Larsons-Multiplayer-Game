@@ -120,6 +120,8 @@ public final class Model implements AutoCloseable {
         glEnableVertexAttribArray(2);
         glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, true, stride, 32);
         glEnableVertexAttribArray(3);
+        glVertexAttribPointer(6, 4, GL_BYTE, true, stride, 36);
+        glEnableVertexAttribArray(6);
         if (skinned) {
             glVertexAttribIPointer(4, 4, GL_UNSIGNED_BYTE, stride, 40);
             glEnableVertexAttribArray(4);
@@ -128,7 +130,7 @@ public final class Model implements AutoCloseable {
         }
     }
 
-    /** Bytes a corner takes: pos 12, normal 12, uv 8, colour 4, other 4 | joints 4, weights 16. */
+    /** Bytes a corner takes: pos 12, normal 12, uv 8, colour 4, where light reaches it from 4 | joints 4, weights 16. */
     private static int stride(boolean skinned) {
         return skinned ? 60 : 40;
     }
@@ -145,6 +147,9 @@ public final class Model implements AutoCloseable {
         public final boolean blend, mask;
         /** Which colour of a player's look tints it ("hair", "shirt" ... from the material's custom property "tint"). */
         public final String tint;
+        /** What light does in it (custom property {@code kind}): {@link #PLAIN}, or what a person is made of, {@link #SKIN}, {@link #EYE}, {@link #HAIR}. */
+        public final int kind;
+        public static final int PLAIN = 0, SKIN = 1, EYE = 2, HAIR = 3;
         /**
          * Cloth that can be dyed (custom properties {@code tint_natural} and {@code tint_amount}): the colour its
          * main fabric was made in, linear, and how much of that dye a full red channel of its roughness texture
@@ -163,6 +168,8 @@ public final class Model implements AutoCloseable {
             blend = "BLEND".equals(src.alphaMode);
             mask = "MASK".equals(src.alphaMode);
             tint = src.extras.get("tint") instanceof String s ? s : null;
+            kind = "skin".equals(src.extras.get("kind")) ? SKIN : "eye".equals(src.extras.get("kind")) ? EYE
+                    : "hair".equals(src.extras.get("kind")) ? HAIR : PLAIN;
             natural = roughness != 0 && src.extras.get("tint_natural") instanceof String s ? linear(s) : null;
             dye = src.extras.get("tint_amount") instanceof Number n ? n.floatValue() : 1;
         }
@@ -226,6 +233,8 @@ public final class Model implements AutoCloseable {
     public final float[][] nodeWorld;
     public final Skeleton skeleton;
     public final Map<String, Clip> clips = new LinkedHashMap<>();
+    /** What its shape hangs on, if a player may change it (null: nobody may). */
+    public final Cage cage;
     private final int[] textures;
     /** The pictures it shares with other models ({@link SharedTextures}). */
     private final List<Path> shared = new ArrayList<>();
@@ -394,7 +403,8 @@ public final class Model implements AutoCloseable {
         java.util.Arrays.fill(format, GL_RGBA8);
         for (Gltf.Material m : g.materials) {
             if (m.normalTexture >= 0) format[m.normalTexture] = GL_RG8;
-            if (m.metallicRoughnessTexture >= 0) format[m.metallicRoughnessTexture] = m.metallic > 0 ? GL_RGB8 : GL_RG8;
+            // (skin's third says how thin it is, where light comes through)
+            if (m.metallicRoughnessTexture >= 0) format[m.metallicRoughnessTexture] = m.metallic > 0 || "skin".equals(m.extras.get("kind")) ? GL_RGB8 : GL_RG8;
         }
         for (Gltf.Material m : g.materials) {
             if (m.baseColorTexture >= 0) format[m.baseColorTexture] = GL_SRGB8_ALPHA8;
@@ -436,11 +446,12 @@ public final class Model implements AutoCloseable {
             for (Gltf.Animation a : g.animations) clips.put(a.name, Clip.of(g, a, skeleton));
         }
 
-        // one vertex array per primitive of every node that has a mesh
+        cage = Cage.of(g);
+        // one vertex array per primitive of every node that has a mesh (but the cage: nobody sees that)
         List<Integer> vaos = new ArrayList<>();
         for (int n = 0; n < g.nodes.size(); n++) {
             Gltf.Node node = g.nodes.get(n);
-            if (node.mesh < 0) continue;
+            if (node.mesh < 0 || cage != null && node.name.equals(Cage.NODE)) continue;
             Gltf.Mesh mesh = g.meshes.get(node.mesh);
             for (Gltf.Primitive p : mesh.primitives) {
                 Part part = uploadPart(n, node.name.isEmpty() ? mesh.name : node.name, p,
@@ -511,7 +522,7 @@ public final class Model implements AutoCloseable {
                 } else {
                     vb.putInt(-1);
                 }
-                vb.putInt(0);
+                for (int c = 0; c < 4; c++) vb.put((byte) (p.open == null ? c == 3 ? 127 : 0 : Math.round(p.open[i * 4 + c] * 127)));
                 if (skinned) {
                     float sum = 0;
                     for (int k = 0; k < 4; k++) sum += p.weights[i * 4 + k];

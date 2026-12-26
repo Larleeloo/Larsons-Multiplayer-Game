@@ -71,6 +71,18 @@ public final class Gltf {
          * when the target is fully on (3 floats a vertex each; a target with no normals: null). Empty: none.
          */
         public float[][] targetPositions = new float[0][], targetNormals = new float[0][];
+        /**
+         * Which corners of the model's {@link Cage} each vertex hangs on, three of them, and how much on each (custom
+         * attributes {@code _CAGE} and {@code _HOLD}, four numbers a vertex: the last of the first says whether it
+         * follows the cage as smoothed, 1, or in every small shape, 0). Null: on none.
+         */
+        public int[] cage;
+        public float[] hold;
+        /** The middle of what is free over each vertex (x, y, z) and how much that is ({@code _OPEN}, four numbers a vertex): where light can reach it from. Null: anywhere. */
+        public float[] open;
+        /** Of the cage itself: for each corner, the one it comes down on when its eye shuts ({@code _LID}), and how much it does. */
+        public int[] lid;
+        public float[] shut;
     }
 
     public static final class Mesh {
@@ -112,6 +124,7 @@ public final class Gltf {
         public String name = "";
         public final List<Channel> channels = new ArrayList<>();
         public float duration;
+        public Map<String, Object> extras = Map.of();
     }
 
     /** A light Blender exported ({@code KHR_lights_punctual}). */
@@ -322,6 +335,15 @@ public final class Gltf {
                     prim.joints = ints(num(at, "JOINTS_0", -1));
                     prim.weights = floats(num(at, "WEIGHTS_0", -1));
                 }
+                if (at.containsKey("_CAGE") && at.containsKey("_HOLD")) {
+                    prim.cage = ints(num(at, "_CAGE", -1));
+                    prim.hold = floats(num(at, "_HOLD", -1));
+                }
+                if (at.containsKey("_OPEN")) prim.open = floats(num(at, "_OPEN", -1));
+                if (at.containsKey("_LID") && at.containsKey("_SHUT")) {
+                    prim.lid = ints(num(at, "_LID", -1));
+                    prim.shut = floats(num(at, "_SHUT", -1));
+                }
                 int ind = num(p, "indices", -1);
                 if (ind >= 0) {
                     prim.indices = ints(ind);
@@ -400,6 +422,7 @@ public final class Gltf {
             Map<String, Object> m = Json.asObject(o);
             Animation a = new Animation();
             a.name = str(m, "name", "");
+            a.extras = extras(m);
             List<Object> samplers = list(m, "samplers");
             for (Object co : list(m, "channels")) {
                 Map<String, Object> c = Json.asObject(co);

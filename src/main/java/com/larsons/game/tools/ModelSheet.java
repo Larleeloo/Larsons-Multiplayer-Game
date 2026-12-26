@@ -139,12 +139,14 @@ public final class ModelSheet {
             }
             Avatar.Body body = bodies.get(tile.body);
             // "hide=a,b" in the look (not a slot): leave out the parts of those items (body: the skin);
-            // "lit=yes": light-up soles lit, as a footfall lights them in the game
-            List<String> hide = new ArrayList<>();
+            // "show=a,b": these parts too, whether the look has them or not; "lit=yes": light-up soles lit, as a footfall
+            // lights them in the game
+            List<String> hide = new ArrayList<>(), more = new ArrayList<>();
             boolean lit = false;
             StringBuilder rest = new StringBuilder();
             for (String kv : tile.look.split(";")) {
                 if (kv.startsWith("hide=")) hide.addAll(List.of(kv.substring(5).split(",")));
+                else if (kv.startsWith("show=")) more.addAll(List.of(kv.substring(5).split(",")));
                 else if (kv.startsWith("lit=")) lit = !kv.equals("lit=no");
                 else if (!kv.isBlank()) rest.append(rest.isEmpty() ? "" : ";").append(kv);
             }
@@ -155,6 +157,7 @@ public final class ModelSheet {
             Set<String> show = new HashSet<>(Cosmetics.parts(look, body.parts, body.covers));
             show.removeIf(p -> hide.stream().anyMatch(h -> p.equals(h) || Cosmetics.item(p).equals(h)
                     || h.equals("body") && Cosmetics.item(p).equals(Cosmetics.HEAD)));
+            show.addAll(more);
             Map<String, float[]> tints = Avatar.tints(look);
             if (lit) {
                 tints.put("lights_l", new float[]{1f, 0.06f, 0.08f});
@@ -316,14 +319,16 @@ public final class ModelSheet {
             if (b < 0) return new double[]{0, 1, 0};
             return new double[]{world[b * 16 + 12], world[b * 16 + 13], world[b * 16 + 14]};
         };
+        // (how high the eyes are above the joint of the head differs between the characters)
+        double[] eye = sk.bone("eye.L") < 0 ? null : at.apply("eye.L");
         double[] head = at.apply("Head"), hips = at.apply("Hips"), l = at.apply("LeftFoot"), rf = at.apply("RightFoot"),
                 lk = at.apply("LeftLeg"), rk = at.apply("RightLeg"), chest = at.apply("Spine2");
         double[] feet = {(l[0] + rf[0]) / 2, Math.min(l[1], rf[1]), (l[2] + rf[2]) / 2};
         double[] knees = {(lk[0] + rk[0]) / 2, (lk[1] + rk[1]) / 2, (lk[2] + rk[2]) / 2};
         return switch (frame) {
             case "head" -> new double[]{head[0], head[1] + 0.08, head[2], 0.36};
-            case "face" -> new double[]{head[0], head[1] + 0.07, head[2], 0.22};
-            case "eyes" -> new double[]{head[0], head[1] + 0.09, head[2], 0.15};
+            case "face" -> new double[]{head[0], eye == null ? head[1] + 0.07 : eye[1] - 0.025, head[2], 0.24};
+            case "eyes" -> new double[]{head[0], eye == null ? head[1] + 0.09 : eye[1], head[2], 0.15};
             case "upper" -> new double[]{chest[0], chest[1] - 0.02, chest[2], 0.95};
             case "chest" -> new double[]{chest[0], chest[1] + 0.02, chest[2], 0.42};
             case "neck" -> new double[]{head[0], head[1] - 0.08, head[2], 0.34};

@@ -86,7 +86,17 @@ public final class Renderer implements AutoCloseable {
     }
 
     private record Draw(Model model, Model.Part part, Model.Material mat, float[] matrix, int bones, float[] tint,
-                        float fade, float dist, float[] clip, int[] morphs, float[] morphWeights) {}
+                        float fade, float dist, float[] clip, int[] morphs, float[] morphWeights, int form, int formAt,
+                        float shutL, float shutR, boolean core) {
+        /** Of hair: only where it is thick, as something solid. */
+        Draw thick() {
+            return new Draw(model, part, mat, matrix, bones, tint, fade, dist, clip, morphs, morphWeights, form, formAt, shutL, shutR, true);
+        }
+
+        boolean hair() {
+            return mat != null && mat.kind == Model.Material.HAIR;
+        }
+    }
 
     /** What one room of the frame draws: the room itself (0) and, through a doorway, another (1). */
     private static final class View {
@@ -170,6 +180,7 @@ public final class Renderer implements AutoCloseable {
         scene.set("uMorphTex", 2);
         scene.set("uNormalTex", 3);
         scene.set("uRoughTex", 4);
+        scene.set("uFormTex", 5);
         composite.use();
         composite.set("uScene", 0);
         composite.set("uBloom", 1);
@@ -285,6 +296,16 @@ public final class Renderer implements AutoCloseable {
     public void draw(Model model, float[] matrix, float[] skin, java.util.function.Predicate<Model.Part> show,
                      java.util.function.Function<String, float[]> tints, float fade,
                      java.util.function.ToDoubleFunction<String> morphs) {
+        draw(model, matrix, skin, show, tints, fade, morphs, null);
+    }
+
+    /** The morph targets that shut an eye, the left one and the right one: a {@link Form} has a say in how far they go. */
+    public static final String SHUT_L = "blink.L", SHUT_R = "blink.R";
+
+    /** As above, in the shape {@code form} gives it (null: its own). */
+    public void draw(Model model, float[] matrix, float[] skin, java.util.function.Predicate<Model.Part> show,
+                     java.util.function.Function<String, float[]> tints, float fade,
+                     java.util.function.ToDoubleFunction<String> morphs, Form form) {
         int ubo = -1;
         if (skin != null && model.skeleton != null && bonesUsed < boneUbos.length) {
             ubo = bonesUsed++;
@@ -323,27 +344,12 @@ public final class Renderer implements AutoCloseable {
             float[] tint = mat != null && mat.tint != null && tints != null ? tints.apply(mat.tint) : null;
             if (tint == null && mat != null) tint = mat.natural;
             float dx = (float) (m[12] - camera.x), dy = (float) (m[13] - camera.y), dz = (float) (m[14] - camera.z);
-            int[] on = null;
-            float[] weights = null;
-            if (morphs != null && !p.morphs.isEmpty()) {
-                int k = 0;
-                for (int t = 0; t < p.morphs.size() && k < MAX_MORPHS; t++) {
-                    double w = morphs.applyAsDouble(p.morphs.get(t));
-                    if (w == 0) continue;
-                    if (on == null) {
-                        on = new int[MAX_MORPHS];
-                        weights = new float[MAX_MORPHS];
-                    }
-                    on[k] = t;
-                    weights[k++] = (float) w;
-                }
-                if (on != null) {
-                    on = java.util.Arrays.copyOf(on, k);
-                    weights = java.util.Arrays.copyOf(weights, k);
-                }
-            }
+            Blend b = morphs == null ? null : Blend.of(p.morphs, morphs, MAX_MORPHS);
+            int at = form == null ? -1 : form.at(p);
             v.draws.add(new Draw(model, p, mat, m, p.skinned ? ubo : -1, tint == null ? WHITE3 : tint, fade,
-                    dx * dx + dy * dy + dz * dz, penClip, on, weights));
+                    dx * dx + dy * dy + dz * dz, penClip, b == null ? null : b.shapes(), b == null ? null : b.by(),
+                    at < 0 ? 0 : form.texture(), at, morphs == null || at < 0 ? 0 : (float) morphs.applyAsDouble(SHUT_L),
+                    morphs == null || at < 0 ? 0 : (float) morphs.applyAsDouble(SHUT_R), false));
         }
     }
 
@@ -433,7 +439,12 @@ public final class Renderer implements AutoCloseable {
 
     /** A view's draws: opaque and cut-out ones near to far, see-through ones far to near. */
     private static void split(View v, List<Draw> solid, List<Draw> clear) {
-        for (Draw d : v.draws) ((d.mat != null && d.mat.blend) || d.fade < 0.999f ? clear : solid).add(d);
+        for (Draw d : v.draws) {
+            ((d.mat != null && d.mat.blend) || d.fade < 0.999f ? clear : solid).add(d);
+            // (hair is layers of see-through strips in no order: where they are thick they hide each other, and only their
+            // thin edges are see-through)
+            if (d.hair() && d.mat.blend && d.fade >= 0.999f) solid.add(d.thick());
+        }
         solid.sort((a, b) -> Float.compare(a.dist, b.dist));
         clear.sort((a, b) -> Float.compare(b.dist, a.dist));
     }
@@ -592,6 +603,7 @@ public final class Renderer implements AutoCloseable {
                 for (int k = i; k < j; k++) {
                     Draw e = clear.get(k);
                     if (e.mat == null || !e.mat.blend) drawOne(e, true);
+                    else if (e.hair()) drawOne(e.thick(), true);
                 }
                 glColorMask(true, true, true, true);
                 glDepthMask(false);
@@ -621,14 +633,16 @@ public final class Renderer implements AutoCloseable {
             scene.set("uEmissive", mat.src.emissive[0] * k, mat.src.emissive[1] * k, mat.src.emissive[2] * k);
             scene.set("uMetallic", mat.src.metallic);
             scene.set("uRoughness", mat.src.roughness);
-            scene.set("uAlphaMode", mat.blend ? 2 : mat.mask ? 1 : 0);
-            scene.set("uAlphaCutoff", mat.src.alphaCutoff);
+            scene.set("uKind", mat.kind);
+            scene.set("uAlphaMode", d.core ? 1 : mat.blend ? 2 : mat.mask ? 1 : 0);
+            scene.set("uAlphaCutoff", d.core ? 0.6f : mat.src.alphaCutoff);
             if (mat.src.doubleSided) glDisable(GL_CULL_FACE);
             else glEnable(GL_CULL_FACE);
         } else {
             scene.set("uEmissive", 0f, 0f, 0f);
             scene.set("uMetallic", 0f);
             scene.set("uRoughness", 0.8f);
+            scene.set("uKind", 0);
             scene.set("uAlphaMode", 0);
             glEnable(GL_CULL_FACE);
         }
@@ -672,6 +686,13 @@ public final class Renderer implements AutoCloseable {
             scene.set1fv("uMorphWeight", d.morphWeights);
         } else {
             scene.set("uMorphCount", 0);
+        }
+        scene.set("uFormAt", d.form == 0 ? -1 : d.formAt);
+        if (d.form != 0) {
+            glActiveTexture(GL_TEXTURE5);
+            glBindTexture(GL_TEXTURE_BUFFER, d.form);
+            glActiveTexture(GL_TEXTURE0);
+            scene.set("uShut", d.shutL, d.shutR);
         }
         glBindVertexArray(p.vao);
         glDrawElements(GL_TRIANGLES, p.count, p.shortIndices ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, 0);
@@ -867,6 +888,7 @@ public final class Renderer implements AutoCloseable {
             layout(location = 3) in vec4 aColor;
             layout(location = 4) in uvec4 aJoints;
             layout(location = 5) in vec4 aWeights;
+            layout(location = 6) in vec4 aOpen;
             uniform mat4 uModel;
             uniform mat4 uViewProj;
             uniform int uSkinned;
@@ -878,11 +900,17 @@ public final class Renderer implements AutoCloseable {
             uniform int uMorphVerts;
             uniform int uMorphIndex[8];
             uniform float uMorphWeight[8];
+            // the shape its player gave it: two texels a vertex from uFormAt on (-1: none), how far it goes and how its normal
+            // turns; and in their fourths how much farther, up and ahead, when the eye on its side shuts (uShut)
+            uniform samplerBuffer uFormTex;
+            uniform int uFormAt;
+            uniform vec2 uShut;
             out float gl_ClipDistance[2];
             out vec3 vPos;
             out vec3 vNormal;
             out vec2 vUv;
             out vec4 vColor;
+            out vec4 vOpen;
             void main() {
                 vec3 pos = aPos;
                 vec3 normal = aNormal;
@@ -890,6 +918,12 @@ public final class Renderer implements AutoCloseable {
                     int at = (uMorphIndex[i] * uMorphVerts + gl_VertexID) * 2;
                     pos += uMorphWeight[i] * texelFetch(uMorphTex, at).xyz;
                     normal += uMorphWeight[i] * texelFetch(uMorphTex, at + 1).xyz;
+                }
+                if (uFormAt >= 0) {
+                    vec4 a = texelFetch(uFormTex, uFormAt + gl_VertexID * 2);
+                    vec4 b = texelFetch(uFormTex, uFormAt + gl_VertexID * 2 + 1);
+                    pos += a.xyz + vec3(0.0, a.w, b.w) * (aPos.x > 0.0 ? uShut.x : uShut.y);
+                    normal += b.xyz;
                 }
                 mat4 m = uModel;
                 if (uSkinned == 1) {
@@ -902,6 +936,7 @@ public final class Renderer implements AutoCloseable {
                 vNormal = mat3(m) * normal;
                 vUv = aUv;
                 vColor = aColor;
+                vOpen = vec4(mat3(m) * aOpen.xyz, aOpen.w);
                 // what a doorway's room keeps (the part behind the doorway), and a draw's own cut
                 gl_ClipDistance[0] = dot(uClip[0], wp);
                 gl_ClipDistance[1] = dot(uClip[1], wp);
@@ -915,6 +950,10 @@ public final class Renderer implements AutoCloseable {
             in vec3 vNormal;
             in vec2 vUv;
             in vec4 vColor;
+            // where light can come from (the middle of what is free over it; nothing: anywhere), and how much of it is free
+            in vec4 vOpen;
+            // what it is made of: 0 anything, 1 skin, 2 an eye, 3 hair (Model.Material); of hair, vOpen says which way it lies
+            uniform int uKind;
             uniform sampler2D uBaseTex;
             uniform int uHasBase;
             uniform sampler2D uEmissiveTex;
@@ -966,6 +1005,65 @@ public final class Renderer implements AutoCloseable {
                 return gv * gl / max(4.0 * NoV * NoL, 1e-4);
             }
 
+            // how much of a lamp in direction L a corner of the body sees, past the rest of it: the cone that is free over it
+            float seen(vec3 L, vec3 open, float cone) {
+                return cone < 0.0 ? 1.0 : smoothstep(cone - 0.32, cone + 0.18, dot(L, open));
+            }
+
+            // Skin under one lamp. Red light goes farther in it than green and blue: fine bumps do not shade it, and it comes
+            // round into the shade a little; its shine is of two kinds, one broad and one of the thin film of oil on it; and
+            // where it is thin (an ear, a finger's edge) light comes through from behind.
+            vec3 skinLit(vec3 L, vec3 V, vec3 N, vec3 round, float NoV, vec3 colour, float a, float shine, float thin, float free) {
+                vec3 n = vec3(dot(mix(N, round, 0.80), L), dot(mix(N, round, 0.45), L), dot(mix(N, round, 0.25), L));
+                const vec3 w = vec3(0.30, 0.13, 0.08);
+                vec3 lit = clamp((n + w) / (1.0 + w), 0.0, 1.0);
+                lit *= lit * (3.0 - 2.0 * lit) * 0.35 + 0.65;
+                vec3 out_ = colour * lit * pow(vec3(free), vec3(0.55, 0.95, 1.1)) / PI;
+                float NoL = dot(N, L);
+                if (NoL > 0.0) {
+                    vec3 H = safeNormalize(L + V);
+                    float NoH = clamp(dot(N, H), 0.0, 1.0);
+                    float F = 0.028 + 0.972 * pow(1.0 - clamp(dot(V, H), 0.0, 1.0), 5.0);
+                    float D = mix(ggx(NoH, a), ggx(NoH, a * 0.42), 0.18);
+                    out_ += D * smith(NoV, NoL, a) * F * NoL * shine * free;
+                }
+                float back = clamp(dot(V, -normalize(L + round * 0.35)), 0.0, 1.0);
+                out_ += thin * colour * vec3(1.0, 0.24, 0.10) * (0.05 + 0.5 * back * back * back) * smoothstep(0.35, -0.6, dot(round, L));
+                return out_;
+            }
+
+            // An eye under one lamp: a white that light goes a little way into, an iris behind clear skin that is brightest on the
+            // side across from the lamp, and the lamp's own picture on the wet front of it all.
+            vec3 eyeLit(vec3 L, vec3 V, vec3 N, vec3 dish, float NoV, vec3 colour, float iris, float a, float free) {
+                float white = clamp((dot(N, L) + 0.25) / 1.25, 0.0, 1.0);
+                float deep = clamp((dot(dish, L) + 0.15) / 1.15, 0.0, 1.0);
+                vec3 out_ = colour * mix(white * 0.9, deep * 1.25, iris) * free / PI;
+                float NoL = dot(N, L);
+                if (NoL > 0.0) {
+                    vec3 H = safeNormalize(L + V);
+                    float F = 0.030 + 0.970 * pow(1.0 - clamp(dot(V, H), 0.0, 1.0), 5.0);
+                    float NoH = clamp(dot(N, H), 0.0, 1.0);
+                    out_ += ggx(NoH, a) * smith(NoV, NoL, a) * F * NoL * smoothstep(0.1, 0.7, free);
+                }
+                return out_;
+            }
+
+            // Hair under one lamp: a strand shines along a ring round it, once off its outside, in the lamp's colour, and once,
+            // broader and farther down, through it, in its own. ``along``: which way the strands lie.
+            vec3 hairLit(vec3 L, vec3 V, vec3 N, vec3 along, vec3 colour, float free) {
+                // (between two corners whose strands lie against each other there is no way they lie: no shine)
+                float sure = smoothstep(0.35, 0.85, length(vOpen.xyz));
+                vec3 H = safeNormalize(L + V);
+                vec3 up = normalize(along + N * 0.10), low = normalize(along - N * 0.14);
+                float th = dot(up, H), tl = dot(low, H);
+                float NoL = dot(N, L);
+                float lit = clamp(NoL * 0.65 + 0.35, 0.0, 1.0);
+                float first = pow(sqrt(max(1.0 - th * th, 0.0)), 110.0), second = pow(sqrt(max(1.0 - tl * tl, 0.0)), 22.0);
+                float on = smoothstep(-0.15, 0.45, NoL) * free * sure;
+                float grain = 0.55 + 0.9 * dot(colour, vec3(0.333)) / max(max(colour.r, max(colour.g, colour.b)), 1e-3);
+                return colour * lit * free / PI + on * (vec3(0.045) * first * grain + colour * 0.34 * second);
+            }
+
             // N turned as the normal map says: its right and its up are found from how the texture lies on what is
             // seen (glTF's maps have up the way v falls)
             vec3 bumped(vec3 N) {
@@ -981,18 +1079,50 @@ public final class Renderer implements AutoCloseable {
                 return normalize((right * n.x - down * n.y) * inversesqrt(size) + N * up);
             }
 
+            // the axes of the texture where it lies on what is seen: which ways its right and its down point
+            void across(vec3 N, out vec3 right, out vec3 down) {
+                vec3 dx = dFdx(vPos), dy = dFdy(vPos);
+                vec2 ux = dFdx(vUv), uy = dFdy(vUv);
+                vec3 px = cross(dy, N), py = cross(N, dx);
+                right = safeNormalize(px * ux.x + py * uy.x);
+                down = safeNormalize(px * ux.y + py * uy.y);
+            }
+
+            // where an eye's picture has its iris end (its middle is the picture's)
+            const float LIMBUS = 0.1318;
+
             void main() {
                 vec4 base = uBaseColor * vColor;
-                if (uHasBase == 1) base *= texture(uBaseTex, vUv);
+                vec2 uv = vUv;
+                float iris = 0.0;
+                vec3 dish = vec3(0.0);
+                if (uKind == 2) {
+                    // the iris lies some way behind the clear front of the eye, so from the side another part of it is seen
+                    vec3 V = normalize(uCamPos - vPos), N = normalize(vNormal), right, down;
+                    across(N, right, down);
+                    vec2 from = vUv - 0.5;
+                    float r = length(from) / LIMBUS;
+                    iris = 1.0 - smoothstep(0.90, 1.04, r);
+                    float up = clamp(dot(N, V), 0.25, 1.0);
+                    vec3 side = V - N * dot(N, V);
+                    float k = 0.050 * (1.0 - smoothstep(0.55, 1.05, r)) / sqrt(1.89 - (1.0 - up * up));
+                    uv -= vec2(dot(side, right), dot(side, down)) * k * 1.376;
+                    // (a dish, not a ball: it faces inward where the ball faces out)
+                    dish = normalize(N - (right * from.x + down * from.y) / LIMBUS * 0.95);
+                }
+                if (uHasBase == 1) base *= texture(uBaseTex, uv);
                 vec3 cloth = uHasRough == 1 ? texture(uRoughTex, vUv).rgb : vec3(0.0, 1.0, 1.0);
                 if (uDyed == 1) base.rgb = max(base.rgb + cloth.r * uDye, 0.0);
                 else base.rgb *= uTint;
                 if (uAlphaMode == 1 && base.a < uAlphaCutoff) discard;
+                // (hair where it is thick has been drawn)
+                if (uAlphaMode == 2 && uKind == 3 && (base.a > 0.62 && uFade > 0.999 || base.a < 0.02)) discard;
                 vec3 V = normalize(uCamPos - vPos);
                 vec3 N = normalize(vNormal);
                 // the inside of cloth, seen from within; but a sliver turned over in a crease, whose normal is its
                 // neighbours', is lit as they are
                 if (!gl_FrontFacing && dot(N, V) < 0.0) N = -N;
+                vec3 round = N;
                 if (uNormalScale > 0.0) N = bumped(N);
                 float NoV = clamp(dot(N, V), 1e-3, 1.0);
                 float rough = clamp(uRoughness * cloth.g, 0.045, 1.0);
@@ -1001,6 +1131,19 @@ public final class Renderer implements AutoCloseable {
                 vec3 f0 = mix(vec3(0.04), base.rgb, metal);
                 vec3 diffuse = base.rgb * (1.0 - metal);
                 vec3 color = vec3(0.0);
+                // what of the room it sees past the rest of the body
+                vec3 open = N;
+                float cone = -1.0, free = 1.0;
+                if (dot(vOpen.xyz, vOpen.xyz) > 0.2) {
+                    open = normalize(vOpen.xyz);
+                    free = clamp(vOpen.w, 0.0, 1.0);
+                    cone = sqrt(1.0 - free);
+                }
+                if (uKind != 0) {
+                    // (bumps too fine to be seen from here make it duller, not a field of sparks)
+                    vec3 dx = dFdx(N), dy = dFdy(N);
+                    a = sqrt(min(1.0, a * a + min(0.5 * (dot(dx, dx) + dot(dy, dy)), 0.12)));
+                }
                 for (int i = 0; i < uLightCount; i++) {
                     vec3 Lv = uLightPos[i].xyz - vPos;
                     float d2 = dot(Lv, Lv);
@@ -1014,9 +1157,23 @@ public final class Renderer implements AutoCloseable {
                     }
                     vec3 L = Lv * inversesqrt(max(d2, 1e-6));
                     float NoL = dot(N, L);
-                    if (NoL <= 0.0) continue;
+                    if (NoL <= 0.0 && uKind == 0) continue;
                     float att = fall / max(d2, 0.05);
                     if (uLightColor[i].w > 0.5) att *= smoothstep(uLightDir[i].w, uLightInner[i], dot(-L, uLightDir[i].xyz));
+                    if (uKind == 3) {
+                        color += hairLit(L, V, N, open, diffuse, 0.35 + 0.65 * free) * uLightColor[i].rgb * att;
+                        continue;
+                    }
+                    float to = seen(L, open, cone);
+                    if (uKind == 1) {
+                        color += skinLit(L, V, N, round, NoV, diffuse, a, cloth.r, cloth.b, to) * uLightColor[i].rgb * att;
+                        continue;
+                    }
+                    if (uKind == 2) {
+                        color += eyeLit(L, V, N, dish, NoV, diffuse, iris, a, to) * uLightColor[i].rgb * att;
+                        continue;
+                    }
+                    att *= to;
                     // (with the lamp straight behind what is seen, V.H rounds a hair over 1, and a power of
                     // anything under 0 is not a number: a black dot ringed in bloom, so each base is kept 0..1)
                     vec3 H = safeNormalize(L + V);
@@ -1029,15 +1186,37 @@ public final class Renderer implements AutoCloseable {
                 }
                 // the sun, outdoors: from far off, the same way everywhere
                 float sunL = dot(N, uSunDir);
-                if (sunL > 0.0 && dot(uSunColor, uSunColor) > 0.0) {
+                if (uKind != 0) {
+                    if (dot(uSunColor, uSunColor) > 0.0) {
+                        float to = seen(uSunDir, open, cone);
+                        color += uSunColor * (uKind == 3 ? hairLit(uSunDir, V, N, open, diffuse, 0.35 + 0.65 * free) : uKind == 1 ? skinLit(uSunDir, V, N, round, NoV, diffuse, a, cloth.r, cloth.b, to)
+                                : eyeLit(uSunDir, V, N, dish, NoV, diffuse, iris, a, to));
+                    }
+                } else if (sunL > 0.0 && dot(uSunColor, uSunColor) > 0.0) {
                     vec3 H = safeNormalize(uSunDir + V);
                     vec3 F = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(V, H), 0.0, 1.0), 5.0);
                     vec3 spec = ggx(clamp(dot(N, H), 0.0, 1.0), a) * smith(NoV, sunL, a) * F;
                     color += ((1.0 - F) * diffuse / PI + spec) * uSunColor * sunL;
                 }
-                vec3 amb = mix(uGroundColor, uSkyColor, N.y * 0.5 + 0.5);
+                vec3 amb = mix(uGroundColor, uSkyColor, (cone < 0.0 || uKind == 3 ? N.y : mix(N.y, open.y, 0.6)) * 0.5 + 0.5);
                 vec3 Fa = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - NoV, 5.0);
-                color += amb * (diffuse * (1.0 - Fa) + Fa * 0.4);
+                if (uKind == 0) {
+                    color += amb * free * (diffuse * (1.0 - Fa) + Fa * 0.4);
+                } else if (uKind == 3) {
+                    // (round about: brightest where a strand is square to the way there)
+                    vec3 sky = mix(uGroundColor, uSkyColor, N.y * 0.5 + 0.5);
+                    float side = dot(open, V);
+                    color += sky * free * diffuse * (0.75 + 0.35 * (1.0 - side * side));
+                } else {
+                    // light that has been round a hollow a few times takes on its colour
+                    vec3 many = max(vec3(free), ((free * (2.0404 * diffuse - 0.3324) - (4.7951 * diffuse - 0.6417)) * free
+                            + (2.7552 * diffuse + 0.6903)) * free);
+                    vec3 R = reflect(-V, N);
+                    float glint = smoothstep(cone - 0.5, cone + 0.4, dot(R, open));
+                    vec3 sky = mix(uGroundColor, uSkyColor, smoothstep(-0.35, 0.65, R.y));
+                    float F = 0.03 + (uKind == 2 ? 0.97 : 0.55 * (1.0 - rough)) * pow(1.0 - NoV, 5.0);
+                    color += amb * many * diffuse + sky * glint * F * (uKind == 2 ? 2.2 : 0.9 * cloth.r);
+                }
                 // (a tinted material's glow takes its tint too: a glowing hat in the colour picked)
                 vec3 glow = uEmissive * uTint;
                 if (uHasEmissive == 1) glow *= texture(uEmissiveTex, vUv).rgb;

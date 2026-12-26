@@ -16,6 +16,12 @@ import java.util.Map;
  * held in a hand or set on a head) and multiplies each by the inverse of
  * where the bone was when the mesh was bound to it: the matrices the shader
  * blends four of per vertex.
+ *
+ * <p>Some bones no clip moves: those that lie along a limb and take a part of a
+ * turn (a node's custom property {@code roll}: along which limb, whose turn, how
+ * much of it), so that a wrist turned over turns the skin of the whole forearm
+ * a little, not that of the wrist all at once. {@link #skin} works them out from
+ * the bones they lie between.
  */
 public final class Skeleton {
 
@@ -35,6 +41,16 @@ public final class Skeleton {
     private final Map<Integer, Integer> byNode = new HashMap<>();
 
     private final float[] local = new float[16];
+
+    /**
+     * A bone that takes a part, {@code share}, of the turn of {@code of} along {@code limb}: of the limb's own turn
+     * ({@code of} is the limb) or of the hand's below it. {@code from}: how the turning bone lay on the one it is
+     * counted from when the mesh was bound (3 x 3, by columns).
+     */
+    private record Roll(int bone, int limb, int of, float share, float[] from) {}
+
+    private final Roll[] rolls;
+    private final boolean[] rolled;
 
     public Skeleton(Gltf g, int skinIndex) {
         Gltf.Skin skin = g.skins.get(skinIndex);
@@ -71,6 +87,83 @@ public final class Skeleton {
             if (out.size() == before) throw new IllegalArgumentException("a skeleton whose bones loop");
         }
         order = out.stream().mapToInt(Integer::intValue).toArray();
+        List<Roll> rl = new ArrayList<>();
+        rolled = new boolean[n];
+        for (int j = 0; j < n; j++) {
+            if (!(g.nodes.get(skin.joints[j]).extras.get("roll") instanceof Map<?, ?> m)) continue;
+            Integer limb = byName.get(String.valueOf(m.get("limb"))), of = byName.get(String.valueOf(m.get("of")));
+            if (limb == null || of == null || !(m.get("share") instanceof Number share)) continue;
+            int from = limb.equals(of) ? parents[limb] : limb;
+            if (from < 0) continue;
+            rl.add(new Roll(j, limb, of, share.floatValue(), between(from, of)));
+            rolled[j] = true;
+        }
+        rolls = rl.toArray(Roll[]::new);
+    }
+
+    /** How bone {@code b} lay on bone {@code a} when the mesh was bound to them: a turn (3 x 3, by columns). */
+    private float[] between(int a, int b) {
+        float[] out = new float[9];
+        for (int c = 0; c < 3; c++) {
+            for (int r = 0; r < 3; r++) {
+                for (int k = 0; k < 3; k++) out[c * 3 + r] += inverseBind[a * 16 + k * 4 + r] * inverseBind[b * 16 + k * 4 + c];
+            }
+        }
+        return out;
+    }
+
+    /** The bones between: each turned as far as its share of a turn along its limb. */
+    private void roll(float[] world, float[] skin) {
+        for (Roll r : rolls) {
+            boolean own = r.limb == r.of;
+            int from = (own ? parents[r.limb] : r.limb) * 16, of = r.of * 16, limb = r.limb * 16, to = r.bone * 16;
+            // how the bone that turns lies on the other now: a = from' of; and of that what is not as it was bound: a turn d, of
+            // which only what is about the limb's own line (y) counts: its quaternion's y and w
+            float d00 = 0, d11 = 0, d22 = 0, d02 = 0, d20 = 0;
+            float[] q = r.from;
+            for (int k = 0; k < 3; k++) {
+                // (own: d = from-bound' a, else d = a from-bound')
+                float a0k, a1k, a2k;
+                if (own) {
+                    d00 += q[k] * dot(world, from, k, of, 0);
+                    d11 += q[3 + k] * dot(world, from, k, of, 1);
+                    d22 += q[6 + k] * dot(world, from, k, of, 2);
+                    d02 += q[k] * dot(world, from, k, of, 2);
+                    d20 += q[6 + k] * dot(world, from, k, of, 0);
+                } else {
+                    a0k = dot(world, from, 0, of, k);
+                    a1k = dot(world, from, 1, of, k);
+                    a2k = dot(world, from, 2, of, k);
+                    d00 += a0k * q[k * 3];
+                    d11 += a1k * q[k * 3 + 1];
+                    d22 += a2k * q[k * 3 + 2];
+                    d02 += a0k * q[k * 3 + 2];
+                    d20 += a2k * q[k * 3];
+                }
+            }
+            double w = Math.sqrt(Math.max(0, 1 + d00 + d11 + d22)) / 2;
+            double y = w > 1e-4 ? (d02 - d20) / (4 * w) : 1;
+            double turn = 2 * Math.atan2(y, w);
+            if (turn > Math.PI) turn -= 2 * Math.PI;
+            if (turn < -Math.PI) turn += 2 * Math.PI;
+            double by = own ? turn * (r.share - 1) : turn * r.share;
+            float c = (float) Math.cos(by), s = (float) Math.sin(by);
+            for (int k = 0; k < 3; k++) {
+                float x = world[limb + k], z = world[limb + 8 + k];
+                world[to + k] = x * c - z * s;
+                world[to + 4 + k] = world[limb + 4 + k];
+                world[to + 8 + k] = x * s + z * c;
+                world[to + 12 + k] = world[limb + 12 + k];
+            }
+            world[to + 3] = world[to + 7] = world[to + 11] = 0;
+            world[to + 15] = 1;
+            M4.mul(world, to, inverseBind, to, skin, to);
+        }
+    }
+
+    /** Column {@code i} of the matrix at {@code a} along column {@code j} of the one at {@code b}. */
+    private static float dot(float[] m, int a, int i, int b, int j) {
+        return m[a + i * 4] * m[b + j * 4] + m[a + i * 4 + 1] * m[b + j * 4 + 1] + m[a + i * 4 + 2] * m[b + j * 4 + 2];
     }
 
     public int size() {
@@ -124,6 +217,7 @@ public final class Skeleton {
      */
     public void skin(float[] pose, float[] world, float[] skin) {
         for (int j : order) {
+            if (rolled[j]) continue;
             int o = j * STRIDE;
             M4.fromTRS(pose, o + T, pose, o + R, pose, o + S, local, 0);
             int p = parents[j];
@@ -131,6 +225,7 @@ public final class Skeleton {
             else M4.mul(base[j], 0, local, 0, world, j * 16);
             M4.mul(world, j * 16, inverseBind, j * 16, skin, j * 16);
         }
+        roll(world, skin);
     }
 
     // ------------------------------------------------------------------ poses
