@@ -51,7 +51,7 @@ public final class Client implements AutoCloseable {
     /** Something that happened, for the game's thread. */
     public sealed interface Event permits Welcomed, Joined, Left, Look, Chat, Pings, Snap, Ended, SignInAsked,
             SignInFailed, WalletChanged, MatchChanged, UnlocksChanged, PetActed, JukeboxChanged, JukeboxListed,
-            TableChanged, WheelChanged, SlotChanged, BlackjackChanged, PinballScoresChanged, ArenaChanged, ArenaPlaced,
+            TableChanged, WheelChanged, SlotChanged, BlackjackChanged, HighScoresChanged, ArenaChanged, ArenaPlaced,
             ArenaDoorsTold, ArenaStashTold, ArenaEnded {}
 
     /** The looter-shooter opened or closed, somebody came into it or left, or its party is in another room. */
@@ -86,8 +86,8 @@ public final class Client implements AutoCloseable {
     /** A blackjack table changed, and when it was heard ({@link System#nanoTime}). */
     public record BlackjackChanged(Protocol.BlackjackState state, long received) implements Event {}
 
-    /** The pinball tables' high scores (all of them, as they stand now). */
-    public record PinballScoresChanged(Protocol.PinballScores scores) implements Event {}
+    /** The high scores of the pinball tables and the looter-shooter (all of them, as they stand now). */
+    public record HighScoresChanged(Protocol.HighScores scores) implements Event {}
 
     /** What the jukebox plays and what waits changed, and when it was heard ({@link System#nanoTime}). */
     public record JukeboxChanged(Protocol.JukeboxState state, long received) implements Event {}
@@ -287,7 +287,7 @@ public final class Client implements AutoCloseable {
                 case Protocol.S_SLOT -> events.add(new SlotChanged(Protocol.SlotState.decode(r), System.nanoTime()));
                 case Protocol.S_BLACKJACK -> events.add(new BlackjackChanged(Protocol.BlackjackState.decode(r),
                         System.nanoTime()));
-                case Protocol.S_PINBALL_SCORES -> events.add(new PinballScoresChanged(Protocol.PinballScores.decode(r)));
+                case Protocol.S_HIGH_SCORES -> events.add(new HighScoresChanged(Protocol.HighScores.decode(r)));
                 case Protocol.S_UNLOCKS -> events.add(new UnlocksChanged(Protocol.Unlocks.decode(r)));
                 case Protocol.S_PET -> events.add(new PetActed(Protocol.PetAction.decode(r)));
                 case Protocol.S_JUKEBOX -> events.add(new JukeboxChanged(Protocol.JukeboxState.decode(r),

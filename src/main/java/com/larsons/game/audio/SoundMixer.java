@@ -62,9 +62,22 @@ public final class SoundMixer {
     private static final AudioFormat FORMAT =
             new AudioFormat(SAMPLE_RATE, 16, 2, true, false);
 
+    /** Sound that is made as it is needed, rather than read out of a clip: music in layers ({@link Score}). */
+    public interface Feed {
+
+        /**
+         * What comes next, as left, right, left, right ...: all of {@code out} is to be filled. The mixer's own thread asks, a
+         * hundred times a second, so it must not be kept waiting.
+         */
+        void next(float[] out);
+    }
+
     /** One sound in flight. Handed back so the caller can stop or fade it. */
     public static final class Voice {
         private final PcmClip clip;
+        /** Where it comes from instead of the clip, or null; and what it gave last. */
+        private Feed feed;
+        private float[] fed;
         private double position;      // playback head, in source frames
         private final double rate;    // source frames consumed per output frame
         private volatile double volume;
@@ -250,6 +263,11 @@ public final class SoundMixer {
         if (clip == null || clip.isEmpty() || volume <= 0 && echo <= 0) return NONE;
         double from = loop ? java.util.concurrent.ThreadLocalRandom.current().nextDouble() * clip.frames() / clip.sampleRate() : 0;
         return begin(clip, pitch, volume, loop, group, from, v -> v.placed(side, behind, echo, dull));
+    }
+
+    /** Play what {@code feed} gives, at {@code volume}, as one of a volume {@code group}'s voices, until it is stopped. */
+    public Voice play(Feed feed, double volume, int group) {
+        return begin(PcmClip.SILENCE, 1, volume, true, group, 0, v -> v.feed = feed);
     }
 
     private Voice begin(PcmClip clip, double pitch, double volume, boolean loop, int group, double startSeconds, java.util.function.Consumer<Voice> where) {
@@ -438,6 +456,10 @@ public final class SoundMixer {
     static void render(Voice v, float group, float[] mix, float[] walls) {
         PcmClip clip = v.clip;
         int frames = clip.frames(), n = mix.length / 2;
+        if (v.feed != null) {
+            renderFeed(v, group, mix);
+            return;
+        }
         if (frames == 0) {
             v.fade = 0;
             return;
@@ -534,6 +556,21 @@ public final class SoundMixer {
         v.atWalls = toWalls;
         v.position = pos;
         v.fade = Math.max(0, fade);
+    }
+
+    private static void renderFeed(Voice v, float group, float[] mix) {
+        if (v.fed == null || v.fed.length != mix.length) v.fed = new float[mix.length];
+        v.feed.next(v.fed);
+        float to = v.stopping ? 0 : (float) v.volume * group;
+        if (Float.isNaN(v.atLeft)) v.atLeft = to;
+        float loud = v.atLeft, step = (to - loud) / (mix.length / 2);
+        for (int i = 0; i < mix.length; i += 2) {
+            loud += step;
+            mix[i] += v.fed[i] * loud;
+            mix[i + 1] += v.fed[i + 1] * loud;
+        }
+        v.atLeft = to;
+        if (v.stopping) v.fade = 0;
     }
 
     /** What {@code clip} has at {@code pos} frames into it: nothing before it begins and after it ends, unless it goes round. */

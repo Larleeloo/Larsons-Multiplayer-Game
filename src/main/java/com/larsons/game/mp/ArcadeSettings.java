@@ -234,26 +234,26 @@ public final class ArcadeSettings {
         y += 42;
         y += Neon.note(ui, "The glow round the neon signs, the screens and the lamps.", x, y, w) + 14;
 
-        Neon.label(ui, "Looter-shooter", x, y, 34);
+        Neon.label(ui, "Stay Buried", x, y, 34);
         Quality[] qs = Quality.values();
         String[] names = new String[qs.length];
         for (int i = 0; i < qs.length; i++) names[i] = qs[i].label;
         int q = choices(ui, names, arcade.worldQuality().ordinal(), c, y, 100);
         if (q >= 0) ls.worldQuality = qs[q].name().toLowerCase(Locale.ROOT);
         y += 42;
-        y += Neon.note(ui, "How well the new game is drawn; it is still being made. High is what it is made for, Low is for"
-                + " graphics built into the processor.", x, y, w) + 14;
+        y += Neon.note(ui, "How well cabinet 3's game is drawn. High is what it is made for, Low is for graphics built into"
+                + " the processor.", x, y, w) + 14;
         // (not from a room of its own: that has a menu, and the way out goes through it)
         if (!(arcade.screen() instanceof ShooterPage || arcade.screen() instanceof ShooterScreen || arcade.screen() instanceof TestRoomScreen)) {
             Neon.label(ui, "Try it", x, y, 34);
-            if (ui.button("The looter-shooter's page", c, y, 316, 34)) {
+            if (ui.button("Its page", c, y, 316, 34)) {
                 close();
                 arcade.show(new ShooterPage(arcade, arcade.screen()));
                 return;
             }
             y += 42;
-            y += Neon.note(ui, "The game so far, its two finished rooms to walk round in, and the speed test. The lobby carries"
-                    + " on meanwhile.", x, y, w) + 14;
+            y += Neon.note(ui, "The game, four of its rooms to walk round in, and the speed test. The lobby carries on"
+                    + " meanwhile.", x, y, w) + 14;
         }
 
         var gpu = window.gpu();

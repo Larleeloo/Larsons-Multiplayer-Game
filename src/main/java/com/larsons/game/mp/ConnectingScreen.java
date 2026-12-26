@@ -4,6 +4,7 @@ import com.larsons.game.GameVersion;
 import com.larsons.game.account.Pins;
 import com.larsons.game.audio.SoundKeys;
 import com.larsons.game.audio.Sounds;
+import com.larsons.game.input.Action;
 import com.larsons.game.net.Protocol;
 import com.larsons.game.net.Session;
 import com.larsons.game.ui.Theme;
@@ -60,29 +61,46 @@ final class ConnectingScreen extends Screen {
         }
     }
 
+    /** On the way to Stay Buried, from its page: its title is what all of this stands on, with its music. */
+    @Override
+    public boolean quiet() {
+        return back instanceof ShooterPage;
+    }
+
     @Override
     public void render(double dt) {
-        backdrop.draw(dt, true);
-        ui.begin();
         Session s = arcade.session();
-        if (s != null && s.signInPrompt() != null && !s.joined()) {
+        boolean signs = s != null && s.signInPrompt() != null && !s.joined();
+        if (!quiet()) backdrop.draw(dt, true);
+        ui.begin();
+        if (quiet()) {
+            if (!signs) arcade.shooterLook();
+            arcade.shooterTitle().draw(ui, dt);
+        }
+        if (signs) {
             signIn(s);
         } else {
             connecting(s);
         }
+        ui.letters(null);
         ui.end();
     }
 
     private void connecting(Session s) {
-        float w = Math.min(520, ui.width() - 40), h = 190, x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
-        ui.panel(x, y, w, h);
         String what = s == null ? "" : switch (s.status()) {
             case CONNECTING -> "Connecting to " + arcade.sessionPlace() + "...";
             case JOINING -> "Connected. Checking the versions match...";
             case SIGN_IN -> "Signing in...";
-            case IN -> "In! Stepping into the arcade...";
+            case IN -> quiet() ? "Opening the gates" : "In! Stepping into the arcade...";
             case CLOSED -> "The connection closed.";
         };
+        if (quiet()) {
+            arcade.shooterTitle().waits(ui, what, ui.input().label(Action.PAUSE) + ": back");
+            if (ui.input().pressed(Action.PAUSE) || ui.input().pressed(GLFW_KEY_ESCAPE)) cancel();
+            return;
+        }
+        float w = Math.min(520, ui.width() - 40), h = 190, x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
+        ui.panel(x, y, w, h);
         Neon.heading(ui, "Joining", null, x + 24, y + 18, w - 48);
         ui.text(ui.body, what, x + 24, y + 78, Theme.ITEM);
         float dots = (float) (waited % 1.2 / 1.2);
@@ -91,13 +109,7 @@ final class ConnectingScreen extends Screen {
             Neon.note(ui, "Taking a while: check the address and port, and that the host's router forwards the port"
                     + " (TCP and UDP).", x + 24, y + 124, w - 48);
         }
-        boolean cancel = ui.button("Cancel", x + w - 140, y + h - 52, 116, 36)
-                || ui.input().pressed(GLFW_KEY_ESCAPE);
-        if (cancel) {
-            ui.input().consumeKey(GLFW_KEY_ESCAPE);
-            arcade.leaveLobby();
-            arcade.show(back);
-        }
+        if (ui.button("Cancel", x + w - 140, y + h - 52, 116, 36) || ui.input().pressed(GLFW_KEY_ESCAPE)) cancel();
     }
 
     // ------------------------------------------------------------------ signing in
@@ -114,7 +126,6 @@ final class ConnectingScreen extends Screen {
         }
         var in = ui.input();
         if (!Field.anyTyping() && in.pressed(GLFW_KEY_ESCAPE)) {
-            in.consumeKey(GLFW_KEY_ESCAPE);
             cancel();
             return;
         }
@@ -232,7 +243,10 @@ final class ConnectingScreen extends Screen {
         again.text = "";
     }
 
+    /** The player does not want to join after all, or not to wait for it any longer. */
     private void cancel() {
+        ui.input().consumeKey(GLFW_KEY_ESCAPE);
+        ui.input().consume(Action.PAUSE);
         arcade.leaveLobby();
         arcade.show(back);
     }

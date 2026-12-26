@@ -215,6 +215,121 @@ public final class Mp3Decoder {
         return new PcmClip(exact, channels, sampleRate);
     }
 
+    /**
+     * A file decoded bit by bit as it is needed, and round and round: a
+     * minute of music takes ten megabytes once it is decoded, and hardly one
+     * before. What comes out is what {@link #decode} would give, sample by
+     * sample; at its end it begins again, without a gap. For one thread at a
+     * time.
+     */
+    public static final class Stream {
+
+        /** So many frames before the one wanted are decoded too, for what it keeps of those before it. */
+        private static final int RUN_UP = 10;
+
+        private final byte[] mp3;
+        private final int begin, end, delay, channels, sampleRate;
+        private final long length;
+        private final short[] frame = new short[1152 * 2];
+        private final FrameInfo info = new FrameInfo();
+        private Mp3Decoder decoder;
+        /** Where the next frame is in the file; what of the last one is still to be given out, from where; and how much of this time round has been. */
+        private int pos, have, from;
+        private long given;
+
+        /** @throws Mp3FormatException when there is nothing in {@code mp3} that can be played */
+        public Stream(byte[] mp3) {
+            this.mp3 = mp3;
+            if (mp3 == null || mp3.length < HDR_SIZE) throw new Mp3FormatException("not an MP3: fewer than " + HDR_SIZE + " bytes");
+            int first = skipId3v2(mp3);
+            end = trimId3v1(mp3);
+            int[] gapless = vbrTag(mp3, first, end);
+            begin = gapless != null ? gapless[2] : first;
+            delay = gapless != null ? Math.max(0, gapless[0]) : 0;
+            int at = begin + new Mp3Decoder().findFrame(mp3, begin, end - begin, new int[1]);
+            if (at >= end - HDR_SIZE || layerOf(mp3, at) != 1) throw new Mp3FormatException("no MP3 (MPEG Layer III) frames found");
+            channels = isMono(mp3, at) ? 1 : 2;
+            sampleRate = sampleRateHz(mp3, at);
+            length = Math.round(seconds(mp3) * sampleRate);
+            if (length <= 0) throw new Mp3FormatException("no MP3 (MPEG Layer III) frames found");
+            to(0);
+        }
+
+        /** How long it is, in samples of each channel. */
+        public long length() {
+            return length;
+        }
+
+        public int sampleRate() {
+            return sampleRate;
+        }
+
+        /** Go on from sample {@code at} of it. */
+        public void to(long at) {
+            at = Math.floorMod(at, length);
+            decoder = new Mp3Decoder();
+            pos = begin;
+            have = from = 0;
+            long skip = at + delay;
+            // the frames before it are only stepped over, up to the last few: those are decoded, and not heard
+            int[] size = new int[1];
+            java.util.ArrayDeque<Integer> last = new java.util.ArrayDeque<>();
+            while (true) {
+                int o = pos + decoder.findFrame(mp3, pos, end - pos, size);
+                if (size[0] == 0 || skip < frameSamples(mp3, o)) break;
+                last.add(o);
+                if (last.size() > RUN_UP) last.remove();
+                skip -= frameSamples(mp3, o);
+                pos = o + size[0];
+            }
+            for (int o : last) decoder.decodeFrame(mp3, o, end - o, frame, info);
+            if (skip > 0 && more()) {
+                from = (int) Math.min(skip, have);
+                have -= from;
+            }
+            given = at;
+        }
+
+        /** The next {@code n} samples of the left and the right, one after the other, into {@code out}. */
+        public void read(short[] out, int n) {
+            int at = 0;
+            boolean again = false;
+            while (at < n) {
+                if (given == length || have == 0 && !more()) {
+                    if (given == 0 && again) {         // (nothing in it can be decoded)
+                        java.util.Arrays.fill(out, 2 * at, 2 * n, (short) 0);
+                        return;
+                    }
+                    again = true;
+                    to(0);
+                    continue;
+                }
+                int m = (int) Math.min(Math.min(n - at, have), length - given);
+                for (int i = 0; i < m; i++) {
+                    out[2 * (at + i)] = frame[channels * (from + i)];
+                    out[2 * (at + i) + 1] = frame[channels * (from + i) + channels - 1];
+                }
+                at += m;
+                from += m;
+                have -= m;
+                given += m;
+            }
+        }
+
+        /** Decode the next frame there is; false at the end of the file. */
+        private boolean more() {
+            while (pos < end - HDR_SIZE) {
+                have = decoder.decodeFrame(mp3, pos, end - pos, frame, info);
+                from = 0;
+                if (info.frameBytes == 0) break;
+                pos += info.frameBytes;
+                if (have > 0) return true;
+            }
+            have = 0;
+            return false;
+        }
+    }
+
     /** The decoder's own delay, in samples, that an encoder's figures leave out (minimp3's). */
     private static final int DECODER_DELAY = 528 + 1;
 

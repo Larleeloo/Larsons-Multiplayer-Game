@@ -319,7 +319,7 @@ public final class Play {
 
     private void take(Wire.Reader r, double at) {
         int tick = r.i32(), played = r.i32(), flags = r.u8();
-        int is = r.u8(), many = r.u8(), go = r.u8(), to = r.u8() - 1, wait = r.u16();
+        int is = r.u8(), many = r.u16(), go = r.u8(), to = r.u8() - 1, wait = r.u16();
         Body mine = Body.read(r, carried);
         int n = r.u8(), first = r.u16();
         for (int i = 0; i < n; i++) news(r, (short) (first + i - heard) > 0 ? heard + (short) (first + i - heard) : -1, tick);

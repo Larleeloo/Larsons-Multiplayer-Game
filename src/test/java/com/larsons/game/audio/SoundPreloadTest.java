@@ -32,6 +32,8 @@ class SoundPreloadTest {
         tone(dir.resolve("player/jump.wav"));
         tone(dir.resolve("ui/click.wav"));
         tone(dir.resolve("music/main_menu.wav"));       // a song: Music reads it when it is about to play
+        tone(dir.resolve("looter_shooter/score_stone_drums.wav"));     // a layer of a piece: Score reads it while it plays it
+        tone(dir.resolve("looter_shooter/score_clear.wav"));
         SoundPack.useDir(dir);
         Sounds.preload();
         assertFalse(Sounds.preloadProgress().finished(), "not done the moment it starts");
@@ -39,8 +41,8 @@ class SoundPreloadTest {
         while (!Sounds.preloadProgress().finished() && System.nanoTime() < end) Thread.sleep(5);
         Sounds.Preload p = Sounds.preloadProgress();
         assertTrue(p.finished());
-        assertEquals(2, p.total());
-        assertEquals(2, p.done());
+        assertEquals(3, p.total());
+        assertEquals(3, p.done());
         assertNull(p.current());
     }
 

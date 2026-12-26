@@ -66,6 +66,8 @@ public abstract class Layout {
     public double[] chest;
     /** ... and where one can buy things (null: nowhere). */
     public double[] shop;
+    /** ... and where one wagers tokens on the run (null: nowhere). */
+    public double[] bets;
     /** Where the boss of this room waits for them (null: there is none): x, y, z. */
     public double[] lair;
     private Ground ground;

@@ -15,8 +15,9 @@ air hockey table's puck and goals (`air_hockey/`, made in code by
 prizes (`claw_machine/`, made in code by `tools/sounds/claw_machine.py`)
 and the pinball tables' flippers, bumpers and tunes (`pinball/`, made in
 code by `tools/sounds/pinball.py`) are placeholders too. The
-looter-shooter's (`looter_shooter/`) are made in code as well
-(`tools/sounds/looter_shooter.py`), but as they are meant to stay.
+sounds of Stay Buried (`looter_shooter/`) are made in code as well
+(`tools/sounds/looter_shooter.py` and `looter_monsters.py`), but as
+they are meant to stay.
 
 ## Naming
 
@@ -55,6 +56,13 @@ faded in and out and always at exactly its own pitch. Each one is
 a MIDI file in the repository's `music/` folder, made into its MP3
 by `tools/music/songs.py`; the medieval versions are kept in
 `larsons unfinished game/`.
+
+Stay Buried has an orchestra instead
+(`looter_shooter/score_*.mp3`): each of its pieces is several
+files of the same length, which are played in step, and more
+of them are heard the worse a fight gets. They are made by
+`tools/music/looter_shooter.py`; whose instruments they are is
+written down in `music/README.md`.
 
 ## The jukebox
 

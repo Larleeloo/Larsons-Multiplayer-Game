@@ -439,6 +439,11 @@ class MotionTest {
         }
     }
 
+    /** Whether what is over (x, y, z) shows its back to it. (Right along the edge between two triangles a ray can slip through both of them: one beside it does not.) */
+    private static boolean inside(Ground g, double x, double y, double z, com.larsons.game.g3d.world.Bvh.Hit h) {
+        return g.rays.hit((float) x, (float) y, (float) z, 0, 1, 0, 100, h) && h.back;
+    }
+
     private static void wander(Layout l, double x, double y, double z, Random n) {
         Ground g = l.ground();
         Course c = new Course(g, x, z, 0);
@@ -458,7 +463,7 @@ class MotionTest {
             Motion.step(g, c.feel, b, keys(side, ahead, yaw, buttons | (n.nextInt(25) == 0 ? Keys.JUMP : 0)), null);
             assertTrue(b.y > g.lowest && b.x > g.minX && b.x < g.maxX && b.z > g.minZ && b.z < g.maxZ, () -> l.site + ": out of the room: " + b);
             // whatever is overhead is seen from below: one is inside of nothing (under the eaves of a finished room there is only what one walks on)
-            if (b.climb == 0 && !l.site.size().finished() && g.rays.hit((float) b.x, (float) b.y + 0.6f, (float) b.z, 0, 1, 0, 100, h)) assertFalse(h.back, () -> l.site + ": inside something: " + b);
+            if (b.climb == 0 && !l.site.size().finished()) assertFalse(inside(g, b.x, b.y + 0.6, b.z, h) && inside(g, b.x + 0.01, b.y + 0.6, b.z + 0.007, h), () -> l.site + ": inside something: " + b);
             if (t % 600 == 0) {
                 assertTrue(t == 0 || x1 - x0 > 1 || z1 - z0 > 1, () -> l.site + ": stuck: " + b);
                 x0 = x1 = b.x;

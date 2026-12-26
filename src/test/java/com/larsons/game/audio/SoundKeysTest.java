@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -77,7 +78,10 @@ class SoundKeysTest {
 
     @Test
     void onlyTheSongsLoopAndWhatIsHeardAllTheTimeInTheLooterShooter() {
-        for (String key : arcadeKeys()) assertEquals(key.startsWith("music/") || SoundKeys.SHOOTER_HELD.stream().anyMatch(s -> SoundKeys.shooter(s).equals(key)), SoundKeys.isLooping(key), key);
+        for (String key : arcadeKeys()) {
+            boolean layer = Arrays.stream(Score.Piece.values()).anyMatch(p -> p.layers.stream().anyMatch(l -> p.key(l).equals(key)));
+            assertEquals(key.startsWith("music/") || layer || SoundKeys.SHOOTER_HELD.stream().anyMatch(s -> SoundKeys.shooter(s).equals(key)), SoundKeys.isLooping(key), key);
+        }
         assertTrue(SoundKeys.SHOOTER_SOUNDS.containsAll(SoundKeys.SHOOTER_HELD));
     }
 

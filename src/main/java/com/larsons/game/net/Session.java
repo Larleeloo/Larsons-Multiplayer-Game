@@ -170,8 +170,9 @@ public final class Session implements AutoCloseable {
     private final Map<Integer, ArrayDeque<RinkFrame>> rinks = new HashMap<>();
     /** The claw machines, by number: the last snapshots' worth of each. */
     private final Map<Integer, ArrayDeque<CraneFrame>> cranes = new HashMap<>();
-    /** The pinball tables, by number: the last snapshots' worth of each; their high scores, by id. */
+    /** The pinball tables, by number: the last snapshots' worth of each. */
     private final Map<Integer, ArrayDeque<PinballFrame>> pinballs = new HashMap<>();
+    /** Their high scores and the looter-shooter's, by id. */
     private Map<String, List<Protocol.HighScore>> highScores = Map.of();
     private final Map<Integer, Person> people = new LinkedHashMap<>();
     private final ArrayDeque<Line> chat = new ArrayDeque<>();
@@ -408,7 +409,7 @@ public final class Session implements AutoCloseable {
                     if (mine == null || heard(mine.heard(), betAsk)) betAsk = 0;
                 }
             }
-            case Client.PinballScoresChanged ps -> highScores = Map.copyOf(ps.scores().tables());
+            case Client.HighScoresChanged hs -> highScores = Map.copyOf(hs.scores().tables());
             case Client.SlotChanged c -> {
                 slots.put(c.state().id(), new Slot(c.state(), c.received()));
                 if (slotAsk != 0 && c.state().id().equals(slotAsked)
@@ -506,7 +507,7 @@ public final class Session implements AutoCloseable {
 
     private static final ArrayDeque<PinballFrame> EMPTY_PINBALLS = new ArrayDeque<>();
 
-    /** Pinball table {@code id}'s high scores, best first (empty: none yet, or not heard). */
+    /** The high scores of pinball table {@code id}, or of the looter-shooter at that cabinet, best first (empty: none yet, or not heard). */
     public List<Protocol.HighScore> highScores(String id) {
         return highScores.getOrDefault(id, List.of());
     }

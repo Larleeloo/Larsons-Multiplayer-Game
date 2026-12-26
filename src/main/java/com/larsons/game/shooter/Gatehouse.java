@@ -6,9 +6,9 @@ import com.larsons.game.shooter.Places.Frame;
 /**
  * Where a party meets before a run and comes back to after it: the yard of a castle, a fire burning in it. At its far end stand the three gates, side by
  * side. To the right before them is a roof with the machine that sells guns and ammo under it, and the chest with what was sent home; to the
- * left are the party's tents. Behind that one side of the yard has straw men to try guns on, and the other ledges to climb, and mud. Stairs go up beside the
- * gates, and from there one can go round the yard on top of its walls, with something to jump, slide or climb for every part of the way. {@link
- * Outdoors} has it built, as it does its own places.
+ * left are the party's tents. The bookmaker has their stand on the way there, where nobody misses it. Behind that one side of the yard has straw men to
+ * try guns on, and the other ledges to climb, and mud. Stairs go up beside the gates, and from there one can go round the yard on top of its walls, with
+ * something to jump, slide or climb for every part of the way. {@link Outdoors} has it built, as it does its own places.
  */
 final class Gatehouse {
 
@@ -23,6 +23,8 @@ final class Gatehouse {
     private static final double[] YAW = {0, -QUARTER, Math.PI, QUARTER};
     /** The fire; and the roof for shop and chest, which is turned to who comes in. */
     private static final double FIRE_U = -7.6, FIRE_W = -12.6, SHOP_U = 15.4, SHOP_W = -19.4, SHOP_YAW = -0.70;
+    /** The bookmaker's stand. */
+    private static final double BETS_U = 6.7, BETS_W = -14.7, BETS_YAW = -0.52;
 
     private final Outdoors o;
     private final Land land;
@@ -42,6 +44,7 @@ final class Gatehouse {
         range(f);
         ledges(f);
         rest(f);
+        bets(f);
         for (int i = 0; i < 16; i++) {
             double u = new double[]{-0.5, 0.5, -1.5, 1.5}[i % 4] * 1.5, w = 0.4 + (i / 4) * 1.5;
             o.later.add(() -> o.starts.add(new double[]{u, land.height(u, w), w, Math.PI}));
@@ -222,6 +225,17 @@ final class Gatehouse {
         return new double[]{SHOP_U + c * u + s * w, y, SHOP_W - s * u + c * w, SHOP_YAW};
     }
 
+    // ---- the bookmaker's stand
+
+    private void bets(Frame f) {
+        double s = StrictMath.sin(BETS_YAW), c = StrictMath.cos(BETS_YAW);
+        land.level(BETS_U - 1.6, BETS_W - 1.6, BETS_U + 1.6, BETS_W + 1.6, f.y, 1.4);
+        f.put("bookmaker", BETS_U, BETS_W, BETS_YAW, 1, f.y);
+        o.bets = new double[]{BETS_U, f.y, BETS_W, BETS_YAW};
+        o.signs.add(new Layout.Sign(BETS_U + 0.5 * s, f.y + 3.30, BETS_W + 0.5 * c, "Wager tokens on the run"));
+        land.trodden(BETS_U + 1.4 * s, BETS_W + 1.4 * c, 1.9);
+    }
+
     // ---- straw men
 
     private void range(Frame f) {
@@ -285,7 +299,7 @@ final class Gatehouse {
         for (int i = 0; i < 3; i++) f.put("grave cross " + (1 + i), -26.4 + i * 2.2, 20.6 + 0.3 * o.next(), Math.PI + 0.14 * (o.next() - 0.5), 1);
         f.put("grave light", -25.0, 24.4, 0, 1);
         f.put("lantern stone", -18.6, 22.0, 0.4, 1);
-        double[][] lights = {{-3.6, -5.0, QUARTER}, {3.6, -13.4, -QUARTER}, {-4.2, 8.6, 0.4}, {3.4, 21.0, 2.6}, {-16.0, 9.0, 1.0}};
+        double[][] lights = {{-3.6, -5.0, QUARTER}, {8.9, -11.8, 0.4}, {-4.2, 8.6, 0.4}, {3.4, 21.0, 2.6}, {-16.0, 9.0, 1.0}};
         for (double[] l : lights) f.put("crook lantern", l[0], l[1], l[2], 1);
         for (int i = 0; i < 9; i++) {
             double[][] at = {{-28.6, -26.4}, {28.4, -27.0}, {28.6, 28.2}, {-28.4, 28.6}, {-28.8, -11.0}, {29.0, 4.6}, {-8.0, 28.6}, {8.6, 28.8}, {-26.0, 11.6}};

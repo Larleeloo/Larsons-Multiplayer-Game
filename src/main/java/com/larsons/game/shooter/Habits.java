@@ -12,6 +12,9 @@ abstract class Habits {
 
     final Monster m;
 
+    /** From so far off they hurry, and the last few of them from so near, metres; how much faster they are then, and what none gets faster than by it, metres a second. */
+    private static final double FAR_OFF = 16, NEAR_BY = 7, HURRY = 1.6, HURRY_MOST = 6.5;
+
     Habits(Monster m) {
         this.m = m;
     }
@@ -83,9 +86,10 @@ abstract class Habits {
         m.wantZ = dz * speed;
     }
 
-    /** How fast it goes: the last few of them are in more of a hurry, and one that has just been shoved is not. */
+    /** How fast it goes: whoever is still far off from everybody is in more of a hurry, and so are the last few of them; one that has just been shoved is not. */
     final double speed(Arena w, double far) {
-        return m.kind.speed * m.pace * (w.few() && far > 7 ? 1.5 : 1) * (m.stunned > 0 ? 0.3 : 1);
+        double own = m.kind.speed, hurries = far > (w.few() ? NEAR_BY : FAR_OFF) ? Math.max(own, Math.min(HURRY * own, HURRY_MOST)) : own;
+        return hurries * m.pace * (m.stunned > 0 ? 0.3 : 1);
     }
 
     /** On foot: right up to them when it can, as near as {@code near}, else along the way there. */
@@ -759,12 +763,12 @@ abstract class Habits {
         @Override
         void attack(Arena w, double far, Random n) {
             // (never many of them at once: what each of them does everybody near feels)
-            if (m.sees && far < m.kind.reach - 2.5 && w.busy(null, 1L << Monster.SCREAM) <= w.party() / 6) m.begins(Monster.SCREAM, BREATH + SCREAMS);
+            if (m.sees && far < m.kind.reach - 2.5 && w.busy(null, 1L << Monster.SCREAM) <= w.party() / 9) m.begins(Monster.SCREAM, BREATH + SCREAMS);
         }
 
         @Override
         void moves(Arena w, double far, double dx, double dz, Random n) {
-            keeps(far, dx, dz, 5, 8, 0.7, 0.5, speed(w, far) * (far > 15 ? 1.3 : 1));
+            keeps(far, dx, dz, 5, 8, 0.7, 0.5, speed(w, far));
         }
 
         @Override

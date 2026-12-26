@@ -308,6 +308,26 @@ class MonstersTest {
         assertEquals(Monster.AT_ONCE, most);
     }
 
+    @Test
+    void whoeverIsFarOffRunsUntilItIsNear() {
+        Yard y = new Yard(4, 1);
+        // (three more stand about where they do not matter: one of the last few is in a hurry sooner)
+        for (int i = 0; i < 3; i++) y.arena.add(Monster.Kind.MUMMY, 40, 0, -40 + 3 * i);
+        Monster m = y.arena.add(Monster.Kind.ZOMBIE, -9, 0, 30);
+        m.state = Monster.WALK;
+        double far = 0, near = 0;
+        for (int t = 0; t < 14 * RATE; t++) {
+            y.tick(1);
+            y.heroes[0].health = Hero.FULL;
+            double way = Math.hypot(m.x + 9, m.z), v = Math.hypot(m.vx, m.vz);
+            if (way > 17) far = Math.max(far, v);
+            else if (way < 14 && way > 6) near = Math.max(near, v);
+        }
+        double own = m.kind.speed * m.pace;
+        assertEquals(1.6 * own, far, 0.1 * own);
+        assertEquals(own, near, 0.1 * own);
+    }
+
     // ---- where they can be hit
 
     /** Player 0 fires one shot of a sniper rifle from (-9, 0, 0) at that point; what it did to {@code m}. */

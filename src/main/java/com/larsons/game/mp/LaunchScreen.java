@@ -1,18 +1,29 @@
 package com.larsons.game.mp;
 
 import com.larsons.game.GameVersion;
+import com.larsons.game.gfx.Texture;
 import com.larsons.game.input.Action;
 import com.larsons.game.ui.Theme;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+
 /**
  * The launch prompt: host a lobby, connect to a host, or host and play -
- * and the player's look, the settings, what there is of the looter-shooter
- * so far, quitting - over the arcade seen from its doors, the player's
- * character standing in front.
+ * and straight to Stay Buried, the game at cabinet 3; the player's look,
+ * the settings, quitting - over the arcade seen from its doors, the
+ * player's character standing in front.
  */
 final class LaunchScreen extends Screen {
 
     private final Backdrop backdrop;
+    /** The sign on Stay Buried's cabinet (null: not read yet, or not in this copy). */
+    private CompletableFuture<BufferedImage> reading;
+    private Texture sign;
     private String notice;
     private double time;
 
@@ -28,8 +39,32 @@ final class LaunchScreen extends Screen {
     }
 
     @Override
+    public void enter() {
+        Path file = arcade.settings().assets.resolve("shooter").resolve("pictures").resolve("sign.jpg");
+        reading = CompletableFuture.supplyAsync(() -> {
+            try {
+                return Files.isRegularFile(file) ? ImageIO.read(file.toFile()) : null;
+            } catch (IOException e) {
+                System.err.println("[shooter] cannot read " + file + ": " + e.getMessage());
+                return null;
+            }
+        });
+    }
+
+    @Override
+    public void leave() {
+        if (sign != null) sign.close();
+        sign = null;
+        reading = null;
+    }
+
+    @Override
     public void update(double dt) {
         time += dt;
+        if (reading == null || !reading.isDone()) return;
+        BufferedImage read = reading.join();
+        reading = null;
+        if (read != null) sign = Texture.of(read, false);
     }
 
     @Override
@@ -63,14 +98,17 @@ final class LaunchScreen extends Screen {
         if (big("Host and play", "Host a lobby and step into it yourself", x, y, bw, bh)) {
             arcade.show(new HostScreen(arcade, true));
         }
-        y += bh + gap + 10;
-        float half = (bw - gap) / 2;
-        if (ui.button("Your look", x, y, half, 42)) arcade.show(new WardrobeScreen(arcade, this));
-        if (ui.button("Settings", x + half + gap, y, half, 42)) arcade.settingsMenu().open(null);
-        y += 42 + gap;
-        if (ui.button("Looter-shooter", x, y, half, 42)) arcade.show(new ShooterPage(arcade, this));
-        if (ui.button("Quit", x + half + gap, y, half, 42)) arcade.quit();
-        y += 42 + 22;
+        y += bh + gap;
+        float sh = Math.round(bw * 0.374f);
+        if (stayBuried(x, y, bw, sh)) {
+            arcade.show(new ShooterPage(arcade, this));
+        }
+        y += sh + gap;
+        float third = (bw - 2 * gap) / 3;
+        if (ui.button("Your look", x, y, third, 42)) arcade.show(new WardrobeScreen(arcade, this));
+        if (ui.button("Settings", x + third + gap, y, third, 42)) arcade.settingsMenu().open(null);
+        if (ui.button("Quit", x + 2 * (third + gap), y, third, 42)) arcade.quit();
+        y += 42 + 20;
         LobbySettings ls = arcade.lobby();
         ui.text(ui.small, "Playing as " + ls.name + (arcade.server() != null
                 ? "  ·  hosting on port " + arcade.server().port() : ""), x, y, Theme.ITEM);
@@ -87,6 +125,19 @@ final class LaunchScreen extends Screen {
                 + in.label(Action.FULLSCREEN) + ": full screen  ·  F12: screenshot";
         ui.text(ui.tiny, keys, x, h - 26, Theme.ITEM_DISABLED);
         ui.end();
+    }
+
+    /** The game at cabinet 3, straight from here: its sign to press; whether it was. */
+    private boolean stayBuried(float x, float y, float w, float h) {
+        boolean hot = ui.hover(x, y, w, h);
+        if (sign == null) return ui.button("Stay Buried", x, y, w, h);
+        float l = hot ? 1 : 0.84f;
+        ui.image(sign, x, y, w, h, new float[]{l, l, l, 1});
+        String line = "The game at cabinet 3";
+        ui.textShadowed(ui.tiny, line, x + 12, y + 8, hot ? Theme.TITLE : Theme.ITEM);
+        if (hot) ui.glow(x, y, w, h, Theme.BRASS_LIGHT, 1);
+        else ui.outline(x, y, w, h, 1, Theme.withAlpha(Theme.BRASS, 0.8f));
+        return ui.clicked(x, y, w, h);
     }
 
     /** A big button with a line under its name; whether it was pressed. */

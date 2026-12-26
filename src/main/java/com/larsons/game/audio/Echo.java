@@ -79,7 +79,7 @@ public final class Echo {
      * What comes back in room {@code r} (null: outside of any) of {@code in}, what is sent to its walls now, added to {@code out}
      * (left, right, left, right ...).
      */
-    void answer(Room r, float[] in, float[] out) {
+    public void answer(Room r, float[] in, float[] out) {
         if (r != null && r != room) enter(r);
         boolean any = false;
         if (r != null) for (float x : in) any |= x != 0;

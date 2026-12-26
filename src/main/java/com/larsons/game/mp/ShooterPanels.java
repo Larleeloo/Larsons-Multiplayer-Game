@@ -1,5 +1,7 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.net.Protocol;
+import com.larsons.game.net.Server;
 import com.larsons.game.net.Session;
 import com.larsons.game.shooter.Ammo;
 import com.larsons.game.shooter.Arena;
@@ -14,6 +16,10 @@ import com.larsons.game.shooter.Play;
 import com.larsons.game.shooter.Run;
 import com.larsons.game.shooter.Slot;
 import com.larsons.game.shooter.Stash;
+import com.larsons.game.tokens.Match;
+import com.larsons.game.tokens.Reward;
+import com.larsons.game.tokens.Rewards;
+import com.larsons.game.tokens.Tokens;
 import com.larsons.game.ui.Theme;
 import com.larsons.game.ui.Ui;
 
@@ -32,8 +38,8 @@ import static com.larsons.game.mp.ShooterHud.count;
 
 /**
  * What covers the looter-shooter's picture for a while: the bag, with everyone who is in it; what one carries next to what waits
- * at home, at the shrine and at the chest; the shop; and how a run ended. For a mouse and for a controller, like the arcade's
- * other menus: what can be pressed lights up under the pointer, and what is to be known of it is said beside it.
+ * at home, at the shrine and at the chest; the shop; the bookmaker's stand; and how a run ended. For a mouse and for a controller, like
+ * the arcade's other menus: what can be pressed lights up under the pointer, and what is to be known of it is said beside it.
  */
 final class ShooterPanels {
 
@@ -51,6 +57,10 @@ final class ShooterPanels {
     /** On which side of the sheet that gun's card goes, and where to if there is no room beside it. */
     private boolean right;
     private float inside;
+    /** What is wagered as it stands on the bookmaker's sheet, where one types it, what the host was last told of it, and the round it is for. */
+    private long wager, sent = -1;
+    private final Field typed = Field.digits("0", 9);
+    private int round = Integer.MIN_VALUE;
 
     ShooterPanels(Ui ui, ShooterIcons icons, ShooterPockets pockets) {
         this.ui = ui;
@@ -68,6 +78,8 @@ final class ShooterPanels {
     /** It is opened anew. */
     void open() {
         picked = -1;
+        round = Integer.MIN_VALUE;
+        sent = -1;
     }
 
     // ------------------------------------------------------------------------------------------------ what they are made of
@@ -323,6 +335,130 @@ final class ShooterPanels {
         return asked;
     }
 
+    // ------------------------------------------------------------------------------------------------ the bookmaker
+
+    /** What a place wins, or once won, in a line from {@code x} on: tokens, tickets and prizes, {@code apart} from one another. */
+    private void wins(long tokens, long tickets, int prizes, float x, float y, float apart, float[] c) {
+        long[] n = {tokens, tickets, prizes};
+        for (int i = 0; i < 3; i++) {
+            if (n[i] <= 0) continue;
+            float cx = x + i * apart;
+            icons.sign(ui, ShooterIcons.Sign.values()[ShooterIcons.Sign.TOKEN.ordinal() + i], cx + 10, y + ui.body.lineHeight() / 2 + 1, 20, c, 1);
+            ui.text(ui.body, count(n[i]), cx + 26, y, c);
+        }
+    }
+
+    private static long parse(String s) {
+        return s.isBlank() ? 0 : Long.parseLong(s.strip());
+    }
+
+    /**
+     * What one wagers on the run, what each place would bring with as many as are here, what the others have wagered, and the best there have been.
+     * {@code last}: what one staked the last time. Whether they are done with it.
+     */
+    boolean bets(Session s, long last) {
+        Session.Cabinet c = s.cabinet(Server.ARENA_CABINET);
+        Protocol.Seat me = c == null ? null : c.seat(s.myId());
+        List<Protocol.Seat> all = c == null ? List.of() : c.state().seats();
+        boolean may = me != null && c.state().phase() != Match.Phase.PLAYING.ordinal();
+        long tokens = s.wallet() == null ? 0 : s.wallet().tokens();
+        if (me != null && round != c.state().round()) {
+            // (from the host's word on it: when it is opened, and after each run)
+            round = c.state().round();
+            wager = me.wager();
+        }
+        ui.scrim();
+        float w = 1030, h = 574, x = (ui.width() - w) / 2, y = Math.max(8, (ui.height() - h) / 2 - 10), half = (w - 66) / 2, lx = x + 22, rx = x + w - 22 - half;
+        sheet(x, y, w, h);
+        head("The bookmaker", GOLD, may ? "Whoever has the most points when everyone is down comes first. What is wagered here counts for the next run."
+                : "The others are out on a run. When it is over, one can wager on the next.", x, y);
+
+        // on one side what one wagers, and what that could bring
+        float top = y + 82, ty = top + 24, bh = 44;
+        label("Your wager", "you have " + Tokens.count(tokens, "token"), PALE, lx, top, half);
+        int[] by = {-10, -1, 1, 10};
+        float[] at = {lx, lx + 74, lx + half - 130, lx + half - 64}, wide = {64, 56, 56, 64};
+        for (int i = 0; i < 4; i++) if (ui.button(by[i] < 0 ? String.valueOf(by[i]) : "+" + by[i], at[i], ty, wide[i], bh, false, may)) wager += by[i];
+        float fx = lx + 140, fw = half - 280;
+        if (may) {
+            typed.draw(ui, fx, ty, fw, bh, "0");
+            if (typed.typing()) wager = parse(typed.text);
+        } else {
+            ui.rounded(fx, ty, fw, bh, 6, ROW);
+            ui.text(ui.body, typed.text, fx + 10, ty + (bh - ui.body.lineHeight()) / 2, FAINT);
+        }
+        icons.sign(ui, ShooterIcons.Sign.TOKEN, fx + fw - 22, ty + bh / 2, 26, may ? GOLD : FAINT, 1);
+        ty += bh + 8;
+        float third = (half - 2 * 8) / 3;
+        if (ui.button("None", lx, ty, third, 36, false, may)) wager = 0;
+        if (ui.button(last > 0 ? "As last time: " + count(last) : "As last time", lx + third + 8, ty, third, 36, false, may && last > 0)) wager = last;
+        if (ui.button("All of them", lx + 2 * (third + 8), ty, third, 36, false, may)) wager = tokens;
+        wager = Math.max(0, Math.min(Math.min(tokens, Tokens.MAX_WAGER), wager));
+        if (!typed.typing()) typed.text = String.valueOf(wager);
+        if (may && me.wager() != wager && sent != wager) {
+            s.wager(wager);
+            sent = wager;
+        }
+        ty += 36 + 12;
+        ty += ui.paragraph(ui.small, "It is staked as you all set out, and is gone then: what comes back is what your place wins. Whoever leaves on the way loses it, and whoever"
+                + " joins on the way plays for fun.", lx, ty, half, PALE) + 14;
+        int here = all.size();
+        long much = wager > 0 ? wager : 10;
+        if (here < 2) {
+            label("What each place wins", null, FAINT, lx, ty, half);
+            ui.paragraph(ui.small, "Alone you play for fun. With two or more of you there is something to win, and the more you are, the more it is.", lx, ty + 26, half, FAINT);
+        } else {
+            label(wager > 0 ? "What each place wins" : "What each place would win with a wager of " + much, "with " + here + " of you", FAINT, lx, ty, half);
+            ty += 24;
+            for (int place = 1; place <= Rewards.placesPaid(here); place++) {
+                Reward r = Rewards.STANDARD.reward(place, here, much);
+                ui.rounded(lx, ty, half, 28, 6, ROW);
+                ui.text(ui.body, Tokens.place(place), lx + 14, ty + 3, wager > 0 ? WHITE : FAINT);
+                wins(r.tokens(), r.tickets(), r.prizes(), lx + 84, ty + 3, 138, wager > 0 ? GOLD : FAINT);
+                ty += 31;
+            }
+        }
+
+        // on the other what everyone has wagered, and what there is to beat
+        long pot = 0;
+        for (Protocol.Seat t : all) pot += may ? t.wager() : t.staked();
+        label("In the gatehouse", pot > 0 ? Tokens.count(pot, "token") + " in all" : null, PALE, rx, top, half);
+        float hy = top + 24, cw = (half - 8) / 2;
+        for (int i = 0; i < all.size(); i++) {
+            Protocol.Seat t = all.get(i);
+            Session.Person who = s.person(t.id());
+            boolean mine = t.id() == s.myId();
+            float cx = rx + i % 2 * (cw + 8), cy = hy + i / 2 * 30;
+            long put = mine && may ? wager : may ? t.wager() : t.staked();
+            String say = put > 0 ? count(put) : "no wager";
+            ui.rounded(cx, cy, cw, 27, 6, mine ? Theme.withAlpha(CHOSEN, 0.16f) : ROW);
+            float sw = (put > 0 ? ui.body : ui.tiny).width(say) + (put > 0 ? 22 : 0);
+            ui.text(ui.small, Ui.fit(ui.small, who == null ? "Someone" : who.name, cw - sw - 30), cx + 12, cy + 5, WHITE);
+            if (put > 0) icons.sign(ui, ShooterIcons.Sign.TOKEN, cx + cw - sw, cy + 13.5f, 17, GOLD, 1);
+            ui.text(put > 0 ? ui.body : ui.tiny, say, cx + cw - 10 - (put > 0 ? ui.body : ui.tiny).width(say), cy + (put > 0 ? 2 : 7), put > 0 ? GOLD : FAINT);
+        }
+        hy += Math.max(4, (all.size() + 1) / 2) * 30 + 14;
+        label("High scores", null, FAINT, rx, hy, half);
+        hy += 24;
+        List<Protocol.HighScore> best = s.highScores(Server.ARENA_CABINET);
+        if (best.isEmpty()) ui.paragraph(ui.small, "Nobody has one yet: the first run's is the one to beat.", rx, hy + 2, half, FAINT);
+        scores(ui, best, s.person(s.myId()) == null ? "" : s.person(s.myId()).name, rx, hy, half);
+        return ui.button("Done", rx + half - 150, y + h - 52, 150, 38, true, true);
+    }
+
+    /** The high scores {@code best}, a line of 25 each: the one of whoever is called {@code own} stands out. */
+    static void scores(Ui ui, List<Protocol.HighScore> best, String own, float x, float y, float w) {
+        for (int i = 0; i < best.size(); i++, y += 25) {
+            Protocol.HighScore b = best.get(i);
+            float[] c = b.name().equalsIgnoreCase(own) ? CHOSEN : WHITE;
+            String rooms = b.rooms() == 1 ? "1 room" : b.rooms() + " rooms", score = count(b.score());
+            ui.text(ui.small, String.valueOf(i + 1), x + 12, y + 2, FAINT);
+            ui.text(ui.small, Ui.fit(ui.small, b.name(), w * 0.70f - 36 - ui.small.width(rooms) - 10), x + 36, y + 2, c);
+            ui.text(ui.small, rooms, x + w * 0.70f - ui.small.width(rooms), y + 2, FAINT);
+            ui.text(ui.body, score, x + w - 12 - ui.body.width(score), y - 1, c);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ the bag, and everyone
 
     /** What is in one's hands and in one's bag, to be used, laid down and moved about; and how everyone stands. */
@@ -448,9 +584,11 @@ final class ShooterPanels {
 
     // ------------------------------------------------------------------------------------------------ the end of a run
 
-    /** How the last run ended. Whether it has been read. */
-    boolean over(Over o, int number, Stash home) {
-        float rh = 34, w = 800, h = 172 + o.rows().size() * rh, x = (ui.width() - w) / 2, y = Math.max(16, (ui.height() - h) / 2 - 20);
+    /** How the last run ended; {@code paid}: what its places won, if there were wagers to be won (null: there were none). Whether it has been read. */
+    boolean over(Over o, int number, Stash home, Session s, Protocol.MatchState paid) {
+        // (with sixteen of them the lines are a little closer together, so that all of it is on the screen)
+        float more = paid == null ? 0 : 300, rh = Math.min(34, (float) Math.floor((ui.height() - 204) / Math.max(1, o.rows().size()))), in = Math.round((rh - 26) / 2);
+        float w = 800 + more, h = 172 + o.rows().size() * rh, x = (ui.width() - w) / 2, y = Math.max(16, (ui.height() - h) / 2 - 20);
         sheet(x, y, w, h);
         String title = o.rooms() == 0 ? "The run is over" : "You cleared " + o.rooms() + (o.rooms() == 1 ? " room" : " rooms");
         ui.text(ui.large, title, x + 22, y + 16, WHITE);
@@ -459,17 +597,26 @@ final class ShooterPanels {
         String far = home.room > 0 ? "Your farthest: room " + home.room + "  \u00b7  your best score: " + count(home.score) : "";
         ui.text(ui.small, far, x + w - 22 - ui.small.width(far), y + 23, PALE);
         String[] head = {"Beaten", "By the head", "Helped up", "Was down", "Coins home", "Score"};
-        float[] at = {x + 320, x + 416, x + 504, x + 588, x + 682, x + w - 26};
+        float[] at = {x + 320, x + 416, x + 504, x + 588, x + 682, x + 774};
         float ty = y + 56;
         for (int i = 0; i < head.length; i++) ui.text(ui.tiny, head[i], at[i] - ui.tiny.width(head[i]), ty, FAINT);
+        if (paid != null) ui.text(ui.tiny, "Place, and what it won", x + 812, ty, FAINT);
         ty += 22;
         for (Over.Row r : o.rows()) {
             boolean me = r.place() == number;
             ui.rounded(x + 12, ty, w - 24, rh - 5, 6, me ? Theme.withAlpha(CHOSEN, 0.16f) : ROW);
-            ui.text(ui.body, Ui.fit(ui.body, r.name(), 190), x + 26, ty + 4, WHITE);
+            ui.text(ui.body, Ui.fit(ui.body, r.name(), 190), x + 26, ty + in, WHITE);
             String[] v = {count(r.kills()), count(r.heads()), String.valueOf(r.helped()), String.valueOf(r.downs()), "+" + count(r.coins()), count(r.score())};
-            for (int i = 0; i < v.length; i++) ui.text(ui.body, v[i], at[i] - ui.body.width(v[i]), ty + 4, i == 4 ? GOLD : i == 5 ? WHITE : PALE);
-            if (r.best()) ui.text(ui.tiny, "best yet", x + 26 + ui.body.width(Ui.fit(ui.body, r.name(), 190)) + 9, ty + 8, GREEN);
+            for (int i = 0; i < v.length; i++) ui.text(ui.body, v[i], at[i] - ui.body.width(v[i]), ty + in, i == 4 ? GOLD : i == 5 ? WHITE : PALE);
+            if (r.best()) ui.text(ui.tiny, "best yet", x + 26 + ui.body.width(Ui.fit(ui.body, r.name(), 190)) + 9, ty + in + 4, GREEN);
+            Session.Person who = paid == null ? null : s.inPlace(r.place());
+            if (who != null) for (Protocol.Seat t : paid.seats()) {
+                if (t.id() != who.id) continue;
+                boolean won = t.tokens() > 0 || t.tickets() > 0 || t.prizes() > 0;
+                if (t.place() > 0) ui.text(ui.body, Tokens.place(t.place()), x + 812, ty + in, t.staked() > 0 ? WHITE : PALE);
+                if (won) wins(t.tokens(), t.tickets(), t.prizes(), x + 860, ty + in, 84, GOLD);
+                else ui.text(ui.small, t.staked() > 0 ? "lost " + Tokens.count(t.staked(), "token") : "played for fun", x + 860, ty + in + 2, FAINT);
+            }
             ty += rh;
         }
         ui.text(ui.small, "Half of the coins you had on you are home now, with all that you sent there. Go again whenever you like.", x + 22, ty + 12, FAINT);

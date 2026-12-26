@@ -65,7 +65,7 @@ import java.util.Map;
  * each, and the snapshots carry each table while a game is on ({@code pinball/Pinball}: the balls, the flippers, the
  * score and the lights), so the player plays their own flippers ahead of the host and everyone round it sees the
  * same ball. The host pays each game's score in tickets as it ends, and keeps every table's high scores
- * ({@link #S_PINBALL_SCORES}).
+ * ({@link #S_HIGH_SCORES}), and the looter-shooter's.
  *
  * <p><b>Cosmetics.</b> A player asks to unlock something at the prize counter
  * ({@code tokens/Unlockables}); the host takes the tickets, keeps it with the
@@ -80,9 +80,10 @@ import java.util.Map;
  * how far in, so every game plays the same moment of it from its own copy
  * ({@code net/Jukebox}).
  *
- * <p><b>The looter-shooter's room.</b> While the host's switch for it is on, one
- * cabinet opens it ({@link #S_ARENA} says which, what room it is and who is in
- * it; every game makes the room itself, out of two numbers). Whoever is in it
+ * <p><b>The looter-shooter.</b> One cabinet opens it ({@link #S_ARENA} says
+ * which, how far its party has got and who is in it; every game makes the rooms
+ * itself, out of two numbers each), and a run there is a round like any other
+ * cabinet's, for wagers and rewards ({@link #S_MATCH}). Whoever is in it
  * has a second pair of packets going beside the lobby's: their input there
  * ({@link #U_ARENA_KEYS}) and the host's word on that world ({@link
  * #U_ARENA_WORLD}), whose insides are {@code shooter/Play}'s and {@code
@@ -107,7 +108,7 @@ public final class Protocol {
      * version understands enough of to refuse a newer player kindly (and the
      * other way round). The hello's first fields never change for it.
      */
-    public static final int VERSION = 20;
+    public static final int VERSION = 21;
 
     /** The port a host offers unless told otherwise. Four digits, as a router's port forward wants. */
     public static final int DEFAULT_PORT = 7777;
@@ -139,7 +140,7 @@ public final class Protocol {
     public static final int U_HELLO = 40, U_HELLO_ACK = 41, U_INPUTS = 42, U_SNAPSHOT = 43;
     // --- TCP, past the UDP ones (20 to 39 are all taken): host to player, player to host, host to player
     public static final int S_SLOT = 44, C_BLACKJACK = 45, S_BLACKJACK = 46, C_CRANE = 47, C_PINBALL = 48,
-            S_PINBALL_SCORES = 49;
+            S_HIGH_SCORES = 49;
     // --- the looter-shooter's room ({@code shooter/Arena}): which it is and who is in it (TCP, host to players); then the
     // player's input and the host's word on its world, by TCP where UDP does not get through, and by UDP
     public static final int S_ARENA = 50, C_ARENA_KEYS = 51, S_ARENA_WORLD = 52, U_ARENA_KEYS = 53, U_ARENA_WORLD = 54;
@@ -157,9 +158,9 @@ public final class Protocol {
     // ------------------------------------------------------------------ the looter-shooter
 
     /**
-     * The looter-shooter as the host keeps it: whether its switch is on, whether the next run is to be a challenge, the cabinet
-     * that opens it, which room its party is in (0: none is on its way), how many are in that room, and who is in it at all: for
-     * each place the player's id (0: nobody).
+     * The looter-shooter as the host keeps it: whether it is open, whether the next run is to be a challenge, the cabinet it is
+     * played at, which room its party is in (0: none is on its way), how many are in that room, and who is in it at all: for each
+     * place the player's id (0: nobody).
      */
     public record ArenaState(boolean open, boolean challenge, String cabinet, int room, int playing, int[] in) {
         public byte[] encode() {
@@ -471,7 +472,7 @@ public final class Protocol {
                     .u8(seats.size());
             for (Seat s : seats) {
                 w.u8(s.id).i64(s.wager).u8((s.ready ? 1 : 0) | (s.playing ? 2 : 0) | (s.forfeited ? 4 : 0))
-                        .i64(s.staked).u8(s.place).i16(s.shown).i64(s.tokens).i64(s.tickets).i16(s.prizes);
+                        .i64(s.staked).u8(s.place).i32(s.shown).i64(s.tokens).i64(s.tickets).i16(s.prizes);
             }
             return frame(S_MATCH, w);
         }
@@ -488,7 +489,7 @@ public final class Protocol {
                 long wager = r.i64();
                 int flags = r.u8();
                 seats.add(new Seat(id, wager, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, r.i64(), r.u8(),
-                        r.i16(), r.i64(), r.i64(), r.u16()));
+                        r.i32(), r.i64(), r.i64(), r.u16()));
             }
             return new MatchState(cabinet, label, game, title, blurb, phase, left, players, round, seats);
         }
@@ -1168,17 +1169,20 @@ public final class Protocol {
         return frame(C_PINBALL, new Wire.Writer(72).str(id, 64).u8(action));
     }
 
-    /** A pinball table's high scores, best first: who and how many points ({@code pinball/Pinball}'s score). */
-    public record HighScore(String name, int score) {}
+    /**
+     * A high score, on a pinball table ({@code pinball/Pinball}'s) or in the looter-shooter: who, how many points, and there
+     * how many {@code rooms} were cleared for it (else 0).
+     */
+    public record HighScore(String name, int score, int rooms) {}
 
     /** The longest list of high scores a table keeps. */
     public static final int HIGH_SCORES = 5;
 
     /**
-     * Every pinball table's high scores ({@link #S_PINBALL_SCORES}): sent to a player as they come in, and to
-     * everyone whenever one changes.
+     * Every pinball table's high scores and the looter-shooter's, by the table's id or its cabinet's, best first
+     * ({@link #S_HIGH_SCORES}): sent to a player as they come in, and to everyone whenever one changes.
      */
-    public record PinballScores(Map<String, List<HighScore>> tables) {
+    public record HighScores(Map<String, List<HighScore>> tables) {
         public byte[] encode() {
             Wire.Writer w = new Wire.Writer(64 + tables.size() * HIGH_SCORES * 40).u8(Math.min(16, tables.size()));
             int n = 0;
@@ -1188,24 +1192,24 @@ public final class Protocol {
                 List<HighScore> list = e.getValue();
                 int k = Math.min(HIGH_SCORES, list.size());
                 w.u8(k);
-                for (int i = 0; i < k; i++) w.str(list.get(i).name(), MAX_NAME * 4).i32(list.get(i).score());
+                for (int i = 0; i < k; i++) w.str(list.get(i).name(), MAX_NAME * 4).i32(list.get(i).score()).i16(list.get(i).rooms());
             }
-            return frame(S_PINBALL_SCORES, w);
+            return frame(S_HIGH_SCORES, w);
         }
 
-        public static PinballScores decode(Wire.Reader r) {
+        public static HighScores decode(Wire.Reader r) {
             int n = r.u8();
-            if (n > 16) throw new Wire.Malformed("too many pinball tables");
+            if (n > 16) throw new Wire.Malformed("high scores of too many games");
             Map<String, List<HighScore>> tables = new LinkedHashMap<>();
             for (int i = 0; i < n; i++) {
                 String id = r.str(64);
                 int k = r.u8();
                 if (k > HIGH_SCORES) throw new Wire.Malformed("too many high scores");
                 List<HighScore> list = new ArrayList<>(k);
-                for (int j = 0; j < k; j++) list.add(new HighScore(r.str(MAX_NAME * 4), Math.max(0, r.i32())));
+                for (int j = 0; j < k; j++) list.add(new HighScore(r.str(MAX_NAME * 4), Math.max(0, r.i32()), r.u16()));
                 tables.put(id, List.copyOf(list));
             }
-            return new PinballScores(tables);
+            return new HighScores(tables);
         }
     }
 

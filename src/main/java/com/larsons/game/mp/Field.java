@@ -130,9 +130,14 @@ public final class Field {
             }
         }
         boolean over = ui.hover(x, y, w, h);
-        ui.rect(x, y, w, h, mine ? Theme.BUTTON_HOVER : Theme.withAlpha(Theme.SOOT, 0.85f));
-        if (mine) ui.glow(x, y, w, h, Theme.ACCENT, 1);
-        else ui.outline(x, y, w, h, 1, over ? Theme.BRASS_LIGHT : Theme.withAlpha(Theme.BRASS, 0.7f));
+        if (ui.isGlass()) {
+            ui.rounded(x, y, w, h, 6, Theme.withAlpha(Theme.SOOT, 0.75f));
+            ui.roundedOutline(x, y, w, h, 6, mine ? 1.6f : 1.2f, mine ? ShooterHud.GOLD : Theme.withAlpha(ShooterHud.PALE, over ? 0.6f : 0.3f));
+        } else {
+            ui.rect(x, y, w, h, mine ? Theme.BUTTON_HOVER : Theme.withAlpha(Theme.SOOT, 0.85f));
+            if (mine) ui.glow(x, y, w, h, Theme.ACCENT, 1);
+            else ui.outline(x, y, w, h, 1, over ? Theme.BRASS_LIGHT : Theme.withAlpha(Theme.BRASS, 0.7f));
+        }
         float ty = y + (h - ui.body.lineHeight()) / 2;
         String said = masked ? (ui.body.has('\u2022') ? "\u2022" : "*").repeat(text.length()) : text;
         String shown = said + (mine && (System.nanoTime() / 500_000_000L) % 2 == 0 ? "|" : "");

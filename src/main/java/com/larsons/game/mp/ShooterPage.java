@@ -1,5 +1,7 @@
 package com.larsons.game.mp;
 
+import com.larsons.game.account.SaveFolder;
+import com.larsons.game.account.Vault;
 import com.larsons.game.audio.SoundKeys;
 import com.larsons.game.audio.Sounds;
 import com.larsons.game.g3d.world.Quality;
@@ -25,29 +27,31 @@ import java.util.concurrent.CompletableFuture;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
 
 /**
- * Everything there is of the looter-shooter so far, on one page, while it is still being made: the game itself, opened with
- * the host's switch and with as many bots in it as wanted, four of its rooms to walk round in without a fight, the speed test,
- * and how well all of it is drawn. The launch screen, the lobby's pause menu, the host's screen and the settings lead here.
+ * Stay Buried's title screen: the way in, with as many bots along as one wants; the scores there are to beat; four of its rooms to walk
+ * round in without a fight, and the speed test; and how well all of it is drawn. The launch screen, the lobby's pause menu, the host's
+ * screen and the settings lead here.
  */
 final class ShooterPage extends Screen {
 
-    /** The pictures on its cards, by file name: taken in the game itself. */
-    private static final List<String> PICTURES = List.of("run", "tomb_card", "graveyard_card", "cistern_card", "abbey_card");
-    private static final float[] PLAIN = {1, 1, 1, 1}, DIM = {0.86f, 0.86f, 0.86f, 1}, OFF = {0.32f, 0.32f, 0.34f, 1};
+    private static final float[] PLAIN = {1, 1, 1, 1}, DIM = {0.80f, 0.80f, 0.82f, 1}, OFF = {0.32f, 0.32f, 0.34f, 1};
 
     private final Screen back;
-    private final Backdrop backdrop;
     private final boolean rooms;
+    /** The rooms' pictures, by name: taken in the game itself. */
     private final Map<String, Texture> pictures = new HashMap<>();
-    private CompletableFuture<Map<String, BufferedImage>> coming;
+    /** The high scores of the lobby that is opened on this computer, for as long as one is in none. */
+    private List<Protocol.HighScore> own = List.of();
+    private CompletableFuture<Fetched> coming;
     /** This page opened the lobby, only to go into the game: it closes again if the player does not. */
     private boolean opened;
     private String problem;
 
+    /** What is read from the disk while the page is up already. */
+    private record Fetched(Map<String, BufferedImage> pictures, List<Protocol.HighScore> own) {}
+
     ShooterPage(Arcade arcade, Screen back) {
         super(arcade);
         this.back = back;
-        backdrop = new Backdrop(arcade);
         rooms = TestRoomScreen.there(arcade);
     }
 
@@ -58,15 +62,16 @@ final class ShooterPage extends Screen {
         Path folder = arcade.settings().assets.resolve("shooter").resolve("pictures");
         coming = CompletableFuture.supplyAsync(() -> {
             Map<String, BufferedImage> read = new HashMap<>();
-            for (String p : PICTURES) {
-                Path file = folder.resolve(p + ".jpg");
+            for (TestRoomScreen.Place p : TestRoomScreen.Place.values()) {
+                Path file = folder.resolve(p.room + "_card.jpg");
                 try {
-                    if (Files.isRegularFile(file)) read.put(p, ImageIO.read(file.toFile()));
+                    if (Files.isRegularFile(file)) read.put(p.room, ImageIO.read(file.toFile()));
                 } catch (IOException e) {
                     System.err.println("[shooter] cannot read " + file + ": " + e.getMessage());
                 }
             }
-            return read;
+            return new Fetched(read, Vault.highScores(SaveFolder.hostFolder(), Server.ARENA_CABINET).stream()
+                    .map(h -> new Protocol.HighScore(h.name(), h.score(), h.rooms())).toList());
         });
     }
 
@@ -76,6 +81,12 @@ final class ShooterPage extends Screen {
         pictures.clear();
         coming = null;
         arcade.lobby().save();
+    }
+
+    /** (Its own music plays to its title.) */
+    @Override
+    public boolean quiet() {
+        return true;
     }
 
     private void goBack() {
@@ -92,14 +103,12 @@ final class ShooterPage extends Screen {
 
     /** Into the game: from a lobby straight away, else into one opened here for it. */
     private void goIn() {
-        Server s = arcade.server();
-        if (s != null) s.arena(true);
         if (inLobby()) {
             arcade.lobbyScreen().goesIn();
             arcade.show(arcade.lobbyScreen());
             return;
         }
-        if (s == null) {
+        if (arcade.server() == null) {
             int bots = arcade.botsWanted();
             String why = arcade.host(arcade.serverConfig(), true);
             if (why != null) {
@@ -107,11 +116,9 @@ final class ShooterPage extends Screen {
                 return;
             }
             opened = true;
-            s = arcade.server();
-            s.arena(true);
             arcade.bots(bots);
         }
-        arcade.join("127.0.0.1", s.port());
+        arcade.join("127.0.0.1", arcade.server().port());
         arcade.lobbyScreen().goesIn();
         arcade.show(new ConnectingScreen(arcade, this));
     }
@@ -120,126 +127,132 @@ final class ShooterPage extends Screen {
 
     @Override
     public void render(double dt) {
-        backdrop.draw(dt, false);
         if (coming != null && coming.isDone()) {
-            Map<String, BufferedImage> read = coming.join();
+            Fetched read = coming.join();
             coming = null;
-            for (Map.Entry<String, BufferedImage> e : read.entrySet()) {
+            own = read.own;
+            for (Map.Entry<String, BufferedImage> e : read.pictures.entrySet()) {
                 if (e.getValue() != null) pictures.put(e.getKey(), Texture.of(e.getValue(), false));
             }
         }
         ui.begin();
+        arcade.shooterLook();
+        arcade.shooterTitle().draw(ui, dt);
         Input in = ui.input();
         if (in.pressed(GLFW_KEY_ESCAPE)) {
             in.consumeKey(GLFW_KEY_ESCAPE);
             goBack();
-            ui.end();
-            return;
+        } else {
+            page();
         }
-        ui.scrim();
-        float w = Math.min(1080, ui.width() - 32), h = Math.min(660, ui.height() - 32), x = (ui.width() - w) / 2, y = (ui.height() - h) / 2;
-        ui.panel(x, y, w, h);
-        float cx = x + 26, cw = w - 52, cy = y + 16;
-        cy += Neon.heading(ui, "The looter-shooter", "The new game for cabinet 3, still being made. All its rooms, monsters and bosses are there now; its music is still to come.", cx, cy, cw) + 6;
-        float foot = y + h - 62, gap = 16, lw = (cw - gap) * 0.54f, rw = cw - gap - lw, rx = cx + lw + gap, high = foot - 14 - cy;
-        game(cx, cy, lw, high);
-
-        float speed = 44, between = 12, wide = (rw - between) / 2, each = (high - speed - 2 * between) / 2;
-        for (TestRoomScreen.Place p : TestRoomScreen.Place.values()) {
-            float px = rx + p.ordinal() % 2 * (wide + between), py = cy + p.ordinal() / 2 * (each + between);
-            String line = !rooms ? "Not in this copy of it" : switch (p) {
-                case TOMB -> "Walk round it by torchlight";
-                case GRAVEYARD -> "By moonlight, or in rain";
-                case CISTERN -> "Quays over dark water";
-                case ABBEY -> "In the rain, 230 m wide";
-            };
-            if (card(p.room + "_card", p.label, line, px, py, wide, each, rooms)) {
-                TestRoomScreen.open(arcade, p, false);
-                break;
-            }
-        }
-        if (ui.button("Speed test: how fast these rooms are drawn here", rx, cy + 2 * (each + between), rw, speed, false, rooms)) TestRoomScreen.open(arcade, TestRoomScreen.Place.TOMB, true);
-
-        // how well it is drawn: its own setting, for the lobby's says nothing about it
-        LobbySettings ls = arcade.lobby();
-        float bw = Math.min(92, (cw - 390) / 4);
-        Neon.label(ui, "Drawn at", cx, foot, 38);
-        Quality[] qs = Quality.values();
-        for (int i = 0; i < qs.length; i++) {
-            if (ui.button(qs[i].label, cx + 84 + i * (bw + 8), foot, bw, 38, qs[i] == arcade.worldQuality(), true)) ls.worldQuality = qs[i].name().toLowerCase(Locale.ROOT);
-        }
-        float nx = cx + 84 + qs.length * (bw + 8) + 8;
-        Neon.note(ui, "All of it, apart from the lobby's own graphics.", nx, foot + 10, cx + cw - 132 - nx);
-        if (ui.button("Back", cx + cw - 120, foot, 120, 38)) goBack();
+        ui.letters(null);
         ui.end();
     }
 
-    /** The game: what it is, whether it is open, the way in, the host's switch and the bots. */
-    private void game(float x, float y, float w, float h) {
-        Session s = arcade.session();
-        Server server = arcade.server();
-        boolean in = inLobby(), host = server != null;
-        Protocol.ArenaState a = in ? s.arena() : null;
-        boolean open = host ? server.arenaOpen() : a != null && a.open(), opening = host && server.arenaWanted() && !open;
-        int inside = a == null ? 0 : a.count();
+    /** All of it, below the title's lettering: the game on the left, the scores in the middle, its rooms on the right; and a row at the foot. */
+    private void page() {
+        float w = Math.min(1200, ui.width() - 80), x = (ui.width() - w) / 2, foot = ui.height() - 58, y = ui.height() * ShooterTitle.FOOT + 14;
+        // (a small window has no room for the scores: they are at the bookmaker's stand, too)
+        boolean three = w >= 940;
+        float gap = 36, all = w - (three ? 2 : 1) * gap, lw = all * (three ? 0.37f : 0.5f), mw = three ? all * 0.255f : 0, rx = x + lw + gap + (three ? mw + gap : 0);
+        state();
+        if (game(x, y, lw)) return;
+        if (three) scores(x + lw + gap, y, mw);
+        if (rooms(rx, y, x + w - rx, foot - 14 - y)) return;
 
-        float below = host || !in ? 196 : 112, ph = h - below;
-        String state = !in && !host ? "" : opening ? "Opening..." : open ? inside == 0 ? "Open  \u00b7  nobody in it yet" : inside + " in it" + (a.playing() > 0 ? "  \u00b7  room " + a.room() : "  \u00b7  in the gatehouse")
-                : host ? "Closed: cabinet 3 plays Lucky Draw" : "Closed: only the host can open it";
-        ui.rect(x, y, w, h, Theme.withAlpha(Theme.SOOT, 0.55f));
-        picture("run", x, y, w, ph, PLAIN);
-        shade(x, y, w, ph, 96);
-        ui.textShadowed(ui.large, "Room after room of the dead", x + 16, y + ph - 62, Theme.TITLE);
-        ui.text(ui.small, Neon.fit(ui, "Clear a room, choose a door, send home the best of it. 1 to 16 players", w - 32), x + 17, y + ph - 28, Theme.HINT);
-        if (!state.isEmpty()) {
-            float sw = ui.small.width(state) + 34;
-            ui.rounded(x + w - sw - 12, y + 12, sw, 26, 13, Theme.withAlpha(Theme.SOOT, 0.78f));
-            ui.disc(x + w - sw + 2, y + 25, 4, open ? Theme.OK : Theme.ITEM_DISABLED);
-            ui.text(ui.small, state, x + w - sw + 12, y + 17, open ? Theme.OK : Theme.HINT);
+        // how well it is drawn: its own setting, for the lobby's says nothing about it
+        LobbySettings ls = arcade.lobby();
+        ui.rect(x, foot - 6, w, 1, Theme.withAlpha(ShooterHud.PALE, 0.14f));
+        ui.text(ui.label, "Drawn at", x, foot + 12, ShooterHud.PALE);
+        Quality[] qs = Quality.values();
+        float bx = x + ui.label.width("Drawn at") + 18, bw = Math.min(92, (w - 470) / qs.length);
+        for (Quality q : qs) {
+            if (ui.button(q.label, bx, foot + 4, bw, 36, q == arcade.worldQuality(), true)) ls.worldQuality = q.name().toLowerCase(Locale.ROOT);
+            bx += bw + 8;
         }
-
-        float by = y + ph + 14, bx = x + 16, bw = w - 32;
-        boolean may = !in || host || open;
-        if (host) {
-            float half = (bw - 12) * 0.56f;
-            if (ui.button(open || opening ? "Go in" : "Open it and go in", bx, by, half, 46, true, true)) {
-                goIn();
-                return;
-            }
-            if (ui.button(open || opening ? "Close it" : "Open it for the lobby", bx + half + 12, by, bw - half - 12, 46)) {
-                server.arena(!(open || opening));
-                Sounds.play(SoundKeys.ui(open || opening ? "back" : "select"));
-            }
-        } else if (ui.button("Go in", bx, by, bw, 46, may, may)) {
-            goIn();
-            return;
-        }
-        by += 46 + 10;
-        if (host || !in) {
-            bots(arcade, ui, bx, by, bw);
-            by += 38;
-            challenge(server, bx, by, bw);
-            by += 38;
-        }
-        String note = problem != null ? problem : !in && !host ? "This opens a lobby on your computer, as Host and play does, and you sign in to it. Friends can join you there."
-                : host ? "The switch is yours alone. Friends go in at cabinet 3, or from this page." : open ? a != null && a.challenge() ? CHALLENGE + "; the host has set it so. In the middle of a run you join at the next door."
-                : "Or play at cabinet 3 in the arcade: it leads in there while this is open. In the middle of a run you join at the next door." : "Ask your host: the switch is on their own page like this one.";
-        ui.paragraph(ui.small, note, bx, by, bw, problem != null ? Theme.WARNING : Theme.ITEM_DISABLED);
+        if (ui.button("Back", x + w - 120, foot + 4, 120, 36)) goBack();
+        else if (ui.button("Settings", x + w - 248, foot + 4, 120, 36)) arcade.settingsMenu().open(null);
     }
 
-    /** What a challenge is, in a line. */
-    private static final String CHALLENGE = "Find your ammo: none comes back. Points \u00d7 " + Arena.CHALLENGE;
+    /** In the corner: whether it is open, and who is in it. */
+    private void state() {
+        Server server = arcade.server();
+        Protocol.ArenaState a = inLobby() ? arcade.session().arena() : null;
+        if (a == null && server == null) return;
+        boolean open = a != null ? a.open() : server.arenaOpen();
+        int inside = a == null ? 0 : a.count();
+        String say = !open ? "Opening..." : inside == 0 ? "Open  \u00b7  nobody in it yet" : inside + " in it" + (a.playing() > 0 ? "  \u00b7  room " + a.room() : "  \u00b7  in the gatehouse");
+        float w = ui.small.width(say) + 38, x = ui.width() - 24 - w;
+        ui.rounded(x, 22, w, 28, 14, ShooterHud.GLASS);
+        ui.disc(x + 15, 36, 4, open ? ShooterHud.GREEN : ShooterHud.FAINT);
+        ui.text(ui.small, say, x + 26, 22 + (28 - ui.small.lineHeight()) / 2, ShooterHud.WHITE);
+    }
+
+    /** The way in, and who comes along. True: the player has taken it. */
+    private boolean game(float x, float y, float w) {
+        Server server = arcade.server();
+        boolean in = inLobby(), host = server != null;
+        Protocol.ArenaState a = in ? arcade.session().arena() : null;
+        boolean go = ui.button("", x, y, w, 50, true, true);
+        ui.textCentered(ui.large, a != null && a.count() > 0 ? "Join them" : "Play", x + w / 2, y + (50 - ui.large.lineHeight()) / 2, ui.hover(x, y, w, 50) ? ShooterHud.WHITE : ShooterHud.GOLD);
+        if (go) {
+            Sounds.play(SoundKeys.ui("select"));
+            goIn();
+            return problem == null;
+        }
+        y += 50 + 12;
+        if (host || !in) {
+            bots(arcade, ui, x, y, w);
+            challenge(server, x, y + 38, w);
+            y += 2 * 38 + 6;
+        }
+        String note = problem != null ? problem : !in && !host ? "This opens a lobby on your computer, and you sign in to it. Friends can join you there."
+                : host ? "Friends go in at cabinet 3, or from this page. In the middle of a run they join at the next door."
+                : (a != null && a.challenge() ? CHALLENGE + "; the host has set it so. " : "") + "In the middle of a run you join at the next door.";
+        ui.paragraph(ui.small, note, x, y, w, problem != null ? ShooterHud.RED : ShooterHud.FAINT);
+        return false;
+    }
+
+    /** The five best there have been in this lobby; or, while one is in none, in the one that is opened on this computer. */
+    private void scores(float x, float y, float w) {
+        ui.text(ui.label, inLobby() ? "High scores" : "High scores in your lobby", x, y, ShooterHud.PALE);
+        List<Protocol.HighScore> best = inLobby() ? arcade.session().highScores(Server.ARENA_CABINET) : own;
+        if (best.isEmpty()) {
+            ui.paragraph(ui.small, inLobby() ? "Nobody has one yet: the first run's is the one to beat." : "Every lobby keeps its five best runs. Yours has none yet.", x, y + 28, w, ShooterHud.FAINT);
+            return;
+        }
+        Session.Person me = inLobby() ? arcade.session().person(arcade.session().myId()) : null;
+        ShooterPanels.scores(ui, best, me == null ? arcade.lobby().name : me.name, x, y + 28, w);
+    }
+
+    /** Four of its rooms to walk round in, and the speed test. True: the player has gone to one of them. */
+    private boolean rooms(float x, float y, float w, float h) {
+        ui.text(ui.label, "Its rooms, without a fight", x, y, ShooterHud.PALE);
+        float between = 8, speed = 34, wide = (w - between) / 2, each = Math.min(110, (h - 26 - speed - 2 * between) / 2);
+        for (TestRoomScreen.Place p : TestRoomScreen.Place.values()) {
+            if (card(p, x + p.ordinal() % 2 * (wide + between), y + 26 + p.ordinal() / 2 * (each + between), wide, each)) {
+                TestRoomScreen.open(arcade, p, false);
+                return true;
+            }
+        }
+        if (!ui.button("Speed test: how fast they are drawn here", x, y + 26 + 2 * (each + between), w, speed, false, rooms)) return false;
+        TestRoomScreen.open(arcade, TestRoomScreen.Place.TOMB, true);
+        return true;
+    }
+
+    /** What a challenge is, in a line, and in half of one. */
+    private static final String CHALLENGE = "Find your ammo: none comes back. Points \u00d7 " + Arena.CHALLENGE, BRIEFLY = "Find your ammo. Points \u00d7 " + Arena.CHALLENGE;
 
     /** The row that says whether the next run is a challenge, for the host. */
     private void challenge(Server server, float x, float y, float w) {
         LobbySettings ls = arcade.lobby();
         boolean on = server != null ? server.arenaChallenge() : ls.challenge;
         Neon.label(ui, "Challenge", x, y, 32);
-        if (ui.button(on ? "On" : "Off", x + 86, y, 64, 32, on, true)) {
+        if (ui.button(on ? "On" : "Off", x + 96, y, 64, 32, on, true)) {
             ls.challenge = !on;
             if (server != null) server.arenaChallenge(!on);
         }
-        ui.text(ui.small, Neon.fit(ui, CHALLENGE, w - 164), x + 164, y + 8, on ? Theme.HINT : Theme.ITEM_DISABLED);
+        ui.text(ui.small, ui.small.width(CHALLENGE) < w - 174 ? CHALLENGE : Neon.fit(ui, BRIEFLY, w - 174), x + 174, y + (32 - ui.small.lineHeight()) / 2, on ? ShooterHud.PALE : ShooterHud.FAINT);
     }
 
     /** The row that says how many bots play along, for the host. */
@@ -254,34 +267,21 @@ final class ShooterPage extends Screen {
         arcade.wantBots((int) Math.round(v * most));
     }
 
-    /** A picture to press, its name over its foot; whether it was. */
-    private boolean card(String picture, String name, String line, float x, float y, float w, float h, boolean there) {
-        boolean hot = there && ui.hover(x, y, w, h);
+    /** A room's picture to press, its name over its foot; whether it was. */
+    private boolean card(TestRoomScreen.Place place, float x, float y, float w, float h) {
+        boolean hot = rooms && ui.hover(x, y, w, h);
         ui.rect(x, y, w, h, Theme.SOOT);
-        picture(picture, x, y, w, h, !there ? OFF : hot ? PLAIN : DIM);
-        shade(x, y, w, h, 84);
-        ui.textShadowed(ui.large, name, x + 14, y + h - 58, !there ? Theme.ITEM_DISABLED : hot ? Theme.ITEM_SELECTED : Theme.TITLE);
-        ui.text(ui.small, line, x + 15, y + h - 26, there ? Theme.HINT : Theme.ITEM_DISABLED);
-        if (hot) ui.glow(x, y, w, h, Theme.BRASS_LIGHT, 1);
-        else ui.outline(x, y, w, h, 1, Theme.withAlpha(there ? Theme.BRASS : Theme.BRASS_DARK, 0.8f));
-        return there && ui.clicked(x, y, w, h);
-    }
-
-    /** Picture {@code name} filling the box, what does not fit cut off all round. */
-    private void picture(String name, float x, float y, float w, float h, float[] c) {
-        Texture t = pictures.get(name);
-        if (t == null) return;
-        float a = t.width() / (float) t.height(), want = w / h;
-        float u = a > want ? (1 - want / a) / 2 : 0, v = a < want ? (1 - a / want) / 2 : 0;
-        ui.image(t, x, y, w, h, u, v, 1 - u, 1 - v, c);
-    }
-
-    /** Darker toward the foot, for words to stand on. */
-    private void shade(float x, float y, float w, float h, float high) {
-        int n = 24, foot = Math.round(y + h);
-        for (int i = 0; i < n; i++) {
-            int from = foot - Math.round(high * (n - i) / n), to = foot - Math.round(high * (n - i - 1) / n);
-            ui.rect(x, from, w, to - from, Theme.withAlpha(Theme.SOOT, 0.88f * (i + 1) / n));
+        Texture t = pictures.get(place.room);
+        if (t != null) {
+            // (it fills the card: what does not fit is cut off all round)
+            float a = t.width() / (float) t.height(), want = w / h, u = a > want ? (1 - want / a) / 2 : 0, v = a < want ? (1 - a / want) / 2 : 0;
+            ui.image(t, x, y, w, h, u, v, 1 - u, 1 - v, !rooms ? OFF : hot ? PLAIN : DIM);
         }
+        int n = 16;
+        float high = Math.min(h, 46);
+        for (int i = 0; i < n; i++) ui.rect(x, y + h - high * (n - i) / n, w, high / n, Theme.withAlpha(Theme.SOOT, 0.85f * (i + 1) / n));
+        ui.textShadowed(ui.label, place.label, x + 11, y + h - 25, !rooms ? ShooterHud.FAINT : ShooterHud.WHITE);
+        ui.roundedOutline(x, y, w, h, 2, 1.4f, Theme.withAlpha(hot ? ShooterHud.GOLD : ShooterHud.PALE, hot ? 0.95f : 0.28f));
+        return rooms && ui.clicked(x, y, w, h);
     }
 }

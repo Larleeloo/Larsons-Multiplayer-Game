@@ -311,6 +311,11 @@ public final class Sounds {
         return MIXER.play(clip, 1.0, volume, 0, true, group(SoundCategory.MUSIC), seconds);
     }
 
+    /** Play what {@code feed} gives ({@link Score}) as music is played: the Music slider moves it. Null when sound is off. */
+    static SoundMixer.Voice startFeed(SoundMixer.Feed feed) {
+        return isEnabled() ? MIXER.play(feed, 1, group(SoundCategory.MUSIC)) : null;
+    }
+
     /**
      * How loud and where a sound at {@code distance} metres from the listener,
      * {@code across} metres to its right (negative: left), is heard - the one
@@ -481,8 +486,9 @@ public final class Sounds {
      * Decode every file in the pack now, on a background thread, so the first
      * footstep or swing does not wait for its MP3 to be read. The songs are
      * left to {@link Music}, which decodes one when it is about to play it,
-     * and the jukebox's (its folder, and MP3s straight in the pack's folder)
-     * to {@link JukeboxPlayer}.
+     * the looter-shooter's music to {@link Score}, which decodes it while it
+     * plays it, and the jukebox's (its folder, and MP3s straight in the
+     * pack's folder) to {@link JukeboxPlayer}.
      */
     public static void preload() {
         Path root = SoundPack.root();
@@ -495,7 +501,7 @@ public final class Sounds {
                 try (Stream<Path> walk = Files.walk(root)) {
                     files = walk.filter(f -> {
                         String n = f.getFileName().toString().toLowerCase();
-                        return (n.endsWith(".mp3") || n.endsWith(".wav")) && !f.startsWith(music)
+                        return (n.endsWith(".mp3") || n.endsWith(".wav")) && !f.startsWith(music) && !SoundKeys.layer(n)
                                 && !f.startsWith(jukebox) && !root.equals(f.getParent());
                     }).sorted().toList();
                 } catch (IOException | RuntimeException e) {

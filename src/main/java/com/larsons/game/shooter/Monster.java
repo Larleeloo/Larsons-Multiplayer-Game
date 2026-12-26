@@ -35,7 +35,7 @@ public final class Monster {
         SPECTRE("Spectre", 0.38, 1.95, 0.20, 0.5, 3.4, 50, 45, 11, 132, 18, 2.2, 6, Weight.LIGHT, null),
         GRAVEDIGGER("Gravedigger", 0.62, 2.60, 0.24, 0, 2.8, 330, 0, 28, 144, 2.6, 5, 7, Weight.HEAVY, Shape.gravedigger()),
         WRAITH("Wraith", 0.38, 1.70, 0.18, 0.5, 4.6, 70, 40, 9, 60, 7, 2.6, 8, Weight.LIGHT, null),
-        BANSHEE("Banshee", 0.36, 1.70, 0.17, 0.5, 2.8, 85, 35, 18, 270, 12, 2.8, 9, Weight.LIGHT, null),
+        BANSHEE("Banshee", 0.36, 1.70, 0.17, 0.5, 2.8, 85, 35, 15, 270, 12, 2.8, 9, Weight.LIGHT, null),
         GUARD("Risen guard", 0.42, 1.92, 0.17, 0, 2.4, 85, 70, 10, 72, 16, 3.4, 10, Weight.HEAVY, null),
         // the three that are met one at a time, every tenth room
         REAPER("Pale Reaper", 1.00, 4.90, 0.46, 0.3, 4.0, 1600, 600, 28, 192, 5, 40, 0, Weight.BOSS, Shape.reaper()),

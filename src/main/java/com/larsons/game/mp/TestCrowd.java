@@ -31,17 +31,25 @@ import java.util.concurrent.CompletionException;
  */
 final class TestCrowd {
 
-    /** So many zombies and ghosts come along the way, and how fast, metres a second. */
-    static final int DEAD = 18, GHOSTS = 5;
+    /** Who comes along the way in the speed test, all twelve kinds, as many of each as far down in a run: on foot, in threes, and floating between them. */
+    static final List<Monster.Kind> ON_FOOT = List.of(
+            Monster.Kind.SKELETON, Monster.Kind.ZOMBIE, Monster.Kind.MUMMY,
+            Monster.Kind.ZOMBIE, Monster.Kind.CRAWLER, Monster.Kind.GRAVEDIGGER,
+            Monster.Kind.GUARD, Monster.Kind.ZOMBIE, Monster.Kind.HOUND,
+            Monster.Kind.ZOMBIE, Monster.Kind.SKELETON, Monster.Kind.BLOATED,
+            Monster.Kind.MUMMY, Monster.Kind.CRAWLER, Monster.Kind.ZOMBIE,
+            Monster.Kind.HOUND, Monster.Kind.SKELETON, Monster.Kind.ZOMBIE),
+            FLOATING = List.of(Monster.Kind.GHOST, Monster.Kind.SPECTRE, Monster.Kind.WRAITH, Monster.Kind.BANSHEE, Monster.Kind.GHOST);
+    /** How fast they come, metres a second. */
     private static final double SPEED = 1.1, DRIFTS = 0.8;
-    /** How far to the side of the way they go, threes of them, metres: never where the camera itself comes along. */
+    /** How far to the side of the way the threes on foot go, metres: never where the camera itself comes along, and the great ones farthest. */
     private static final double[] BESIDE = {-1.2, 1.0, 2.1};
 
     /** All of the dead, in the order in which they come to be looked at: that of the rooms they turn up in, the three bosses last. */
     static final List<Monster.Kind> KINDS = Arrays.stream(Monster.Kind.values()).filter(k -> k != Monster.Kind.DUMMY)
             .sorted(Comparator.comparing(Monster.Kind::boss).thenComparingInt(k -> k.from)).toList();
 
-    /** What they are made of: the zombie and the ghost, who are in the speed test, and each of the others from when somebody first wants to look at it. */
+    /** What they are made of: the zombie and the ghost from the start, and each of the others from when it is first wanted. */
     static final class Kin {
         private final Path folder;
         private final Textures textures;
@@ -57,7 +65,7 @@ final class TestCrowd {
             return folder.resolve("monsters").resolve(ShooterProps.file(k) + ".glb");
         }
 
-        /** The two of the speed test, read from {@code folder}, as finely as {@code textures} are (any thread); null when this copy of the game goes without them. */
+        /** The first two, read from {@code folder}, as finely as {@code textures} are (any thread); null when this copy of the game goes without them. */
         static Model.Data[] read(Path folder, Textures textures) throws IOException {
             Path a = file(folder, Monster.Kind.ZOMBIE), b = file(folder, Monster.Kind.GHOST);
             return Files.isRegularFile(a) && Files.isRegularFile(b) ? new Model.Data[]{textures.model(a), textures.model(b)} : null;
@@ -93,6 +101,17 @@ final class TestCrowd {
             return read;
         }
 
+        /** Whether all of those in the speed test are on the card; those that are not are on their way from now on. The window's thread. */
+        boolean ready() {
+            boolean all = true;
+            for (Monster.Kind k : KINDS) {
+                if (k.boss()) continue;
+                of(k);
+                all &= here.containsKey(k);
+            }
+            return all;
+        }
+
         void close() {
             for (CompletableFuture<Model.Data> c : coming.values()) c.thenAccept(Model.Data::free);
             coming.clear();
@@ -104,7 +123,7 @@ final class TestCrowd {
     private final Kin kin;
     private final Scene scene;
     private final Ground ground;
-    /** The zombies on the way and after them the ghosts, or the one who is looked at; and the lamp each of them carries in it, dark for most. */
+    /** Those on foot on the way and after them those that float, or the one who is looked at; and the lamp each of them carries in it, dark for most. */
     private final List<Creature> dead = new ArrayList<>();
     private final List<Lamp> lights = new ArrayList<>();
     private final Bvh.Hit hit = new Bvh.Hit();
@@ -122,7 +141,7 @@ final class TestCrowd {
         ground = Layout.of(place.site).ground();
     }
 
-    /** All of them along {@code tour}, the way the speed test's camera takes. */
+    /** All of them along {@code tour}, the way the speed test's camera takes, once they are {@link Kin#ready}. */
     void gather(Tour tour) {
         leave();
         Camera c = new Camera();
@@ -132,8 +151,8 @@ final class TestCrowd {
             double[] last = way.isEmpty() ? null : way.getLast();
             if (last == null || Math.hypot(c.x - last[0], c.z - last[2]) >= 0.1) way.add(new double[]{c.x, c.y, c.z});
         }
-        for (int i = 0; i < DEAD; i++) comes(Monster.Kind.ZOMBIE, i + 1);
-        for (int i = 0; i < GHOSTS; i++) comes(Monster.Kind.GHOST, i + 1);
+        // (one that could not be read has a zombie in its place: there are always as many)
+        for (List<Monster.Kind> l : List.of(ON_FOOT, FLOATING)) for (int i = 0; i < l.size(); i++) comes(kin.of(l.get(i)) == null ? Monster.Kind.ZOMBIE : l.get(i), i + 1);
         time = 0;
         for (int i = 0; i < dead.size(); i++) along(i);
     }
@@ -209,10 +228,10 @@ final class TestCrowd {
 
     /** Where number {@code n} is on its way toward the camera. */
     private void along(int n) {
-        boolean zombie = n < DEAD;
-        int i = zombie ? n : n - DEAD, threes = i / BESIDE.length, side = threes % 2 == 0 ? 1 : -1;
-        double whole = way.size() * 0.1, at = zombie ? (threes + 0.7) / (DEAD / (double) BESIDE.length) * whole + 0.9 * (i % BESIDE.length) - SPEED * time
-                : (i + 0.45) / GHOSTS * whole - DRIFTS * time, off = zombie ? side * BESIDE[i % BESIDE.length] : i % 2 == 0 ? 1.7 : -1.7;
+        boolean walks = n < ON_FOOT.size();
+        int i = walks ? n : n - ON_FOOT.size(), threes = i / BESIDE.length, side = threes % 2 == 0 ? 1 : -1;
+        double whole = way.size() * 0.1, at = walks ? (threes + 0.7) / (ON_FOOT.size() / (double) BESIDE.length) * whole + 0.9 * (i % BESIDE.length) - SPEED * time
+                : (i + 0.45) / FLOATING.size() * whole - DRIFTS * time, off = walks ? side * BESIDE[i % BESIDE.length] : i % 2 == 0 ? 1.7 : -1.7;
         int k = Math.clamp((int) Math.round(at * 10), 6, way.size() - 7);
         double[] p = way.get(k), a = way.get(k + 6), b = way.get(k - 6);
         double dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) + 1e-9, sx = dz / l * Math.signum(off), sz = -dx / l * Math.signum(off);
@@ -222,7 +241,7 @@ final class TestCrowd {
         Creature w = dead.get(n);
         w.x = p[0] + sx * beside;
         w.z = p[2] + sz * beside;
-        w.y = floor(w.x, p[1], w.z) + (zombie ? 0 : Monster.Kind.GHOST.floats);
+        w.y = floor(w.x, p[1], w.z) + (walks ? 0 : FLOATING.get(i).floats);
         w.yaw = Math.atan2(dx, dz);
     }
 

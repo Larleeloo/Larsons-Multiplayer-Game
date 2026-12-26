@@ -2,6 +2,7 @@ package com.larsons.game.mp;
 
 import com.larsons.game.g3d.Model;
 import com.larsons.game.lobby.Appearance;
+import com.larsons.game.net.Server;
 import com.larsons.game.tokens.Unlockables;
 
 import java.nio.file.Files;
@@ -19,7 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /**
- * The arcade's models - the room, its cabinet, the casino through its doorway (and the cards and
+ * The arcade's models - the room, its cabinets, the casino through its doorway (and the cards and
  * chips its poker tables deal: {@link TableProps})
  * and the two bodies - read and decoded on background threads while the window
  * is already up, then put on the graphics card one a frame ({@link #pump}, on
@@ -33,6 +34,14 @@ import java.util.concurrent.Future;
 public final class Assets implements AutoCloseable {
 
     public static final String ROOM = "arcade_room.glb", CABINET = "arcade_cabinet.glb", CASINO = RoomLayout.CASINO;
+
+    /** The cabinets with a model of their own, by the room's names for them: every one that has a game of its own. */
+    private static final List<String> OWN = List.of(Server.ARENA_CABINET);
+
+    /** The file of cabinet {@code id}'s own model. */
+    static String cabinetFile(String id) {
+        return "arcade_" + id + ".glb";
+    }
 
     /** The model each body is drawn with. */
     public static String bodyFile(String body) {
@@ -66,8 +75,9 @@ public final class Assets implements AutoCloseable {
             t.setDaemon(true);
             return t;
         });
-        List<String> files = List.of(ROOM, CABINET, CASINO, TableProps.FILE, bodyFile(Appearance.FEMININE),
-                bodyFile(Appearance.MASCULINE));
+        List<String> files = new ArrayList<>(List.of(ROOM, CABINET, CASINO, TableProps.FILE,
+                bodyFile(Appearance.FEMININE), bodyFile(Appearance.MASCULINE)));
+        for (String id : OWN) files.add(cabinetFile(id));
         for (String f : files) {
             Path p = dir.resolve(f);
             if (!Files.isRegularFile(p)) {
@@ -149,8 +159,10 @@ public final class Assets implements AutoCloseable {
         return models.get(ROOM);
     }
 
-    public Model cabinet() {
-        return models.get(CABINET);
+    /** What cabinet {@code id} is drawn with: its own model, if it has one, else the one all the others share. */
+    public Model cabinet(String id) {
+        Model own = OWN.contains(id) ? models.get(cabinetFile(id)) : null;
+        return own != null ? own : models.get(CABINET);
     }
 
     /** The casino's model (drawn where the layout's casino area puts it), or null. */

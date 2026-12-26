@@ -66,8 +66,8 @@ class ArenaTest {
             }
         };
         p.run(40);
-        // (another gun in hand weighs something else, until their computer knows of it: that is all it comes to)
-        for (Play a : p.plays) assertTrue(a.worst() < 0.05, "put right by " + a.worst() + " m");
+        // (with a gun they have just been given in hand they go faster or slower, until their computer knows of it: that is all it comes to)
+        for (Play a : p.plays) assertTrue(a.worst() < 0.1, "put right by " + a.worst() + " m");
         for (int i = 0; i < 16; i++) assertTrue(p.plays[i].differed() <= given[i] + 1, "player " + i + ": differed " + p.plays[i].differed() + " times, and was given something " + given[i] + " times");
         int[] least = {30, 20, 60, 8, 40, 10};
         for (int i = 0; i < least.length; i++) assertTrue(did[i] >= least[i], "of " + i + " only " + did[i]);
@@ -82,6 +82,9 @@ class ArenaTest {
             for (int i = 0; i < 30; i++) {
                 p.run(0.5);
                 most[0] = Math.max(most[0], (int) p.arena.monsters().stream().filter(Monster::fights).count());
+                // (for so many it can be hundreds: everyone is told how many)
+                if (i == 9) assertEquals(p.arena.left(), p.plays[3].left(), 6);
+                if (i == 9 && site == LARGE) assertTrue(p.arena.left() > 255, "only " + p.arena.left() + " to beat");
             }
             assertTrue(most[0] > 50, "only " + most[0] + " monsters at once");
             int[] shown = shown(p, 30);
@@ -144,7 +147,7 @@ class ArenaTest {
         int packets = p.arena.sent();
         p.run(2);
         double each = (p.arena.sentBytes() - before) / (double) (p.arena.sent() - packets);
-        assertTrue(each < 105, each + " bytes a packet, though nothing moves");
+        assertTrue(each < 106, each + " bytes a packet, though nothing moves");
     }
 
     @Test

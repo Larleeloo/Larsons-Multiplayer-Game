@@ -218,6 +218,11 @@ public final class Ui implements AutoCloseable {
         glass = true;
     }
 
+    /** Whether it is so now. */
+    public boolean isGlass() {
+        return glass;
+    }
+
     private static final float[] PANE = Theme.rgb(20, 14, 21, 0.95f), PALE = Theme.rgb(214, 204, 210, 1f), GILT = Theme.rgb(255, 210, 96, 1f);
 
     /** The edge from {@code (x0, y0)} to {@code (x1, y1)}: white there, and nothing half a pixel or more to the side {@code (nx, ny)}, a pixel long in all. */

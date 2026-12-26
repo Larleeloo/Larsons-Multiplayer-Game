@@ -87,8 +87,11 @@ public final class Arena {
     /** ... in how many boxes, by the room's size ({@link Site.Size}); and how many can lie about at most. */
     private static final int[] BOXES = {0, 3, 5, 8, 11, 14, 5, 8};
     private static final int MOST_BOXES = 32;
-    /** ... and when most of them have no more than this left and there is no box, one more turns up after so many ticks, with no less in it than that. */
-    private static final int SCRAPES = 50, SCRAPES_AFTER = 8 * Motion.RATE, LAST = 90;
+    /**
+     * When most of them have no more ammo than this left and there is no box, one turns up after so many ticks, with no less in it than that; and with so much
+     * more for each room so far where it is the only one there is, because this is no challenge.
+     */
+    private static final int SCRAPES = 50, SCRAPES_AFTER = 8 * Motion.RATE, LAST = 90, LAST_MORE = 10;
     /** What a shove does and what a grenade does right where it goes off, in the first room. */
     private static final double SHOVE = 10, BLAST = 90;
     /** What a bloated corpse does to the monsters round it when it bursts, in the first room, and how far that reaches, metres. */
@@ -954,7 +957,7 @@ public final class Arena {
         return !shoots || b.all() <= SCRAPES;
     }
 
-    /** With next to nothing left to most of them and no box anywhere, one more turns up not far from them: it is a challenge, not the end. */
+    /** With next to nothing left to most of them and no box anywhere, one turns up not far from them: nobody is to stand before the last few of a room and wait for ammo. */
     private void scrape() {
         int all = 0, dry = 0;
         for (Seat s : seats) {
@@ -973,7 +976,7 @@ public final class Arena {
             float far = flow.far(p);
             // (somewhere they have to run to, and sooner anywhere at all than nowhere)
             if (!within[p] || far == Float.MAX_VALUE || i < 300 && (far < start * 0.6 || far > start * 1.6)) continue;
-            put(Loot.box(paths.x(p), paths.y(p), paths.z(p), Math.max(box, LAST), Ammo.KINETIC));
+            put(Loot.box(paths.x(p), paths.y(p), paths.z(p), challenge ? Math.max(box, LAST) : LAST + LAST_MORE * number, Ammo.KINETIC));
             scrapes = 0;
             return;
         }
@@ -1065,7 +1068,7 @@ public final class Arena {
                     break;
                 }
                 waves();
-                if (challenge) scrape();
+                scrape();
                 if (coming.isEmpty() && more == 0 && fighting() == 0) clear();
             }
             case CLEAR -> {
@@ -1177,7 +1180,7 @@ public final class Arena {
         if (more == 0 && !coming.isEmpty() && (calls || alive <= wave / 4)) {
             more = Math.min(wave, coming.size());
             // (after the first one they are given a moment)
-            waits = waves++ == 0 ? 20 : (int) ((1.2 + room.site.size().across / 28.0) * Motion.RATE);
+            waits = waves++ == 0 ? 20 : (int) ((1.2 + room.site.size().across / 60.0) * Motion.RATE);
         }
         if (more > 0 && --waits <= 0 && alive < crowd && tick % 5 == 0) {
             Monster.Kind k = coming.peekFirst();
@@ -1523,7 +1526,7 @@ public final class Arena {
         // how far the room is: how many are left, which wave this is, how long until they go, and who waits where
         int at = 0;
         for (Seat o : seats) if (o != null && o.door >= 0 && o.door < 4) at += 1 << 4 * o.door;
-        w.u8(phase | Math.min(15, waves) << 4).u8(Math.min(255, left())).u8(going == 0 ? 0 : (going + 14) / 15).u8(goingTo + 1).i16(at);
+        w.u8(phase | Math.min(15, waves) << 4).i16(left()).u8(going == 0 ? 0 : (going + 14) / 15).u8(goingTo + 1).i16(at);
         s.body.write(w, s.gunsChanged > s.got);
         // the news they lack, oldest first
         int from = w.length(), n = 0;

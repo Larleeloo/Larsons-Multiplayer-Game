@@ -123,6 +123,30 @@ class VaultTest {
     }
 
     @Test
+    void aHighScoreKeepsHowManyRoomsWereClearedForIt() throws IOException {
+        Vault v = withAnAccount();
+        String t = "cabinet_03", when = "2026-12-26T15:00:00Z";
+        assertEquals(1, v.highScore(t, "Larson", 14_250, when, 12));
+        assertEquals(2, v.highScore(t, "Ann", 9_000, when, 14));
+        v.save();
+        assertEquals(List.of(new Vault.HighScore("Larson", 14_250, when, 12), new Vault.HighScore("Ann", 9_000, when, 14)),
+                Vault.open(dir).highScores(t));
+    }
+
+    @Test
+    void theHighScoresCanBeShownWithoutALobbyAndWithoutMakingAnything() throws IOException {
+        String t = "cabinet_03";
+        assertTrue(Vault.highScores(dir, t).isEmpty(), "there is no vault yet");
+        assertFalse(Files.exists(dir.resolve(Vault.VAULT)) || Files.exists(dir.resolve(Vault.KEY)), "and none is made for it");
+        Vault v = Vault.open(dir);
+        v.highScore(t, "Larson", 14_250, "2026-12-26T00:00:00Z", 12);
+        v.save();
+        assertEquals(v.highScores(t), Vault.highScores(dir, t));
+        Files.write(dir.resolve(Vault.VAULT), new byte[]{1, 2, 3});
+        assertTrue(Vault.highScores(dir, t).isEmpty(), "a damaged one has none to show, and nothing breaks");
+    }
+
+    @Test
     void theKeyIsForThisUserAlone() throws IOException {
         Vault.open(dir);
         Path key = dir.resolve(Vault.KEY);

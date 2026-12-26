@@ -226,9 +226,9 @@ final class TestRoomScreen extends Screen {
         arcade.show(back == null || back instanceof BootScreen ? new LaunchScreen(arcade) : back);
     }
 
-    /** Whether the room wanted is here, on the card, and there is something to draw it with. */
+    /** Whether the room wanted is here, on the card, and there is something to draw it with; for the speed test all of the dead, too. */
     private boolean here() {
-        return world != null && world.quality == quality() && scenes.containsKey(place);
+        return world != null && world.quality == quality() && scenes.containsKey(place) && (!running || kin == null || kin.ready());
     }
 
     /** Bring in the room that is wanted and what draws it, on other threads where it can be. */
@@ -252,7 +252,7 @@ final class TestRoomScreen extends Screen {
                 if (r.dead != null) kin = TestCrowd.Kin.of(r.dead, folder, textures);
                 if (world != null) textures.show(world.quality);
             } catch (CompletionException e) {
-                failed = !there(arcade) ? "The looter-shooter's test rooms are not in this copy of the game."
+                failed = !there(arcade) ? "Stay Buried's test rooms are not in this copy of the game."
                         : "Could not read " + place.label.toLowerCase(Locale.ROOT) + ": " + (e.getCause() == null ? e : e.getCause()).getMessage();
                 System.err.println("[world] " + failed);
                 return;
@@ -633,13 +633,13 @@ final class TestRoomScreen extends Screen {
         stopTest();
         Window win = arcade.window();
         report = test.report(List.of(
-                "Larson's Arcade " + GameVersion.NUMBER + ", looter-shooter speed test, "
+                "Larson's Arcade " + GameVersion.NUMBER + ", Stay Buried speed test, "
                         + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)),
                 "Graphics: " + win.gpu().describe().replace('\u2014', '-'),
                 "Computer: " + System.getProperty("os.name", "?") + " " + System.getProperty("os.version", "") + ", " + Runtime.getRuntime().availableProcessors()
                         + " processors, Java " + System.getProperty("java.version", "?"),
                 "Window: " + win.framebufferWidth() + " x " + win.framebufferHeight() + (win.fullscreen() ? ", full screen" : ""),
-                kin == null ? "On the way: nobody" : "On the way: " + TestCrowd.DEAD + " zombies and " + TestCrowd.GHOSTS + " ghosts in each room"));
+                "On the way: " + (kin == null ? "nobody" : TestCrowd.ON_FOOT.size() + TestCrowd.FLOATING.size() + " of the dead in each room, all twelve kinds")));
         Path file = Path.of("logs", "speed-test.txt");
         try {
             Files.createDirectories(file.getParent());
@@ -737,7 +737,7 @@ final class TestRoomScreen extends Screen {
         float w = 440, bh = 44, gap = 10, h = 408, x = (ui.width() - w) / 2, y = Math.max(10, (ui.height() - h) / 2);
         ui.panel(x, y, w, h);
         Neon.centred(ui, ui.large, place.label, x + w / 2, y + 16, Theme.TITLE);
-        String line = place.site.size().finished() ? "To look round in; the looter-shooter itself is played in it too" : "One of the rooms of a run, to look round in: no two of them are alike";
+        String line = place.site.size().finished() ? "To look round in; Stay Buried itself is played in it too" : "One of the rooms of a run, to look round in: no two of them are alike";
         ui.text(ui.tiny, line, x + (w - ui.tiny.width(line)) / 2, y + 52, Theme.HINT);
         float bx = x + 30, by = y + 80, bw = w - 60;
         if (ui.button("Carry on", bx, by, bw, bh)) menu = false;

@@ -633,12 +633,14 @@ public final class Renderer implements AutoCloseable {
             glEnable(GL_CULL_FACE);
         }
         if (d.fade < 0.999f && !depthOnly) scene.set("uAlphaMode", 2);
+        int colour = mat == null ? 0 : mat.playing != 0 ? mat.playing : mat.baseTexture;
+        int glow = mat == null ? 0 : mat.playing != 0 ? mat.playing : mat.emissiveTexture;
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, mat == null ? 0 : mat.baseTexture);
-        scene.set("uHasBase", mat != null && mat.baseTexture != 0 ? 1 : 0);
+        glBindTexture(GL_TEXTURE_2D, colour);
+        scene.set("uHasBase", colour != 0 ? 1 : 0);
         glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, mat == null ? 0 : mat.emissiveTexture);
-        scene.set("uHasEmissive", mat != null && mat.emissiveTexture != 0 ? 1 : 0);
+        glBindTexture(GL_TEXTURE_2D, glow);
+        scene.set("uHasEmissive", glow != 0 ? 1 : 0);
         boolean bumps = mat != null && mat.normalTexture != 0 && !depthOnly;
         scene.set("uNormalScale", bumps ? mat.src.normalScale : 0f);
         if (bumps) {
@@ -917,8 +919,8 @@ public final class Renderer implements AutoCloseable {
             uniform int uHasBase;
             uniform sampler2D uEmissiveTex;
             uniform int uHasEmissive;
-            // the surface's fine shape (a weave, stitches), and in one texture how rough it is (green) and how much
-            // of the cloth's dye is there (red)
+            // the surface's fine shape (a weave, stitches), and in one texture how rough it is (green), how much
+            // of the cloth's dye is there (red) and where it is metal (blue: of a material that is metal at all)
             uniform sampler2D uNormalTex;
             uniform float uNormalScale;
             uniform sampler2D uRoughTex;
@@ -982,7 +984,7 @@ public final class Renderer implements AutoCloseable {
             void main() {
                 vec4 base = uBaseColor * vColor;
                 if (uHasBase == 1) base *= texture(uBaseTex, vUv);
-                vec2 cloth = uHasRough == 1 ? texture(uRoughTex, vUv).rg : vec2(0.0, 1.0);
+                vec3 cloth = uHasRough == 1 ? texture(uRoughTex, vUv).rgb : vec3(0.0, 1.0, 1.0);
                 if (uDyed == 1) base.rgb = max(base.rgb + cloth.r * uDye, 0.0);
                 else base.rgb *= uTint;
                 if (uAlphaMode == 1 && base.a < uAlphaCutoff) discard;
@@ -995,8 +997,9 @@ public final class Renderer implements AutoCloseable {
                 float NoV = clamp(dot(N, V), 1e-3, 1.0);
                 float rough = clamp(uRoughness * cloth.g, 0.045, 1.0);
                 float a = rough * rough;
-                vec3 f0 = mix(vec3(0.04), base.rgb, uMetallic);
-                vec3 diffuse = base.rgb * (1.0 - uMetallic);
+                float metal = uMetallic * cloth.b;
+                vec3 f0 = mix(vec3(0.04), base.rgb, metal);
+                vec3 diffuse = base.rgb * (1.0 - metal);
                 vec3 color = vec3(0.0);
                 for (int i = 0; i < uLightCount; i++) {
                     vec3 Lv = uLightPos[i].xyz - vPos;

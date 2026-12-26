@@ -43,6 +43,7 @@ final class Backdrop {
         }
         stage.camera.horizontalFov(Math.max(60, Math.min(100, arcade.lobby().fov)) - 6, aspect);
         arcade.crowd().listener(stage.camera.x, stage.camera.y, stage.camera.z, stage.camera.yaw);
+        arcade.playCabinet(dt);
         stage.begin(dt, fw, fh);
         if (arcade.session() != null && arcade.session().joined()) {
             arcade.crowd().draw(stage, -1, -1, null);

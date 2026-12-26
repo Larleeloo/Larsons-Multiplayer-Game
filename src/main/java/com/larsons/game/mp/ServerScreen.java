@@ -209,7 +209,7 @@ final class ServerScreen extends Screen {
         if (notice != null && time < noticeUntil) ui.paragraph(ui.small, notice, rightX, ry, rightW, Theme.OK);
 
         float by = y + h - 62;
-        looterShooter(s, rightX, Math.max(ry + 44, by - 194), rightW);
+        stayBuried(s, rightX, Math.max(ry + 44, by - 194), rightW);
         if (ui.button(inLobby ? "Back into the lobby" : "Join the lobby", rightX, by - 52, rightW, 42)) {
             if (inLobby) {
                 arcade.show(arcade.lobbyScreen());
@@ -234,15 +234,12 @@ final class ServerScreen extends Screen {
         ui.end();
     }
 
-    /** The looter-shooter's switch: whether cabinet 3 opens its room or plays its old game. */
-    private void looterShooter(Server s, float x, float y, float w) {
-        boolean open = s.arenaWanted();
+    /** The game at cabinet 3: how it is going, and the way to its page. */
+    private void stayBuried(Server s, float x, float y, float w) {
         double[] load = s.arenaLoad();
-        ui.text(ui.body, "The looter-shooter", x, y, Theme.TITLE);
-        ui.text(ui.small, load != null ? String.format(Locale.ROOT, "Open at cabinet 3  \u00b7  %.0f in it  \u00b7  a tick takes %.2f ms", load[2], load[0])
-                : open ? "Opening..." : "Closed: cabinet 3 plays Lucky Draw", x, y + 26, open ? Theme.OK : Theme.HINT);
-        if (ui.button(open ? "Close it" : "Open it", x, y + 50, w / 2 - 6, 36)) s.arena(!open);
-        if (ui.button("Its page", x + w / 2 + 6, y + 50, w / 2 - 6, 36)) arcade.show(new ShooterPage(arcade, this));
+        ui.text(ui.body, "Stay Buried", x, y, Theme.TITLE);
+        ui.text(ui.small, load == null ? "Opening..." : String.format(Locale.ROOT, "Open at cabinet 3  \u00b7  %.0f in it  \u00b7  a tick takes %.2f ms", load[2], load[0]), x, y + 26, load == null ? Theme.HINT : Theme.OK);
+        if (ui.button("Its page", x, y + 50, w, 36)) arcade.show(new ShooterPage(arcade, this));
     }
 
     /** The give window, for {@code to} (an account's name; null: everyone in the lobby), its amounts empty. */

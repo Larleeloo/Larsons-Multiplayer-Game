@@ -9,6 +9,7 @@ import com.larsons.game.shooter.Play;
 import com.larsons.game.shooter.Stash;
 import com.larsons.game.shooter.Trail;
 import com.larsons.game.shooter.Wits;
+import com.larsons.game.tokens.Match;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -24,8 +25,8 @@ import static com.larsons.game.net.LoopbackTest.run;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The looter-shooter's room on a real host over real sockets: opened by the host's switch, at cabinet 3 (which plays its old
- * game while the switch is off), gone into and out of, everyone in it seen by the others, over UDP and without it.
+ * The looter-shooter's room on a real host over real sockets: opened by the host at cabinet 3 (which plays what all the
+ * cabinets play until then), gone into and out of, everyone in it seen by the others, over UDP and without it.
  */
 @Timeout(150)
 class ArenaRoomTest {
@@ -87,7 +88,7 @@ class ArenaRoomTest {
         Session[] all = {ann, bob, cat};
         run(15, () -> ann.joined() && bob.joined() && cat.joined() && ann.arena() != null, all);
         assertFalse(ann.arena().open(), "the room is open before the host opened it");
-        // while the switch is off the cabinet plays its old game
+        // until it is open the cabinet plays what the others do
         ann.sitDown(CABINET);
         run(5, () -> ann.myCabinet() != null, all);
         assertNotNull(ann.myCabinet());
@@ -163,6 +164,8 @@ class ArenaRoomTest {
         home.guns.add(gun);
         home.coins = 1000;
         vault.find("Ann").stash(home);
+        long hers = vault.find("Ann").tokens(), his = vault.find("Bob").tokens();
+        assertTrue(hers >= 20 && his >= 5, "they have " + hers + " and " + his + " tokens");
         ann.sitDown(CABINET);
         bob.sitDown(CABINET);
         Wits[] wits = {new Wits(3, 1), new Wits(4, 1)};
@@ -183,6 +186,14 @@ class ArenaRoomTest {
         run(20, () -> on.getAsBoolean() && ann.trip() != null && !ann.trip().stash().guns.isEmpty(), all);
         assertEquals(List.of(gun), ann.trip().stash().guns);
         assertEquals(1000, ann.trip().stash().coins);
+        // what they wager is seen by everyone, and stays theirs until they set out
+        ann.wager(20);
+        bob.wager(5);
+        run(10, () -> cat.cabinet(CABINET) != null && cat.cabinet(CABINET).seat(ann.myId()) != null && cat.cabinet(CABINET).seat(ann.myId()).wager() == 20
+                && ann.cabinet(CABINET).seat(bob.myId()) != null && ann.cabinet(CABINET).seat(bob.myId()).wager() == 5, all);
+        assertEquals(20, cat.cabinet(CABINET).seat(ann.myId()).wager());
+        assertEquals(hers, ann.wallet().tokens());
+        assertEquals(Match.Phase.GATHERING.ordinal(), ann.cabinet(CABINET).state().phase());
         // they go to a door together, by themselves
         run(40, () -> on.getAsBoolean() && ann.play() != null && ann.play().place.number() == 1 && bob.play() != null && bob.play().place.number() == 1, all);
         assertEquals(ann.play().place, bob.play().place);
@@ -190,6 +201,17 @@ class ArenaRoomTest {
         // and beat something; the others in the lobby can see how far they are
         run(60, () -> on.getAsBoolean() && ann.play().stat(ann.trip().number).coins >= 6 && ann.play().stat(ann.trip().number).score > 0 && cat.arena().room() == 1, all);
         assertEquals(2, cat.arena().playing());
+        // it is a round with their wagers in it; somebody who comes now is no part of it
+        cat.sitDown(CABINET);
+        run(5, () -> on.getAsBoolean() && cat.myCabinet() != null && cat.cabinet(CABINET).seat(cat.myId()) != null && cat.cabinet(CABINET).seat(ann.myId()).shown() > 0, all);
+        Protocol.MatchState round = cat.cabinet(CABINET).state();
+        assertEquals(Match.Phase.PLAYING.ordinal(), round.phase());
+        assertEquals(List.of(2, ArenaGame.TITLE), List.of(round.players(), round.title()));
+        assertEquals(20, cat.cabinet(CABINET).seat(ann.myId()).staked());
+        assertFalse(cat.cabinet(CABINET).seat(cat.myId()).playing());
+        assertEquals(hers - 20, ann.wallet().tokens());
+        assertEquals(his - 5, vault.find("Bob").tokens());
+        assertTrue(vault.highScores(CABINET).isEmpty(), "a high score before it is over");
         // the host closes the game in the middle of it
         int coins = ann.play().stat(ann.trip().number).coins;
         server.close();
@@ -198,6 +220,12 @@ class ArenaRoomTest {
         assertEquals(1, kept.runs);
         assertTrue(kept.coins >= 1000 + coins / 2 && kept.coins < 1000 + coins, kept.coins + " coins at home, with " + coins + " on her");
         assertTrue(kept.score > 0 && kept.kills + vault.find("Bob").stash().kills > 0);
+        // their wagers are back, and what they had by then is among the high scores
+        assertEquals(hers, vault.find("Ann").tokens());
+        assertEquals(his, vault.find("Bob").tokens());
+        Vault.HighScore best = vault.highScores(CABINET).get(0);
+        assertTrue(best.score() >= kept.score && best.rooms() <= 1 && !best.name().equals("Cat"), best.toString());
+        assertTrue(vault.highScores(CABINET).stream().anyMatch(h -> h.name().equals("Ann") && h.score() == kept.score));
     }
 
     @Test

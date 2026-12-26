@@ -20,7 +20,8 @@ public final class Font implements AutoCloseable {
     /** Beyond ASCII: the handful of symbols the UI uses, when the font has them. */
     private static final String EXTRA = "·—–←→↑↓°×•▶◀✓…♪½¾♠♥♦♣";
 
-    private record Glyph(float u0, float v0, float u1, float v1, float w, float h, float advance) {}
+    /** Where a letter is in the atlas, how large it is drawn, how far on the next one stands, and how far before its place its picture begins. */
+    private record Glyph(float u0, float v0, float u1, float v1, float w, float h, float advance, float before) {}
 
     private final Map<Integer, Glyph> glyphs = new HashMap<>();
     /** The glyphs of the first 256 characters by code, looked up without boxing (text is drawn every frame). */
@@ -28,8 +29,8 @@ public final class Font implements AutoCloseable {
     private final Texture texture;
     private final float lineHeight;
     private final float ascent;
-    /** The one device pixel of padding left of each glyph in the atlas, in logical pixels. */
-    private final float pad;
+    /** How far its letters reach above the line's top at most, in logical pixels: each glyph's picture begins there. */
+    private final float over;
     /** Its letters stand as far apart as they were drawn to, each put on a whole device pixel; or (0) a whole number of them apart. */
     private final float fine;
 
@@ -72,7 +73,6 @@ public final class Font implements AutoCloseable {
 
     private Font(java.awt.Font face, int size, float scale, boolean exact) {
         float s = Math.max(1f, scale);
-        pad = 1f / s;
         fine = exact ? s : 0;
         java.awt.Font awt = face.deriveFont((float) Math.round(size * s));
 
@@ -80,7 +80,6 @@ public final class Font implements AutoCloseable {
         Graphics2D pg = probe.createGraphics();
         pg.setFont(awt);
         FontMetrics fm = pg.getFontMetrics();
-        int glyphH = fm.getAscent() + fm.getDescent() + 2;
         ascent = fm.getAscent() / s;
         lineHeight = (fm.getAscent() + fm.getDescent()) / s;
 
@@ -89,22 +88,32 @@ public final class Font implements AutoCloseable {
         for (char c = 0xC0; c <= 0xFF; c++) if (awt.canDisplay(c)) chars.append(c);   // accented letters: Öyster
         for (char c : EXTRA.toCharArray()) if (awt.canDisplay(c)) chars.append(c);
 
-        // Shelf-pack every glyph into rows of a 1024-wide atlas.
+        // (letters may reach out of their line and over their neighbours - a blackletter f does: so much more room for each)
+        java.awt.font.FontRenderContext true_ = new java.awt.font.FontRenderContext(null, true, true);
+        java.awt.geom.Rectangle2D ink = awt.createGlyphVector(true_, chars.toString()).getVisualBounds();
+        int above = Math.max(0, (int) Math.ceil(-ink.getMinY()) - fm.getAscent());
+        int below = Math.max(0, (int) Math.ceil(ink.getMaxY()) - fm.getDescent());
+        int glyphH = fm.getAscent() + fm.getDescent() + 2 + above + below;
+        over = above / s;
+
+        // Shelf-pack every glyph into rows of a 1024-wide atlas, each with a pixel to spare on either side.
         int atlasW = 1024, x = 1, y = 1;
         int[][] placed = new int[chars.length()][];
         for (int i = 0; i < chars.length(); i++) {
-            int w = Math.max(1, fm.charWidth(chars.charAt(i))) + 2;
+            int own = Math.max(1, fm.charWidth(chars.charAt(i)));
+            ink = awt.createGlyphVector(true_, String.valueOf(chars.charAt(i))).getVisualBounds();
+            int left = 1 + Math.max(0, (int) Math.ceil(-ink.getMinX())), right = 1 + Math.max(0, (int) Math.ceil(ink.getMaxX()) - own);
+            int w = left + own + right;
             if (x + w >= atlasW) {
                 x = 1;
                 y += glyphH + 1;
             }
-            placed[i] = new int[]{x, y, w};
+            placed[i] = new int[]{x, y, w, left};
             x += w + 1;
         }
         int atlasH = Integer.highestOneBit(y + glyphH + 1) * 2;
         pg.dispose();
 
-        java.awt.font.FontRenderContext true_ = new java.awt.font.FontRenderContext(null, true, true);
         BufferedImage atlas = new BufferedImage(atlasW, atlasH, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = atlas.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
@@ -116,11 +125,11 @@ public final class Font implements AutoCloseable {
         for (int i = 0; i < chars.length(); i++) {
             char c = chars.charAt(i);
             int[] p = placed[i];
-            g.drawString(String.valueOf(c), p[0] + 1, p[1] + fm.getAscent());
+            g.drawString(String.valueOf(c), p[0] + p[3], p[1] + above + fm.getAscent());
             glyphs.put((int) c, new Glyph(
                     p[0] / (float) atlasW, p[1] / (float) atlasH,
                     (p[0] + p[2]) / (float) atlasW, (p[1] + glyphH) / (float) atlasH,
-                    p[2] / s, glyphH / s, (exact ? (float) awt.getStringBounds(String.valueOf(c), true_).getWidth() : fm.charWidth(c)) / s));
+                    p[2] / s, glyphH / s, (exact ? (float) awt.getStringBounds(String.valueOf(c), true_).getWidth() : fm.charWidth(c)) / s, p[3] / s));
         }
         g.dispose();
         for (Map.Entry<Integer, Glyph> e : glyphs.entrySet()) if (e.getKey() < latin.length) latin[e.getKey()] = e.getValue();
@@ -165,7 +174,7 @@ public final class Font implements AutoCloseable {
         for (int i = 0; i < text.length(); i++) {
             Glyph gl = glyph(text.charAt(i));
             if (text.charAt(i) != ' ') {
-                batch.rect(texture, (fine == 0 ? cx : Math.round(cx * fine) / fine) - pad, y, gl.w, gl.h,
+                batch.rect(texture, (fine == 0 ? cx : Math.round(cx * fine) / fine) - gl.before, y - over, gl.w, gl.h,
                         gl.u0, gl.v0, gl.u1, gl.v1, r, g, b, a);
             }
             cx += gl.advance;

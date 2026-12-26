@@ -54,7 +54,7 @@ Each body's own: the emotes, being hurt, knocked out or out of breath.
 
 GAMES IN THE ROOM
 -----------------
-The things played on in the room itself: the air hockey table's puck off the mallets and rails, and its goals; the claw machine's motors, its claw and its prizes; the looter-shooter's shots and moves.
+The things played on in the room itself: the air hockey table's puck off the mallets and rails, and its goals; the claw machine's motors, its claw and its prizes; Stay Buried's shots and moves.
 
   air_hockey/hit.mp3                             Air hockey: the puck hit by a mallet             air_hockey/hit
   air_hockey/rail.mp3                            Air hockey: the puck off a rail                  air_hockey/rail
@@ -94,210 +94,221 @@ The things played on in the room itself: the air hockey table's puck off the mal
   pinball/ball_over.mp3                          Pinball: a ball over                             pinball/ball_over
   pinball/bonus.mp3                              Pinball: the bonus counted (each step of it)     pinball/bonus
   pinball/game_over.mp3                          Pinball: the game over                           pinball/game_over
-  looter_shooter/pistol.mp3                      Looter-shooter: a pistol fired                   looter_shooter/pistol
-  looter_shooter/smg.mp3                         Looter-shooter: a submachine gun fired           looter_shooter/smg
-  looter_shooter/machine_gun.mp3                 Looter-shooter: a machine gun fired              looter_shooter/machine_gun
-  looter_shooter/lmg.mp3                         Looter-shooter: a light machine gun fired        looter_shooter/lmg
-  looter_shooter/shotgun.mp3                     Looter-shooter: a shotgun fired                  looter_shooter/shotgun
-  looter_shooter/sniper.mp3                      Looter-shooter: a sniper rifle fired             looter_shooter/sniper
-  looter_shooter/rocket.mp3                      Looter-shooter: a rocket fired                   looter_shooter/rocket
-  looter_shooter/rocket_flies.mp3                Looter-shooter: a rocket flies past (held)       looter_shooter/rocket_flies
-  looter_shooter/pump.mp3                        Looter-shooter: a shotgun's pump drawn back      looter_shooter/pump
-  looter_shooter/pump_shut.mp3                   Looter-shooter: a shotgun's pump pushed home     looter_shooter/pump_shut
-  looter_shooter/bolt_back.mp3                   Looter-shooter: a gun's bolt drawn back          looter_shooter/bolt_back
-  looter_shooter/bolt_shut.mp3                   Looter-shooter: a gun's bolt goes home           looter_shooter/bolt_shut
-  looter_shooter/case.mp3                        Looter-shooter: a pistol's case falls to the ground looter_shooter/case
-  looter_shooter/shell.mp3                       Looter-shooter: a shotgun's shell falls to the ground looter_shooter/shell
-  looter_shooter/reload.mp3                      Looter-shooter: a pistol's empty glass falls out looter_shooter/reload
-  looter_shooter/fills.mp3                       Looter-shooter: a full glass goes into a pistol  looter_shooter/fills
-  looter_shooter/loaded.mp3                      Looter-shooter: a pistol's bolt goes home        looter_shooter/loaded
-  looter_shooter/shell_in.mp3                    Looter-shooter: a shell pushed into a shotgun    looter_shooter/shell_in
-  looter_shooter/magazine_out.mp3                Looter-shooter: a magazine taken out             looter_shooter/magazine_out
-  looter_shooter/magazine_in.mp3                 Looter-shooter: a magazine pushed in             looter_shooter/magazine_in
-  looter_shooter/box_in.mp3                      Looter-shooter: a light machine gun's box pushed in looter_shooter/box_in
-  looter_shooter/belt.mp3                        Looter-shooter: a light machine gun's belt laid in looter_shooter/belt
-  looter_shooter/rocket_in.mp3                   Looter-shooter: a rocket pushed into its launcher looter_shooter/rocket_in
-  looter_shooter/empty.mp3                       Looter-shooter: no ammo left                     looter_shooter/empty
-  looter_shooter/change.mp3                      Looter-shooter: another gun taken in hand        looter_shooter/change
-  looter_shooter/load_kinetic.mp3                Looter-shooter: changing to kinetic ammo         looter_shooter/load_kinetic
-  looter_shooter/load_fire.mp3                   Looter-shooter: changing to fire ammo            looter_shooter/load_fire
-  looter_shooter/load_ice.mp3                    Looter-shooter: changing to ice ammo             looter_shooter/load_ice
-  looter_shooter/load_electric.mp3               Looter-shooter: changing to electric ammo        looter_shooter/load_electric
-  looter_shooter/fire_shot.mp3                   Looter-shooter: beside a shot of fire            looter_shooter/fire_shot
-  looter_shooter/ice_shot.mp3                    Looter-shooter: beside a shot of ice             looter_shooter/ice_shot
-  looter_shooter/electric_shot.mp3               Looter-shooter: beside a shot of electricity     looter_shooter/electric_shot
-  looter_shooter/hit_fire.mp3                    Looter-shooter: fire strikes                     looter_shooter/hit_fire
-  looter_shooter/hit_ice.mp3                     Looter-shooter: ice strikes                      looter_shooter/hit_ice
-  looter_shooter/hit_electric.mp3                Looter-shooter: electricity strikes              looter_shooter/hit_electric
-  looter_shooter/catches.mp3                     Looter-shooter: a monster catches fire           looter_shooter/catches
-  looter_shooter/burning.mp3                     Looter-shooter: a monster burns (held)           looter_shooter/burning
-  looter_shooter/freezes.mp3                     Looter-shooter: a monster freezes                looter_shooter/freezes
-  looter_shooter/thaws.mp3                       Looter-shooter: a frozen monster thaws           looter_shooter/thaws
-  looter_shooter/shatters.mp3                    Looter-shooter: a frozen monster falls to pieces looter_shooter/shatters
-  looter_shooter/ice.mp3                         Looter-shooter: a lump of ice falls to the ground looter_shooter/ice
-  looter_shooter/shield_hit.mp3                  Looter-shooter: an overshield is struck          looter_shooter/shield_hit
-  looter_shooter/shield_breaks.mp3               Looter-shooter: an overshield breaks             looter_shooter/shield_breaks
-  looter_shooter/blast.mp3                       Looter-shooter: a grenade goes off               looter_shooter/blast
-  looter_shooter/blast_kinetic.mp3               Looter-shooter: a kinetic grenade or rocket goes off looter_shooter/blast_kinetic
-  looter_shooter/blast_fire.mp3                  Looter-shooter: a fire grenade or rocket goes off looter_shooter/blast_fire
-  looter_shooter/blast_ice.mp3                   Looter-shooter: an ice grenade or rocket goes off looter_shooter/blast_ice
-  looter_shooter/blast_electric.mp3              Looter-shooter: an electric grenade or rocket goes off looter_shooter/blast_electric
-  looter_shooter/pin.mp3                         Looter-shooter: a grenade's pin drawn            looter_shooter/pin
-  looter_shooter/throws.mp3                      Looter-shooter: a grenade thrown                 looter_shooter/throws
-  looter_shooter/bounce.mp3                      Looter-shooter: a grenade bounces                looter_shooter/bounce
-  looter_shooter/fuse.mp3                        Looter-shooter: a grenade about to go off        looter_shooter/fuse
-  looter_shooter/pick.mp3                        Looter-shooter: an item picked up                looter_shooter/pick
-  looter_shooter/powers.mp3                      Looter-shooter: a powerup used                   looter_shooter/powers
-  looter_shooter/heals.mp3                       Looter-shooter: health used                      looter_shooter/heals
-  looter_shooter/shields.mp3                     Looter-shooter: a shield used                    looter_shooter/shields
-  looter_shooter/find.mp3                        Looter-shooter: a gun is left behind             looter_shooter/find
-  looter_shooter/buys.mp3                        Looter-shooter: something bought                 looter_shooter/buys
-  looter_shooter/sends.mp3                       Looter-shooter: something sent home              looter_shooter/sends
-  looter_shooter/into_stone.mp3                  Looter-shooter: a shot goes into stone           looter_shooter/into_stone
-  looter_shooter/into_wood.mp3                   Looter-shooter: a shot goes into wood            looter_shooter/into_wood
-  looter_shooter/into_iron.mp3                   Looter-shooter: a shot meets iron                looter_shooter/into_iron
-  looter_shooter/into_earth.mp3                  Looter-shooter: a shot goes into earth           looter_shooter/into_earth
-  looter_shooter/struck_rags.mp3                 Looter-shooter: a shot goes into a zombie        looter_shooter/struck_rags
-  looter_shooter/torn.mp3                        Looter-shooter: a shot goes through a ghost      looter_shooter/torn
-  looter_shooter/hit.mp3                         Looter-shooter: your shot hits                   looter_shooter/hit
-  looter_shooter/hit_head.mp3                    Looter-shooter: your shot hits a head            looter_shooter/hit_head
-  looter_shooter/down.mp3                        Looter-shooter: a monster falls to your shot     looter_shooter/down
-  looter_shooter/step_stone.mp3                  Looter-shooter: a step on stone                  looter_shooter/step_stone
-  looter_shooter/step_earth.mp3                  Looter-shooter: a step on earth                  looter_shooter/step_earth
-  looter_shooter/step_wood.mp3                   Looter-shooter: a step on wood                   looter_shooter/step_wood
-  looter_shooter/step_water.mp3                  Looter-shooter: a step in water                  looter_shooter/step_water
-  looter_shooter/jump.mp3                        Looter-shooter: a jump                           looter_shooter/jump
-  looter_shooter/land.mp3                        Looter-shooter: landing                          looter_shooter/land
-  looter_shooter/dash.mp3                        Looter-shooter: a dash in the air                looter_shooter/dash
-  looter_shooter/slide.mp3                       Looter-shooter: a slide                          looter_shooter/slide
-  looter_shooter/climb.mp3                       Looter-shooter: pulling yourself up              looter_shooter/climb
-  looter_shooter/shove.mp3                       Looter-shooter: a shove                          looter_shooter/shove
-  looter_shooter/hurt.mp3                        Looter-shooter: you are hit                      looter_shooter/hurt
-  looter_shooter/heart.mp3                       Looter-shooter: your heart, when little is left of you looter_shooter/heart
-  looter_shooter/fall.mp3                        Looter-shooter: you are down                     looter_shooter/fall
-  looter_shooter/friend_down.mp3                 Looter-shooter: a friend is down                 looter_shooter/friend_down
-  looter_shooter/up.mp3                          Looter-shooter: somebody is up again             looter_shooter/up
-  looter_shooter/digs.mp3                        Looter-shooter: one of the dead digs itself out  looter_shooter/digs
-  looter_shooter/slab.mp3                        Looter-shooter: a grave's slab pushed up         looter_shooter/slab
-  looter_shooter/rise.mp3                        Looter-shooter: a monster comes up through the floor looter_shooter/rise
-  looter_shooter/appears.mp3                     Looter-shooter: a ghost comes out of the mist    looter_shooter/appears
-  looter_shooter/drags.mp3                       Looter-shooter: a zombie's step                  looter_shooter/drags
-  looter_shooter/groan.mp3                       Looter-shooter: a zombie groans                  looter_shooter/groan
-  looter_shooter/zombie.mp3                      Looter-shooter: a zombie about to strike         looter_shooter/zombie
-  looter_shooter/grunt.mp3                       Looter-shooter: a zombie is hit                  looter_shooter/grunt
-  looter_shooter/zombie_dies.mp3                 Looter-shooter: a zombie's end                   looter_shooter/zombie_dies
-  looter_shooter/body.mp3                        Looter-shooter: one of the dead falls to the ground looter_shooter/body
-  looter_shooter/whisper.mp3                     Looter-shooter: a ghost whispers                 looter_shooter/whisper
-  looter_shooter/ghost.mp3                       Looter-shooter: a ghost about to throw           looter_shooter/ghost
-  looter_shooter/ghost_dies.mp3                  Looter-shooter: a ghost's end                    looter_shooter/ghost_dies
-  looter_shooter/cold_fire.mp3                   Looter-shooter: a ghost's fire flies past (held) looter_shooter/cold_fire
-  looter_shooter/cold_hit.mp3                    Looter-shooter: a ghost's fire breaks on something looter_shooter/cold_hit
-  looter_shooter/air_tomb.mp3                    Looter-shooter: the air of a tomb (held)         looter_shooter/air_tomb
-  looter_shooter/air_yard.mp3                    Looter-shooter: the wind over a graveyard (held) looter_shooter/air_yard
-  looter_shooter/far_tomb.mp3                    Looter-shooter: something far off in a tomb      looter_shooter/far_tomb
-  looter_shooter/far_yard.mp3                    Looter-shooter: something far off in a graveyard looter_shooter/far_yard
-  looter_shooter/fire.mp3                        Looter-shooter: an open fire (held)              looter_shooter/fire
-  looter_shooter/thud.mp3                        Looter-shooter: something heavy falls shut       looter_shooter/thud
-  looter_shooter/gate.mp3                        Looter-shooter: a door's slab sinks into the floor looter_shooter/gate
-  looter_shooter/creaks.mp3                      Looter-shooter: an iron gate swings open         looter_shooter/creaks
-  looter_shooter/door.mp3                        Looter-shooter: a door rises                     looter_shooter/door
-  looter_shooter/beyond.mp3                      Looter-shooter: the draught through an open door (held) looter_shooter/beyond
-  looter_shooter/shrine.mp3                      Looter-shooter: the shrine rises                 looter_shooter/shrine
-  looter_shooter/shrine_hums.mp3                 Looter-shooter: the shrine (held)                looter_shooter/shrine_hums
-  looter_shooter/lid.mp3                         Looter-shooter: a box of ammo falls shut         looter_shooter/lid
-  looter_shooter/ammo.mp3                        Looter-shooter: a box of ammo opened             looter_shooter/ammo
-  looter_shooter/take.mp3                        Looter-shooter: a gun picked up                  looter_shooter/take
-  looter_shooter/coins.mp3                       Looter-shooter: ammo and coins                   looter_shooter/coins
-  looter_shooter/wave.mp3                        Looter-shooter: more monsters are coming         looter_shooter/wave
-  looter_shooter/clear.mp3                       Looter-shooter: a room is cleared                looter_shooter/clear
-  looter_shooter/tick.mp3                        Looter-shooter: a second before a door takes you along looter_shooter/tick
-  looter_shooter/go.mp3                          Looter-shooter: through the door                 looter_shooter/go
-  looter_shooter/over.mp3                        Looter-shooter: the run is over                  looter_shooter/over
-  looter_shooter/crawler.mp3                     Looter-shooter: a crawler rattles on its way     looter_shooter/crawler
-  looter_shooter/crawler_leaps.mp3               Looter-shooter: a crawler about to leap          looter_shooter/crawler_leaps
-  looter_shooter/crawler_dies.mp3                Looter-shooter: a crawler's end                  looter_shooter/crawler_dies
-  looter_shooter/scrabbles.mp3                   Looter-shooter: a crawler's hands on the ground  looter_shooter/scrabbles
-  looter_shooter/mummy.mp3                       Looter-shooter: a mummy breathes                 looter_shooter/mummy
-  looter_shooter/mummy_strikes.mp3               Looter-shooter: a mummy about to strike          looter_shooter/mummy_strikes
-  looter_shooter/mummy_dies.mp3                  Looter-shooter: a mummy's end                    looter_shooter/mummy_dies
-  looter_shooter/treads.mp3                      Looter-shooter: a heavy step of one of the dead  looter_shooter/treads
-  looter_shooter/growls.mp3                      Looter-shooter: a grave hound growls             looter_shooter/growls
-  looter_shooter/barks.mp3                       Looter-shooter: a grave hound about to leap      looter_shooter/barks
-  looter_shooter/snaps.mp3                       Looter-shooter: a grave hound snaps              looter_shooter/snaps
-  looter_shooter/yelps.mp3                       Looter-shooter: a grave hound is hit             looter_shooter/yelps
-  looter_shooter/hound_dies.mp3                  Looter-shooter: a grave hound's end              looter_shooter/hound_dies
-  looter_shooter/paws.mp3                        Looter-shooter: a grave hound runs               looter_shooter/paws
-  looter_shooter/chain.mp3                       Looter-shooter: a grave hound's chain            looter_shooter/chain
-  looter_shooter/gurgles.mp3                     Looter-shooter: a bloated corpse gurgles         looter_shooter/gurgles
-  looter_shooter/swells.mp3                      Looter-shooter: a bloated corpse about to burst  looter_shooter/swells
-  looter_shooter/splits.mp3                      Looter-shooter: a bloated corpse bursts          looter_shooter/splits
-  looter_shooter/giant.mp3                       Looter-shooter: a gravedigger breathes           looter_shooter/giant
-  looter_shooter/giant_strikes.mp3               Looter-shooter: a gravedigger about to strike    looter_shooter/giant_strikes
-  looter_shooter/giant_grunts.mp3                Looter-shooter: a gravedigger is hit, or flings earth looter_shooter/giant_grunts
-  looter_shooter/giant_dies.mp3                  Looter-shooter: a gravedigger's end              looter_shooter/giant_dies
-  looter_shooter/swings.mp3                      Looter-shooter: a gravedigger's shovel comes through the air looter_shooter/swings
-  looter_shooter/shovel.mp3                      Looter-shooter: a gravedigger's shovel goes into the ground looter_shooter/shovel
-  looter_shooter/lantern.mp3                     Looter-shooter: a gravedigger's lantern swings   looter_shooter/lantern
-  looter_shooter/topples.mp3                     Looter-shooter: something as heavy as a horse falls down looter_shooter/topples
-  looter_shooter/teeth.mp3                       Looter-shooter: a skeleton's teeth chatter       looter_shooter/teeth
-  looter_shooter/rifle.mp3                       Looter-shooter: a skeleton's rifle fired         looter_shooter/rifle
-  looter_shooter/stabs.mp3                       Looter-shooter: a skeleton about to stab         looter_shooter/stabs
-  looter_shooter/bones.mp3                       Looter-shooter: a skeleton's step                looter_shooter/bones
-  looter_shooter/bones_fall.mp3                  Looter-shooter: a skeleton falls apart           looter_shooter/bones_fall
-  looter_shooter/iron_falls.mp3                  Looter-shooter: a gun or a shovel falls to the ground looter_shooter/iron_falls
-  looter_shooter/guard.mp3                       Looter-shooter: a risen guard breathes in its helmet looter_shooter/guard
-  looter_shooter/guard_shouts.mp3                Looter-shooter: a risen guard about to fire      looter_shooter/guard_shouts
-  looter_shooter/guard_dies.mp3                  Looter-shooter: a risen guard's end              looter_shooter/guard_dies
-  looter_shooter/armor.mp3                       Looter-shooter: a risen guard's step             looter_shooter/armor
-  looter_shooter/armor_falls.mp3                 Looter-shooter: a risen guard's armor falls to the ground looter_shooter/armor_falls
-  looter_shooter/spectre.mp3                     Looter-shooter: a spectre hums                   looter_shooter/spectre
-  looter_shooter/spectre_throws.mp3              Looter-shooter: a spectre about to throw         looter_shooter/spectre_throws
-  looter_shooter/spectre_dies.mp3                Looter-shooter: a spectre's end                  looter_shooter/spectre_dies
-  looter_shooter/crown.mp3                       Looter-shooter: a spectre's crown falls and rolls away looter_shooter/crown
-  looter_shooter/wraith.mp3                      Looter-shooter: a wraith whispers                looter_shooter/wraith
-  looter_shooter/wraith_cries.mp3                Looter-shooter: a wraith takes hold              looter_shooter/wraith_cries
-  looter_shooter/drinks.mp3                      Looter-shooter: a wraith drinks (held)           looter_shooter/drinks
-  looter_shooter/wraith_dies.mp3                 Looter-shooter: a wraith's end                   looter_shooter/wraith_dies
-  looter_shooter/weeps.mp3                       Looter-shooter: a banshee weeps                  looter_shooter/weeps
-  looter_shooter/draws_breath.mp3                Looter-shooter: a banshee about to scream        looter_shooter/draws_breath
-  looter_shooter/screams.mp3                     Looter-shooter: a banshee screams                looter_shooter/screams
-  looter_shooter/banshee_dies.mp3                Looter-shooter: a banshee's end                  looter_shooter/banshee_dies
-  looter_shooter/reaper.mp3                      Looter-shooter: the Pale Reaper breathes         looter_shooter/reaper
-  looter_shooter/reaper_roars.mp3                Looter-shooter: the Pale Reaper roars            looter_shooter/reaper_roars
-  looter_shooter/scythe.mp3                      Looter-shooter: the Pale Reaper's scythe comes through the air looter_shooter/scythe
-  looter_shooter/scythe_bites.mp3                Looter-shooter: the Pale Reaper's scythe goes into the ground looter_shooter/scythe_bites
-  looter_shooter/reaper_sinks.mp3                Looter-shooter: the Pale Reaper sinks into the ground looter_shooter/reaper_sinks
-  looter_shooter/reaper_rises.mp3                Looter-shooter: the Pale Reaper rises            looter_shooter/reaper_rises
-  looter_shooter/reaper_throws.mp3               Looter-shooter: the Pale Reaper about to throw   looter_shooter/reaper_throws
-  looter_shooter/reaper_dies.mp3                 Looter-shooter: the Pale Reaper's end            looter_shooter/reaper_dies
-  looter_shooter/hooves.mp3                      Looter-shooter: the Barrow Beast's step          looter_shooter/hooves
-  looter_shooter/snorts.mp3                      Looter-shooter: the Barrow Beast snorts          looter_shooter/snorts
-  looter_shooter/beast_roars.mp3                 Looter-shooter: the Barrow Beast roars           looter_shooter/beast_roars
-  looter_shooter/jaws.mp3                        Looter-shooter: the Barrow Beast about to bite   looter_shooter/jaws
-  looter_shooter/ribs.mp3                        Looter-shooter: the Barrow Beast's ribs clap     looter_shooter/ribs
-  looter_shooter/crashes.mp3                     Looter-shooter: the Barrow Beast runs into a wall looter_shooter/crashes
-  looter_shooter/stamps.mp3                      Looter-shooter: a boss stamps                    looter_shooter/stamps
-  looter_shooter/beast_moans.mp3                 Looter-shooter: the Barrow Beast is dizzy        looter_shooter/beast_moans
-  looter_shooter/breaks_ground.mp3               Looter-shooter: a boss breaks out of the ground  looter_shooter/breaks_ground
-  looter_shooter/beast_dies.mp3                  Looter-shooter: the Barrow Beast's end           looter_shooter/beast_dies
-  looter_shooter/great_heart.mp3                 Looter-shooter: the Barrow Beast's heart         looter_shooter/great_heart
-  looter_shooter/iron_foot.mp3                   Looter-shooter: the Iron Sexton's step           looter_shooter/iron_foot
-  looter_shooter/bell.mp3                        Looter-shooter: the Iron Sexton's bell           looter_shooter/bell
-  looter_shooter/whistle.mp3                     Looter-shooter: the Iron Sexton's steam whistle  looter_shooter/whistle
-  looter_shooter/winds_up.mp3                    Looter-shooter: the Iron Sexton's gun begins to turn looter_shooter/winds_up
-  looter_shooter/great_gun.mp3                   Looter-shooter: the Iron Sexton's gun fired      looter_shooter/great_gun
-  looter_shooter/drill.mp3                       Looter-shooter: the Iron Sexton's drill (held)   looter_shooter/drill
-  looter_shooter/drill_bites.mp3                 Looter-shooter: the Iron Sexton's drill goes into something looter_shooter/drill_bites
-  looter_shooter/vents.mp3                       Looter-shooter: the Iron Sexton lets off steam   looter_shooter/vents
-  looter_shooter/iron_doors.mp3                  Looter-shooter: the Iron Sexton's furnace falls shut looter_shooter/iron_doors
-  looter_shooter/seethes.mp3                     Looter-shooter: the Iron Sexton about to burst   looter_shooter/seethes
-  looter_shooter/iron_rain.mp3                   Looter-shooter: what is left of the Iron Sexton comes down looter_shooter/iron_rain
-  looter_shooter/engine.mp3                      Looter-shooter: the Iron Sexton's engine (held)  looter_shooter/engine
+  looter_shooter/pistol.mp3                      Stay Buried: a pistol fired                      looter_shooter/pistol
+  looter_shooter/smg.mp3                         Stay Buried: a submachine gun fired              looter_shooter/smg
+  looter_shooter/machine_gun.mp3                 Stay Buried: a machine gun fired                 looter_shooter/machine_gun
+  looter_shooter/lmg.mp3                         Stay Buried: a light machine gun fired           looter_shooter/lmg
+  looter_shooter/shotgun.mp3                     Stay Buried: a shotgun fired                     looter_shooter/shotgun
+  looter_shooter/sniper.mp3                      Stay Buried: a sniper rifle fired                looter_shooter/sniper
+  looter_shooter/rocket.mp3                      Stay Buried: a rocket fired                      looter_shooter/rocket
+  looter_shooter/rocket_flies.mp3                Stay Buried: a rocket flies past (held)          looter_shooter/rocket_flies
+  looter_shooter/pump.mp3                        Stay Buried: a shotgun's pump drawn back         looter_shooter/pump
+  looter_shooter/pump_shut.mp3                   Stay Buried: a shotgun's pump pushed home        looter_shooter/pump_shut
+  looter_shooter/bolt_back.mp3                   Stay Buried: a gun's bolt drawn back             looter_shooter/bolt_back
+  looter_shooter/bolt_shut.mp3                   Stay Buried: a gun's bolt goes home              looter_shooter/bolt_shut
+  looter_shooter/case.mp3                        Stay Buried: a pistol's case falls to the ground looter_shooter/case
+  looter_shooter/shell.mp3                       Stay Buried: a shotgun's shell falls to the ground looter_shooter/shell
+  looter_shooter/reload.mp3                      Stay Buried: a pistol's empty glass falls out    looter_shooter/reload
+  looter_shooter/fills.mp3                       Stay Buried: a full glass goes into a pistol     looter_shooter/fills
+  looter_shooter/loaded.mp3                      Stay Buried: a pistol's bolt goes home           looter_shooter/loaded
+  looter_shooter/shell_in.mp3                    Stay Buried: a shell pushed into a shotgun       looter_shooter/shell_in
+  looter_shooter/magazine_out.mp3                Stay Buried: a magazine taken out                looter_shooter/magazine_out
+  looter_shooter/magazine_in.mp3                 Stay Buried: a magazine pushed in                looter_shooter/magazine_in
+  looter_shooter/box_in.mp3                      Stay Buried: a light machine gun's box pushed in looter_shooter/box_in
+  looter_shooter/belt.mp3                        Stay Buried: a light machine gun's belt laid in  looter_shooter/belt
+  looter_shooter/rocket_in.mp3                   Stay Buried: a rocket pushed into its launcher   looter_shooter/rocket_in
+  looter_shooter/empty.mp3                       Stay Buried: no ammo left                        looter_shooter/empty
+  looter_shooter/change.mp3                      Stay Buried: another gun taken in hand           looter_shooter/change
+  looter_shooter/load_kinetic.mp3                Stay Buried: changing to kinetic ammo            looter_shooter/load_kinetic
+  looter_shooter/load_fire.mp3                   Stay Buried: changing to fire ammo               looter_shooter/load_fire
+  looter_shooter/load_ice.mp3                    Stay Buried: changing to ice ammo                looter_shooter/load_ice
+  looter_shooter/load_electric.mp3               Stay Buried: changing to electric ammo           looter_shooter/load_electric
+  looter_shooter/fire_shot.mp3                   Stay Buried: beside a shot of fire               looter_shooter/fire_shot
+  looter_shooter/ice_shot.mp3                    Stay Buried: beside a shot of ice                looter_shooter/ice_shot
+  looter_shooter/electric_shot.mp3               Stay Buried: beside a shot of electricity        looter_shooter/electric_shot
+  looter_shooter/hit_fire.mp3                    Stay Buried: fire strikes                        looter_shooter/hit_fire
+  looter_shooter/hit_ice.mp3                     Stay Buried: ice strikes                         looter_shooter/hit_ice
+  looter_shooter/hit_electric.mp3                Stay Buried: electricity strikes                 looter_shooter/hit_electric
+  looter_shooter/catches.mp3                     Stay Buried: a monster catches fire              looter_shooter/catches
+  looter_shooter/burning.mp3                     Stay Buried: a monster burns (held)              looter_shooter/burning
+  looter_shooter/freezes.mp3                     Stay Buried: a monster freezes                   looter_shooter/freezes
+  looter_shooter/thaws.mp3                       Stay Buried: a frozen monster thaws              looter_shooter/thaws
+  looter_shooter/shatters.mp3                    Stay Buried: a frozen monster falls to pieces    looter_shooter/shatters
+  looter_shooter/ice.mp3                         Stay Buried: a lump of ice falls to the ground   looter_shooter/ice
+  looter_shooter/shield_hit.mp3                  Stay Buried: an overshield is struck             looter_shooter/shield_hit
+  looter_shooter/shield_breaks.mp3               Stay Buried: an overshield breaks                looter_shooter/shield_breaks
+  looter_shooter/blast.mp3                       Stay Buried: a grenade goes off                  looter_shooter/blast
+  looter_shooter/blast_kinetic.mp3               Stay Buried: a kinetic grenade or rocket goes off looter_shooter/blast_kinetic
+  looter_shooter/blast_fire.mp3                  Stay Buried: a fire grenade or rocket goes off   looter_shooter/blast_fire
+  looter_shooter/blast_ice.mp3                   Stay Buried: an ice grenade or rocket goes off   looter_shooter/blast_ice
+  looter_shooter/blast_electric.mp3              Stay Buried: an electric grenade or rocket goes off looter_shooter/blast_electric
+  looter_shooter/pin.mp3                         Stay Buried: a grenade's pin drawn               looter_shooter/pin
+  looter_shooter/throws.mp3                      Stay Buried: a grenade thrown                    looter_shooter/throws
+  looter_shooter/bounce.mp3                      Stay Buried: a grenade bounces                   looter_shooter/bounce
+  looter_shooter/fuse.mp3                        Stay Buried: a grenade about to go off           looter_shooter/fuse
+  looter_shooter/pick.mp3                        Stay Buried: an item picked up                   looter_shooter/pick
+  looter_shooter/powers.mp3                      Stay Buried: a powerup used                      looter_shooter/powers
+  looter_shooter/heals.mp3                       Stay Buried: health used                         looter_shooter/heals
+  looter_shooter/shields.mp3                     Stay Buried: a shield used                       looter_shooter/shields
+  looter_shooter/find.mp3                        Stay Buried: a gun is left behind                looter_shooter/find
+  looter_shooter/buys.mp3                        Stay Buried: something bought                    looter_shooter/buys
+  looter_shooter/sends.mp3                       Stay Buried: something sent home                 looter_shooter/sends
+  looter_shooter/into_stone.mp3                  Stay Buried: a shot goes into stone              looter_shooter/into_stone
+  looter_shooter/into_wood.mp3                   Stay Buried: a shot goes into wood               looter_shooter/into_wood
+  looter_shooter/into_iron.mp3                   Stay Buried: a shot meets iron                   looter_shooter/into_iron
+  looter_shooter/into_earth.mp3                  Stay Buried: a shot goes into earth              looter_shooter/into_earth
+  looter_shooter/struck_rags.mp3                 Stay Buried: a shot goes into a zombie           looter_shooter/struck_rags
+  looter_shooter/torn.mp3                        Stay Buried: a shot goes through a ghost         looter_shooter/torn
+  looter_shooter/hit.mp3                         Stay Buried: your shot hits                      looter_shooter/hit
+  looter_shooter/hit_head.mp3                    Stay Buried: your shot hits a head               looter_shooter/hit_head
+  looter_shooter/down.mp3                        Stay Buried: a monster falls to your shot        looter_shooter/down
+  looter_shooter/step_stone.mp3                  Stay Buried: a step on stone                     looter_shooter/step_stone
+  looter_shooter/step_earth.mp3                  Stay Buried: a step on earth                     looter_shooter/step_earth
+  looter_shooter/step_wood.mp3                   Stay Buried: a step on wood                      looter_shooter/step_wood
+  looter_shooter/step_water.mp3                  Stay Buried: a step in water                     looter_shooter/step_water
+  looter_shooter/jump.mp3                        Stay Buried: a jump                              looter_shooter/jump
+  looter_shooter/land.mp3                        Stay Buried: landing                             looter_shooter/land
+  looter_shooter/dash.mp3                        Stay Buried: a dash in the air                   looter_shooter/dash
+  looter_shooter/slide.mp3                       Stay Buried: a slide                             looter_shooter/slide
+  looter_shooter/climb.mp3                       Stay Buried: pulling yourself up                 looter_shooter/climb
+  looter_shooter/shove.mp3                       Stay Buried: a shove                             looter_shooter/shove
+  looter_shooter/hurt.mp3                        Stay Buried: you are hit                         looter_shooter/hurt
+  looter_shooter/heart.mp3                       Stay Buried: your heart, when little is left of you looter_shooter/heart
+  looter_shooter/fall.mp3                        Stay Buried: you are down                        looter_shooter/fall
+  looter_shooter/friend_down.mp3                 Stay Buried: a friend is down                    looter_shooter/friend_down
+  looter_shooter/up.mp3                          Stay Buried: somebody is up again                looter_shooter/up
+  looter_shooter/digs.mp3                        Stay Buried: one of the dead digs itself out     looter_shooter/digs
+  looter_shooter/slab.mp3                        Stay Buried: a grave's slab pushed up            looter_shooter/slab
+  looter_shooter/rise.mp3                        Stay Buried: a monster comes up through the floor looter_shooter/rise
+  looter_shooter/appears.mp3                     Stay Buried: a ghost comes out of the mist       looter_shooter/appears
+  looter_shooter/drags.mp3                       Stay Buried: a zombie's step                     looter_shooter/drags
+  looter_shooter/groan.mp3                       Stay Buried: a zombie groans                     looter_shooter/groan
+  looter_shooter/zombie.mp3                      Stay Buried: a zombie about to strike            looter_shooter/zombie
+  looter_shooter/grunt.mp3                       Stay Buried: a zombie is hit                     looter_shooter/grunt
+  looter_shooter/zombie_dies.mp3                 Stay Buried: a zombie's end                      looter_shooter/zombie_dies
+  looter_shooter/body.mp3                        Stay Buried: one of the dead falls to the ground looter_shooter/body
+  looter_shooter/whisper.mp3                     Stay Buried: a ghost whispers                    looter_shooter/whisper
+  looter_shooter/ghost.mp3                       Stay Buried: a ghost about to throw              looter_shooter/ghost
+  looter_shooter/ghost_dies.mp3                  Stay Buried: a ghost's end                       looter_shooter/ghost_dies
+  looter_shooter/cold_fire.mp3                   Stay Buried: a ghost's fire flies past (held)    looter_shooter/cold_fire
+  looter_shooter/cold_hit.mp3                    Stay Buried: a ghost's fire breaks on something  looter_shooter/cold_hit
+  looter_shooter/air_tomb.mp3                    Stay Buried: the air of a tomb (held)            looter_shooter/air_tomb
+  looter_shooter/air_catacomb.mp3                Stay Buried: the air of a catacomb (held)        looter_shooter/air_catacomb
+  looter_shooter/air_chapel.mp3                  Stay Buried: the wind round a chapel (held)      looter_shooter/air_chapel
+  looter_shooter/air_cistern.mp3                 Stay Buried: the water in a flooded tomb (held)  looter_shooter/air_cistern
+  looter_shooter/air_yard.mp3                    Stay Buried: the wind over a graveyard (held)    looter_shooter/air_yard
+  looter_shooter/air_ruins.mp3                   Stay Buried: the wind in ruins (held)            looter_shooter/air_ruins
+  looter_shooter/air_swamp.mp3                   Stay Buried: crickets and frogs in a swamp (held) looter_shooter/air_swamp
+  looter_shooter/air_rain.mp3                    Stay Buried: rain (held)                         looter_shooter/air_rain
+  looter_shooter/far_tomb.mp3                    Stay Buried: something far off in a tomb         looter_shooter/far_tomb
+  looter_shooter/far_catacomb.mp3                Stay Buried: something far off in a catacomb     looter_shooter/far_catacomb
+  looter_shooter/far_chapel.mp3                  Stay Buried: something far off in a chapel       looter_shooter/far_chapel
+  looter_shooter/far_cistern.mp3                 Stay Buried: something far off in a flooded tomb looter_shooter/far_cistern
+  looter_shooter/far_yard.mp3                    Stay Buried: something far off in a graveyard    looter_shooter/far_yard
+  looter_shooter/far_swamp.mp3                   Stay Buried: something far off in a swamp        looter_shooter/far_swamp
+  looter_shooter/far_rain.mp3                    Stay Buried: thunder, far off                    looter_shooter/far_rain
+  looter_shooter/fire.mp3                        Stay Buried: an open fire (held)                 looter_shooter/fire
+  looter_shooter/thud.mp3                        Stay Buried: something heavy falls shut          looter_shooter/thud
+  looter_shooter/gate.mp3                        Stay Buried: a door's slab sinks into the floor  looter_shooter/gate
+  looter_shooter/creaks.mp3                      Stay Buried: an iron gate swings open            looter_shooter/creaks
+  looter_shooter/door.mp3                        Stay Buried: a door rises                        looter_shooter/door
+  looter_shooter/beyond.mp3                      Stay Buried: the draught through an open door (held) looter_shooter/beyond
+  looter_shooter/shrine.mp3                      Stay Buried: the shrine rises                    looter_shooter/shrine
+  looter_shooter/shrine_hums.mp3                 Stay Buried: the shrine (held)                   looter_shooter/shrine_hums
+  looter_shooter/lid.mp3                         Stay Buried: a box of ammo falls shut            looter_shooter/lid
+  looter_shooter/ammo.mp3                        Stay Buried: a box of ammo opened                looter_shooter/ammo
+  looter_shooter/take.mp3                        Stay Buried: a gun picked up                     looter_shooter/take
+  looter_shooter/coins.mp3                       Stay Buried: ammo and coins                      looter_shooter/coins
+  looter_shooter/wave.mp3                        Stay Buried: more monsters are coming            looter_shooter/wave
+  looter_shooter/clear.mp3                       Stay Buried: a room is cleared                   looter_shooter/clear
+  looter_shooter/tick.mp3                        Stay Buried: a second before a door takes you along looter_shooter/tick
+  looter_shooter/go.mp3                          Stay Buried: through the door                    looter_shooter/go
+  looter_shooter/over.mp3                        Stay Buried: the run is over                     looter_shooter/over
+  looter_shooter/crawler.mp3                     Stay Buried: a crawler rattles on its way        looter_shooter/crawler
+  looter_shooter/crawler_leaps.mp3               Stay Buried: a crawler about to leap             looter_shooter/crawler_leaps
+  looter_shooter/crawler_dies.mp3                Stay Buried: a crawler's end                     looter_shooter/crawler_dies
+  looter_shooter/scrabbles.mp3                   Stay Buried: a crawler's hands on the ground     looter_shooter/scrabbles
+  looter_shooter/mummy.mp3                       Stay Buried: a mummy breathes                    looter_shooter/mummy
+  looter_shooter/mummy_strikes.mp3               Stay Buried: a mummy about to strike             looter_shooter/mummy_strikes
+  looter_shooter/mummy_dies.mp3                  Stay Buried: a mummy's end                       looter_shooter/mummy_dies
+  looter_shooter/treads.mp3                      Stay Buried: a heavy step of one of the dead     looter_shooter/treads
+  looter_shooter/growls.mp3                      Stay Buried: a grave hound growls                looter_shooter/growls
+  looter_shooter/barks.mp3                       Stay Buried: a grave hound about to leap         looter_shooter/barks
+  looter_shooter/snaps.mp3                       Stay Buried: a grave hound snaps                 looter_shooter/snaps
+  looter_shooter/yelps.mp3                       Stay Buried: a grave hound is hit                looter_shooter/yelps
+  looter_shooter/hound_dies.mp3                  Stay Buried: a grave hound's end                 looter_shooter/hound_dies
+  looter_shooter/paws.mp3                        Stay Buried: a grave hound runs                  looter_shooter/paws
+  looter_shooter/chain.mp3                       Stay Buried: a grave hound's chain               looter_shooter/chain
+  looter_shooter/gurgles.mp3                     Stay Buried: a bloated corpse gurgles            looter_shooter/gurgles
+  looter_shooter/swells.mp3                      Stay Buried: a bloated corpse about to burst     looter_shooter/swells
+  looter_shooter/splits.mp3                      Stay Buried: a bloated corpse bursts             looter_shooter/splits
+  looter_shooter/giant.mp3                       Stay Buried: a gravedigger breathes              looter_shooter/giant
+  looter_shooter/giant_strikes.mp3               Stay Buried: a gravedigger about to strike       looter_shooter/giant_strikes
+  looter_shooter/giant_grunts.mp3                Stay Buried: a gravedigger is hit, or flings earth looter_shooter/giant_grunts
+  looter_shooter/giant_dies.mp3                  Stay Buried: a gravedigger's end                 looter_shooter/giant_dies
+  looter_shooter/swings.mp3                      Stay Buried: a gravedigger's shovel comes through the air looter_shooter/swings
+  looter_shooter/shovel.mp3                      Stay Buried: a gravedigger's shovel goes into the ground looter_shooter/shovel
+  looter_shooter/lantern.mp3                     Stay Buried: a gravedigger's lantern swings      looter_shooter/lantern
+  looter_shooter/topples.mp3                     Stay Buried: something as heavy as a horse falls down looter_shooter/topples
+  looter_shooter/teeth.mp3                       Stay Buried: a skeleton's teeth chatter          looter_shooter/teeth
+  looter_shooter/rifle.mp3                       Stay Buried: a skeleton's rifle fired            looter_shooter/rifle
+  looter_shooter/stabs.mp3                       Stay Buried: a skeleton about to stab            looter_shooter/stabs
+  looter_shooter/bones.mp3                       Stay Buried: a skeleton's step                   looter_shooter/bones
+  looter_shooter/bones_fall.mp3                  Stay Buried: a skeleton falls apart              looter_shooter/bones_fall
+  looter_shooter/iron_falls.mp3                  Stay Buried: a gun or a shovel falls to the ground looter_shooter/iron_falls
+  looter_shooter/guard.mp3                       Stay Buried: a risen guard breathes in its helmet looter_shooter/guard
+  looter_shooter/guard_shouts.mp3                Stay Buried: a risen guard about to fire         looter_shooter/guard_shouts
+  looter_shooter/guard_dies.mp3                  Stay Buried: a risen guard's end                 looter_shooter/guard_dies
+  looter_shooter/armor.mp3                       Stay Buried: a risen guard's step                looter_shooter/armor
+  looter_shooter/armor_falls.mp3                 Stay Buried: a risen guard's armor falls to the ground looter_shooter/armor_falls
+  looter_shooter/spectre.mp3                     Stay Buried: a spectre hums                      looter_shooter/spectre
+  looter_shooter/spectre_throws.mp3              Stay Buried: a spectre about to throw            looter_shooter/spectre_throws
+  looter_shooter/spectre_dies.mp3                Stay Buried: a spectre's end                     looter_shooter/spectre_dies
+  looter_shooter/crown.mp3                       Stay Buried: a spectre's crown falls and rolls away looter_shooter/crown
+  looter_shooter/wraith.mp3                      Stay Buried: a wraith whispers                   looter_shooter/wraith
+  looter_shooter/wraith_cries.mp3                Stay Buried: a wraith takes hold                 looter_shooter/wraith_cries
+  looter_shooter/drinks.mp3                      Stay Buried: a wraith drinks (held)              looter_shooter/drinks
+  looter_shooter/wraith_dies.mp3                 Stay Buried: a wraith's end                      looter_shooter/wraith_dies
+  looter_shooter/weeps.mp3                       Stay Buried: a banshee weeps                     looter_shooter/weeps
+  looter_shooter/draws_breath.mp3                Stay Buried: a banshee about to scream           looter_shooter/draws_breath
+  looter_shooter/screams.mp3                     Stay Buried: a banshee screams                   looter_shooter/screams
+  looter_shooter/banshee_dies.mp3                Stay Buried: a banshee's end                     looter_shooter/banshee_dies
+  looter_shooter/reaper.mp3                      Stay Buried: the Pale Reaper breathes            looter_shooter/reaper
+  looter_shooter/reaper_roars.mp3                Stay Buried: the Pale Reaper roars               looter_shooter/reaper_roars
+  looter_shooter/scythe.mp3                      Stay Buried: the Pale Reaper's scythe comes through the air looter_shooter/scythe
+  looter_shooter/scythe_bites.mp3                Stay Buried: the Pale Reaper's scythe goes into the ground looter_shooter/scythe_bites
+  looter_shooter/reaper_sinks.mp3                Stay Buried: the Pale Reaper sinks into the ground looter_shooter/reaper_sinks
+  looter_shooter/reaper_rises.mp3                Stay Buried: the Pale Reaper rises               looter_shooter/reaper_rises
+  looter_shooter/reaper_throws.mp3               Stay Buried: the Pale Reaper about to throw      looter_shooter/reaper_throws
+  looter_shooter/reaper_dies.mp3                 Stay Buried: the Pale Reaper's end               looter_shooter/reaper_dies
+  looter_shooter/hooves.mp3                      Stay Buried: the Barrow Beast's step             looter_shooter/hooves
+  looter_shooter/snorts.mp3                      Stay Buried: the Barrow Beast snorts             looter_shooter/snorts
+  looter_shooter/beast_roars.mp3                 Stay Buried: the Barrow Beast roars              looter_shooter/beast_roars
+  looter_shooter/jaws.mp3                        Stay Buried: the Barrow Beast about to bite      looter_shooter/jaws
+  looter_shooter/ribs.mp3                        Stay Buried: the Barrow Beast's ribs clap        looter_shooter/ribs
+  looter_shooter/crashes.mp3                     Stay Buried: the Barrow Beast runs into a wall   looter_shooter/crashes
+  looter_shooter/stamps.mp3                      Stay Buried: a boss stamps                       looter_shooter/stamps
+  looter_shooter/beast_moans.mp3                 Stay Buried: the Barrow Beast is dizzy           looter_shooter/beast_moans
+  looter_shooter/breaks_ground.mp3               Stay Buried: a boss breaks out of the ground     looter_shooter/breaks_ground
+  looter_shooter/beast_dies.mp3                  Stay Buried: the Barrow Beast's end              looter_shooter/beast_dies
+  looter_shooter/great_heart.mp3                 Stay Buried: the Barrow Beast's heart            looter_shooter/great_heart
+  looter_shooter/iron_foot.mp3                   Stay Buried: the Iron Sexton's step              looter_shooter/iron_foot
+  looter_shooter/bell.mp3                        Stay Buried: the Iron Sexton's bell              looter_shooter/bell
+  looter_shooter/whistle.mp3                     Stay Buried: the Iron Sexton's steam whistle     looter_shooter/whistle
+  looter_shooter/winds_up.mp3                    Stay Buried: the Iron Sexton's gun begins to turn looter_shooter/winds_up
+  looter_shooter/great_gun.mp3                   Stay Buried: the Iron Sexton's gun fired         looter_shooter/great_gun
+  looter_shooter/drill.mp3                       Stay Buried: the Iron Sexton's drill (held)      looter_shooter/drill
+  looter_shooter/drill_bites.mp3                 Stay Buried: the Iron Sexton's drill goes into something looter_shooter/drill_bites
+  looter_shooter/vents.mp3                       Stay Buried: the Iron Sexton lets off steam      looter_shooter/vents
+  looter_shooter/iron_doors.mp3                  Stay Buried: the Iron Sexton's furnace falls shut looter_shooter/iron_doors
+  looter_shooter/seethes.mp3                     Stay Buried: the Iron Sexton about to burst      looter_shooter/seethes
+  looter_shooter/iron_rain.mp3                   Stay Buried: what is left of the Iron Sexton comes down looter_shooter/iron_rain
+  looter_shooter/engine.mp3                      Stay Buried: the Iron Sexton's engine (held)     looter_shooter/engine
 
 
 MUSIC
 -----
-The songs: the arcade's own twenty, funky and retro, shuffled in the lobby, and the jukebox's.
+The songs: the arcade's own twenty, funky and retro, shuffled in the lobby, and the jukebox's; and what the orchestra of Stay Buried plays.
 
   music/lanterns_over_brasswick.mp3              Lanterns Over Brasswick (a disco anthem) (held)  music/lanterns_over_brasswick
   music/the_millers_daughter.mp3                 The Miller's Daughter (a soul-jazz waltz) (held) music/the_millers_daughter
@@ -319,6 +330,42 @@ The songs: the arcade's own twenty, funky and retro, shuffled in the lobby, and 
   music/heroes_of_the_hollow.mp3                 Heroes of the Hollow (an eighties funk anthem) (held) music/heroes_of_the_hollow
   music/feather_and_flame.mp3                    Feather and Flame (a bouncy synth-funk) (held)   music/feather_and_flame
   music/farewell_fair_moon.mp3                   Farewell, Fair Moon (a late-night slow jam) (held) music/farewell_fair_moon
+  looter_shooter/score_gate_bed.mp3              Stay Buried music, the gatehouse: what always plays (held) looter_shooter/score_gate_bed
+  looter_shooter/score_gate_quiet.mp3            Stay Buried music, the gatehouse: the tune while it is quiet (held) looter_shooter/score_gate_quiet
+  looter_shooter/score_gate_pulse.mp3            Stay Buried music, the gatehouse: the beat (held) looter_shooter/score_gate_pulse
+  looter_shooter/score_stone_bed.mp3             Stay Buried music, crypts and catacombs: what always plays (held) looter_shooter/score_stone_bed
+  looter_shooter/score_stone_quiet.mp3           Stay Buried music, crypts and catacombs: the tune while it is quiet (held) looter_shooter/score_stone_quiet
+  looter_shooter/score_stone_pulse.mp3           Stay Buried music, crypts and catacombs: the beat (held) looter_shooter/score_stone_pulse
+  looter_shooter/score_stone_drums.mp3           Stay Buried music, crypts and catacombs: the drums (held) looter_shooter/score_stone_drums
+  looter_shooter/score_stone_brass.mp3           Stay Buried music, crypts and catacombs: the brass and the choir (held) looter_shooter/score_stone_brass
+  looter_shooter/score_water_bed.mp3             Stay Buried music, chapels and flooded tombs: what always plays (held) looter_shooter/score_water_bed
+  looter_shooter/score_water_quiet.mp3           Stay Buried music, chapels and flooded tombs: the tune while it is quiet (held) looter_shooter/score_water_quiet
+  looter_shooter/score_water_pulse.mp3           Stay Buried music, chapels and flooded tombs: the beat (held) looter_shooter/score_water_pulse
+  looter_shooter/score_water_drums.mp3           Stay Buried music, chapels and flooded tombs: the drums (held) looter_shooter/score_water_drums
+  looter_shooter/score_water_brass.mp3           Stay Buried music, chapels and flooded tombs: the brass and the choir (held) looter_shooter/score_water_brass
+  looter_shooter/score_sky_bed.mp3               Stay Buried music, graveyards and ruins: what always plays (held) looter_shooter/score_sky_bed
+  looter_shooter/score_sky_quiet.mp3             Stay Buried music, graveyards and ruins: the tune while it is quiet (held) looter_shooter/score_sky_quiet
+  looter_shooter/score_sky_pulse.mp3             Stay Buried music, graveyards and ruins: the beat (held) looter_shooter/score_sky_pulse
+  looter_shooter/score_sky_drums.mp3             Stay Buried music, graveyards and ruins: the drums (held) looter_shooter/score_sky_drums
+  looter_shooter/score_sky_brass.mp3             Stay Buried music, graveyards and ruins: the brass and the choir (held) looter_shooter/score_sky_brass
+  looter_shooter/score_swamp_bed.mp3             Stay Buried music, the swamp: what always plays (held) looter_shooter/score_swamp_bed
+  looter_shooter/score_swamp_quiet.mp3           Stay Buried music, the swamp: the tune while it is quiet (held) looter_shooter/score_swamp_quiet
+  looter_shooter/score_swamp_pulse.mp3           Stay Buried music, the swamp: the beat (held)    looter_shooter/score_swamp_pulse
+  looter_shooter/score_swamp_drums.mp3           Stay Buried music, the swamp: the drums (held)   looter_shooter/score_swamp_drums
+  looter_shooter/score_swamp_brass.mp3           Stay Buried music, the swamp: the brass and the choir (held) looter_shooter/score_swamp_brass
+  looter_shooter/score_reaper_main.mp3           Stay Buried music, the Pale Reaper: what always plays (held) looter_shooter/score_reaper_main
+  looter_shooter/score_reaper_rage.mp3           Stay Buried music, the Pale Reaper: once it is hurt (held) looter_shooter/score_reaper_rage
+  looter_shooter/score_reaper_last.mp3           Stay Buried music, the Pale Reaper: its last quarter (held) looter_shooter/score_reaper_last
+  looter_shooter/score_beast_main.mp3            Stay Buried music, the Barrow Beast: what always plays (held) looter_shooter/score_beast_main
+  looter_shooter/score_beast_rage.mp3            Stay Buried music, the Barrow Beast: once it is hurt (held) looter_shooter/score_beast_rage
+  looter_shooter/score_beast_last.mp3            Stay Buried music, the Barrow Beast: its last quarter (held) looter_shooter/score_beast_last
+  looter_shooter/score_sexton_main.mp3           Stay Buried music, the Iron Sexton: what always plays (held) looter_shooter/score_sexton_main
+  looter_shooter/score_sexton_rage.mp3           Stay Buried music, the Iron Sexton: once it is hurt (held) looter_shooter/score_sexton_rage
+  looter_shooter/score_sexton_last.mp3           Stay Buried music, the Iron Sexton: its last quarter (held) looter_shooter/score_sexton_last
+  looter_shooter/score_clear.mp3                 Stay Buried music: a room is cleared             looter_shooter/score_clear
+  looter_shooter/score_comes.mp3                 Stay Buried music: a boss appears                looter_shooter/score_comes
+  looter_shooter/score_fallen.mp3                Stay Buried music: a boss has fallen             looter_shooter/score_fallen
+  looter_shooter/score_over.mp3                  Stay Buried music: the run is over               looter_shooter/score_over
 
 
 INTERFACE
