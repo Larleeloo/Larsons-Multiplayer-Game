@@ -59,6 +59,8 @@ public final class DedicatedServer {
             Vault vault = Vault.open(SaveFolder.hostFolder());
             server = Server.start(new Server.Config(port, name, welcome, max, 60), room.world, vault);
             server.jukeboxFolder(settings.soundsDir());
+            server.arenaChallenge(ls.challenge);
+            server.arena(true);
         } catch (IOException e) {
             System.err.println(e.getMessage());
             System.exit(1);
@@ -136,11 +138,8 @@ public final class DedicatedServer {
                                                   or when they next join (give Ann 100 0)
                               giveall <tokens> <tickets>
                                                   the same to everyone in the lobby
-                              looter on|off       open the looter-shooter at cabinet 3 (it is
-                                                  still being made), or close it again
-                              looter challenge on|off
-                                                  its next runs are challenges: ammo does not come back
-                                                  by itself, it has to be found
+                              challenge on|off    Stay Buried's next runs are challenges: ammo does not
+                                                  come back by itself, it has to be found
                               stop                close the lobby (quit, exit too)""");
                     case "players", "who", "list" -> {
                         var ps = server.players();
@@ -209,15 +208,11 @@ public final class DedicatedServer {
                         if (n == null) System.out.println("giveall <tokens> <tickets> - a minus takes them back");
                         else give(server, null, n);
                     }
-                    case "looter" -> {
-                        String[] parts = rest.toLowerCase(Locale.ROOT).split("\\s+");
-                        String last = parts[parts.length - 1];
-                        boolean set = last.equals("on") || last.equals("off");
-                        if (set && parts.length == 1) server.arena(last.equals("on"));
-                        else if (set && parts.length == 2 && parts[0].equals("challenge")) server.arenaChallenge(last.equals("on"));
-                        else System.out.println("looter on|off, looter challenge on|off");
-                        System.out.println("The looter-shooter is " + (server.arenaWanted() ? "on" : "off") + ", its next run "
-                                + (server.arenaChallenge() ? "a challenge: ammo has to be found." : "an ordinary one."));
+                    case "challenge" -> {
+                        String way = rest.toLowerCase(Locale.ROOT).strip();
+                        if (way.equals("on") || way.equals("off")) server.arenaChallenge(way.equals("on"));
+                        else System.out.println("challenge on|off");
+                        System.out.println("Stay Buried's next run is " + (server.arenaChallenge() ? "a challenge: ammo has to be found." : "an ordinary one."));
                     }
                     case "say" -> server.say(rest);
                     case "kick" -> {

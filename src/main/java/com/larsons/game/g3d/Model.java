@@ -137,6 +137,11 @@ public final class Model implements AutoCloseable {
     public static final class Material {
         public final Gltf.Material src;
         public final int baseTexture, emissiveTexture, normalTexture, roughnessTexture;
+        /**
+         * Somebody else's picture that is seen in place of its own two, the colour and the glow (0: its own): what
+         * plays on a screen. Whoever made it lets it go, not the model.
+         */
+        public int playing;
         public final boolean blend, mask;
         /** Which colour of a player's look tints it ("hair", "shirt" ... from the material's custom property "tint"). */
         public final String tint;
@@ -236,7 +241,13 @@ public final class Model implements AutoCloseable {
             if (img.file() != null) SharedTextures.read(img.file());
             else images[i] = decode(img.name(), img.bytes());
         }
+        read(g);
         return new Data(name(file), g, images, null);
+    }
+
+    /** Its pictures have been read: as they were in the file nobody needs them any more. */
+    private static void read(Gltf g) {
+        g.images.replaceAll(i -> new Gltf.Image(i.name(), i.mime(), null, i.file()));
     }
 
     private static String name(Path file) {
@@ -255,6 +266,7 @@ public final class Model implements AutoCloseable {
             colours(g, m.emissiveTexture, false, halvings, pack, out);
             shapes(g, m.normalTexture, m.metallicRoughnessTexture, m.normalScale, halvings, pack, out);
         }
+        read(g);
         return new Data(name(file), g, new Pixels[g.images.size()], out);
     }
 
@@ -377,12 +389,12 @@ public final class Model implements AutoCloseable {
         gltf = d.gltf;
         Gltf g = d.gltf;
         // textures: colour ones in sRGB (the shader works in linear light), the rest as they are (of a normal map
-        // and a roughness texture only the first two channels are read)
+        // and a roughness texture only the first two channels are read, and the third of one that is metal in parts)
         int[] format = new int[g.textures.size()];
         java.util.Arrays.fill(format, GL_RGBA8);
         for (Gltf.Material m : g.materials) {
             if (m.normalTexture >= 0) format[m.normalTexture] = GL_RG8;
-            if (m.metallicRoughnessTexture >= 0) format[m.metallicRoughnessTexture] = GL_RG8;
+            if (m.metallicRoughnessTexture >= 0) format[m.metallicRoughnessTexture] = m.metallic > 0 ? GL_RGB8 : GL_RG8;
         }
         for (Gltf.Material m : g.materials) {
             if (m.baseColorTexture >= 0) format[m.baseColorTexture] = GL_SRGB8_ALPHA8;

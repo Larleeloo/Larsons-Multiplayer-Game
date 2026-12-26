@@ -171,6 +171,8 @@ final class Bot implements AutoCloseable {
      */
     private Wits wits;
     private long moved;
+    /** The run there it has thought about a wager for. */
+    private int wageredOn = -1;
     private double goesIn = -1, goesOut;
     /** Whether the host's override is on for it ({@code --open=override}: everything it asks to wear shown). */
     boolean overridden;
@@ -304,6 +306,13 @@ final class Bot implements AutoCloseable {
         }
         if (wits == null) wits = new Wits(number + 1);
         wits.follow(real);
+        Session.Cabinet c = session.cabinet(session.arena().cabinet());
+        Protocol.Seat seat = c == null ? null : c.seat(session.myId());
+        if (seat != null && c.state().round() != wageredOn && c.state().phase() != Match.Phase.PLAYING.ordinal() && random.nextDouble() < dt * 0.6) {
+            // (once for each run, some time while they get ready in the gatehouse)
+            wageredOn = c.state().round();
+            session.wager(Math.min(session.wallet() == null ? 0 : session.wallet().tokens(), WAGERS[random.nextInt(WAGERS.length)]));
+        }
         long t = System.nanoTime();
         double gone = moved == 0 ? dt : Math.min(0.25, (t - moved) / 1e9);
         moved = t;
@@ -447,6 +456,8 @@ final class Bot implements AutoCloseable {
             for (Session.Cabinet c : session.cabinets().values()) {
                 World.Usable at = usable(c.state().cabinet());
                 if (at != null && Table.KIND.equals(at.kind())) continue;     // (the air hockey table: its own way)
+                Protocol.ArenaState a = session.arena();
+                if (a != null && a.open() && a.cabinet().equals(c.state().cabinet())) continue;     // (the looter-shooter: its own way, too)
                 int phase = c.state().phase();
                 if (phase != Match.Phase.GATHERING.ordinal() && phase != Match.Phase.COUNTDOWN.ordinal()) continue;
                 if (!someoneReal(c) || c.state().seats().size() >= Match.MAX_SEATS - 1) continue;

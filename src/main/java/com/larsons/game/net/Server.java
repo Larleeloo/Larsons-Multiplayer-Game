@@ -488,7 +488,7 @@ public final class Server implements AutoCloseable {
     private final java.util.Set<Integer> pinballRooms = new java.util.HashSet<>();
 
     private record PinballAt(PinballTable table, Pinball pinball) {}
-    /** The looter-shooter while its switch is on (null: off); whether its room is being made. The UDP thread reads it too. */
+    /** The looter-shooter (null: it is not open, or not yet); whether its gatehouse is being made. The UDP thread reads it too. */
     private volatile ArenaHost arena;
     private boolean arenaMaking;
     private volatile boolean arenaWanted, arenaChallenge;
@@ -783,18 +783,18 @@ public final class Server implements AutoCloseable {
 
     // ------------------------------------------------------------------ the looter-shooter
 
-    /** The cabinet that opens the looter-shooter's room while its switch is on. */
+    /** The cabinet the looter-shooter is played at. */
     public static final String ARENA_CABINET = "cabinet_03";
 
-    /** The switch was turned: its gatehouse is made (on another thread: it takes a moment) and opened, or everybody is let out and it goes. */
+    /** It is to be open, or closed: its gatehouse is made (on another thread: it takes a moment) and whoever waits at the cabinet goes in, or everybody is let out and it goes. */
     private void arenaSwitch() {
         if (!arenaWanted) {
             ArenaHost a = arena;
-            for (Player p : players.values()) if (a.has(p.id)) getUp(p);
+            clearCabinet(ARENA_CABINET);
             arena = null;
             a.close();
             broadcast(arenaState().encode(), null);
-            log("The looter-shooter is closed.");
+            log(ArenaGame.TITLE + " is closed.");
             return;
         }
         if (arenaMaking) return;
@@ -805,14 +805,74 @@ public final class Server implements AutoCloseable {
             events.add(new Command(() -> {
                 arenaMaking = false;
                 if (!arenaWanted || arena != null) return;
-                // (whoever is at its old game there gets up from it first)
-                for (Player p : players.values()) if (ARENA_CABINET.equals(p.cabinet)) getUp(p);
-                arena = new ArenaHost(gatehouse, arenaOnly);
+                // (whoever plays what all the cabinets play there gets up from it first)
+                if (matches.containsKey(ARENA_CABINET)) clearCabinet(ARENA_CABINET);
+                arena = new ArenaHost(gatehouse, arenaOnly, party);
                 arena.challenge(arenaChallenge);
                 broadcast(arenaState().encode(), null);
-                log("The looter-shooter is open at " + cabinetLabel() + ".");
+                for (Player p : players.values()) if (ARENA_CABINET.equals(p.cabinet)) enterArena(p);
+                log(ArenaGame.TITLE + " is open at " + cabinetLabel() + ".");
             }));
         });
+    }
+
+    /** Everyone gets up from cabinet {@code id}, those in the middle of a round with what they had staked on it. */
+    private void clearCabinet(String id) {
+        Match m = matches.get(id);
+        if (m != null) refund(m);
+        for (Player p : players.values()) if (id.equals(p.cabinet)) getUp(p);
+        if (m != null) dropMatch(m);
+    }
+
+    /** {@code m} is cut short by the host: everyone's stake back. */
+    private void refund(Match m) {
+        if (m.phase() != Match.Phase.PLAYING) return;
+        for (Match.Seat seat : m.seats()) {
+            Player p = players.get(seat.player);
+            if (p == null || seat.staked <= 0 || seat.forfeited) continue;
+            p.account.addTokens(seat.staked);
+            wallet(p, seat.staked, 0, 0, Protocol.WALLET_REWARD, "The round at " + m.label() + " was cut short: your wager is back.");
+            vaultChanged();
+        }
+    }
+
+    /** What the looter-shooter's own thread tells of its runs: each is a round at its cabinet. */
+    private final Run.Party party = new Run.Party() {
+        @Override
+        public void setsOut(List<Integer> who) {
+            onLobby(() -> {
+                Match m = matches.get(ARENA_CABINET);
+                if (m != null) m.begin(who, bank);
+            });
+        }
+
+        @Override
+        public void points(Map<Integer, Integer> points, boolean over) {
+            onLobby(() -> {
+                Match m = matches.get(ARENA_CABINET);
+                if (m != null && m.game() instanceof ArenaGame g) g.told(points, over);
+            });
+        }
+    };
+
+    /** Have {@code what} done on the lobby's thread, which alone may touch accounts and matches: at once, if this is it. */
+    private void onLobby(Runnable what) {
+        if (Thread.currentThread() == tickThread) what.run();
+        else events.add(new Command(what));
+    }
+
+    /** A run of the looter-shooter is over for {@code a}: its points go among the high scores, if they are any. */
+    private void ran(Account a, int score, int rooms) {
+        int place = botAccounts.contains(a.key()) ? 0 : vault.highScore(ARENA_CABINET, a.name(), score, clock.instant().toString(), rooms);
+        if (place == 0) return;
+        Player p = playerWith(a);
+        String name = p != null ? p.name : a.name(), points = String.format(java.util.Locale.ROOT, "%,d points", score);
+        if (p != null) notice(p, points + (place == 1 ? ": the high score!" : ": #" + place + " on the high scores!"));
+        // (whoever has not cleared a room has not done anything to be shouted about, even if they are the first)
+        if (place == 1 && rooms > 0) hostSays(name + " set the high score in " + ArenaGame.TITLE + ": " + points + "!");
+        broadcast(highScores().encode(), null);
+        log(name + " got to " + points + " in " + ArenaGame.TITLE + " (#" + place + " on its high scores).");
+        vaultChanged();
     }
 
     private String cabinetLabel() {
@@ -860,29 +920,37 @@ public final class Server implements AutoCloseable {
             @Override
             public void stash(Stash stash) {
                 p.link.send(Protocol.arenaStash(stash));
-                Runnable keep = () -> {
+                onLobby(() -> {
                     account.stash(stash);
                     vaultChanged();
-                };
-                // (the accounts are the lobby's thread's; that thread itself comes by here when the whole thing closes)
-                if (Thread.currentThread() == tickThread) keep.run();
-                else events.add(new Command(keep));
+                });
             }
 
             @Override
             public void over(Over over) {
                 p.link.send(Protocol.arenaOver(over));
             }
+
+            @Override
+            public void ended(int score, int rooms) {
+                onLobby(() -> ran(account, score, rooms));
+            }
+
+            @Override
+            public int id() {
+                return p.id;
+            }
         });
+        p.cabinet = in ? ARENA_CABINET : null;
         if (!in) {
             p.link.send(Protocol.chat(Protocol.FROM_HOST, "The gatehouse is full."));
             return;
         }
-        p.cabinet = ARENA_CABINET;
+        matches.computeIfAbsent(ARENA_CABINET, k -> new Match(k, cabinetLabel(), new ArenaGame(), random)).join(p.id);
         broadcast(arenaState().encode(), null);
     }
 
-    /** Turn the looter-shooter's switch on or off: while it is on, {@link #ARENA_CABINET} opens its room. */
+    /** Whether the looter-shooter is to be open at {@link #ARENA_CABINET}, as whoever opens a lobby has it; otherwise that plays what all of them play. */
     public void arena(boolean open) {
         arenaWanted = open;
     }
@@ -1250,7 +1318,7 @@ public final class Server implements AutoCloseable {
         for (Roulette w : wheels.values()) link.send(wheelState(w).encode());
         for (Blackjack b : blackjacks.values()) link.send(blackjackState(b).encode());
         for (Slots m : slots.values()) link.send(slotState(m).encode());
-        if (!pinballs.isEmpty()) link.send(pinballScores().encode());
+        link.send(highScores().encode());
         for (byte[] page : jukeboxPages()) link.send(page);
         link.send(jukeboxState().encode());
         link.send(arenaState().encode());
@@ -1652,8 +1720,10 @@ public final class Server implements AutoCloseable {
             takeEnd(p, h);
             return;
         }
-        if (arena != null && ARENA_CABINET.equals(id)) {
-            enterArena(p);
+        if (arenaWanted && ARENA_CABINET.equals(id)) {
+            // (while it is still being made they wait at the cabinet)
+            if (arena != null) enterArena(p);
+            else p.cabinet = id;
             return;
         }
         Match m = matches.computeIfAbsent(id, k -> new Match(k, u.label(), new LuckyDraw(), random));
@@ -1687,9 +1757,7 @@ public final class Server implements AutoCloseable {
         ArenaHost a = arena;
         if (a != null && a.has(p.id)) {
             a.leave(p.id);
-            p.cabinet = null;
             broadcast(arenaState().encode(), null);
-            return;
         }
         Match m = matches.get(p.cabinet);
         p.cabinet = null;
@@ -1981,7 +2049,7 @@ public final class Server implements AutoCloseable {
             wallet(p, 0, tickets, 0, tickets > 0 ? Protocol.WALLET_REWARD : Protocol.WALLET_BALANCE, why);
         }
         if (place == 1 && score >= PINBALL_SHOUT) hostSays(name + " set the high score on " + label + ": " + points + "!");
-        if (place > 0) broadcast(pinballScores().encode(), null);
+        if (place > 0) broadcast(highScores().encode(), null);
         log(name + " scored " + points + " on " + label + " (" + Tokens.count(tickets, "ticket")
                 + (place > 0 ? ", #" + place + " on its high scores" : "") + ").");
         vaultChanged();
@@ -1990,15 +2058,17 @@ public final class Server implements AutoCloseable {
     /** A new best on a table this high is shouted to the lobby. */
     static final int PINBALL_SHOUT = 100_000;
 
-    /** Every pinball table's high scores, as the players are told them. */
-    private Protocol.PinballScores pinballScores() {
+    /** The high scores of every pinball table and of the looter-shooter, as the players are told them. */
+    private Protocol.HighScores highScores() {
         Map<String, List<Protocol.HighScore>> out = new LinkedHashMap<>();
-        for (PinballAt t : pinballs.values()) {
+        List<String> of = new ArrayList<>(pinballs.keySet());
+        of.add(ARENA_CABINET);
+        for (String id : of) {
             List<Protocol.HighScore> list = new ArrayList<>();
-            for (Vault.HighScore h : vault.highScores(t.table().id())) list.add(new Protocol.HighScore(h.name(), h.score()));
-            out.put(t.table().id(), list);
+            for (Vault.HighScore h : vault.highScores(id)) list.add(new Protocol.HighScore(h.name(), h.score(), h.rooms()));
+            out.put(id, list);
         }
-        return new Protocol.PinballScores(out);
+        return new Protocol.HighScores(out);
     }
 
     /** The pinball tables a snapshot numbered {@code n} carries: those with a game on, and the rest now and then. */
@@ -2837,7 +2907,7 @@ public final class Server implements AutoCloseable {
             Blackjack b = p.table == null ? null : blackjacks.get(p.table);
             Slots m = p.table == null ? null : slots.get(p.table);
             list.add(new PlayerInfo(p.id, p.name, p.pingMs, p.udpOk, (now - p.joined) / 1e9, p.link.bytesIn(),
-                    p.link.bytesOut(), p.account.tokens(), arena != null && ARENA_CABINET.equals(p.cabinet) ? "the looter-shooter"
+                    p.link.bytesOut(), p.account.tokens(), arena != null && ARENA_CABINET.equals(p.cabinet) ? ArenaGame.TITLE
                     : at != null ? at.label() : t != null ? t.label()
                     : w != null ? w.label() : b != null ? b.label() : m != null ? m.label() : null));
         }
@@ -3142,22 +3212,9 @@ public final class Server implements AutoCloseable {
         if (arena != null) arena.close();
         byte[] bye = Protocol.reject("The host closed the lobby.");
         // a round cut short by the lobby closing: everyone's stake back
-        for (Match m : matches.values()) {
-            if (m.phase() != Match.Phase.PLAYING) continue;
-            for (Match.Seat seat : m.seats()) {
-                Player p = players.get(seat.player);
-                if (p != null && seat.staked > 0 && !seat.forfeited) p.account.addTokens(seat.staked);
-            }
-        }
+        for (Match m : matches.values()) refund(m);
         matches.clear();
-        for (Hockey h : hockey.values()) {
-            Match m = h.match();
-            if (m.phase() != Match.Phase.PLAYING) continue;
-            for (Match.Seat seat : m.seats()) {
-                Player p = players.get(seat.player);
-                if (p != null && seat.staked > 0 && !seat.forfeited) p.account.addTokens(seat.staked);
-            }
-        }
+        for (Hockey h : hockey.values()) refund(h.match());
         // (and a hand cut short: everything put in it back)
         for (Holdem t : tables.values()) t.refundAll(tableBank);
         tables.clear();

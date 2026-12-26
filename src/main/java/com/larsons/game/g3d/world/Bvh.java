@@ -44,7 +44,7 @@ public final class Bvh implements Rays {
      * (min x y z, max x y z, twice), then who they are, as whole numbers in a float's clothes: another node, or
      * (negative) {@code ~(first << 4 | how many)} triangles.
      */
-    private final float[] box;
+    private float[] box;
     private final int count;
     /** The box round everything. */
     public final float[] min = new float[3], max = new float[3];
@@ -72,8 +72,7 @@ public final class Bvh implements Rays {
                 hi[i * 3 + a] = Math.max(x, Math.max(y, z));
             }
         }
-        int nodes = Math.max(1, count);
-        box = new float[nodes * NODE];
+        box = new float[Math.max(1, count) * NODE];
         used = new AtomicInteger(1);
         java.util.Arrays.fill(min, Float.MAX_VALUE);
         java.util.Arrays.fill(max, -Float.MAX_VALUE);
@@ -90,6 +89,8 @@ public final class Bvh implements Rays {
         } else {
             new Split(0, 0, count).invoke();
         }
+        // (that was room for as many nodes as there can be; there are about a third of them)
+        box = java.util.Arrays.copyOf(box, used.get() * NODE);
         shape = new float[count * 9];
         from = order;
         for (int i = 0; i < count; i++) {

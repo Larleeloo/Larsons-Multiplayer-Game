@@ -11,7 +11,7 @@ same thing again, and each time one of them is heard (audio/SoundPack.takes).
     python3 tools/sounds/looter_shooter.py --to /tmp/x     # somewhere else
     python3 tools/sounds/looter_shooter.py --list          # what there is, how often and how loud
 
-Needs Python 3.9+, numpy and ffmpeg (with libmp3lame) on the PATH. Writes 44.1 kHz MP3s, one channel each but for the two rooms' air.
+Needs Python 3.9+, numpy and ffmpeg (with libmp3lame) on the PATH. Writes 44.1 kHz MP3s, one channel each but for the rooms' air.
 """
 
 import argparse
@@ -1744,7 +1744,7 @@ def fire(rng, k):
     return round_again(x)
 
 
-# ------------------------------------------------------------------------------------------------ the air of the two rooms
+# ------------------------------------------------------------------------------------------------ the air of the rooms
 
 
 def both(make_, share=0.45):
@@ -1784,6 +1784,116 @@ def air_yard(rng, k):
     d = 33.0
     slow = np.clip(1 + 0.55 * drift(rng, d, 0.22), 0.25, 2.2)
     return both(lambda ear: round_again(wind(rng, d, 140, 10.3, 2.1, 0.60, 0.52, 0.03, 510, 0.045, slow), 2.0), 0.35)
+
+
+@sound(1, -35, loops=True)
+def air_catacomb(rng, k):
+    # no draught comes this far down: the weight of the earth, a few crumbs of it, and one's own ears
+    d = 26.0
+
+    def ear(e):
+        x = unit(painted(rng, d, lambda f, t: over(f, (28, -6), (60, 0), (120, -9), (300, -26), (900, -40), (4000, -52)), 4096)) * np.clip(1 + 0.35 * drift(rng, d, 0.3), 0.2, 2)
+        x += 0.05 * unit(painted(rng, d, lambda f, t: over(f, (1500, -20), (5000, 0), (12000, -8)), 512)) * np.clip(1 + 0.5 * drift(rng, d, 0.7), 0.1, 2)
+        place(x, crumbs(rng, d, 1.6, lambda r: tap(r, r.uniform(1400, 4800), 0.6, r.uniform(0.002, 0.007)), 40, 1.2), 0, 0.10)
+        return round_again(x, 2.0)
+    return both(ear, 0.4)
+
+
+@sound(1, -31, loops=True)
+def air_chapel(rng, k):
+    # the wind is outside, and the tall windows sing to it; the timbers of the roof give a little
+    d = 31.0
+
+    def ear(e):
+        x = wind(rng, d, 105, 9.5, 0.5, 0.60, 0.25, 0.13, (293.66, 440.0, 293.66)[e])
+        x += 0.10 * unit(wind(rng, d, 90, 9.5, 0.4, 0.7, 0.2, 1.0, (440.0, 587.33, 349.23)[e]))
+        for _ in range(3):
+            n = rng.uniform(0.35, 0.8)
+            at = rng.uniform(1, d - 2)
+            place(x, far(rng, creak(rng, n, ((0, 22), (0.4, 48), (1, 16)), struck(rng, "wood", 260, 2200, 24, longer=1.2), 0.16, ((0, 0), (0.3, 1), (1, 0))), 1500, 2.6, 0.55), at, 0.22 * rng.uniform(0.5, 1))
+        return round_again(x, 2.0)
+    return both(ear, 0.4)
+
+
+@sound(1, -29, loops=True)
+def air_cistern(rng, k):
+    # black water that never lies quite still, a thread of it that still runs somewhere, and drops that fall from the vaults, near and far, each with all of the dark about it
+    d = 30.0
+
+    def ear(e):
+        x = 0.05 * unit(wind(rng, d, 140, 8, 0.3, 0.5, 0.15, 0.03, 220))
+        x += 0.10 * unit(painted(rng, d, lambda f, t: over(f, (200, -18), (420, -4), (800, 0), (1700, -4), (4000, -14), (9000, -32)), 512)) * np.clip(0.4 + 0.8 * drift(rng, d, 1.3), 0.0, 3) ** 1.5
+        # (the thread of water: thousands of small bubbles)
+        run = crumbs(rng, d, 190, lambda r: drop(r, 1700 * 2 ** r.uniform(-1.3, 1.2), 0.007 * 2 ** r.uniform(-0.5, 1.2), r.uniform(1.05, 1.3)), 90, 1.8)
+        x += 0.11 * run
+        drips = 0.06 * run
+        for i in range(24 if e == 0 else 18):
+            place(drips, drip(rng, 1500 * 2 ** rng.uniform(-0.8, 0.9)), rng.uniform(0, d - 0.3), rng.uniform(0.2, 1) ** 1.4)
+        x += 0.8 * drips + 0.9 * together(drips, hall(rng, 3.0, 5200, 3.0, 0.03))[:count(d)]
+        return round_again(x, 2.5)
+    return both(ear, 0.3)
+
+@sound(1, -28, loops=True)
+def air_ruins(rng, k):
+    # nothing keeps the wind out any more: it goes through every arch, and each has its own note
+    d = 32.0
+
+    def ear(e):
+        slow = np.clip(1 + 0.6 * drift(rng, d, 0.25), 0.2, 2.3)
+        x = wind(rng, d, 125, 9.8, 1.6, 0.60, 0.45, 0.10, (220.0, 293.66, 174.61)[e], 0.03, slow)
+        return round_again(x + 0.16 * unit(wind(rng, d, 110, 9.5, 0.7, 0.8, 0.3, 0.9, (293.66, 349.23, 440.0)[e])), 2.0)
+    return both(ear, 0.35)
+
+
+@sound(1, -29, loops=True)
+def air_swamp(rng, k):
+    # what sings in the reeds at night does so all at once, each in its own time; between that, mud lets go of its air
+    d = 32.0
+
+    def ear(e):
+        x = 0.055 * unit(wind(rng, d, 190, 8, 0.8, 0.5, 0.3, 0.02, 510, 0.15))
+        t = t_of(d)
+        for i in range(6):
+            # a cricket: three or four strokes of its wings, and a rest
+            hz, beat, often = 4150 * 2 ** rng.uniform(-0.12, 0.32), rng.uniform(26, 33), rng.uniform(1.5, 2.6)
+            when = (t * often * (1 + 0.02 * np.sin(2 * np.pi * 0.07 * t)) + rng.uniform()) % 1
+            stroke = np.clip(np.sin(2 * np.pi * beat * t) * 1.4, 0, 1) ** 1.3 * (when < rng.uniform(0.28, 0.42))
+            x += rng.uniform(0.02, 0.09) * np.sin(2 * np.pi * hz * t + 0.9 * np.sin(2 * np.pi * beat * t)) * stroke * np.clip(0.8 + 0.6 * drift(rng, d, 0.12), 0, 1.6)
+        # and others that never stop to breathe
+        hz, beat = 2850 * 2 ** rng.uniform(-0.05, 0.25), rng.uniform(42, 55)
+        x += 0.012 * np.sin(2 * np.pi * hz * t) * (0.55 + 0.45 * np.sin(2 * np.pi * beat * t)) * np.clip(0.4 + 0.9 * drift(rng, d, 0.10), 0, 1.6)
+        # frogs, a long way off, that agree with each other for a while and then do not
+        for i in range(4):
+            by, at, every = rng.uniform(0.85, 1.25), rng.uniform(0, 3), rng.uniform(0.8, 1.5)
+            while at < d - 1:
+                if np.sin(2 * np.pi * (at / 11 + i * 0.13)) > -0.35:
+                    place(x, low(frog(rng, by), 2600, 1), at, 0.045 * rng.uniform(0.6, 1))
+                at += every * rng.uniform(0.9, 1.15)
+        place(x, crumbs(rng, d, 1.1, lambda r: drop(r, 230 * 2 ** r.uniform(-0.3, 1.2), r.uniform(0.04, 0.08), r.uniform(1.3, 1.9)), 24, 1.8), 0, 0.09)
+        return round_again(x, 2.0)
+    return both(ear, 0.3)
+
+@sound(1, -29, loops=True)
+def air_rain(rng, k):
+    # rain on stone, mud and leaves: too many drops to tell one from the next, and a few one can
+    d = 27.0
+
+    def ear(e):
+        x = 0.16 * unit(painted(rng, d, lambda f, t: over(f, (120, -26), (400, -13), (1000, -4), (2400, 0), (5000, -2), (9000, -8), (15000, -20)), 512)) * np.clip(1 + 0.2 * drift(rng, d, 0.8), 0.5, 1.6)
+        x += 0.02 * unit(wind(rng, d, 130, 10, 0.7, 0.6, 0.4, 0.0, 510))
+        # (on stone and leaves each is a tick, and in a puddle a small round note)
+        place(x, crumbs(rng, d, 520, lambda r: tap(r, 2700 * 2 ** r.uniform(-1.4, 1.5), 0.55, 0.0032 * 2 ** r.uniform(-0.8, 1.4)), 90, 1.5), 0, 0.34)
+        place(x, crumbs(rng, d, 60, lambda r: drop(r, 1500 * 2 ** r.uniform(-1.0, 1.2), 0.012 * 2 ** r.uniform(-0.6, 1.3), 1.25), 60, 1.6), 0, 0.20)
+        return round_again(x, 2.0)
+    return both(ear, 0.25)
+
+def drip(rng, hz):
+    """One drop into water, heard from near: the tick of it, and the short note of the air it takes along."""
+    x = np.zeros(count(0.12))
+    place(x, tap(rng, 3800, 0.9, 0.006), 0, 0.5)
+    place(x, drop(rng, hz, rng.uniform(0.016, 0.034), rng.uniform(1.15, 1.5)), 0.004, 0.9)
+    place(x, drop(rng, hz * rng.uniform(1.4, 1.8), 0.012, 1.3), 0.018, 0.4)
+    return x
 
 
 def far(rng, x, hz, seconds=1.6, wet=0.5):
@@ -1841,7 +1951,7 @@ def far_tomb(rng, k):
     return fade(far(rng, x, 2200, 1.8, 0.45), 0.01, 0.5)
 
 
-@sound(8, -27)
+@sound(9, -27)
 def far_yard(rng, k):
     # ... and in a graveyard at night
     if k in (0, 1):
@@ -1883,13 +1993,221 @@ def far_yard(rng, k):
                        strength=((0, 0), (0.12, 0.8), (0.5, 1), (0.85, 0.5), (1, 0)))
             place(x, unit(y), at, g)
         return fade(far(rng, x, 1300, 2.2, 0.5), 0.05, 1.0)
-    # a gust goes through the dead leaves
-    d = 3.2
-    x = wind(rng, d, 140, 10.3, 2.1, 0.5, 0.6, 0.02, 510, 0.16) * np.interp(t_of(d), (0, 1.1, 1.7, d), (0, 1, 0.8, 0))
-    place(x, crumbs(rng, d, ((0, 5), (1.2, 45), (d, 5)), lambda r: tap(r, 3270 * 2 ** r.uniform(-1, 1), 1.0, 0.0033 * 2 ** r.uniform(-1, 1.3))), 0, 0.05)
-    return fade(x, 0.2, 0.8)
+    if k == 7:
+        # a gust goes through the dead leaves
+        d = 3.2
+        x = wind(rng, d, 140, 10.3, 2.1, 0.5, 0.6, 0.02, 510, 0.16) * np.interp(t_of(d), (0, 1.1, 1.7, d), (0, 1, 0.8, 0))
+        place(x, crumbs(rng, d, ((0, 5), (1.2, 45), (d, 5)), lambda r: tap(r, 3270 * 2 ** r.uniform(-1, 1), 1.0, 0.0033 * 2 ** r.uniform(-1, 1.3))), 0, 0.05)
+        return fade(x, 0.2, 0.8)
+    # a shutter that nobody has shut
+    x = np.zeros(count(2.2))
+    for at, g in ((0.0, 0.7), (0.30, 1.0), (1.25, 0.55)):
+        place(x, struck(rng, "wood", 330, 3800, 30, longer=0.35), at, g)
+        place(x, tap(rng, 420, 1.1, 0.05), at, 0.9 * g)
+        place(x, tap(rng, 1900, 1.0, 0.012), at, 0.6 * g)
+        place(x, creak(rng, 0.2, ((0, 150), (1, 260)), struck(rng, "iron", 900, 4200, 12, longer=0.05), 0.12, ((0, 0), (0.6, 1), (1, 0))), at + 0.12, 0.06)
+    return fade(far(rng, x, 2600, 0.9, 0.12), 0, 0.6)
 
 
+
+@sound(6, -28)
+def far_catacomb(rng, k):
+    # ... among the bones
+    if k in (0, 1):
+        # they settle, one on another
+        x = np.zeros(count(1.6))
+        for _ in range((5, 8)[k]):
+            place(x, struck(rng, "bone", rng.uniform(520, 1300), 5200, 12, longer=rng.uniform(0.6, 1.2)), rng.uniform(0, 0.9) ** 1.4, rng.uniform(0.3, 1))
+        return fade(far(rng, x, 3200, 0.8, 0.25), 0, 0.4)
+    if k == 2:
+        # the roof lets go of a little earth
+        x = np.zeros(count(2.6))
+        place(x, crumbs(rng, 2.4, ((0, 30), (0.3, 260), (0.9, 120), (2.4, 4)), lambda r: tap(r, r.uniform(700, 3600), 0.7, r.uniform(0.002, 0.010))), 0, 0.3)
+        place(x, tap(rng, 110, 0.8, 0.14), 0.32, 0.5)
+        return fade(far(rng, x, 2400, 0.7, 0.25), 0.02, 0.6)
+    if k == 3:
+        # something small runs along a shelf
+        x = np.zeros(count(1.5))
+        t = 0.0
+        while t < 1.2:
+            place(x, tap(rng, rng.uniform(2200, 4200), 0.6, 0.006), t, rng.uniform(0.3, 1) * np.sin(np.pi * min(1, t / 1.2 + 0.05)))
+            t += rng.uniform(0.028, 0.055) if rng.uniform() < 0.9 else rng.uniform(0.12, 0.25)
+        return fade(far(rng, x, 4200, 0.6, 0.25), 0, 0.3)
+    if k == 4:
+        # and somebody whispers, to nobody
+        return fade(far(rng, whispers(rng, 2.4, 0.9), 2000, 1.0, 0.35), 0.2, 0.9)
+    # a jaw, that opens and shuts
+    x = np.zeros(count(1.4))
+    for at in (0.0, 0.17, 0.33, 0.86):
+        place(x, struck(rng, "bone", rng.uniform(900, 1250), 6000, 10, longer=0.5), at, rng.uniform(0.5, 1))
+        place(x, tap(rng, 2600, 0.7, 0.008), at, 0.4)
+    return fade(far(rng, x, 3400, 0.7, 0.25), 0, 0.3)
+
+
+@sound(6, -28)
+def far_chapel(rng, k):
+    # ... under a high roof
+    if k in (0, 1):
+        # a bench that nobody has moved
+        d = (1.1, 1.7)[k]
+        x = np.zeros(count(d))
+        for at, g in (((0.0, 1.0), (0.21, 0.35)), ((0.0, 0.5), (0.62, 1.0), (0.80, 0.3)))[k]:
+            place(x, struck(rng, "wood", 170, 3000, 34, longer=0.55), at, g)
+            place(x, tap(rng, 240, 1.0, 0.05), at, 0.8 * g)
+            place(x, tap(rng, 1300, 1.2, 0.02), at, 0.6 * g)
+        return fade(far(rng, x, 2600, 2.6, 0.25), 0, 1.0)
+    if k == 2:
+        # the wind just moves the bell
+        return fade(far(rng, toll(rng, 146.83, 1.15, 0.05, 11.0, 4.0) * np.interp(t_of(4.0), (0, 0.1, 4), (0.4, 1, 1)), 1100, 3.2, 0.4), 0.05, 1.6)
+    if k == 3:
+        # a door, that somebody has not shut
+        x = np.zeros(count(2.6))
+        place(x, unit(hinge(rng, 1.5, 3, 1050)), 0, 0.5)
+        place(x, struck(rng, "wood", 150, 2600, 34, longer=0.6), 1.62, 1.0)
+        place(x, tap(rng, 200, 1.0, 0.07), 1.62, 0.9)
+        place(x, clack(rng, 640, 1.0, 0.6), 1.63, 0.35)
+        return fade(far(rng, x, 2900, 2.6, 0.22), 0.02, 1.1)
+    if k == 4:
+        # a splinter of a window, after all these years
+        x = np.zeros(count(1.6))
+        for at, g in ((0.0, 0.5), (0.62, 1.0), (0.70, 0.5), (0.83, 0.3)):
+            place(x, struck(rng, "glass", rng.uniform(1700, 3400), 12000, 10, longer=0.35), at, g)
+        return fade(far(rng, x, 5200, 2.6, 0.35), 0, 1.0)
+    # somebody still sings here
+    d = 3.4
+    x = np.zeros(count(d + 0.2))
+    for at, hz, g in ((0.0, 293.66, 1.0), (0.12, 440.0, 0.6)):
+        y = throat(rng, d - at, ((0, hz * 0.985), (0.2, hz), (0.6, hz * 0.891), (1, hz * 0.841)), mouth(d - at, (0, "oo", 0.3), (0.3, "ah", 0.6), (0.7, "oh", 0.5), (1, "oo", 0.2)), rough=0.006, press=0.35, breath=0.5, size=0.92,
+                   strength=((0, 0), (0.25, 0.9), (0.6, 0.8), (1, 0)))
+        place(x, unit(y), at, g)
+    return fade(far(rng, x, 1900, 3.4, 0.6), 0.3, 1.4)
+
+def wet(rng, d, deep, much, drops):
+    """Something that goes through water, or into it: the water gives way, closes again, and what was thrown up falls back in, `drops` of it."""
+    x = np.zeros(count(d))
+    n = min(d, 0.9)
+    burst = painted(rng, n, lambda f, t: over(f, (120, -12), (deep * 0.5, -2), (deep, 0), (3800, -3), (9000, -10)) - 60 * t / over(f, (200, 0.75), (1500, 0.62), (9000, 0.42)), 256)
+    place(x, unit(burst) * np.clip(1 + 0.8 * drift(rng, n, 38), 0.05, 3) * np.clip(t_of(n) / 0.03, 0, 1), 0, 0.55 * much)
+    place(x, drop(rng, deep * 0.24, 0.12, 1.7), 0.05, 0.6 * much)
+    for _ in range(drops):
+        at = 0.05 + (d - 0.15) * 0.85 * rng.uniform(0, 1) ** 1.6
+        place(x, drip(rng, deep * 1.4 * 5 ** rng.uniform()), at, rng.uniform(0.15, 1) ** 1.6 * 0.8)
+    return x
+
+@sound(7, -27)
+def far_cistern(rng, k):
+    # ... over dark water
+    if k in (0, 1, 2):
+        # one great drop, or two
+        x = np.zeros(count(1.4))
+        for i in range((1, 2, 1)[k]):
+            hz = (560, 680, 900)[k] * 2 ** rng.uniform(-0.1, 0.2)
+            place(x, drop(rng, hz, 0.045, 1.5), 0.03 + 0.62 * i, 1 - 0.3 * i)
+            place(x, tap(rng, 2600, 1.2, 0.014), 0.03 + 0.62 * i, 0.6)
+            for _ in range(4):
+                place(x, drip(rng, hz * rng.uniform(1.6, 3.5)), 0.07 + 0.62 * i + rng.uniform(0, 0.22), rng.uniform(0.1, 0.4))
+        return fade(far(rng, x, 6500, 3.2, 0.22), 0, 1.4)
+    if k in (3, 4):
+        # something goes under, or comes up
+        x = np.zeros(count(2.0))
+        place(x, wet(rng, 1.7, (950, 700)[k - 3], 1.0, (34, 46)[k - 3]), 0.02)
+        return fade(far(rng, x, 3400, 3.4, 0.25), 0, 1.3)
+    if k == 5:
+        # a pipe swallows
+        x = np.zeros(count(2.2))
+        t = 0.0
+        for i in range(11):
+            place(x, drop(rng, 260 * 2 ** rng.uniform(-0.3, 0.7), rng.uniform(0.045, 0.08), rng.uniform(1.6, 2.4)), t, rng.uniform(0.5, 1))
+            place(x, tap(rng, 1100, 1.0, 0.03), t + 0.02, 0.4)
+            t += rng.uniform(0.07, 0.19)
+        return fade(far(rng, x, 2100, 3.0, 0.25), 0, 1.2)
+    # it wades
+    x = np.zeros(count(2.8))
+    for at in (0.0, 0.85, 1.75):
+        place(x, wet(rng, 0.9, 620, rng.uniform(0.7, 1), 22), at)
+    return fade(far(rng, x, 2400, 3.2, 0.3), 0.02, 1.3)
+
+def frog(rng, by=1.0, words=2):
+    """A small frog says what it always says: a rattle, and at once a second one, higher and in a hurry."""
+    x = np.zeros(count(0.42))
+    at = 0.0
+    for i in range(words):
+        n, slow, fast, hz = ((0.15, 58, 74, 1700), (0.11, 92, 128, 2250))[i % 2]
+        own = ring(0.012, [(hz * by * m, a, 0.007 * l) for m, a, l in ((0.5, 0.55, 1.6), (1, 1, 1), (1.12, 0.6, 1), (1.62, 0.35, 0.8), (2.1, 0.2, 0.6))], 0.0002, rng) + 0.35 * tap(rng, hz * by, 0.7, 0.010)
+        place(x, unit(creak(rng, n, ((0, slow * by), (1, fast * by)), own, 0.06, ((0, 0.15), (0.3, 0.8), (0.75, 1), (1, 0.1)))), at, (0.8, 1.0)[i % 2])
+        at += n + 0.018
+    return x
+
+
+@sound(7, -27)
+def far_swamp(rng, k):
+    # ... and in a swamp
+    if k in (0, 1):
+        # a frog, that is answered by another
+        x = np.zeros(count(2.6))
+        for at, by, g in (((0.0, 1.0, 1.0), (0.95, 0.98, 0.9), (1.42, 1.22, 0.35)), ((0.0, 0.86, 0.9), (0.62, 0.86, 1.0), (1.25, 0.86, 0.9), (1.60, 1.1, 0.3)))[k]:
+            place(x, frog(rng, by), at, g)
+        return fade(far(rng, x, 4200, 0.6, 0.14), 0, 0.4)
+    if k == 2:
+        # a great one, that takes its time
+        x = np.zeros(count(2.2))
+        for at, g in ((0.0, 0.8), (1.05, 1.0)):
+            n = 0.52
+            y = throat(rng, n, ((0, 74), (0.25, 96), (0.8, 92), (1, 70)), lambda t: (np.array([240.0, 780.0, 1450.0, 2300.0, 3600.0]), 0.95), rough=0.11, double=0.35, press=0.95, breath=0.6, wide=1.8, strength=((0, 0), (0.12, 0.9), (0.75, 1), (1, 0)))
+            place(x, unit(y), at, g)
+        return fade(far(rng, x, 1800, 0.7, 0.18), 0.01, 0.5)
+    if k in (3, 4):
+        # the mud gives up what it has been keeping
+        x = np.zeros(count(1.8))
+        t = 0.0
+        for i in range((3, 8)[k - 3]):
+            hz = (190, 260)[k - 3] * 2 ** rng.uniform(-0.3, 0.8)
+            place(x, drop(rng, hz, rng.uniform(0.05, 0.09), rng.uniform(1.7, 2.6)), t, rng.uniform(0.5, 1))
+            place(x, tap(rng, hz * 5, 1.0, 0.022), t + 0.03, 0.4)
+            t += rng.exponential(0.13) + 0.04
+        return fade(far(rng, x, 2600, 0.5, 0.1), 0, 0.4)
+    if k == 5:
+        # a heron, that has been disturbed
+        x = np.zeros(count(1.5))
+        for at, g in ((0.0, 1.0), (0.5, 0.7)):
+            n = rng.uniform(0.26, 0.34)
+            y = throat(rng, n, ((0, 300), (0.15, 390), (0.7, 330), (1, 250)), lambda t: (np.array([980.0, 1650.0, 2700.0, 4100.0, 5400.0]), 0.9), rough=0.13, double=0.5, press=0.95, breath=0.7, wide=2.2, strength=((0, 0), (0.1, 1), (0.7, 0.8), (1, 0)))
+            place(x, squash(unit(y), 2.2), at, g)
+        return fade(far(rng, x, 2300, 1.3, 0.3), 0, 0.5)
+    # a dead branch, in the water
+    x = np.zeros(count(2.4))
+    place(x, creak(rng, 0.5, ((0, 30), (0.7, 85), (1, 140)), struck(rng, "wood", 330, 3000, 26, longer=0.8), 0.2, ((0, 0), (0.6, 0.6), (1, 1))), 0, 0.6)
+    for i in range(5):
+        place(x, struck(rng, "wood", rng.uniform(400, 700), 4200, 20, longer=0.5), 0.5 + 0.018 * i * rng.uniform(0.6, 1.4), rng.uniform(0.3, 0.8))
+    place(x, wet(rng, 1.3, 760, 0.9, 30), 0.9, 0.8)
+    return fade(far(rng, x, 3000, 0.8, 0.15), 0.01, 0.5)
+
+def thunder(rng, d, peals, off, crack=0.0):
+    """Lightning heard from a long way `off` (km): every bend of its way through the air gives a wave of its own, and they come one after the
+    other, for the far end of it is farther away; what is high in them stays behind on the way, and the clouds and hills run all of it together.
+    `peals`: how many times it is loud; `crack`: how much of an edge a near one has."""
+    x, push, t = np.zeros(count(d)), np.zeros(count(d)), t_of(d)
+    for i in range(peals):
+        at, long = (0.15 if i == 0 else rng.uniform(0.4, d * 0.55)), rng.uniform(0.3, 1.0)
+        much = 1.0 if i == 0 else rng.uniform(0.35, 0.9)
+        push += much * np.where(t < at, np.exp(np.minimum(t - at, 0) / 0.06), np.exp(-np.maximum(t - at, 0) / long))
+        for _ in range(int(130 * long) + 20):
+            # (a push, and the pull after it)
+            place(x, np.linspace(1, -1, count(rng.uniform(0.003, 0.014) * (1 + off / 5))), at + rng.exponential(long * 0.45), much * rng.uniform(0.1, 1) ** 2 * rng.choice((-1, 1)))
+    x = low(high(x, 34), 2600 / (1 + off), 1)
+    rolls = unit(painted(rng, d, lambda f, t: over(f, (24, -10), (62, 0), (130, -2), (300, -13), (900, -26), (3000, -40)), 1024)) * push * np.clip(1 + 0.6 * drift(rng, d, 9), 0.05, 2.5)
+    x = 0.45 * unit(x) + 0.55 * unit(rolls)
+    if crack:
+        c = painted(rng, 0.9, lambda f, t: over(f, (90, -6), (260, 0), (1200, -8), (5000, -24)) - 60 * t, 256)
+        place(x, unit(c) * np.clip(1 + 0.9 * drift(rng, 0.9, 26), 0.1, 3), 0.10, crack)
+    return x
+
+@sound(4, -22)
+def far_rain(rng, k):
+    # ... where it rains: thunder, which comes from everywhere
+    d = (7.0, 6.5, 8.0, 7.5)[k]
+    x = thunder(rng, d, (3, 2, 5, 4)[k], (4.0, 1.4, 6.0, 2.4)[k], (0, 0.6, 0, 0.25)[k])
+    return fade(x, 0.06, d * 0.45)
 
 # ------------------------------------------------------------------------------------------------
 

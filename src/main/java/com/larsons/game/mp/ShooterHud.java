@@ -8,6 +8,8 @@ import com.larsons.game.gfx.Texture;
 import com.larsons.game.input.Action;
 import com.larsons.game.input.Bind;
 import com.larsons.game.input.Input;
+import com.larsons.game.net.Protocol;
+import com.larsons.game.net.Server;
 import com.larsons.game.net.Session;
 import com.larsons.game.shooter.Ammo;
 import com.larsons.game.shooter.Arena;
@@ -25,6 +27,7 @@ import com.larsons.game.shooter.Play;
 import com.larsons.game.shooter.Run;
 import com.larsons.game.shooter.Site;
 import com.larsons.game.shooter.Trail;
+import com.larsons.game.tokens.Tokens;
 import com.larsons.game.ui.Glyphs;
 import com.larsons.game.ui.Theme;
 import com.larsons.game.ui.Ui;
@@ -51,10 +54,10 @@ final class ShooterHud {
     static final float[][] MORE = {Theme.rgb(206, 132, 255, 1f), Theme.rgb(98, 192, 255, 1f), GOLD, Theme.rgb(170, 240, 96, 1f)};
     /** Seconds a hit is marked in the middle, where one was hit from, a number over a monster, its health, and what is noted for everyone. */
     private static final double MARKED = 0.28, HURTS = 1.3, NUMBERS = 0.85, BARS = 2.6, NOTES = 3.6;
-    /** How far off a name, a sign and what an item is are still written, metres; and how many of the last monsters are pointed out. */
+    /** How far off a name, a sign and what an item is are still written, metres; and how many of the last monsters are pointed out, if there are not more players than that. */
     private static final double NAMES = 90, SIGNS = 27, ITEMS = 7;
     static final int LAST = 5;
-    /** In a challenge: with less ammo than this the nearest boxes of it are pointed out, and so many of them. */
+    /** With less ammo than this the nearest boxes of it are pointed out, and so many of them. */
     private static final int SCARCE = 100, BOXES = 3;
 
     private final Ui ui;
@@ -336,8 +339,10 @@ final class ShooterHud {
 
     /** Which way it is to what matters just now: a friend who is down, the last few monsters, the doors, the shrine. */
     private void ways(Play play, ShooterCast cast, Camera c, Session s) {
+        int party = 0;
         for (int i = 0; i < Arena.SEATS; i++) {
             Pack.Stat t = play.stat(i);
+            if (t.there) party++;
             double[] p = i == play.number || !t.there || t.state != Arena.DOWN ? null : cast.head(i);
             if (p == null) continue;
             Session.Person who = s.inPlace(i);
@@ -352,7 +357,7 @@ final class ShooterHud {
             float tw = ui.small.width(say);
             shadowed(ui.small, say, at[0] - tw / 2, at[1] + 18, PALE);
         }
-        if (play.phase() == Arena.FIGHT && play.left() <= LAST && play.left() > 0) {
+        if (play.phase() == Arena.FIGHT && play.left() <= Math.max(LAST, party) && play.left() > 0) {
             for (int i = 0; i < Arena.MONSTERS; i++) {
                 if (!play.monster(i, spot) || Monster.state(spot.is) == Monster.DOWN) continue;
                 Monster.Kind k = Monster.kind(spot.is);
@@ -360,7 +365,7 @@ final class ShooterHud {
                 if (at[2] == 0) ui.diamond(at[0], at[1], 6, Theme.withAlpha(AMBER, clear(play, c, spot.x, spot.y + k.tall * 0.7, spot.z) ? 0.9f : 0.55f));
             }
         }
-        if (play.place.challenge() && play.stands() && play.now().all() < SCARCE) boxes(play, c);
+        if (play.stands() && play.now().all() < SCARCE) boxes(play, c);
         if (play.phase() != Arena.CLEAR) return;
         for (Door d : play.doors()) {
             if (d.gate() == Run.UNPLACED) continue;
@@ -618,18 +623,42 @@ final class ShooterHud {
             mate(x, y, who == null ? "Player " + (i + 1) : who.name, t, each - 4);
             y += each;
         }
-        // what it has come to
+        // what it has come to; and with others, what one has wagered and how one stands
         Pack.Stat me = play.stat(play.number);
-        boolean hard = play.place.challenge();
-        String[] names = {"Score", "Coins", "Challenge"}, values = {count(me.score), count(me.coins), "\u00d7 " + Arena.CHALLENGE};
+        List<Line> lines = new ArrayList<>(List.of(new Line("Score", count(me.score), FAINT, WHITE), new Line("Coins", count(me.coins), FAINT, GOLD)));
+        if (play.place.challenge()) lines.add(new Line("Challenge", "\u00d7 " + Arena.CHALLENGE, AMBER, AMBER));
+        Session.Cabinet c = s.cabinet(Server.ARENA_CABINET);
+        Protocol.Seat seat = c == null ? null : c.seat(s.myId());
+        if (seat != null && n > 0) {
+            long wager = gate ? seat.wager() : seat.staked();
+            if (gate || wager > 0) lines.add(new Line("Wager", wager == 0 ? "none" : count(wager), FAINT, wager == 0 ? PALE : GOLD));
+            if (!gate && seat.playing()) lines.add(new Line("Place", place(play, s, c, me.score), FAINT, WHITE));
+        }
         float rw = 190, rx = w - ShooterPockets.EDGE - rw;
-        glass(rx, 21, rw, hard ? 84 : 61);
-        for (int i = 0; i < (hard ? 3 : 2); i++) {
+        glass(rx, 21, rw, 15 + 23 * lines.size());
+        for (int i = 0; i < lines.size(); i++) {
+            Line l = lines.get(i);
             float ry = 29 + i * 23;
-            ui.text(ui.small, names[i], rx + 14, ry + 1, i == 2 ? AMBER : FAINT);
-            ui.text(ui.body, values[i], rx + rw - 14 - ui.body.width(values[i]), ry - 2, i == 1 ? GOLD : i == 2 ? AMBER : WHITE);
+            ui.text(ui.small, l.name, rx + 14, ry + 1, l.dull);
+            ui.text(ui.body, l.value, rx + rw - 14 - ui.body.width(l.value), ry - 2, l.bright);
         }
         if (waits > 0) top("The others are in room " + waits + ": you join them at their next door", 18);
+    }
+
+    /** Something to count: what it is and how much of it there is, and the colour of each. */
+    private record Line(String name, String value, float[] dull, float[] bright) {}
+
+    /** Which place {@code score} is among those whose run this is a round of: whoever came in on the way is not one of them. */
+    private static String place(Play play, Session s, Session.Cabinet c, int score) {
+        int before = 0, all = 0;
+        for (int i = 0; i < Arena.SEATS; i++) {
+            Session.Person who = play.stat(i).there ? s.inPlace(i) : null;
+            Protocol.Seat seat = who == null ? null : c.seat(who.id);
+            if (seat == null || !seat.playing() || seat.forfeited()) continue;
+            all++;
+            if (play.stat(i).score > score) before++;
+        }
+        return Tokens.place(before + 1) + " of " + all;
     }
 
     private void bar(float x, float y, float w, float h, double full, float[] c) {
@@ -847,9 +876,9 @@ final class ShooterHud {
     /** Along the foot: which keys do what. */
     void keys(Input in) {
         String d = "  \u00b7  ";
-        String s = in.label(Action.SHOOTER_SPRINT) + " sprint" + d + in.label(Action.SHOOTER_JUMP) + " jump, climb, dash in the air" + d + in.label(Action.SHOOTER_CROUCH) + " crouch, slide in a sprint" + d
+        String s = in.label(Action.SHOOTER_SPRINT) + " sprint" + d + in.label(Action.SHOOTER_JUMP) + " jump, climb, dash" + d + in.label(Action.SHOOTER_CROUCH) + " crouch, slide" + d
                 + (in.usingPad() ? in.label(Action.SHOOTER_NEXT) + " other gun" + d : "") + in.label(Action.SHOOTER_RELOAD) + " reload" + d + in.label(Action.SHOOTER_LOAD) + " other ammo" + d
-                + (in.usingPad() ? "D-pad" : "wheel") + " choose an item, " + in.label(Action.SHOOTER_ITEM) + " use it" + d + in.label(Action.PLAYERS) + " your bag, and everyone" + d + "hold " + in.label(Action.SHOOTER_ORBIT) + " look at yourself" + d
+                + (in.usingPad() ? "D-pad" : "wheel") + " choose, " + in.label(Action.SHOOTER_ITEM) + " use item" + d + in.label(Action.PLAYERS) + " bag, scores" + d + "hold " + in.label(Action.SHOOTER_ORBIT) + " look at yourself" + d
                 + (in.usingPad() ? "" : in.label(Action.CHAT) + " chat" + d) + in.label(Action.PAUSE) + " settings, leave";
         s = Ui.fit(ui.tiny, s, ui.width() - 40);
         float w = ui.tiny.width(s), x = (ui.width() - w) / 2, y = ui.height() - 17;

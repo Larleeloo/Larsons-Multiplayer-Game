@@ -14,8 +14,8 @@ import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.locks.LockSupport;
 
 /**
- * The looter-shooter on the host while its switch is on: its party and their run ({@link Run}) on a thread of its own, so
- * that the lobby and it do not hold each other up, and which of the lobby's players is in which of its places.
+ * The looter-shooter on the host: its party and their run ({@link Run}) on a thread of its own, so that the lobby and it do
+ * not hold each other up, and which of the lobby's players is in which of its places.
  */
 final class ArenaHost {
 
@@ -37,9 +37,13 @@ final class ArenaHost {
     private volatile boolean running = true;
     private volatile double tickMs, worstMs;
 
-    /** {@code gatehouse}: where the parties meet, built already. {@code only}: what every door leads to (null: as it comes). */
-    ArenaHost(Layout gatehouse, Site.Size only) {
+    /**
+     * {@code gatehouse}: where the parties meet, built already. {@code only}: what every door leads to (null: as it comes).
+     * {@code party}: hears of every run, on this one's thread.
+     */
+    ArenaHost(Layout gatehouse, Site.Size only, Run.Party party) {
         run = new Run(gatehouse, maker, System.nanoTime(), only);
+        run.party(party);
         thread = new Thread(this::run, "arena");
         thread.setDaemon(true);
         thread.setPriority(Thread.MAX_PRIORITY);

@@ -20,13 +20,12 @@ score, each table keeping its five best. Through a doorway by the prize counter 
 poker tables deal **Texas hold'em** for up to nine players a table, the
 **roulette** wheels spin for five, the 32 **slot machines** pay on five
 lines and the **blackjack** tables deal to seven, all bet in tokens - its
-craps tables and big wheels still waiting for their games. The cabinets' own
-mini-games come later; for now each runs the same stand-in, Lucky Draw, so
-the wagers can be played for real. The first of them is being made: a
-**looter-shooter**. It can already be played from start to end, alone or up to
-sixteen together: clear a room, choose a door, and send home what you want to
-keep before you all go down. Its guns, its loot, its rooms, its twelve kinds of
-monsters and its three bosses are finished.
+craps tables and big wheels still waiting for their games. And **cabinet 3**
+has a game of its own: **Stay Buried**, a looter-shooter for one to sixteen
+players through tombs, ruins and graveyards full of the dead. Clear a room,
+choose a door, and send home what you want to keep before you all go down:
+there is no last room. The other cabinets' own games come later; for now each
+runs the same stand-in, Lucky Draw, so the wagers can be played for real.
 
 Built in Java on OpenGL 3.3, from the engine of
 [Larson's Game](https://github.com/Larleeloo/Larsons-Game), with its own
@@ -39,7 +38,7 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/third-person.png" width="49%" alt="Over the shoulder: the player's character in front, in a flannel shirt and jeans, other players wandering the arcade">
 </p>
 <p align="center">
-  <img src="docs/arcade/launch.png" width="49%" alt="The front screen: Host a lobby, Connect to a host, Host and play">
+  <img src="docs/arcade/launch.png" width="49%" alt="The front screen: Host a lobby, Connect to a host, Host and play, and below them Stay Buried's lit sign, which leads to that game">
   <img src="docs/arcade/wardrobe.png" width="49%" alt="The wardrobe at Top: the list of what can be changed, the tops and their colours on the left, Original first, the character in a flannel shirt, cargo pants and boots before the lit mirror on the right">
 </p>
 <p align="center">
@@ -79,8 +78,8 @@ networking, characters and room. The models come from the
   <img src="docs/arcade/blackjack-table.png" width="49%" alt="A blackjack table from behind the dealer while the dealer draws: five players on its stools leaning on the rail, their cards and chips on the felt in front of them, the dealer's cards by the chip rack, the shoe and the discard holder, two stools free">
 </p>
 <p align="center">
-  <img src="docs/arcade/looter-shooter-flooded.jpg" width="49%" alt="A flooded tomb of the looter-shooter, an SMG that glows light blue in hand and fires lightning at a ghost: brick vaults on round columns that stand in dark water, a boat, one zombie on fire that is mirrored in it and one turned to ice, moonlight falling through a hole in the vault, and along the foot of the screen what you carry and the four kinds of ammo">
-  <img src="docs/arcade/looter-shooter-graveyard.jpg" width="49%" alt="The looter-shooter's graveyard at night, an SMG that glows turquoise in hand: a mummy, a bloated corpse with fire in the cracks of its belly, the gravedigger with his shovel and a lantern at his belt, and a zombie come up the path between the graves, a ghost and a spectre hold balls of cold light behind them, a banshee screams, a rocket launcher lies on the path to be picked up, and beyond the graves stand church towers and ruins against the clouds">
+  <img src="docs/arcade/looter-shooter-flooded.jpg" width="49%" alt="A flooded tomb in Stay Buried, an SMG that glows light blue in hand and fires lightning at a ghost: brick vaults on round columns that stand in dark water, a boat, one zombie on fire that is mirrored in it and one turned to ice, moonlight falling through a hole in the vault, and along the foot of the screen what you carry and the four kinds of ammo">
+  <img src="docs/arcade/looter-shooter-graveyard.jpg" width="49%" alt="Stay Buried's graveyard at night, an SMG that glows turquoise in hand: a mummy, a bloated corpse with fire in the cracks of its belly, the gravedigger with his shovel and a lantern at his belt, and a zombie come up the path between the graves, a ghost and a spectre hold balls of cold light behind them, a banshee screams, a rocket launcher lies on the path to be picked up, and beyond the graves stand church towers and ruins against the clouds">
 </p>
 
 ## Contents
@@ -89,15 +88,15 @@ networking, characters and room. The models come from the
 - [Quick start](#quick-start): running it from IntelliJ or the command line
 - [Playing](#playing): the front screen, hosting, joining and signing in, the
   lobby, air hockey, the skill crane, pinball, the casino, Texas hold'em, roulette, slot machines, blackjack, tokens and wagers, the prize counter,
-  pets, the jukebox, the wardrobe, the settings, the looter-shooter so far
+  pets, the jukebox, the wardrobe, the settings, Stay Buried
 - [Saves and versions](#saves-and-versions): where the saves are, moving
   them, the version number
 - [Controls](#controls): keyboard and mouse, Xbox controller
 - [Sharing the game](#sharing-the-game): the zip for friends
 - [A lobby with no window](#a-lobby-with-no-window): the dedicated server
 - [Trying things out](#trying-things-out): bots, and the command line's options
-- [The models](#the-models): the characters, the cosmetics, the pets, the room, the claw machine and its plush, the pinball tables, the casino, the cabinet, the looter-shooter's rooms
-- [The music](#the-music): the arcade's twenty songs, made as MIDI files
+- [The models](#the-models): the characters, the cosmetics, the pets, the room, the claw machine and its plush, the pinball tables, the casino, the cabinets, Stay Buried's rooms
+- [The music](#the-music): the arcade's twenty songs, made as MIDI files, and Stay Buried's orchestra
 - [How the multiplayer works](#how-the-multiplayer-works)
 - [Under the hood](#under-the-hood): drawing, speed, the code, the tests
 - [What comes next](#what-comes-next)
@@ -222,15 +221,16 @@ networking, characters and room. The models come from the
   key and button can be changed.
 - **Settings** like Larson's Game's: Display, Gameplay, Sound, Colour and
   Controls, from any screen (**F10**).
-- **The looter-shooter so far.** It is being made for cabinet 3, and what
-  there is of it can be played from its own page: a run for up to sixteen
-  players (or bots), through room after room with no last one. All seven types
-  of gun, four kinds of ammo, the powerups and grenades and the shop are
-  finished, and so are twelve kinds of monsters, three bosses and all kinds of
-  rooms: crypts, catacombs, chapels, flooded tombs, graveyards, ruins and
-  swamps, from a house to five stadiums, put together anew each time. Four rooms
-  and all of the monsters can be looked at in peace too, and a speed test says
-  how well this computer draws them.
+- **Stay Buried**, the game at cabinet 3: a run for up to sixteen players (or
+  bots), through room after room with no last one. Seven types of gun put
+  together out of parts, four kinds of ammo, powerups and grenades, and a shop
+  for the coins you bring home; twelve kinds of monsters and three bosses; and
+  crypts, catacombs, chapels, flooded tombs, graveyards, ruins and swamps, from
+  a house to five stadiums, put together anew each time. An orchestra plays
+  along with the fight, everyone can wager on who does best, and the five best
+  runs stand on the cabinet's screen. How well it is drawn goes from graphics
+  built into the processor to a card with time to spare, and a speed test says
+  what suits this computer.
 - **As close to real time as it gets.** The host runs the lobby 60 times a
   second; your own moves show the moment you make them (the game predicts
   them and corrects quietly if the host disagrees), and everyone else is
@@ -317,6 +317,9 @@ listens on that port on every network the computer is on.
 - The first time, Windows asks whether Java may use the network: allow it on
   **Private and Public** networks, or nobody can join. macOS asks whether Java
   may accept incoming connections: allow it.
+- What the host's connection has to **upload** is the most in [Stay Buried](#stay-buried):
+  with sixteen players on a run about 3 megabits a second, and up to 5 in the
+  thick of it. Fewer players need as much less.
 
 The lobby stays open while the game that hosts it runs. **Close the lobby**
 (on the host's screen, or in the lobby's menu) sends everyone back to their
@@ -1116,37 +1119,54 @@ had, to start with).
 
 | Tab | What is in it |
 |---|---|
-| **Display** | Windowed, borderless or exclusive full screen; the frame rate (30, 60, 120, 144, uncapped) and vsync; smooth edges (multisampling, off to 8x); the resolution the arcade is drawn at (sharper, full, 3/4, half - the menus stay sharp); the field of view (60 to 110 degrees); the neon glow and how strong; how well the looter-shooter is drawn (Low, Medium, High, Ultra) and the way to [its page](#the-looter-shooter-so-far); which graphics card is drawing. |
-| **Gameplay** | First or third person; mouse sensitivity; controller look speed; invert the up-and-down look; head bob; how strongly an Xbox controller shakes in the looter-shooter (Windows); names over heads; how long chat stays on screen. |
-| **Sound** | The master volume, and the music (the jukebox's too), footsteps, voices, the air hockey table, the looter-shooter and the menus each on its own. |
+| **Display** | Windowed, borderless or exclusive full screen; the frame rate (30, 60, 120, 144, uncapped) and vsync; smooth edges (multisampling, off to 8x); the resolution the arcade is drawn at (sharper, full, 3/4, half - the menus stay sharp); the field of view (60 to 110 degrees); the neon glow and how strong; how well Stay Buried is drawn (Low, Medium, High, Ultra) and the way to [its page](#stay-buried); which graphics card is drawing. |
+| **Gameplay** | First or third person; mouse sensitivity; controller look speed; invert the up-and-down look; head bob; how strongly an Xbox controller shakes in Stay Buried (Windows); names over heads; how long chat stays on screen. |
+| **Sound** | The master volume, and the music (the jukebox's and Stay Buried's orchestra too), footsteps, voices, the games in the room (the air hockey table, the claw machine, Stay Buried's shots and monsters) and the menus each on its own. |
 | **Colour** | Ready-made looks (Arcade, Natural, Vivid, Soft, Bright, Noir), or brightness, contrast, saturation and gamma by hand; filters for red-, green- and blue-weak colour vision. The panel moves aside so the arcade shows the change. |
 | **Controls** | Every action's key and controller button, changed by clicking it and pressing the new one. |
 
-### The looter-shooter so far
+### Stay Buried
 
-Cabinet 3's own game is being made: a looter-shooter for a few players
-together, through tombs, ruins and graveyards full of monsters. Its page has all
-there is of it to try: **Looter-shooter** on the front screen, **The
-looter-shooter** in the lobby's menu (**Esc**), on the host's screen and under
-**Settings > Display**. The lobby carries on meanwhile.
+Cabinet 3 plays **Stay Buried**, a looter-shooter for one to sixteen players.
+Walk up to it in the arcade and press **E** (X or □ on a pad), and you are in. Or take its sign on
+the front screen, which leads to its title screen; **Stay Buried** in the
+lobby's menu (**Esc**), on the host's screen and under **Settings > Display**
+does too, and the lobby carries on meanwhile.
 
 <p align="center">
-  <img src="docs/arcade/looter-shooter-page.jpg" width="80%" alt="The looter-shooter's page: on the left the first run, with Go in, a slider for the bots and the switch for a challenge under its picture; on the right four rooms to walk round in, the tomb, the graveyard, a flooded tomb and a ruined abbey, and the speed test; along the foot Low, Medium, High and Ultra">
+  <img src="docs/arcade/looter-shooter-page.jpg" width="80%" alt="Stay Buried's title screen: the Pale Reaper before a huge moon, a mummy, a zombie, the gravedigger, a risen guard, a skeleton in a hat and a banshee beside it, the name in letters of cracked gold with candles at their feet; below it Play, a slider for the bots and the switch for a challenge, the five high scores, four rooms to walk round in, the speed test, and along the foot Low, Medium, High and Ultra">
 </p>
 
-#### The first run
+- **Play** goes straight into the game from a lobby. On the front screen it
+  opens a lobby on this computer first, just as Host and play does: you sign
+  in to it, and friends can join you there.
+- **Bots** play along if you want them to, as many as you say (for whoever
+  hosts), and **Challenge** makes the next run one in which ammo has to be
+  found.
+- **The high scores** are the five best runs there have been in the lobby you
+  are in, or, on the front screen, in the one you open on this computer.
+- **Four rooms** can be walked round in [without a fight](#four-rooms-to-walk-round-in),
+  and the speed test says how fast they are drawn here.
 
-The game from start to end, as far as it is made. You meet in a gatehouse,
-choose a door, and go through room after room, each a little harder than the
-last. There is no last room: it goes on until everybody is down at once. The
-rooms, the monsters, the bosses, the guns, the ammo, the items and the shop are
-finished. The music and the last word on how hard it all is are still to come.
+<p align="center">
+  <img src="docs/arcade/looter-shooter-cabinet.jpg" width="60%" alt="Stay Buried's cabinet between two of the arcade's plain ones: black oak bound with iron, a lit sign with the Pale Reaper before the moon and the game's name, the title playing on a screen framed in stone, two pistols on chains on its panel, the Barrow Beast on its front, and on top of it a gravestone that says Here lies Player One, a lantern, and a bony hand on its way out">
+</p>
+
+The cabinet's own screen shows what the game is like, its high scores, and,
+while somebody plays, who is out there and how they are doing.
+
+#### A run
+
+You meet in a gatehouse, choose a door, and go through room after room, each a
+little harder than the last. There is no last room: it goes on until everybody
+is down at once.
 
 <p align="center">
   <img src="docs/arcade/looter-shooter-run.jpg" width="80%" alt="In the middle of a run: four players on a hill in a graveyard 500 meters wide, a sniper rifle with a brass scope in hand, zombies and a ghost coming up between the graves, a friend firing beside you, and beyond them a castle wall with fires on it, a ruined abbey, chapels with lit windows and hills under a cloudy night sky">
 </p>
 
-- **A room** sends its monsters in waves. Once the last one has fallen, two to
+- **A room** sends its monsters in waves; whatever is far off runs until it is
+  near, and the last few are pointed out. Once the last one has fallen, two to
   four doors rise round its edge. Through each you see the next room itself,
   and it says how large that is and what there is twice as much of in there:
   guns, items, ammo or coins. When half of you stand at one door it takes
@@ -1222,7 +1242,8 @@ finished. The music and the last word on how hard it all is are still to come.
 - **Ammo** comes in four kinds, and every gun takes all of them; change it at
   any time. **Kinetic** knocks back. **Fire** goes on burning. **Ice** slows
   whatever it hits. **Electric** tears off overshields. You have up to 600 of
-  each on you; with next to no kinetic left you slowly find a little more.
+  each on you; with next to no kinetic left you slowly find a little more, and
+  once most of you have run dry a box of it turns up nearby, with an arrow to it.
 - **Items**: eight powerups and five grenades. Walk over one to take it. Ten
   slots at the foot of the screen hold three of a kind each, or a spare gun.
 
@@ -1241,7 +1262,7 @@ finished. The music and the last word on how hard it all is are still to come.
 - **What monsters leave behind.** Ammo and coins go to everyone in the room the
   moment one falls. Items and guns lie there until somebody takes them, and
   every cleared room leaves a gun for each of you.
-- **The challenge** is a switch on the page, for whoever hosts: ammo does not
+- **The challenge** is a switch on the title screen, for whoever hosts: ammo does not
   come back by itself then, and nobody is handed any for a monster. It lies
   about in boxes that glow, some there from the start and more where
   monsters fall; whoever walks over one opens it for everyone in the room, and
@@ -1271,18 +1292,31 @@ finished. The music and the last word on how hard it all is are still to come.
   overshield. Behind them a way leads over the walls, with gaps to jump and to
   dash across, beams to slide under and ledges to climb.
 
-  <img src="docs/arcade/looter-shooter-gatehouse.jpg" width="60%" alt="The gatehouse at night: a paved way across a castle yard to three gates, one glowing green and one blue, a great fire with benches and tents on the left, the shop under a slate roof on the right, and beyond the walls a chapel with lit windows and the towers of ruins against the clouds">
+  <img src="docs/arcade/looter-shooter-gatehouse.jpg" width="60%" alt="The gatehouse at night: a paved way across a castle yard to three gates, one glowing green and one blue, a great fire with benches and tents on the left, on the right the bookmaker's stand with a great glowing token over its counter and the shop under a slate roof, and beyond the walls ruins against the clouds">
 - **The score** counts what you beat, the friends you got up and the rooms you
   cleared, each worth more the farther you are. **Tab** shows everybody's.
+- **Wagers** work as at [every other cabinet](#tokens-and-wagers). At
+  the bookmaker's stand in the gatehouse, on the way to the gates, you put
+  tokens on the run, and see what everyone else has put down, what each place
+  would win and the high scores. They are staked as you all set out, and with
+  two or more of you there is something to win: when the run is over the places
+  go by score. Whoever leaves on the way loses their wager, and whoever joins
+  on the way plays for fun until the next run.
+
+  <img src="docs/arcade/looter-shooter-bets.jpg" width="60%" alt="The bookmaker's sheet in the gatehouse: on the left the wager, 30 tokens, with buttons for more and less, and what each place would win with it in tokens, tickets and prizes; on the right what each of the eight players has wagered, and the five high scores">
+- **The five best runs** of a lobby are kept with its accounts, and stand on the
+  cabinet's screen, on the title screen and at the bookmaker's. A new high
+  score is called out to the whole arcade.
+- **An orchestra plays along**: a tune while nothing moves, a beat as soon as
+  something does, drums as it comes close, and the brass when there is hardly
+  a way out. Each kind of place has its own piece, and so has each boss. And
+  every place sounds like what it is: a crypt's echo, the drip and the splash
+  in a flooded tomb, crickets and frogs in a swamp, thunder over the rain.
 - **Friends** who come in the middle of a run wait in the gatehouse and join
-  you at the next door. **Bots** come along too: the page and
-  the game's own menu have a slider for them. They go to the door you choose,
-  fight, and help you up; one leaves again when a friend finds the lobby full.
-- **It is behind a switch of the host's**: **Open it** on the page (or on the
-  host's screen). While it is open, sitting down at **cabinet 3** leads into it
-  and **Go in** on the page does too, for everyone in the lobby; while it is
-  closed that cabinet plays Lucky Draw as before. **Go in** on the front
-  screen opens a lobby on this computer just for it (as Host and play does).
+  you at the next door. **Bots** come along too: the title screen and the
+  game's own menu have a slider for them. They wager, go to the door you
+  choose, fight, and help you up; one leaves again when a friend finds the
+  lobby full.
 
 | | Keyboard and mouse | Xbox controller |
 |---|---|---|
@@ -1307,8 +1341,8 @@ finished. The music and the last word on how hard it all is are still to come.
 | Look at yourself (hold) | O or middle mouse | D-pad down |
 | Chat, the menu | Enter or T, Esc | RB, Menu |
 
-All of them can be changed, under **Settings > Controls > In the
-looter-shooter**. A sprint leaves no hand for aiming, and what you carry slows
+All of them can be changed, under **Settings > Controls > In Stay
+Buried**. A sprint leaves no hand for aiming, and what you carry slows
 you: a rocket launcher more than a pistol. Mud slows everyone. Whoever is
 wedged in somewhere gets out by pushing on for a moment: they squeeze through,
 or climb out.
@@ -1316,7 +1350,7 @@ or climb out.
 #### Four rooms to walk round in
 
 **The tomb**, **The graveyard**, **A flooded tomb** and **A ruined abbey** on the
-page lead into four of the rooms with nothing to fight in them, to walk round and
+title screen lead into four of the rooms with nothing to fight in them, to walk round and
 look at in peace: at the stone, the light, and - one at a time, right in front
 of you - all twelve monsters and the three bosses.
 
@@ -1332,14 +1366,14 @@ of you - all twelve monsters and the three bosses.
 | The menu: the speed test, leave | Esc | Menu |
 
 **How well all of it is drawn** is a setting of its own, along the foot of the
-page; the lobby's settings do not change it. High is what it is made for.
+title screen; the lobby's settings do not change it. High is what it is made for.
 Medium leaves out what is seen least, Low is for graphics built into the
 processor (a smaller picture, no mirrored floors, simpler shadows), and Ultra
 is for cards with time to spare. Until you pick one, the game goes by the name
 of your graphics card.
 
-**The speed test** walks through all four rooms at each of the four, eighteen
-zombies and five ghosts coming toward it: sixteen walks of eight seconds. It
+**The speed test** walks through all four rooms at each of the four, twenty-three
+of the dead of all twelve kinds coming toward it: sixteen walks of eight seconds. It
 says how many frames a second each kept, how slow the slowest were, and which
 quality suits this computer (sixty a second or more in every room). Run it in
 full screen, with nothing else busy. It writes all of it to
@@ -1360,7 +1394,7 @@ the game - a new zip, unzipped somewhere else - finds them:
   (the address, the account's name, and its tokens, tickets and prizes when
   you last played - the host keeps the real numbers). Never a PIN.
 - `host/accounts.vault` and `host/accounts.key`: the accounts of the lobbies
-  you host (and the pinball tables' high scores). **Keep the two together**: copying both moves the accounts to
+  you host (and the high scores of the pinball tables and of Stay Buried). **Keep the two together**: copying both moves the accounts to
   another computer; without the key the accounts cannot be read. Each save
   is written beside itself first and the copy from before kept as `.bak`, so
   a crash halfway never leaves half a file. If the accounts cannot be read
@@ -1427,7 +1461,7 @@ Run the IntelliJ profile **Build Game to Share (zip)** (or `./gradlew
 shareZip`). In under a minute the Run window prints where it is:
 
 ```
-build/distributions/Larsons-Arcade.zip     (about 240 MB)
+build/distributions/Larsons-Arcade.zip     (about 465 MB)
   Larsons-Arcade/
     larsons-arcade.jar        the game, LWJGL and its natives for Windows, macOS and Linux (x64 and ARM64)
     Play on Windows.bat       double-click to play (checks for Java 21, opens the download page if missing)
@@ -1435,7 +1469,7 @@ build/distributions/Larsons-Arcade.zip     (about 240 MB)
     Play on Linux.sh
     HOW TO PLAY.txt           installing Java, starting, hosting, port forwarding, controls, what to do if ...
     assets/models/            the arcade room, the cabinet, the two characters
-    assets/shooter/           the looter-shooter's rooms, monsters and guns
+    assets/shooter/           Stay Buried's rooms, monsters and guns
     assets/sounds/            the sounds, the music, and the jukebox's songs (assets/sounds/jukebox)
 ```
 
@@ -1476,8 +1510,7 @@ the accounts are, and keeps a log on the console. Its commands:
 | `resetpin <name>` | Clear an account's PIN, for a player who forgot it: their next sign-in sets a new one. |
 | `give <name> <tokens> <tickets>` | Give an account tokens and tickets (`give Ann 100 0`; a minus takes them back, never below none): they are told at once if they are in the lobby, or when they next join. |
 | `giveall <tokens> <tickets>` | The same to everyone in the lobby. |
-| `looter on`, `looter off` | Open [the looter-shooter](#the-looter-shooter-so-far) at cabinet 3, or close it (whoever is in it goes home as if they had left). |
-| `looter challenge on`, `looter challenge off` | Make its next runs [challenges](#the-first-run), in which ammo has to be found, or ordinary ones. |
+| `challenge on`, `challenge off` | Make [Stay Buried](#stay-buried)'s next runs challenges, in which ammo has to be found, or ordinary ones. |
 | `stop` | Close the lobby. |
 
 ---
@@ -1490,8 +1523,8 @@ one after another), signing in to accounts of their own (with PINs only that
 host can make), in a look picked at random, then wander the arcade - walking
 to a spot, standing a while, now and then waving, dancing, hopping or saying
 something. When you sit down at a cabinet, some come over, wager a few tokens
-and play. When you go into the looter-shooter they come in after you, follow you
-from door to door and play along. The host sets how many there are on the looter-shooter's page too,
+and play. When you go into Stay Buried they come in after you, follow you
+from door to door and play along. The host sets how many there are on its title screen too,
 and a bot leaves when a friend finds the lobby full.
 
 The command line's options (after `--args=` with Gradle, or after the jar):
@@ -1499,9 +1532,9 @@ The command line's options (after `--args=` with Gradle, or after the jar):
 | Option | What it does |
 |---|---|
 | `--screen=launch\|host\|join\|server\|lobby\|wardrobe` | The screen to start on: `lobby` hosts and joins at once, `server` hosts and shows the host's screen. |
-| `--screen=looter` | The looter-shooter's page. |
-| `--screen=shooter` | Hosts a lobby, opens the looter-shooter and goes into its gatehouse at once (`--open=pause` with its menu up, `--open=around` seen from outside). |
-| `--screen=tomb\|graveyard\|flooded\|abbey\|speedtest` | One of the looter-shooter's test rooms, or their speed test begun at once. |
+| `--screen=looter` | Stay Buried's title screen. |
+| `--screen=shooter` | Hosts a lobby and goes into Stay Buried's gatehouse at once (`--open=pause` with its menu up, `--open=around` seen from outside, `--open=bets` at the bookmaker's). |
+| `--screen=tomb\|graveyard\|flooded\|abbey\|speedtest` | One of Stay Buried's test rooms, or their speed test begun at once. |
 | `--room=house\|hall\|field\|stadium\|five` | With `shooter`: every door leads to a room of that size (or `tomb`, `graveyard`: the two that are the same every time). |
 | `--bots=N` | With `lobby`, `server` or `shooter`: N players run by the game (up to 15). |
 | `--port=7777` | The port to host on. |
@@ -1642,13 +1675,24 @@ one from in front comes out of the other, going on the same way. The room's
 boxes, its things to use and its two rooms and their doorway go to every
 player the same way.
 
-**The looter-shooter's rooms** (`assets/shooter/`) are made in the same
+**Stay Buried's cabinet** (`assets/models/arcade_cabinet_03.glb`) is a cabinet
+of its own, made by `cabinet.py` in the same repository's `looter_shooter/`
+folder: the size of the others and in the same place, but of oak and iron, with
+a sign that is lit from within, two pistols on chains to play it with, and a
+little graveyard on top. `cabinet_art.py` paints its sign, its front and the
+title's picture out of photographs taken in the game and the lettering, which
+`title.py` renders. What plays on its screen the game draws itself
+(`mp/CabinetScreen`): any cabinet whose model has a surface called
+`cabinet_screen` can have a picture that moves, and a cabinet gets a model of
+its own by a file named after it, `arcade_cabinet_<number>.glb`.
+
+**Stay Buried's rooms** (`assets/shooter/`) are made in the same
 repository's `looter_shooter/` folder, and `to_game.py` writes them for the
 game. Nearly all of them are put together out of pieces: `kit_crypt.py`,
 `kit_catacomb.py`, `kit_chapel.py`, `kit_cistern.py` (the flooded tombs),
 `kit_yard.py`, `kit_ruins.py`, `kit_swamp.py`, `kit_gate.py` (the gatehouse)
 and `kit_things.py` (what stands about in them) build a family of them each,
-461 in all, on one grid and with one set of materials (`masonry.py`), into
+462 in all, on one grid and with one set of materials (`masonry.py`), into
 `kit/<family>.shapes` and `.json`. Two were built whole, `tomb_hall.py` and
 `churchyard.py`: `rooms/<room>.shapes` (every corner and triangle, packed) with
 `<room>.json` (its lamps, flames, fog, sky, how thick the grass grows, what each
@@ -1691,6 +1735,19 @@ is mastered to -21 LUFS. The lobby shuffles them, each once through, and the
 jukebox has them too. [`music/README.md`](music/README.md) lists them - key,
 tempo, length and how each one goes - and how to make them again. The medieval
 versions are kept in `larsons unfinished game/`.
+
+**Stay Buried** has an orchestra. Its twelve pieces are written as notes too, in
+`tools/music/looter_shooter.py`: one for each kind of place (the gatehouse,
+under the ground, among the graves, in the ruins, in the swamp), one for each of
+the three bosses, and four short ones for a room that is cleared, a boss that
+appears, one that falls, and the end of a run. `tools/music/orchestra.py` plays
+them through the MuseScore General sound set into
+`assets/sounds/looter_shooter/score_*.mp3`. The long ones come in layers that
+all run side by side - the bed, the quiet tune, the beat, the drums, the brass -
+and the game fades them in and out by how near the danger is and how you are
+doing (`audio/Score`, `mp/ShooterMusic`), so that nothing ever starts over in the
+middle of a fight. They are read from their files a piece at a time while they
+play, so that they take next to no memory.
 
 ---
 
@@ -1782,7 +1839,7 @@ versions are kept in `larsons unfinished game/`.
   snapshot (and the rest now and then). The player at the table plays their
   own buttons on from the newest snapshot, so the flippers answer at once;
   everyone else sees the host's table a moment late (`mp/PinballView`).
-- **The looter-shooter has a world of its own** on the host (`shooter/Run`,
+- **Stay Buried has a world of its own** on the host (`shooter/Run`,
   the run from the gatehouse on, and an `Arena` for each room of it, on a
   thread of its own, so the lobby never waits for it; `net/ArenaHost` joins it
   to the lobby), 60 ticks a second like the lobby. A room is never sent: each
@@ -1809,7 +1866,7 @@ The networking is in `net/` (`Server`, `Client`, `Session`, `Protocol`,
 accounts and saves in `account/` (`Vault`, `Account`, `Pins`, `SignInSeal`,
 `PlayerSave`, `SaveFolder`), the tokens and the cabinets' rounds in `tokens/`,
 the casino's games in `casino/`, the air hockey in `hockey/`, the skill crane in `crane/`, the pinball in `pinball/`,
-the looter-shooter in `shooter/`.
+Stay Buried in `shooter/`.
 The tests run a host and players on real sockets on the test machine.
 
 ---
@@ -1834,7 +1891,7 @@ The tests run a host and players on real sockets on the test machine.
   player (over the shoulder, it can be in the room behind them), and its view
   of the walls, the names over heads and the footsteps heard all go through too
   (`Stage`, `Renderer`).
-- **The looter-shooter's rooms** have a renderer of their own (`g3d/world/`;
+- **Stay Buried's rooms** have a renderer of their own (`g3d/world/`;
   `WorldRenderer` is where a frame is put together, `Quality` everything that
   Low to Ultra change). The room's depth is drawn first and then each point
   of it lit once, by the lamps of its own cell of a grid cut through what the
@@ -1864,7 +1921,7 @@ The tests run a host and players on real sockets on the test machine.
   (`Glimpse`, `ShooterGlimpses`), so that the gate can show it as it looks from
   wherever you stand; at High and Ultra the nearest one is drawn anew every
   second or third frame. The light that falls out of it is that room's.
-- **The looter-shooter's dead** walk, limp, run, strike and throw by
+- **Stay Buried's dead** walk, limp, run, strike and throw by
   recordings of people, bent into what a dead man makes of them (`Bodied`,
   `Walker`). What nobody could record is worked out bone by bone: a crawler on
   its hands, a hound at a gallop, six legs, whatever floats, a machine that
@@ -1887,7 +1944,7 @@ The tests run a host and players on real sockets on the test machine.
   (`audio/SoundMixer`, `audio/Echo`, `ShooterEars`). Each monster has a voice,
   steps and an end of its own (`ShooterVoices`). All of them are made in code, by
   `tools/sounds/looter_shooter.py` and `looter_monsters.py`.
-- **The looter-shooter's rooms are planned** by the program, out of a size and a
+- **Stay Buried's rooms are planned** by the program, out of a size and a
   number (`shooter/Layout`), the same to the last bit on every computer: none
   is ever sent or kept. With a roof over them (`Indoors`) halls, aisles, cells
   and passages are laid out on a grid (`Plan`) that says which wall, pier, arch
@@ -1961,9 +2018,11 @@ The tests run a host and players on real sockets on the test machine.
   hockey's rink, game and computer-played mallet `hockey/`, the skill crane's
   claw, plush and the bots' aim `crane/`, the pinball tables' playfield, game
   and computer-played flippers `pinball/`, the
-  version `GameVersion`, the 3D renderer `g3d/` (the looter-shooter's rooms
-  `g3d/world/`), the looter-shooter's moves, guns, monsters and network
-  `shooter/` (its page `ShooterPage`, its screen `ShooterScreen`, the test
+  version `GameVersion`, the 3D renderer `g3d/` (Stay Buried's rooms
+  `g3d/world/`), Stay Buried's moves, guns, monsters and network
+  `shooter/` (in `mp/`: its title screen `ShooterPage`, the game itself
+  `ShooterScreen`, its cabinet's picture `CabinetScreen`, its echo and air
+  `ShooterEars`, its music `ShooterMusic`, the test
   rooms' `TestRoomScreen` and their `SpeedTest`). The
   window, input (keyboard, mouse, controllers, the rebindable controls),
   interface, sound and settings are Larson's Game's, with the arcade's look
@@ -2035,7 +2094,7 @@ The tests run a host and players on real sockets on the test machine.
   clothes in the colours the wardrobe says, their textures there), looks from
   before the v2 clothes wearing the nearest of them, the
   models' face shapes read (sparse ones too), the settings file,
-  the looter-shooter's rooms (each there whole, a way to walk through it that
+  Stay Buried's rooms (each there whole, a way to walk through it that
   touches nothing, walls that stop you and steps that do not, the light that
   bounces in a plain room against the sum done by hand, a lamp's near and far
   light adding up to all of it, which lamps light which part of the picture
@@ -2065,7 +2124,12 @@ The tests run a host and players on real sockets on the test machine.
   monsters over a bad line (nobody put right on a good one, hits judged as
   they were seen, packets of nonsense dropped), bots playing room after room
   over such a line, a party setting out in a lobby over real sockets and what
-  it brings home kept in its accounts, an Xbox controller's shaking,
+  it brings home kept in its accounts, its wagers (staked as a party sets out,
+  paid by score when its run ends, whoever left or came later left out of it) and
+  the five best runs, its music (every layer as long as the others, which of
+  them play when, no break where a piece begins again), the echo of each kind of
+  room, its cabinet as large as the others and all the pictures its screen shows
+  there, an Xbox controller's shaking,
   the camera's collision with the walls (and through the doorway), bots
   joining a real lobby, and every
   sound the arcade plays having its file.
@@ -2074,19 +2138,16 @@ The tests run a host and players on real sockets on the test machine.
 
 ## What comes next
 
-- **The looter-shooter**, the first of the cabinets' own games: it can be
-  played from start to end, and all that is in it is finished but its music.
-  That comes next, together with the last word on how hard it is. Then it moves
-  into cabinet 3 for good, with wagers.
-- **The other mini-games**: walk up to a cabinet, press E, and play - alone or
-  against the others in the lobby.
+- **The other cabinets' own games**, after Stay Buried at cabinet 3: walk up to
+  one, press E, and play - alone or against the others in the lobby.
 - **The rest of the casino's games**: craps and the big wheels, at their
   tables in the casino.
-- **Each cabinet its own art**, painted on the template.
+- **Each of the other cabinets its own art**, painted on the template or, like
+  cabinet 3's, a model of its own.
 - **The rest of the wardrobe made again for the v2 bodies** (the hats,
   hairstyles, glasses and undershirts carried over from the earlier characters
   fit them loosely).
-- **Pets as characters to play** in the cabinets' games, once they come:
+- **Pets as characters to play** in the cabinets' games:
   each pet adopted is yours to play as there.
 - Rewards for playing alone, and each game's own reward table where it needs
   one.

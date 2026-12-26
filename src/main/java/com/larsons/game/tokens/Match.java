@@ -1,6 +1,7 @@
 package com.larsons.game.tokens;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +16,8 @@ import java.util.random.RandomGenerator;
  *       win anything) and says they are ready.</li>
  *   <li><b>Countdown.</b> Once everyone sitting there is ready, a few seconds
  *       to change their mind (someone new sitting down, or anyone no longer
- *       ready, goes back to gathering).</li>
+ *       ready, goes back to gathering). A game that begins its rounds itself
+ *       ({@link MatchGame#beginsItself}) has neither: {@link #begin(Collection, Bank)}.</li>
  *   <li><b>Playing.</b> The wagers are staked - taken from each player's
  *       tokens, spent, not to be given back - and the {@link MatchGame} is
  *       played. A player who leaves now forfeits their stake. With one player
@@ -93,9 +95,13 @@ public final class Match {
 
     /** {@code player} sits down here: null, or why they cannot. During a round they wait for the next one. */
     public String join(int player) {
-        if (seat(player) != null) return null;
+        Seat was = seat(player);
+        if (was != null && !was.forfeited) return null;
         int most = Math.min(MAX_SEATS, game.most());
         if (active() >= most) return label + " has " + most + " players already.";
+        // (whoever left the round being played and is back waits like anybody else; and whoever left it for good makes room)
+        if (was == null && seats.size() >= MAX_SEATS) for (Seat s : seats) if (s.forfeited) was = s;
+        if (was != null) seats.remove(was);
         seats.add(new Seat(player));
         changed = true;
         return null;
@@ -152,13 +158,13 @@ public final class Match {
     public void update(double dt, Bank bank) {
         switch (phase) {
             case GATHERING -> {
-                if (seats.size() >= Math.max(1, game.fewest()) && allReady()) to(Phase.COUNTDOWN, COUNTDOWN);
+                if (!game.beginsItself() && seats.size() >= Math.max(1, game.fewest()) && allReady()) to(Phase.COUNTDOWN, COUNTDOWN);
             }
             case COUNTDOWN -> {
                 if (seats.size() < Math.max(1, game.fewest()) || !allReady()) {
                     to(Phase.GATHERING, 0);
                 } else if ((left -= dt) <= 0) {
-                    begin(bank);
+                    begin(seats, bank);
                 }
             }
             case PLAYING -> {
@@ -198,12 +204,24 @@ public final class Match {
         changed = true;
     }
 
+    /**
+     * A round begins now, as the game itself says ({@link MatchGame#beginsItself}), for those of {@code who} that are here;
+     * whoever else is waits for the next one. If the last one was still being played, or shown, that is over with this.
+     */
+    public void begin(Collection<Integer> who, Bank bank) {
+        if (phase == Phase.PLAYING) finish(bank);
+        gather();
+        List<Seat> in = new ArrayList<>();
+        for (Seat s : seats) if (who.contains(s.player)) in.add(s);
+        if (!in.isEmpty()) begin(in, bank);
+    }
+
     /** The round begins: who is in it, their wagers staked (with two or more), the game started. */
-    private void begin(Bank bank) {
+    private void begin(List<Seat> in, Bank bank) {
         round++;
-        players = seats.size();
+        players = in.size();
         List<Integer> ids = new ArrayList<>(players);
-        for (Seat s : seats) {
+        for (Seat s : in) {
             s.playing = true;
             s.ready = false;            // (ready again for the next round, once this one is over)
             s.forfeited = false;
@@ -218,6 +236,8 @@ public final class Match {
                     s.staked = stake;
                 }
             }
+            // (where nobody says that they are ready, a wager is good for one round: nothing is staked again unasked)
+            if (game.beginsItself()) s.wager = 0;
         }
         game.begin(ids, random);
         to(Phase.PLAYING, 0);

@@ -3,11 +3,11 @@ LARSON'S ARCADE - HOW TO PLAY
 
 Larson's Arcade is a multiplayer lobby in a big retro arcade: walk around
 it with friends, chat, wave and dance, change your look at the mirror, and
-wager tokens at the cabinets. The cabinets' own games come in later
-versions (for now they all run the same quick one, Lucky Draw, and the
-looter-shooter can be played as far as it is made: see below). It is still
-in development, so anything that feels odd, confusing, slow or broken is
-exactly what Larson wants to hear.
+wager tokens at the cabinets. Cabinet 3 plays Stay Buried, a shooter for
+1 to 16 of you among tombs and graveyards (see below); the other cabinets'
+own games come in later versions, and for now they all run the same quick
+one, Lucky Draw. It is still in development, so anything that feels odd,
+confusing, slow or broken is exactly what Larson wants to hear.
 
 The front screen shows the game's version under its name. To play
 together, everyone needs the same version: the lobby says so if not.
@@ -16,9 +16,10 @@ together, everyone needs the same version: the lobby says so if not.
 WHAT YOU NEED
 -------------
 - Windows 10 or 11, macOS 11 (Big Sur) or newer, or Linux.
-- About 350 MB of free disk space.
-- 4 GB of memory (RAM) or more.
-- A graphics chip from the last ten years or so (it needs OpenGL 3.3).
+- About 1 GB of free disk space.
+- 8 GB of memory (RAM) or more.
+- A graphics chip from the last ten years or so (it needs OpenGL 3.3). For
+  Stay Buried at its best, a graphics card of its own.
 - Java 21 or newer (free, see step 1).
 - To host players from outside your home: a way into your router's
   settings, to forward a port (see "Hosting" below). Players on the same
@@ -141,8 +142,9 @@ TOKENS, TICKETS AND PRIZES
 --------------------------
   Tokens   The first time you sign in each day you get 50 to 200 tokens.
            Wager them at the cabinets.
-  Tickets  Won at the cabinets. They will unlock cosmetics.
-  Prizes   Won at the cabinets too, for the prize counter (opening soon).
+  Tickets  Won at the cabinets. They unlock clothes, pets, emotes and more
+           at the prize counter.
+  Prizes   Won at the cabinets too.
 Your tokens and tickets show at the top left of the screen in a lobby.
 
 At a cabinet (walk up, press E or X): set a wager and press Ready. A
@@ -174,6 +176,7 @@ how many played (the more players, the more for the top places):
   - Alone at a cabinet you play just for fun: nothing is wagered or won.
   - If the lobby closes during a round, everyone gets their wager back:
     the round was never played out.
+  - At Stay Buried (cabinet 3) you wager at the bookmaker's stand inside.
 
 
 HOSTING
@@ -294,17 +297,25 @@ THE ARCADE
   the game's zip are in everyone's copy already).
 
 
-THE LOOTER-SHOOTER, SO FAR
---------------------------
-Cabinet 3's own game is being made. As far as it goes it can be played while
-the host has it open: sit down at Arcade cabinet 3, or press Esc in the
-lobby and choose "The looter-shooter". (To try it by yourself: "Looter-
-shooter" on the front screen, then "Go in".) Up to 16 of you go through
-room after room, each a little harder than the last: beat the monsters, take
-the guns they leave, then stand at a door together. After every fifth room a
-shrine sends home what you want to keep. Whoever is down can be helped up;
-when everybody is down at once, the run is over. A tomb and a graveyard are
-finished, the other rooms are still plain gray.
+STAY BURIED (CABINET 3)
+-----------------------
+Walk up to cabinet 3 and press E (X), and you are in. Or start from the
+front screen: press its sign there, then "Play" (this opens a lobby on your
+computer, and friends can join you in it).
+
+Up to 16 of you go through room after room, each a little harder than the
+last: beat the monsters, take the guns they leave, then stand at a door
+together. A gun's color says what it is good at, and the brighter it is, the
+better. Every tenth room is a boss's. After every fifth room and after each
+boss a shrine sends home what you want to keep. Whoever is down can be helped
+up; when everybody is down at once, the run is over. There is no last room.
+Half of your coins come home with you, and buy guns at the shop in the
+gatehouse.
+
+Before you set out you can wager tokens on the run, at the bookmaker's stand
+in the gatehouse. The places go by score. The five best runs stand on the
+cabinet's screen.
+
   W A S D, mouse       move, look            (controller: the two sticks)
   Shift (hold)         sprint                (click the left stick)
   Space                jump, and climb what you jump at             (A)
@@ -313,15 +324,23 @@ finished, the other rooms are still plain gray.
   Left mouse           shoot                                        (RT)
   Right mouse (hold)   aim                                          (LT)
   R                    reload                                       (X)
+  F                    the next kind of ammo                  (D-pad up)
   V                    shove back what is in front of you
                                              (click the right stick)
   1, 2, 3              your guns                                    (Y)
-  E                    take a gun, open the chest or the shrine
+  E                    take a gun, open the chest, the shop, the
+                       shrine or the bookmaker's stand         (X, hold)
+  B                    put a found gun into the bag         (D-pad down)
   E (hold)             help a friend up                       (X, hold)
-  Tab (hold)           everybody's score                         (View)
+  Mouse wheel          choose an item               (D-pad left, right)
+  Q                    use it, or throw it                          (LB)
+  Tab (hold)           your bag, and everybody's score            (View)
   O (hold)             look at yourself                    (D-pad down)
-  Esc                  its menu, and the way back to the arcade  (Menu)
-If it is slow, choose Low or Medium at the foot of its page.
+  Esc                  its menu, and the way back to the arcade   (Menu)
+
+If it is slow, choose Low or Medium at the foot of its title screen (Stay
+Buried in the lobby's menu). The speed test there says which one suits your
+computer.
 
 
 A LOBBY WITH NO WINDOW (for a computer left running)
@@ -332,7 +351,7 @@ In a terminal (Command Prompt on Windows), in the Larsons-Arcade folder:
 It prints the addresses players use, and where the accounts are kept (the
 same place the game's host screen keeps them). Type help for its commands:
 players, say, kick, ban, bans, unban, accounts, resetpin, give, giveall,
-looter, stop.
+challenge, stop.
 
 
 YOUR SAVES

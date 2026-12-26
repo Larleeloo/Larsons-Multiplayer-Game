@@ -233,6 +233,59 @@ class Mp3DecoderTest {
 
     /** Re-reading the same file hands back the clip it already decoded. */
     @Test
+    void aStreamGivesWhatTheWholeWouldAndGoesRound() throws IOException {
+        for (String file : new String[]{"looter_shooter/score_over.mp3", "looter_shooter/clear.mp3"}) {
+            byte[] mp3 = Files.readAllBytes(Path.of("assets", "sounds").resolve(file));
+            PcmClip all = Mp3Decoder.decode(mp3);
+            Mp3Decoder.Stream stream = new Mp3Decoder.Stream(mp3);
+            assertEquals(all.frames(), stream.length(), file);
+            assertEquals(all.sampleRate(), stream.sampleRate());
+            // twice round and a bit, in pieces that fit no frame
+            long at = 0;
+            short[] out = new short[2 * 1000];
+            while (at < 2L * all.frames() + 5000) {
+                stream.read(out, 1000);
+                at = same(file, all, out, 1000, at);
+            }
+        }
+    }
+
+    @Test
+    void aStreamCanBeginAnywhere() throws IOException {
+        byte[] mp3 = Files.readAllBytes(Path.of("assets", "sounds", "looter_shooter", "score_over.mp3"));
+        PcmClip all = Mp3Decoder.decode(mp3);
+        Mp3Decoder.Stream stream = new Mp3Decoder.Stream(mp3);
+        short[] out = new short[2 * 3000];
+        for (long at : new long[]{0, 1, 1151, 1152, 44_100, 123_456, all.frames() - 1500, all.frames() + 70_000L}) {
+            stream.to(at);
+            stream.read(out, 3000);
+            same("from " + at, all, out, 3000, at);
+        }
+    }
+
+    @Test
+    void aStreamOfNothingIsRefusedAndOneThatCannotBeReadIsSilent() {
+        assertThrows(Mp3Decoder.Mp3FormatException.class, () -> new Mp3Decoder.Stream(new byte[0]));
+        assertThrows(Mp3Decoder.Mp3FormatException.class, () -> new Mp3Decoder.Stream(new byte[5000]));
+        Mp3Decoder.Stream silent = new Mp3Decoder.Stream(silentFrames(6));
+        assertEquals(6 * SAMPLES_PER_FRAME, silent.length());
+        short[] out = new short[2 * 20_000];
+        silent.read(out, 20_000);
+        for (short s : out) assertEquals(0, s);
+    }
+
+    /** The {@code n} samples in {@code out} are those of {@code all} from {@code at} on, going round; where the next would be. */
+    private static long same(String what, PcmClip all, short[] out, int n, long at) {
+        int c = all.channels();
+        for (int i = 0; i < n; i++, at++) {
+            int k = (int) (at % all.frames()) * c;
+            assertEquals(all.samples()[k], out[2 * i], what + ", left at " + at);
+            assertEquals(all.samples()[k + c - 1], out[2 * i + 1], what + ", right at " + at);
+        }
+        return at;
+    }
+
+    @Test
     void theLoaderCachesWhatItHasRead(@TempDir Path dir) throws IOException {
         Path wav = writeWav(dir.resolve("cached.wav"), 1000, 44100);
         PcmClip first = SoundLoader.load(wav);

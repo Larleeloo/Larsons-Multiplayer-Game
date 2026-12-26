@@ -5,7 +5,9 @@ import com.larsons.game.net.Wire;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -33,6 +35,8 @@ public final class Run {
     private static final double FINISHED = 0.10;
     /** When everyone is down: so long until they are back in the gatehouse. */
     private static final int LOST_FOR = 9 * Motion.RATE;
+    /** So often the {@link Party} hears how many points everyone has. */
+    private static final int COUNTS = 2 * Motion.RATE;
     /** Of the coins on a player this share comes home when a run ends. */
     private static final double COINS_HOME = 0.5;
 
@@ -63,6 +67,23 @@ public final class Run {
 
         /** Everyone is down: this is how it went. */
         void over(Over over);
+
+        /** Their run is over, because everyone is down or they leave: with so many points, after so many rooms cleared. */
+        default void ended(int score, int rooms) {}
+
+        /** Who they are to the {@link Party}. */
+        default int id() {
+            return 0;
+        }
+    }
+
+    /** Whoever keeps what the party has wagered hears of its runs; each of them goes by {@link Guest#id}. Called on the run's thread. */
+    public interface Party {
+        /** These set out from the gatehouse. */
+        void setsOut(List<Integer> who);
+
+        /** What each of those in the run has by now, the most first. {@code over}: everyone is down, and that is how it ends. */
+        void points(Map<Integer, Integer> points, boolean over);
     }
 
     /** Where a door will be is not settled yet. */
@@ -104,6 +125,7 @@ public final class Run {
     private volatile boolean challenge;
     private boolean hard;
     private volatile int number, playing;
+    private volatile Party party;
     /** For trying things out: every door leads to a room of this size (null: as it comes). */
     private final Site.Size only;
 
@@ -181,6 +203,11 @@ public final class Run {
         return challenge;
     }
 
+    /** Who hears of the runs from now on (null: nobody). */
+    public void party(Party party) {
+        this.party = party;
+    }
+
     /** Which room the party is in; 0: there is no run going. */
     public int number() {
         return number;
@@ -198,7 +225,7 @@ public final class Run {
         if (gate.count() > 0) gate.tick();
         if (room != null) {
             room.tick();
-            ticks++;
+            if (++ticks % COUNTS == 0 && room.phase() != Arena.LOST) points(false);
         }
         doors();
         Arena a = room != null ? room : gate;
@@ -435,26 +462,48 @@ public final class Run {
             move(h, was, to);
         }
         prepare();
+        Party p = party;
+        if (from == gate && p != null) p.setsOut(all.stream().map(h -> h.guest.id()).toList());
     }
 
     // ---- the end of it
 
+    /** Those in the room, whoever has the most points first. */
+    private List<Hero> ranked() {
+        List<Hero> all = new ArrayList<>();
+        for (Hero h : heroes) if (h != null && room.seat(h.number) != null) all.add(h);
+        all.sort(Comparator.comparingInt(h -> -h.score));
+        return all;
+    }
+
+    private void points(boolean over) {
+        Party p = party;
+        if (p == null) return;
+        Map<Integer, Integer> points = new LinkedHashMap<>();
+        for (Hero h : ranked()) points.put(h.guest.id(), h.score);
+        p.points(points, over);
+    }
+
     /** Everyone is down: what each of them did, and what of it comes home. */
     private void over() {
+        List<Hero> all = ranked();
         List<Over.Row> rows = new ArrayList<>();
-        for (Hero h : heroes) {
-            if (h == null || room.seat(h.number) == null) continue;
+        for (Hero h : all) {
             boolean best = h.score > h.stash.score && h.score > 0;
             int kills = h.kills, coins = home(h);
             rows.add(new Over.Row(h.number, h.name, h.score, kills, h.heads, h.downs, h.helped, coins, best));
         }
-        rows.sort(Comparator.comparingInt((Over.Row r) -> -r.score()).thenComparingInt(Over.Row::place));
-        Over o = new Over(number - 1, ticks / Motion.RATE, hard, List.copyOf(rows));
-        for (Hero h : heroes) {
-            if (h == null || room.seat(h.number) == null) continue;
+        Over o = new Over(cleared(), ticks / Motion.RATE, hard, List.copyOf(rows));
+        for (Hero h : all) {
             h.guest.over(o);
             h.guest.stash(new Stash(h.stash));
         }
+        points(true);
+    }
+
+    /** How many rooms the party has behind it, this one among them once nothing is left in it. */
+    private int cleared() {
+        return room.phase() == Arena.CLEAR ? number : number - 1;
     }
 
     /** The run is over for {@code h}: half their coins come home, the rest is lost. How many that were. */
@@ -464,6 +513,7 @@ public final class Run {
         h.stash.score = Math.max(h.stash.score, h.score);
         h.stash.kills += h.kills;
         h.coins = h.kills = 0;
+        h.guest.ended(h.score, cleared());
         return coins;
     }
 

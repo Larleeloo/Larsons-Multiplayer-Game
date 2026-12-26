@@ -65,3 +65,46 @@ so the songs sit at one level in the lobby and on the jukebox.
 
 The medieval versions, and their MIDI files, are in `larsons unfinished
 game/` (its `music/` and `assets/sounds/music/`).
+
+## The looter-shooter's orchestra
+
+The looter-shooter has music of its own, in `assets/sounds/looter_shooter/`
+(`score_*.mp3`): an orchestra with a choir, big drums, and coffin lids, bones,
+spades and chains among the drums. Each piece is several files of the same
+length, its layers, and the game plays them in step (`audio/Score`): how loud
+each of them is goes by what happens in the room (`mp/ShooterMusic`), so a
+fight does not start another song - more of the orchestra joins in, and leaves
+again. The twenty songs above and the jukebox are not heard in there.
+
+| Piece | Where | Tempo, length | Layers |
+|---|---|---|---|
+| `gate` | the gatehouse | 66 bpm, 1:27 | what always plays, a tune while it is quiet, a beat once somebody waits at the door |
+| `stone` | crypts and catacombs | 112 bpm, 1:43 | what always plays, a tune while it is quiet, the beat, the drums, the brass and the choir |
+| `water` | chapels and flooded tombs | 72 bpm, 1:47 | the same five |
+| `sky` | graveyards and ruins | 138 bpm, 1:37 | the same five |
+| `swamp` | the swamp | 84 bpm, 1:31 | the same five |
+| `reaper` | the Pale Reaper, a waltz | 172 bpm in 3/4, 1:40 | what always plays, more once it is hurt, all of it for its last quarter |
+| `beast` | the Barrow Beast | 150 bpm, 1:42 | the same three |
+| `sexton` | the Iron Sexton | 98 bpm, 1:38 | the same three |
+| `clear`, `comes`, `fallen`, `over` | a room is cleared, a boss appears, a boss has fallen, the run is over | 5 to 12 seconds | one |
+
+All of it is in D, as the game's own bells are, and one tune goes through it:
+it begins with the first four notes of the Dies irae, which has been sung over
+the dead for eight hundred years, and then goes its own way.
+
+`tools/music/looter_shooter.py` writes them, note by note, and
+`tools/music/orchestra.py` is who plays them: where each section sits, how
+loudly it plays, the drums (made in code) and the hall. They need what the
+songs need, and the MuseScore General SoundFont (on Ubuntu:
+`apt install musescore-general-soundfont-lossless`):
+
+```sh
+python3 tools/music/looter_shooter.py               # all of it, about ten minutes
+python3 tools/music/looter_shooter.py stone reaper  # two of the pieces
+python3 tools/music/looter_shooter.py --list
+```
+
+The instruments are those of the **MuseScore General SoundFont** (MIT license):
+adaptation for MuseScore General © 2018-2021 S. Christian Collins, Fluid (R3)
+Mono © 2014-2017 Michael Cowgill, Fluid (R3) GM © 2000-2002, 2008 Frank Wen;
+its ensemble strings are from Versilian Studios' VSCO 2 Community Edition (CC0).

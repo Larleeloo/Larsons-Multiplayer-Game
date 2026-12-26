@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * The arcade as it is drawn: the room, a cabinet wherever the room marks
- * one, the room's lamps - and the camera it is seen through. A frame is
+ * one (its own, if it has one), the room's lamps - and the camera it is seen through. A frame is
  * {@link #begin} (the room drawn), the screen's own (the players), {@link
  * #end}. A screen that shows a room a player has unlocked names it ({@link
  * #theme}) before each {@link #begin}: that room's walls, floor, ceiling,
@@ -35,7 +35,10 @@ public final class Stage {
     private RoomLayout layout;
     private final List<Renderer.Light> lamps = new ArrayList<>();
     private final List<RoomLayout.Lamp> lampsFrom = new ArrayList<>();
-    private final List<float[]> cabinets = new ArrayList<>();
+    /** A cabinet the room marks: which one, and where it stands. */
+    private record Stands(String id, float[] at) {}
+
+    private final List<Stands> cabinets = new ArrayList<>();
     private static final float[] IDENTITY = M4.identity();
     private static final java.util.function.Predicate<Model.Part> NOT_SHELL = p -> !RoomTheme.shell(p);
     /** The light round the arcade's own room. */
@@ -133,7 +136,7 @@ public final class Stage {
         for (RoomLayout.Cabinet c : l.cabinets) {
             float[] m = new float[16];
             M4.placement(c.x(), 0, c.z(), c.yaw(), 1, m, 0);
-            cabinets.add(m);
+            cabinets.add(new Stands(c.id(), m));
         }
         // the casino: its lamps, where its model goes, the light round it
         casinoLamps.clear();
@@ -287,11 +290,9 @@ public final class Stage {
         Model model = assets.room();
         if (model != null) renderer.draw(model, IDENTITY, null, theme == null ? null : NOT_SHELL, null, 1);
         if (theme != null && theme.model != null) renderer.draw(theme.model, IDENTITY, null, null, null, 1);
-        Model cab = assets.cabinet();
-        if (cab != null) {
-            for (float[] m : cabinets) {
-                if (camera.sees(m[12] + ox, 1 + oy, m[14] + oz, 1.4)) renderer.draw(cab, m, null, null, null, 1);
-            }
+        for (Stands c : cabinets) {
+            Model cab = assets.cabinet(c.id);
+            if (cab != null && camera.sees(c.at[12] + ox, 1 + oy, c.at[14] + oz, 1.4)) renderer.draw(cab, c.at, null, null, null, 1);
         }
     }
 

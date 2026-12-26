@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -32,6 +33,8 @@ class RunTest {
         final Stash[] stash = new Stash[Arena.SEATS];
         final Over[] over = new Over[Arena.SEATS];
         final double[][] shrine = new double[Arena.SEATS][];
+        /** With how many points their runs have ended, and after how many rooms. */
+        final List<List<Integer>> ended = new ArrayList<>();
         @SuppressWarnings("unchecked")
         final List<Door>[] doors = new List[Arena.SEATS];
         /** The monsters that belong here; any other is taken away as it comes. */
@@ -59,6 +62,8 @@ class RunTest {
                 }
                 @Override public void stash(Stash s) { stash[i] = s; }
                 @Override public void over(Over o) { over[i] = o; }
+                @Override public void ended(int score, int rooms) { ended.add(List.of(i, score, rooms)); }
+                @Override public int id() { return 100 + i; }
             });
         }
 
@@ -330,6 +335,55 @@ class RunTest {
         assertEquals(300, p.stash[1].score);
     }
 
+    /** What a run tells whoever keeps the wagers. */
+    @Test
+    void theOneWhoKeepsTheWagersHearsWhoSetsOutAndWhatTheyHaveAndWhenItIsOver() {
+        Party p = new Party(7, 2);
+        List<Object> heard = new ArrayList<>();
+        p.run.party(new Run.Party() {
+            @Override public void setsOut(List<Integer> who) { heard.add(who); }
+            @Override public void points(Map<Integer, Integer> points, boolean over) {
+                heard.add(points.toString() + over);
+            }
+        });
+        p.tick(5 * RATE);
+        assertEquals(List.of(), heard, "there is no run yet");
+        p.go(0);
+        assertEquals(List.of(100, 101), heard.get(0));
+        // whoever comes on the way has not set out with them, but has points of their own from then on
+        p.join(2, new Stash());
+        p.clear();
+        assertEquals(1, heard.stream().filter(o -> o instanceof List).count());
+        p.go(0);
+        assertEquals(1, heard.stream().filter(o -> o instanceof List).count(), "every room was a run of its own");
+        p.hero(0).score = 500;
+        p.hero(1).score = 700;
+        p.hero(2).score = 600;
+        heard.clear();
+        p.tick(4 * RATE);
+        assertEquals(List.of("{101=700, 102=600, 100=500}false", "{101=700, 102=600, 100=500}false"), heard);
+        // one of them leaves, after one room: that is the end of it for them
+        assertEquals(List.of(), p.ended);
+        p.leave(1);
+        assertEquals(List.of(List.of(1, 700, 1)), p.ended);
+        p.fall(0);
+        p.fall(2);
+        p.tick(3);
+        assertEquals(Arena.LOST, p.run.room().phase());
+        assertEquals("{102=600, 100=500}true", heard.get(heard.size() - 1));
+        assertEquals(List.of(List.of(1, 700, 1), List.of(2, 600, 1), List.of(0, 500, 1)), p.ended, "the best of them first");
+        int n = heard.size();
+        p.until(() -> p.run.number() == 0, 12 * RATE);
+        p.tick(5 * RATE);
+        assertEquals(n, heard.size());
+        // and out again: all three rooms of it count, once the third is cleared
+        p.go(0);
+        assertEquals(List.of(100, 102), heard.get(n));
+        p.clear();
+        p.leave(0);
+        assertEquals(List.of(0, 100, 1), p.ended.get(3));
+    }
+
     @Test
     void twoWhoBiteAtOnceBringOneDownOnlyOnce() {
         Party p = new Party(7, 2);
@@ -568,6 +622,23 @@ class RunTest {
         assertTrue(l.loaded() >= 15, l + " is not worth the way");
         p.tick(12 * RATE);
         assertEquals(List.of(l), boxes(a), "one at a time");
+    }
+
+    @Test
+    void thereIsABoxInAnyRunForWhoeverShootsAllThatComesBackByItself() {
+        Party p = new Party(25, 1);
+        p.go(0);
+        Arena a = p.arena(0);
+        java.util.Arrays.fill(a.loot(), null);
+        a.body(0).ammo[0] = 60;
+        p.tick(12 * RATE);
+        assertTrue(boxes(a).isEmpty(), "there was enough coming back by itself");
+        int after = p.until(() -> {
+            a.body(0).ammo[0] = 5;
+            return !boxes(a).isEmpty();
+        }, 12 * RATE);
+        assertTrue(after > 4 * RATE && after < 12 * RATE, "after " + after + " ticks");
+        assertEquals(100, boxes(a).get(0).loaded());
     }
 
     @Test

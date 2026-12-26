@@ -81,7 +81,9 @@ final class ShooterEars {
         of(1, 2.0, 0.5, 26, 4, "cold_fire");
         of(1, 2.4, 0.5, 24, 1, "shrine_hums");
         of(1, 2.6, 0.5, 26, 4, "beyond");
-        of(1, 12, 1.6, 200, 2, "far_tomb", "far_yard");
+        of(1, 12, 1.6, 200, 2, "far_tomb", "far_yard", "far_catacomb", "far_chapel", "far_cistern", "far_swamp");
+        // (thunder is as large as the sky)
+        of(1, 90, 0.5, 600, 2, "far_rain");
         // what is told, rather than heard from somewhere
         of(0.8, 9, 0.10, 99, 3, "hit", "hit_head", "down");
         of(0.8, 9, 0.25, 99, 2, "coins", "ammo", "tick", "pick", "buys", "sends");
@@ -93,8 +95,10 @@ final class ShooterEars {
     /** Those that are so loud that for a moment one hears little else. */
     private static final Set<String> DEAFENS = Set.of("pistol", "smg", "machine_gun", "lmg", "shotgun", "sniper", "rocket", "blast", "blast_kinetic", "blast_fire", "blast_ice", "blast_electric",
             "rifle", "great_gun", "splits");
-    /** The air of a place under a roof, and of one under the sky. */
-    private static final String INSIDE = "tomb", OUTSIDE = "yard";
+    /** How much of a sound comes back from the walls, for one that is made beside one: under a roof, and under the sky. */
+    private static final double INSIDE = 0.42, OUTSIDE = 0.55;
+    /** Of what stirs far off where it rains so much is thunder. */
+    private static final double THUNDERS = 0.45;
     /** No more fires than this are heard at once, and none again within so many seconds of another of the same sounds. */
     private static final int FIRES = 4;
     private static final double AGAIN = 0.035;
@@ -150,11 +154,23 @@ final class ShooterEars {
 
     private final Map<Object, Map<String, Kept>> kept = new java.util.IdentityHashMap<>();
 
+    /** The air of the place, or a part of it: it goes on, and comes in slowly. */
+    private static final class Air {
+        final String key;
+        SoundMixer.Voice voice;
+        double loud;
+
+        Air(String name) {
+            key = SoundKeys.shooter("air_" + name);
+        }
+    }
+
     private final Scene scene;
-    private final boolean roofed;
     private final Echo.Room room;
-    /** How much of a sound comes back from the walls here, for one that is made beside one. */
     private final double wet;
+    /** What stirs far off here, and whether it rains. */
+    private final String far;
+    private final boolean rains;
     private final List<Heard> all = new ArrayList<>();
     private final Map<String, Double> last = new HashMap<>();
     private final Bvh.Hit hit = new Bvh.Hit();
@@ -165,30 +181,74 @@ final class ShooterEars {
     /** How much of a shot is still in one's ears, 0 to 1. */
     private double rings;
     private boolean begun;
-    private SoundMixer.Voice air;
-    private double airLoud;
+    private final List<Air> airs = new ArrayList<>();
     /** The room's fires, and those that are heard. */
     private final List<Lamp> fires = new ArrayList<>();
     private final Map<Lamp, Heard> burning = new HashMap<>();
 
     ShooterEars(Site site, Scene scene) {
         this.scene = scene;
-        roofed = site.size().roofed();
-        double wide = site.size().across;
-        room = switch (site.size()) {
+        room = walls(site);
+        wet = site.size().roofed() ? INSIDE : OUTSIDE;
+        far = stirs(site.style());
+        airs.add(new Air(air(site.style())));
+        rains = !site.size().roofed() && site.night() == Site.Night.RAIN;
+        if (rains) airs.add(new Air("rain"));
+        for (Lamp l : scene.room.lamps) if (l.flicker == 2) fires.add(l);
+        stirs = 5 + random.nextDouble() * 6;
+    }
+
+    /** What stirs far off in a place of one kind... */
+    static String stirs(Site.Style s) {
+        return switch (s) {
+            case CRYPT -> "tomb";
+            case CATACOMB -> "catacomb";
+            case CHAPEL -> "chapel";
+            case CISTERN -> "cistern";
+            case SWAMP -> "swamp";
+            case GRAVEYARD, RUINS -> "yard";
+        };
+    }
+
+    /** ... and its air. */
+    static String air(Site.Style s) {
+        return s == Site.Style.RUINS ? "ruins" : stirs(s);
+    }
+
+    /** What the walls of {@code site} make of a sound: that goes by how large it is, by what it is built of, and by what stands about in it. */
+    static Echo.Room walls(Site site) {
+        double wide = site.size().across, fog = site.foul() ? 0.8 : 1;
+        boolean large = site.size() == Site.Size.HALL;
+        if (site.size() == Site.Size.LAIR) {
+            // walls and vaults all round it, and what lives here is loud
+            return switch (site.boss()) {
+                case BEAST -> new Echo.Room(28, 1.8, 2700, 0.14, 0.19, new double[]{0.12, 0.29, -0.6}, new double[]{0.20, 0.24, 0.6}, new double[]{0.34, 0.16, 0.1}, new double[]{0.55, 0.09, -0.3});
+                case SEXTON -> new Echo.Room(30, 1.6, 2100, 0.10, 0.17, new double[]{0.13, 0.24, -0.6}, new double[]{0.22, 0.18, 0.6}, new double[]{0.42, 0.11, 0.1});
+                default -> new Echo.Room(30, 2.1, 2000, 0.08, 0.20, new double[]{0.15, 0.25, -0.6}, new double[]{0.24, 0.20, 0.6}, new double[]{0.46, 0.13, 0.1});
+            };
+        }
+        return switch (site.size()) {
             // four vaults, one after the other
             case TOMB -> new Echo.Room(15, 2.3, 3800, 0.30, 0.30);
             // the grass swallows it, but the chapel and the wall round it do not
             case GRAVEYARD -> new Echo.Room(26, 1.2, 1800, 0.05, 0.12, new double[]{0.19, 0.22, -0.5}, new double[]{0.34, 0.14, 0.7}, new double[]{0.55, 0.07, 0.1});
-            case HOUSE -> new Echo.Room(7, 0.9, 3000, 0.34, 0.20);
-            case HALL -> new Echo.Room(14, 1.8, 3600, 0.30, 0.27);
-            // walls and vaults all round it, and what lives here is loud
-            case LAIR -> new Echo.Room(30, 1.9, 2200, 0.10, 0.20, new double[]{0.13, 0.26, -0.6}, new double[]{0.21, 0.20, 0.6}, new double[]{0.40, 0.12, 0.1});
-            default -> new Echo.Room(28, 1.1, 1700, 0.05, 0.10, new double[]{Math.min(0.5, wide * 0.7 / 343), 0.16, -0.4}, new double[]{Math.min(0.9, wide * 1.3 / 343), 0.10, 0.5});
+            // a wall of a castle on every side of it
+            case GATEHOUSE -> new Echo.Room(34, 1.3, 2300, 0.08, 0.12, new double[]{0.12, 0.20, -0.7}, new double[]{0.20, 0.20, 0.7}, new double[]{0.36, 0.12, 0}, new double[]{0.55, 0.07, -0.3});
+            default -> switch (site.style()) {
+                case CRYPT -> large ? new Echo.Room(13, 1.9, 3700, 0.30, 0.27) : new Echo.Room(7, 1.1, 3400, 0.34, 0.22);
+                // low and narrow, and earth and bones give little back: only the next bend of the way does
+                case CATACOMB -> new Echo.Room(large ? 5.5 : 4, large ? 0.8 : 0.55, 2100, 0.42, 0.16, new double[]{0.085, 0.13, -0.7}, new double[]{0.14, 0.09, 0.7});
+                // as high as it is long: it is late, and then it does not end
+                case CHAPEL -> large ? new Echo.Room(24, 3.5, 2800, 0.17, 0.24, new double[]{0.13, 0.13, 0.1}) : new Echo.Room(11, 2.2, 3000, 0.20, 0.26);
+                // wet stone and still water: nothing in here swallows anything
+                case CISTERN -> large ? new Echo.Room(18, 3.8, 5000, 0.34, 0.24) : new Echo.Room(9, 2.4, 5200, 0.38, 0.27);
+                // what still stands of the walls answers, each for itself
+                case RUINS -> new Echo.Room(22, 1.3, 2600 * fog, 0.12, 0.13, new double[]{0.10, 0.25, -0.6}, new double[]{0.17, 0.21, 0.65}, new double[]{0.29, 0.14, -0.2}, new double[]{Math.min(0.9, wide * 1.1 / 343), 0.09, 0.4});
+                // reeds, mud and mist: a shot, and it is quiet
+                case SWAMP -> new Echo.Room(30, 0.6, 900, 0.03, 0.05, new double[]{0.42, 0.07, 0.2}, new double[]{0.75, 0.05, -0.5});
+                case GRAVEYARD -> new Echo.Room(28, 1.1, 1700 * fog, 0.05, 0.10, new double[]{Math.min(0.5, wide * 0.7 / 343), 0.16, -0.4}, new double[]{Math.min(0.9, wide * 1.3 / 343), 0.10, 0.5});
+            };
         };
-        wet = roofed ? 0.42 : 0.55;
-        for (Lamp l : scene.room.lamps) if (l.flicker == 2) fires.add(l);
-        stirs = 5 + random.nextDouble() * 6;
     }
 
     // ------------------------------------------------------------------------------------------------ what is made to sound
@@ -367,17 +427,18 @@ final class ShooterEars {
 
     /** The air of the place, and now and then something in it. */
     private void air(double dt) {
-        String kind = roofed ? INSIDE : OUTSIDE, key = SoundKeys.shooter("air_" + kind);
-        if (air == null || !air.isPlaying()) air = Sounds.playPlaced(key, true, 0.001, 0, 0, 0, SoundMixer.CLEAR);
-        airLoud = Math.min(1, airLoud + dt / 2.5);
-        if (air != null) {
-            air.setVolume(Sounds.level(key) * airLoud * (1 - 0.6 * faint) * (1 - DROWNS * rings));
-            air.placed(0, 0, 0, faint > 0.02 ? 700 + 17000 * (1 - faint) : SoundMixer.CLEAR);
+        for (Air a : airs) {
+            if (a.voice == null || !a.voice.isPlaying()) a.voice = Sounds.playPlaced(a.key, true, 0.001, 0, 0, 0, SoundMixer.CLEAR);
+            a.loud = Math.min(1, a.loud + dt / 2.5);
+            if (a.voice == null) continue;
+            a.voice.setVolume(Sounds.level(a.key) * a.loud * (1 - 0.6 * faint) * (1 - DROWNS * rings));
+            a.voice.placed(0, 0, 0, faint > 0.02 ? 700 + 17000 * (1 - faint) : SoundMixer.CLEAR);
         }
         if ((stirs -= dt) > 0) return;
         stirs = 7 + 15 * random.nextDouble();
-        double a = random.nextDouble() * 2 * Math.PI, d = 16 + 16 * random.nextDouble();
-        hear("far_" + kind, x + Math.sin(a) * d, y + 1 + 3 * random.nextDouble(), z + Math.cos(a) * d, 0.7 + 0.5 * random.nextDouble());
+        boolean thunder = rains && random.nextDouble() < THUNDERS;
+        double a = random.nextDouble() * 2 * Math.PI, d = thunder ? 70 + 60 * random.nextDouble() : 16 + 16 * random.nextDouble();
+        hear(thunder ? "far_rain" : "far_" + far, x + Math.sin(a) * d, y + (thunder ? 40 : 1 + 3 * random.nextDouble()), z + Math.cos(a) * d, 0.7 + 0.5 * random.nextDouble());
     }
 
     /** The nearest of the fires crackle. */
@@ -415,7 +476,9 @@ final class ShooterEars {
         all.removeIf(h -> h.loops);
         kept.clear();
         burning.clear();
-        if (air != null) air.stop();
-        air = null;
+        for (Air a : airs) {
+            if (a.voice != null) a.voice.stop();
+            a.voice = null;
+        }
     }
 }

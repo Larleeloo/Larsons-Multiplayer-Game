@@ -79,6 +79,10 @@ public final class Arcade implements AutoCloseable, Host {
     private final Renderer renderer;
     private final Assets assets;
     private final Stage stage;
+    /** What Stay Buried has outside its own screen: what plays on its cabinet, its title, and its orchestra. */
+    private final CabinetScreen cabinetScreen;
+    private final ShooterMusic shooterMusic = new ShooterMusic();
+    private final ShooterTitle shooterTitle;
     private final Crowd crowd;
     private final ArcadeSettings settingsMenu;
     private final Rumble rumble = new Rumble();
@@ -206,6 +210,9 @@ public final class Arcade implements AutoCloseable, Host {
         renderer = new Renderer();
         assets = new Assets(settings.assets.resolve("models"));
         stage = new Stage(renderer, assets);
+        Path pictures = settings.assets.resolve("shooter").resolve("pictures");
+        cabinetScreen = new CabinetScreen(batch, assets, pictures);
+        shooterTitle = new ShooterTitle(pictures.resolve("title.jpg"), shooterMusic);
         crowd = new Crowd(assets);
         settingsMenu = new ArcadeSettings(this);
         startSound();
@@ -336,7 +343,6 @@ public final class Arcade implements AutoCloseable, Host {
                     var t = com.larsons.game.net.Addresses.parse(options.join(), Protocol.DEFAULT_PORT);
                     join(t.host(), t.port());
                 } else {
-                    if ("shooter".equals(options.screen())) server.arena(true);
                     join("127.0.0.1", server.port());
                     bots(options.bots());
                 }
@@ -455,6 +461,7 @@ public final class Arcade implements AutoCloseable, Host {
             in.setMuted(overlay);
             screen.render(dt);
             in.setMuted(false);
+            shooterMusic.rests();
             overlays(dt);
             ui.drawFocus();
             if (screen.ready()) frames++;                           // (--frames counts from the first real screen)
@@ -554,6 +561,7 @@ public final class Arcade implements AutoCloseable, Host {
             server.jukeboxFolder(SoundPack.root());
             server.arenaChallenge(lobby.challenge);
             server.arenaOnly(options.room());
+            server.arena(true);
             lobby.hostPort = config.port();
             lobby.save();
             if (!quietly) Sounds.play(SoundKeys.ui("round_start"));
@@ -841,8 +849,19 @@ public final class Arcade implements AutoCloseable, Host {
         return ui;
     }
 
-    /** What the looter-shooter is written in while one plays, as large as things are drawn just now: the game's own typeface, which looks the same on every computer. */
-    Ui.Letters shooterLetters() {
+    /**
+     * What is drawn from here on, until the {@link #ui()} ends its picture, looks as in Stay Buried: its own typeface on dark glass, as
+     * large as in a window of 1536 x 864, which is how it looks best, whatever the window is; never smaller than it is drawn.
+     */
+    void shooterLook() {
+        ui.zoom((float) Math.max(1, Math.floor(Math.min(window.width() / 1536.0, window.height() / 864.0) * 8) / 8));
+        ui.smooth();
+        ui.glass();
+        ui.letters(shooterLetters());
+    }
+
+    /** What the looter-shooter is written in, as large as things are drawn just now: the game's own typeface, which looks the same on every computer. */
+    private Ui.Letters shooterLetters() {
         float s = ui.scale();
         if (shooterLetters == null || shooterScale != s) {
             if (shooterLetters != null) shooterLetters.close();
@@ -863,6 +882,20 @@ public final class Arcade implements AutoCloseable, Host {
 
     public Stage stage() {
         return stage;
+    }
+
+    /** What plays on Stay Buried's cabinet, a moment on: before the {@link #stage()} begins a picture of the room. */
+    void playCabinet(double dt) {
+        cabinetScreen.play(dt, stage, session, ui.input().label(Action.PLAY));
+    }
+
+    /** Stay Buried's title: whoever draws it hears its music, too. */
+    ShooterTitle shooterTitle() {
+        return shooterTitle;
+    }
+
+    ShooterMusic shooterMusic() {
+        return shooterMusic;
     }
 
     public Crowd crowd() {
@@ -930,6 +963,8 @@ public final class Arcade implements AutoCloseable, Host {
         Music.stop();
         JukeboxPlayer.reset();
         Sounds.dispose();
+        cabinetScreen.close();
+        shooterTitle.close();
         assets.close();
         renderer.close();
         ui.close();

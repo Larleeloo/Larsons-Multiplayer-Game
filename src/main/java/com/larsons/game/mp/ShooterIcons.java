@@ -34,7 +34,7 @@ import java.util.Map;
 final class ShooterIcons {
 
     /** What has a symbol besides items and guns. */
-    enum Sign { KINETIC, FIRE, ICE, ELECTRIC, COIN, BAG, SHOVE, DASH }
+    enum Sign { KINETIC, FIRE, ICE, ELECTRIC, COIN, BAG, SHOVE, DASH, TOKEN, TICKET, PRIZE }
 
     /** How large a symbol is drawn, and how many guns' are kept. */
     private static final int SIZE = 128, KEPT = 120;
@@ -192,6 +192,16 @@ final class ShooterIcons {
                     t.fill(path("M 10 40 L 40 40 L 40 26 Q 40 20 46 20 Q 52 20 52 26 L 52 74 Q 52 80 46 80 Q 40 80 40 74 L 40 60 L 10 60 Z"));
                     t.line(path("M 64 32 L 64 68 M 77 24 L 77 76 M 90 16 L 90 84"), 6.5);
                 }
+                // what there is to win at the arcade's cabinets: tokens, tickets and prizes
+                case TOKEN -> t.fill(disc(50, 50, 42)).cut(disc(50, 50, 33), 4).cut(star(50, 51, 25));
+                case TICKET -> {
+                    t.fill(path("M 6 26 L 94 26 L 94 40 Q 82 50 94 60 L 94 74 L 6 74 L 6 60 Q 18 50 6 40 Z"));
+                    t.cut(path("M 68 34 L 68 39 M 68 47.5 L 68 52.5 M 68 61 L 68 66"), 4.5).cut(star(40, 51, 14));
+                }
+                case PRIZE -> {
+                    t.fill(box(14, 46, 72, 46, 4)).fill(box(8, 28, 84, 15, 3)).cut(box(45, 28, 10, 64, 0));
+                    t.line(path("M 50 27 C 40 6, 22 6, 24 17 C 25 25, 40 27, 50 27 C 60 27, 75 25, 76 17 C 78 6, 60 6, 50 27"), 6);
+                }
                 case DASH -> t.fill(chevron(38)).fill(chevron(66)).line(path("M 8 34 L 24 34 M 2 50 L 20 50 M 8 66 L 24 66"), 6);
             }
         });
@@ -295,6 +305,18 @@ final class ShooterIcons {
 
     private static Shape chevron(double x) {
         return path("M " + (x - 8) + " 16 L " + (x + 6) + " 16 L " + (x + 30) + " 50 L " + (x + 6) + " 84 L " + (x - 8) + " 84 L " + (x + 14) + " 50 Z");
+    }
+
+    /** A star with five points, {@code r} to the tip of one. */
+    private static Shape star(double x, double y, double r) {
+        Path2D p = new Path2D.Double();
+        for (int i = 0; i < 10; i++) {
+            double t = i * Math.PI / 5, far = i % 2 == 0 ? r : r * 0.44, px = x + far * Math.sin(t), py = y - far * Math.cos(t);
+            if (i == 0) p.moveTo(px, py);
+            else p.lineTo(px, py);
+        }
+        p.closePath();
+        return p;
     }
 
     private static Shape disc(double x, double y, double r) {

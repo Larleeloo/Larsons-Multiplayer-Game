@@ -15,6 +15,7 @@ import com.larsons.game.lobby.PlayerInput;
 import com.larsons.game.lobby.PlayerState;
 import com.larsons.game.lobby.World;
 import com.larsons.game.net.Protocol;
+import com.larsons.game.net.Server;
 import com.larsons.game.net.Session;
 import com.larsons.game.pinball.Pinball;
 import com.larsons.game.pinball.PinballTable;
@@ -123,8 +124,12 @@ final class LobbyScreen extends Screen {
     private boolean wasSeated;
     /** A menu the command line opened ({@code --open=...}), kept open for its picture. */
     private boolean opened, holdWheel, holdPlayers, holdOrbit, holdCrouch;
-    /** Into the looter-shooter's room as soon as it is open ({@link #goesIn}, {@code --screen=shooter}). */
+    /**
+     * Into Stay Buried as soon as it is open ({@link #goesIn}, {@code --screen=shooter}): its title is up instead of the lobby
+     * until then. And for how long the host has been asked to let the player in, in seconds (below 0: not yet).
+     */
     private boolean straightIn;
+    private double knocks = -1;
     /** {@code --open=walk} or {@code run}: the player going round in a wide circle (a walk, or a run). */
     private int holdCircle;
     /** {@code --open=petting}: the player turned to their own pet, petting it now and then (a treat: feeding it). */
@@ -155,6 +160,8 @@ final class LobbyScreen extends Screen {
     // --open=petcam: the camera close on the player's own pet (screenshots)
     private boolean petCam;
     private static final double ORBIT_PITCH = -0.18;
+    /** So long after the host was asked to let the player into Stay Buried it is taken not to do so: the gatehouse is full, and it has said so. Seconds. */
+    private static final double KNOCKS = 3;
     /** Metres the body is drawn behind a first-person camera (more as its head leans forward). */
     private static final double FIRST_PERSON_BACK = 0.17;
     /** In a chair: how high the eyes are, and how far ahead of where the player sits (the sitting clip's head). */
@@ -175,9 +182,16 @@ final class LobbyScreen extends Screen {
         straightIn = "shooter".equals(arcade.options().screen());
     }
 
-    /** The player has chosen to go into the looter-shooter's room, from its page: they do as soon as it is open. */
+    /** The player goes into Stay Buried, from its page or at its cabinet: as soon as it is open (it takes a moment to be, after the lobby is). */
     void goesIn() {
         straightIn = true;
+        knocks = -1;
+    }
+
+    /** Its music plays to its title. */
+    @Override
+    public boolean quiet() {
+        return straightIn;
     }
 
     @Override
@@ -212,7 +226,7 @@ final class LobbyScreen extends Screen {
 
     @Override
     public boolean playing() {
-        if (paused || chatOpen) return false;
+        if (paused || chatOpen || straightIn) return false;
         // (in a game of air hockey, the panel is up but the gamepad's stick is the mallet's; at a claw machine's
         // controls, the stick and the buttons are the machine's; at a pinball table, the flippers' and the plunger's)
         if (hockeyPanel != null) return hockeyPanel.inGame(arcade.session());
@@ -232,7 +246,7 @@ final class LobbyScreen extends Screen {
 
     @Override
     public boolean mouseLook() {
-        return !paused && !chatOpen && !panelOpen() && arcade.session() != null && arcade.session().joined();
+        return !paused && !chatOpen && !straightIn && !panelOpen() && arcade.session() != null && arcade.session().joined();
     }
 
     @Override
@@ -278,8 +292,8 @@ final class LobbyScreen extends Screen {
         Session s = arcade.session();
         if (s == null || !s.joined()) return;
         if (s.inArena()) {
-            // (the host has let the player into the looter-shooter's room, from wherever they were in the arcade: that is
-            // what there is to see until they are out)
+            // (the host has let the player into Stay Buried, from wherever they were in the arcade: that is what there
+            // is to see until they are out)
             cabinetPanel = null;
             jukeboxPanel = null;
             holdemPanel = null;
@@ -297,9 +311,13 @@ final class LobbyScreen extends Screen {
         }
         String trouble = s.takeArenaTrouble();
         if (trouble != null) arcade.toast(trouble, Theme.WARNING);
-        if (straightIn && s.arena() != null && s.arena().open()) {
+        if (straightIn && knocks < 0) {
+            if (s.arena() != null && s.arena().open()) {
+                knocks = 0;
+                s.sitDown(Server.ARENA_CABINET);
+            }
+        } else if (straightIn && (trouble != null || (knocks += dt) > KNOCKS)) {
             straightIn = false;
-            s.sitDown(s.arena().cabinet());
         }
         PlayerState now = s.meNow();
         if (!lookSet) {
@@ -801,9 +819,12 @@ final class LobbyScreen extends Screen {
                 Session s = arcade.session();
                 if (s == null) return;
                 Sounds.play(SoundKeys.ui("select"));
+                if (Server.ARENA_CABINET.equals(u.id())) {
+                    goesIn();
+                    return;
+                }
                 s.sitDown(u.id());
-                // (the looter-shooter's, while its room is open: the host lets the player in, and that is seen in update)
-                if (!opensArena(s, u.id())) cabinetPanel = new CabinetPanel(arcade, u.id(), u.label());
+                cabinetPanel = new CabinetPanel(arcade, u.id(), u.label());
             }
             case "jukebox" -> openJukebox();
             default -> {
@@ -832,11 +853,6 @@ final class LobbyScreen extends Screen {
                 }, Theme.BRASS_LIGHT);
             }
         }
-    }
-
-    /** Whether cabinet {@code id} leads into the looter-shooter's room now. */
-    private static boolean opensArena(Session s, String id) {
-        return s.arena() != null && s.arena().open() && s.arena().cabinet().equals(id);
     }
 
     /** Up to the jukebox: its panel, and the host reads its folder again (songs dropped in since show up). */
@@ -1022,8 +1038,28 @@ final class LobbyScreen extends Screen {
 
     // ------------------------------------------------------------------ drawing
 
+    /** On the way into Stay Buried: its title, and what is waited for. */
+    private void goingIn(double dt) {
+        Input in = ui.input();
+        ui.begin();
+        arcade.shooterLook();
+        arcade.shooterTitle().draw(ui, dt);
+        arcade.shooterTitle().waits(ui, knocks < 0 ? "Opening the gates" : "Building the gatehouse", in.label(Action.PAUSE) + ": back");
+        ui.letters(null);
+        ui.end();
+        if (!in.pressed(Action.PAUSE)) return;
+        in.consume(Action.PAUSE);
+        straightIn = false;
+        if (knocks >= 0 && arcade.session() != null) arcade.session().getUp();
+        Sounds.play(SoundKeys.ui("back"));
+    }
+
     @Override
     public void render(double dt) {
+        if (straightIn) {
+            goingIn(dt);
+            return;
+        }
         Session s = arcade.session();
         if (s == null || !s.joined()) return;
         PlayerState me = s.me();
@@ -1242,6 +1278,7 @@ final class LobbyScreen extends Screen {
             slotProps.draw(r, assets.pokerProps(), world, s, stage);
             blackjackProps.draw(r, assets.pokerProps(), world, s);
         });
+        arcade.playCabinet(dt);
         stage.begin(dt, fw, fh);
         // (watching the air hockey from its side, over the heads of those standing round it: those near the
         // camera seen through)
@@ -1455,10 +1492,10 @@ final class LobbyScreen extends Screen {
         PinballPanel.banner(ui, k, ui.width() / 2f, 14 * k, best, playing);
     }
 
-    /** Over the cabinet that leads into the looter-shooter's room, while it does: which one of the row it is, seen from afar. */
+    /** Over Stay Buried's cabinet, while somebody is in it: that they are, seen from afar. */
     private void arenaSign(Session s, float w, float h) {
         Protocol.ArenaState a = s.arena();
-        World.Usable u = a == null || !a.open() || s.world() == null ? null : s.world().usable(a.cabinet());
+        World.Usable u = a == null || a.count() == 0 || s.world() == null ? null : s.world().usable(a.cabinet());
         Stage stage = arcade.stage();
         // (the cabinet stands ahead of where one plays it)
         double[] seen = u == null ? null : stage.seen(u.x() + Math.sin(u.facing()) * 0.8, u.y() + 2.2, u.z() + Math.cos(u.facing()) * 0.8);
@@ -1467,7 +1504,7 @@ final class LobbyScreen extends Screen {
         double dist = Math.hypot(seen[0] - stage.camera.x, seen[2] - stage.camera.z);
         float shown = (float) Math.max(0.4, Math.min(1, 2.4 - dist / 16));
         // (how far it is, for it is seen through all that stands before it: the cabinets have rows)
-        String t = "The looter-shooter" + (a.count() > 0 ? "  \u00b7  " + a.count() + " in it" : "") + (dist > 3 ? "  \u00b7  " + Math.round(dist) + " m" : "");
+        String t = "Stay Buried  \u00b7  " + a.count() + " in it" + (dist > 3 ? "  \u00b7  " + Math.round(dist) + " m" : "");
         float tw = ui.small.width(t) + 26;
         // (dark enough to be read before the arcade's neon)
         ui.rounded(at[0] - tw / 2, at[1] - 26, tw, 26, 13, Theme.withAlpha(Theme.SOOT, 0.95f * shown));
@@ -1576,10 +1613,10 @@ final class LobbyScreen extends Screen {
                     default -> "prizes".equals(usable.id()) ? "Shop" : "vending".equals(usable.id()) ? "Get a treat"
                             : "Use";
                 };
-                boolean arena = "cabinet".equals(usable.kind()) && opensArena(s, usable.id());
-                what = "wardrobe".equals(usable.kind()) ? "" : arena ? "the looter-shooter" : usable.label();
-                if (arena && s.arena().challenge()) what += "  \u00b7  challenge";
-                if (arena && s.arena().count() > 0) what += "  \u00b7  " + s.arena().count() + " in it";
+                boolean arena = Server.ARENA_CABINET.equals(usable.id());
+                what = "wardrobe".equals(usable.kind()) ? "" : arena ? "Stay Buried" : usable.label();
+                if (arena && s.arena() != null && s.arena().challenge()) what += "  \u00b7  challenge";
+                if (arena && s.arena() != null && s.arena().count() > 0) what += "  \u00b7  " + s.arena().count() + " in it";
                 Protocol.JukeboxState box = "jukebox".equals(usable.kind()) ? s.jukebox() : null;
                 if (box != null && box.waiting() > 0) what += "  ·  " + box.waiting() + " waiting";
                 Session.Cabinet at = "cabinet".equals(usable.kind()) ? s.cabinet(usable.id()) : null;
@@ -1899,7 +1936,7 @@ final class LobbyScreen extends Screen {
         by += bh + gap;
         if (ui.button("Settings", bx, by, bw, bh)) arcade.settingsMenu().open(null);
         by += bh + gap;
-        if (ui.button("The looter-shooter", bx, by, bw, bh)) {
+        if (ui.button("Stay Buried", bx, by, bw, bh)) {
             paused = false;
             arcade.show(new ShooterPage(arcade, this));
         }

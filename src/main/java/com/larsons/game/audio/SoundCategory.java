@@ -26,12 +26,13 @@ public enum SoundCategory {
             "The training dummies and the flying dummies - struck, knocked down, back up, diving at you."),
     WORLD("world", "Games in the room",
             "The things played on in the room itself: the air hockey table's puck off the mallets and rails, and"
-                    + " its goals; the claw machine's motors, its claw and its prizes; the looter-shooter's shots and"
+                    + " its goals; the claw machine's motors, its claw and its prizes; Stay Buried's shots and"
                     + " moves."),
     AMBIENT("ambient", "Ambient",
             "Sounds of the place itself, looping quietly: the breeze over the meadow, and more to come."),
     MUSIC("music", "Music",
-            "The songs: the arcade's own twenty, funky and retro, shuffled in the lobby, and the jukebox's."),
+            "The songs: the arcade's own twenty, funky and retro, shuffled in the lobby, and the jukebox's; and what the"
+                    + " orchestra of Stay Buried plays."),
     INTERFACE("interface", "Interface",
             "Menus, the inventory and the wardrobe, the lock-on, screenshots, cutscene lines, the level editor.");
 

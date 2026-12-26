@@ -36,6 +36,14 @@ public interface MatchGame {
         return Match.MAX_SEATS;
     }
 
+    /**
+     * Whether its rounds begin when the game says so ({@link Match#begin(java.util.Collection, Match.Bank)}) - as a party
+     * sets out through a door - rather than once everyone at the cabinet says they are ready.
+     */
+    default boolean beginsItself() {
+        return false;
+    }
+
     /** Begin a round with {@code players} (their ids, in the order they sat down). */
     void begin(List<Integer> players, RandomGenerator random);
 

@@ -124,8 +124,9 @@ public final class SoundKeys {
             "powers", "heals", "shields", "find", "buys", "sends", "into_stone", "into_wood", "into_iron", "into_earth", "struck_rags", "torn", "hit",
             "hit_head", "down", "step_stone", "step_earth", "step_wood", "step_water", "jump", "land", "dash", "slide", "climb", "shove",
             "hurt", "heart", "fall", "friend_down", "up", "digs", "slab", "rise", "appears", "drags", "groan", "zombie", "grunt",
-            "zombie_dies", "body", "whisper", "ghost", "ghost_dies", "cold_fire", "cold_hit", "air_tomb", "air_yard", "far_tomb",
-            "far_yard", "fire", "thud", "gate", "creaks", "door", "beyond", "shrine", "shrine_hums", "lid", "ammo", "take", "coins",
+            "zombie_dies", "body", "whisper", "ghost", "ghost_dies", "cold_fire", "cold_hit", "air_tomb", "air_catacomb", "air_chapel",
+            "air_cistern", "air_yard", "air_ruins", "air_swamp", "air_rain", "far_tomb", "far_catacomb", "far_chapel", "far_cistern",
+            "far_yard", "far_swamp", "far_rain", "fire", "thud", "gate", "creaks", "door", "beyond", "shrine", "shrine_hums", "lid", "ammo", "take", "coins",
             "wave", "clear", "tick", "go", "over",
             // each kind of monster beyond the first two, and the three bosses
             "crawler", "crawler_leaps", "crawler_dies", "scrabbles", "mummy", "mummy_strikes", "mummy_dies", "treads", "growls", "barks", "snaps",
@@ -138,8 +139,20 @@ public final class SoundKeys {
             "seethes", "iron_rain", "engine");
 
     /** Those of {@link #SHOOTER_SOUNDS} that go on as long as what they are the sound of is there. */
-    public static final List<String> SHOOTER_HELD = List.of("rocket_flies", "burning", "cold_fire", "air_tomb", "air_yard", "fire", "beyond", "shrine_hums",
-            "drinks", "drill", "engine");
+    public static final List<String> SHOOTER_HELD = List.of("rocket_flies", "burning", "cold_fire", "air_tomb", "air_catacomb", "air_chapel", "air_cistern", "air_yard",
+            "air_ruins", "air_swamp", "air_rain", "fire", "beyond", "shrine_hums", "drinks", "drill", "engine");
+
+    /**
+     * What the names of the looter-shooter's music begin with ({@link Score}): {@code score_stone_drums} is a layer of one of its
+     * pieces, {@code score_clear} one of those that are played once - a room is cleared, a boss comes, one has fallen, a run is over.
+     */
+    public static final String SCORE = "score_";
+    public static final List<String> SCORE_ONCE = List.of(SCORE + "clear", SCORE + "comes", SCORE + "fallen", SCORE + "over");
+
+    /** Whether the file {@code name} is a layer of one of its pieces: one of those that are decoded while they are played. */
+    static boolean layer(String name) {
+        return name.startsWith(SCORE) && SCORE_ONCE.stream().noneMatch(s -> name.startsWith(s + "."));
+    }
 
     /**
      * The interface: a button clicked, the keyboard's or the controller's
@@ -267,6 +280,7 @@ public final class SoundKeys {
                     : SoundCategory.MOVEMENT;
             case "ui" -> SoundCategory.INTERFACE;
             case "music" -> SoundCategory.MUSIC;
+            case SHOOTER -> last.startsWith(SCORE) ? SoundCategory.MUSIC : SoundCategory.WORLD;
             default -> SoundCategory.WORLD;
         };
     }
@@ -285,6 +299,10 @@ public final class SoundKeys {
             for (String s : VOICE_SOUNDS) out.add(row(SoundCategory.VOICES, player(body, s), who + playerName(s), s));
         }
         for (Songs.Song song : Songs.ALL) out.add(row(SoundCategory.MUSIC, song.key(), song.label(), song.id()));
+        for (Score.Piece p : Score.Piece.values()) {
+            for (String l : p.layers) out.add(row(SoundCategory.MUSIC, p.key(l), scoreName(p, l), SCORE + p.label + "_" + l));
+        }
+        for (String s : SCORE_ONCE) out.add(row(SoundCategory.MUSIC, shooter(s), shooterName(s), s));
         for (String s : UI_SOUNDS) out.add(row(SoundCategory.INTERFACE, ui(s), uiName(s), s));
         for (String s : AIR_HOCKEY_SOUNDS) out.add(row(SoundCategory.WORLD, airHockey(s), airHockeyName(s), s));
         for (String s : CLAW_MACHINE_SOUNDS) out.add(row(SoundCategory.WORLD, clawMachine(s), clawMachineName(s), s));
@@ -406,207 +424,243 @@ public final class SoundKeys {
         };
     }
 
+    private static String scoreName(Score.Piece piece, String layer) {
+        return "Stay Buried music, " + switch (piece) {
+            case GATE -> "the gatehouse";
+            case STONE -> "crypts and catacombs";
+            case WATER -> "chapels and flooded tombs";
+            case SKY -> "graveyards and ruins";
+            case SWAMP -> "the swamp";
+            case REAPER -> "the Pale Reaper";
+            case BEAST -> "the Barrow Beast";
+            case SEXTON -> "the Iron Sexton";
+        } + ": " + switch (layer) {
+            case "bed", "main" -> "what always plays";
+            case "quiet" -> "the tune while it is quiet";
+            case "pulse" -> "the beat";
+            case "brass" -> "the brass and the choir";
+            case "rage" -> "once it is hurt";
+            case "last" -> "its last quarter";
+            default -> "the " + layer;
+        };
+    }
+
     private static String shooterName(String s) {
         return switch (s) {
-            case "pistol" -> "Looter-shooter: a pistol fired";
-            case "smg" -> "Looter-shooter: a submachine gun fired";
-            case "machine_gun" -> "Looter-shooter: a machine gun fired";
-            case "lmg" -> "Looter-shooter: a light machine gun fired";
-            case "shotgun" -> "Looter-shooter: a shotgun fired";
-            case "sniper" -> "Looter-shooter: a sniper rifle fired";
-            case "rocket" -> "Looter-shooter: a rocket fired";
-            case "rocket_flies" -> "Looter-shooter: a rocket flies past";
-            case "bolt_back" -> "Looter-shooter: a gun's bolt drawn back";
-            case "bolt_shut" -> "Looter-shooter: a gun's bolt goes home";
-            case "magazine_out" -> "Looter-shooter: a magazine taken out";
-            case "magazine_in" -> "Looter-shooter: a magazine pushed in";
-            case "box_in" -> "Looter-shooter: a light machine gun's box pushed in";
-            case "belt" -> "Looter-shooter: a light machine gun's belt laid in";
-            case "rocket_in" -> "Looter-shooter: a rocket pushed into its launcher";
-            case "load_kinetic" -> "Looter-shooter: changing to kinetic ammo";
-            case "load_fire" -> "Looter-shooter: changing to fire ammo";
-            case "load_ice" -> "Looter-shooter: changing to ice ammo";
-            case "load_electric" -> "Looter-shooter: changing to electric ammo";
-            case "fire_shot" -> "Looter-shooter: beside a shot of fire";
-            case "ice_shot" -> "Looter-shooter: beside a shot of ice";
-            case "electric_shot" -> "Looter-shooter: beside a shot of electricity";
-            case "hit_fire" -> "Looter-shooter: fire strikes";
-            case "hit_ice" -> "Looter-shooter: ice strikes";
-            case "hit_electric" -> "Looter-shooter: electricity strikes";
-            case "catches" -> "Looter-shooter: a monster catches fire";
-            case "burning" -> "Looter-shooter: a monster burns";
-            case "freezes" -> "Looter-shooter: a monster freezes";
-            case "thaws" -> "Looter-shooter: a frozen monster thaws";
-            case "shatters" -> "Looter-shooter: a frozen monster falls to pieces";
-            case "ice" -> "Looter-shooter: a lump of ice falls to the ground";
-            case "shield_hit" -> "Looter-shooter: an overshield is struck";
-            case "shield_breaks" -> "Looter-shooter: an overshield breaks";
-            case "blast" -> "Looter-shooter: a grenade goes off";
-            case "blast_kinetic" -> "Looter-shooter: a kinetic grenade or rocket goes off";
-            case "blast_fire" -> "Looter-shooter: a fire grenade or rocket goes off";
-            case "blast_ice" -> "Looter-shooter: an ice grenade or rocket goes off";
-            case "blast_electric" -> "Looter-shooter: an electric grenade or rocket goes off";
-            case "pin" -> "Looter-shooter: a grenade's pin drawn";
-            case "throws" -> "Looter-shooter: a grenade thrown";
-            case "bounce" -> "Looter-shooter: a grenade bounces";
-            case "fuse" -> "Looter-shooter: a grenade about to go off";
-            case "pick" -> "Looter-shooter: an item picked up";
-            case "powers" -> "Looter-shooter: a powerup used";
-            case "heals" -> "Looter-shooter: health used";
-            case "shields" -> "Looter-shooter: a shield used";
-            case "find" -> "Looter-shooter: a gun is left behind";
-            case "buys" -> "Looter-shooter: something bought";
-            case "sends" -> "Looter-shooter: something sent home";
-            case "pump" -> "Looter-shooter: a shotgun's pump drawn back";
-            case "pump_shut" -> "Looter-shooter: a shotgun's pump pushed home";
-            case "case" -> "Looter-shooter: a pistol's case falls to the ground";
-            case "shell" -> "Looter-shooter: a shotgun's shell falls to the ground";
-            case "reload" -> "Looter-shooter: a pistol's empty glass falls out";
-            case "fills" -> "Looter-shooter: a full glass goes into a pistol";
-            case "loaded" -> "Looter-shooter: a pistol's bolt goes home";
-            case "shell_in" -> "Looter-shooter: a shell pushed into a shotgun";
-            case "empty" -> "Looter-shooter: no ammo left";
-            case "change" -> "Looter-shooter: another gun taken in hand";
-            case "into_stone" -> "Looter-shooter: a shot goes into stone";
-            case "into_wood" -> "Looter-shooter: a shot goes into wood";
-            case "into_iron" -> "Looter-shooter: a shot meets iron";
-            case "into_earth" -> "Looter-shooter: a shot goes into earth";
-            case "struck_rags" -> "Looter-shooter: a shot goes into a zombie";
-            case "torn" -> "Looter-shooter: a shot goes through a ghost";
-            case "hit" -> "Looter-shooter: your shot hits";
-            case "hit_head" -> "Looter-shooter: your shot hits a head";
-            case "down" -> "Looter-shooter: a monster falls to your shot";
-            case "step_stone" -> "Looter-shooter: a step on stone";
-            case "step_earth" -> "Looter-shooter: a step on earth";
-            case "step_wood" -> "Looter-shooter: a step on wood";
-            case "step_water" -> "Looter-shooter: a step in water";
-            case "jump" -> "Looter-shooter: a jump";
-            case "land" -> "Looter-shooter: landing";
-            case "dash" -> "Looter-shooter: a dash in the air";
-            case "slide" -> "Looter-shooter: a slide";
-            case "climb" -> "Looter-shooter: pulling yourself up";
-            case "shove" -> "Looter-shooter: a shove";
-            case "hurt" -> "Looter-shooter: you are hit";
-            case "heart" -> "Looter-shooter: your heart, when little is left of you";
-            case "fall" -> "Looter-shooter: you are down";
-            case "friend_down" -> "Looter-shooter: a friend is down";
-            case "up" -> "Looter-shooter: somebody is up again";
-            case "digs" -> "Looter-shooter: one of the dead digs itself out";
-            case "slab" -> "Looter-shooter: a grave's slab pushed up";
-            case "rise" -> "Looter-shooter: a monster comes up through the floor";
-            case "appears" -> "Looter-shooter: a ghost comes out of the mist";
-            case "drags" -> "Looter-shooter: a zombie's step";
-            case "groan" -> "Looter-shooter: a zombie groans";
-            case "zombie" -> "Looter-shooter: a zombie about to strike";
-            case "grunt" -> "Looter-shooter: a zombie is hit";
-            case "zombie_dies" -> "Looter-shooter: a zombie's end";
-            case "body" -> "Looter-shooter: one of the dead falls to the ground";
-            case "whisper" -> "Looter-shooter: a ghost whispers";
-            case "ghost" -> "Looter-shooter: a ghost about to throw";
-            case "ghost_dies" -> "Looter-shooter: a ghost's end";
-            case "cold_fire" -> "Looter-shooter: a ghost's fire flies past";
-            case "cold_hit" -> "Looter-shooter: a ghost's fire breaks on something";
-            case "air_tomb" -> "Looter-shooter: the air of a tomb";
-            case "air_yard" -> "Looter-shooter: the wind over a graveyard";
-            case "far_tomb" -> "Looter-shooter: something far off in a tomb";
-            case "far_yard" -> "Looter-shooter: something far off in a graveyard";
-            case "fire" -> "Looter-shooter: an open fire";
-            case "thud" -> "Looter-shooter: something heavy falls shut";
-            case "gate" -> "Looter-shooter: a door's slab sinks into the floor";
-            case "creaks" -> "Looter-shooter: an iron gate swings open";
-            case "door" -> "Looter-shooter: a door rises";
-            case "beyond" -> "Looter-shooter: the draught through an open door";
-            case "shrine" -> "Looter-shooter: the shrine rises";
-            case "shrine_hums" -> "Looter-shooter: the shrine";
-            case "lid" -> "Looter-shooter: a box of ammo falls shut";
-            case "ammo" -> "Looter-shooter: a box of ammo opened";
-            case "take" -> "Looter-shooter: a gun picked up";
-            case "coins" -> "Looter-shooter: ammo and coins";
-            case "wave" -> "Looter-shooter: more monsters are coming";
-            case "clear" -> "Looter-shooter: a room is cleared";
-            case "tick" -> "Looter-shooter: a second before a door takes you along";
-            case "go" -> "Looter-shooter: through the door";
-            case "over" -> "Looter-shooter: the run is over";
-            case "crawler" -> "Looter-shooter: a crawler rattles on its way";
-            case "crawler_leaps" -> "Looter-shooter: a crawler about to leap";
-            case "crawler_dies" -> "Looter-shooter: a crawler's end";
-            case "scrabbles" -> "Looter-shooter: a crawler's hands on the ground";
-            case "mummy" -> "Looter-shooter: a mummy breathes";
-            case "mummy_strikes" -> "Looter-shooter: a mummy about to strike";
-            case "mummy_dies" -> "Looter-shooter: a mummy's end";
-            case "treads" -> "Looter-shooter: a heavy step of one of the dead";
-            case "growls" -> "Looter-shooter: a grave hound growls";
-            case "barks" -> "Looter-shooter: a grave hound about to leap";
-            case "snaps" -> "Looter-shooter: a grave hound snaps";
-            case "yelps" -> "Looter-shooter: a grave hound is hit";
-            case "hound_dies" -> "Looter-shooter: a grave hound's end";
-            case "paws" -> "Looter-shooter: a grave hound runs";
-            case "chain" -> "Looter-shooter: a grave hound's chain";
-            case "gurgles" -> "Looter-shooter: a bloated corpse gurgles";
-            case "swells" -> "Looter-shooter: a bloated corpse about to burst";
-            case "splits" -> "Looter-shooter: a bloated corpse bursts";
-            case "giant" -> "Looter-shooter: a gravedigger breathes";
-            case "giant_strikes" -> "Looter-shooter: a gravedigger about to strike";
-            case "giant_grunts" -> "Looter-shooter: a gravedigger is hit, or flings earth";
-            case "giant_dies" -> "Looter-shooter: a gravedigger's end";
-            case "swings" -> "Looter-shooter: a gravedigger's shovel comes through the air";
-            case "shovel" -> "Looter-shooter: a gravedigger's shovel goes into the ground";
-            case "lantern" -> "Looter-shooter: a gravedigger's lantern swings";
-            case "topples" -> "Looter-shooter: something as heavy as a horse falls down";
-            case "teeth" -> "Looter-shooter: a skeleton's teeth chatter";
-            case "rifle" -> "Looter-shooter: a skeleton's rifle fired";
-            case "stabs" -> "Looter-shooter: a skeleton about to stab";
-            case "bones" -> "Looter-shooter: a skeleton's step";
-            case "bones_fall" -> "Looter-shooter: a skeleton falls apart";
-            case "iron_falls" -> "Looter-shooter: a gun or a shovel falls to the ground";
-            case "guard" -> "Looter-shooter: a risen guard breathes in its helmet";
-            case "guard_shouts" -> "Looter-shooter: a risen guard about to fire";
-            case "guard_dies" -> "Looter-shooter: a risen guard's end";
-            case "armor" -> "Looter-shooter: a risen guard's step";
-            case "armor_falls" -> "Looter-shooter: a risen guard's armor falls to the ground";
-            case "spectre" -> "Looter-shooter: a spectre hums";
-            case "spectre_throws" -> "Looter-shooter: a spectre about to throw";
-            case "spectre_dies" -> "Looter-shooter: a spectre's end";
-            case "crown" -> "Looter-shooter: a spectre's crown falls and rolls away";
-            case "wraith" -> "Looter-shooter: a wraith whispers";
-            case "wraith_cries" -> "Looter-shooter: a wraith takes hold";
-            case "drinks" -> "Looter-shooter: a wraith drinks";
-            case "wraith_dies" -> "Looter-shooter: a wraith's end";
-            case "weeps" -> "Looter-shooter: a banshee weeps";
-            case "draws_breath" -> "Looter-shooter: a banshee about to scream";
-            case "screams" -> "Looter-shooter: a banshee screams";
-            case "banshee_dies" -> "Looter-shooter: a banshee's end";
-            case "reaper" -> "Looter-shooter: the Pale Reaper breathes";
-            case "reaper_roars" -> "Looter-shooter: the Pale Reaper roars";
-            case "scythe" -> "Looter-shooter: the Pale Reaper's scythe comes through the air";
-            case "scythe_bites" -> "Looter-shooter: the Pale Reaper's scythe goes into the ground";
-            case "reaper_sinks" -> "Looter-shooter: the Pale Reaper sinks into the ground";
-            case "reaper_rises" -> "Looter-shooter: the Pale Reaper rises";
-            case "reaper_throws" -> "Looter-shooter: the Pale Reaper about to throw";
-            case "reaper_dies" -> "Looter-shooter: the Pale Reaper's end";
-            case "hooves" -> "Looter-shooter: the Barrow Beast's step";
-            case "snorts" -> "Looter-shooter: the Barrow Beast snorts";
-            case "beast_roars" -> "Looter-shooter: the Barrow Beast roars";
-            case "jaws" -> "Looter-shooter: the Barrow Beast about to bite";
-            case "ribs" -> "Looter-shooter: the Barrow Beast's ribs clap";
-            case "crashes" -> "Looter-shooter: the Barrow Beast runs into a wall";
-            case "stamps" -> "Looter-shooter: a boss stamps";
-            case "beast_moans" -> "Looter-shooter: the Barrow Beast is dizzy";
-            case "breaks_ground" -> "Looter-shooter: a boss breaks out of the ground";
-            case "beast_dies" -> "Looter-shooter: the Barrow Beast's end";
-            case "great_heart" -> "Looter-shooter: the Barrow Beast's heart";
-            case "iron_foot" -> "Looter-shooter: the Iron Sexton's step";
-            case "bell" -> "Looter-shooter: the Iron Sexton's bell";
-            case "whistle" -> "Looter-shooter: the Iron Sexton's steam whistle";
-            case "winds_up" -> "Looter-shooter: the Iron Sexton's gun begins to turn";
-            case "great_gun" -> "Looter-shooter: the Iron Sexton's gun fired";
-            case "drill" -> "Looter-shooter: the Iron Sexton's drill";
-            case "drill_bites" -> "Looter-shooter: the Iron Sexton's drill goes into something";
-            case "vents" -> "Looter-shooter: the Iron Sexton lets off steam";
-            case "iron_doors" -> "Looter-shooter: the Iron Sexton's furnace falls shut";
-            case "seethes" -> "Looter-shooter: the Iron Sexton about to burst";
-            case "iron_rain" -> "Looter-shooter: what is left of the Iron Sexton comes down";
-            case "engine" -> "Looter-shooter: the Iron Sexton's engine";
+            case "pistol" -> "Stay Buried: a pistol fired";
+            case "smg" -> "Stay Buried: a submachine gun fired";
+            case "machine_gun" -> "Stay Buried: a machine gun fired";
+            case "lmg" -> "Stay Buried: a light machine gun fired";
+            case "shotgun" -> "Stay Buried: a shotgun fired";
+            case "sniper" -> "Stay Buried: a sniper rifle fired";
+            case "rocket" -> "Stay Buried: a rocket fired";
+            case "rocket_flies" -> "Stay Buried: a rocket flies past";
+            case "bolt_back" -> "Stay Buried: a gun's bolt drawn back";
+            case "bolt_shut" -> "Stay Buried: a gun's bolt goes home";
+            case "magazine_out" -> "Stay Buried: a magazine taken out";
+            case "magazine_in" -> "Stay Buried: a magazine pushed in";
+            case "box_in" -> "Stay Buried: a light machine gun's box pushed in";
+            case "belt" -> "Stay Buried: a light machine gun's belt laid in";
+            case "rocket_in" -> "Stay Buried: a rocket pushed into its launcher";
+            case "load_kinetic" -> "Stay Buried: changing to kinetic ammo";
+            case "load_fire" -> "Stay Buried: changing to fire ammo";
+            case "load_ice" -> "Stay Buried: changing to ice ammo";
+            case "load_electric" -> "Stay Buried: changing to electric ammo";
+            case "fire_shot" -> "Stay Buried: beside a shot of fire";
+            case "ice_shot" -> "Stay Buried: beside a shot of ice";
+            case "electric_shot" -> "Stay Buried: beside a shot of electricity";
+            case "hit_fire" -> "Stay Buried: fire strikes";
+            case "hit_ice" -> "Stay Buried: ice strikes";
+            case "hit_electric" -> "Stay Buried: electricity strikes";
+            case "catches" -> "Stay Buried: a monster catches fire";
+            case "burning" -> "Stay Buried: a monster burns";
+            case "freezes" -> "Stay Buried: a monster freezes";
+            case "thaws" -> "Stay Buried: a frozen monster thaws";
+            case "shatters" -> "Stay Buried: a frozen monster falls to pieces";
+            case "ice" -> "Stay Buried: a lump of ice falls to the ground";
+            case "shield_hit" -> "Stay Buried: an overshield is struck";
+            case "shield_breaks" -> "Stay Buried: an overshield breaks";
+            case "blast" -> "Stay Buried: a grenade goes off";
+            case "blast_kinetic" -> "Stay Buried: a kinetic grenade or rocket goes off";
+            case "blast_fire" -> "Stay Buried: a fire grenade or rocket goes off";
+            case "blast_ice" -> "Stay Buried: an ice grenade or rocket goes off";
+            case "blast_electric" -> "Stay Buried: an electric grenade or rocket goes off";
+            case "pin" -> "Stay Buried: a grenade's pin drawn";
+            case "throws" -> "Stay Buried: a grenade thrown";
+            case "bounce" -> "Stay Buried: a grenade bounces";
+            case "fuse" -> "Stay Buried: a grenade about to go off";
+            case "pick" -> "Stay Buried: an item picked up";
+            case "powers" -> "Stay Buried: a powerup used";
+            case "heals" -> "Stay Buried: health used";
+            case "shields" -> "Stay Buried: a shield used";
+            case "find" -> "Stay Buried: a gun is left behind";
+            case "buys" -> "Stay Buried: something bought";
+            case "sends" -> "Stay Buried: something sent home";
+            case "pump" -> "Stay Buried: a shotgun's pump drawn back";
+            case "pump_shut" -> "Stay Buried: a shotgun's pump pushed home";
+            case "case" -> "Stay Buried: a pistol's case falls to the ground";
+            case "shell" -> "Stay Buried: a shotgun's shell falls to the ground";
+            case "reload" -> "Stay Buried: a pistol's empty glass falls out";
+            case "fills" -> "Stay Buried: a full glass goes into a pistol";
+            case "loaded" -> "Stay Buried: a pistol's bolt goes home";
+            case "shell_in" -> "Stay Buried: a shell pushed into a shotgun";
+            case "empty" -> "Stay Buried: no ammo left";
+            case "change" -> "Stay Buried: another gun taken in hand";
+            case "into_stone" -> "Stay Buried: a shot goes into stone";
+            case "into_wood" -> "Stay Buried: a shot goes into wood";
+            case "into_iron" -> "Stay Buried: a shot meets iron";
+            case "into_earth" -> "Stay Buried: a shot goes into earth";
+            case "struck_rags" -> "Stay Buried: a shot goes into a zombie";
+            case "torn" -> "Stay Buried: a shot goes through a ghost";
+            case "hit" -> "Stay Buried: your shot hits";
+            case "hit_head" -> "Stay Buried: your shot hits a head";
+            case "down" -> "Stay Buried: a monster falls to your shot";
+            case "step_stone" -> "Stay Buried: a step on stone";
+            case "step_earth" -> "Stay Buried: a step on earth";
+            case "step_wood" -> "Stay Buried: a step on wood";
+            case "step_water" -> "Stay Buried: a step in water";
+            case "jump" -> "Stay Buried: a jump";
+            case "land" -> "Stay Buried: landing";
+            case "dash" -> "Stay Buried: a dash in the air";
+            case "slide" -> "Stay Buried: a slide";
+            case "climb" -> "Stay Buried: pulling yourself up";
+            case "shove" -> "Stay Buried: a shove";
+            case "hurt" -> "Stay Buried: you are hit";
+            case "heart" -> "Stay Buried: your heart, when little is left of you";
+            case "fall" -> "Stay Buried: you are down";
+            case "friend_down" -> "Stay Buried: a friend is down";
+            case "up" -> "Stay Buried: somebody is up again";
+            case "digs" -> "Stay Buried: one of the dead digs itself out";
+            case "slab" -> "Stay Buried: a grave's slab pushed up";
+            case "rise" -> "Stay Buried: a monster comes up through the floor";
+            case "appears" -> "Stay Buried: a ghost comes out of the mist";
+            case "drags" -> "Stay Buried: a zombie's step";
+            case "groan" -> "Stay Buried: a zombie groans";
+            case "zombie" -> "Stay Buried: a zombie about to strike";
+            case "grunt" -> "Stay Buried: a zombie is hit";
+            case "zombie_dies" -> "Stay Buried: a zombie's end";
+            case "body" -> "Stay Buried: one of the dead falls to the ground";
+            case "whisper" -> "Stay Buried: a ghost whispers";
+            case "ghost" -> "Stay Buried: a ghost about to throw";
+            case "ghost_dies" -> "Stay Buried: a ghost's end";
+            case "cold_fire" -> "Stay Buried: a ghost's fire flies past";
+            case "cold_hit" -> "Stay Buried: a ghost's fire breaks on something";
+            case "air_tomb" -> "Stay Buried: the air of a tomb";
+            case "air_catacomb" -> "Stay Buried: the air of a catacomb";
+            case "air_chapel" -> "Stay Buried: the wind round a chapel";
+            case "air_cistern" -> "Stay Buried: the water in a flooded tomb";
+            case "air_yard" -> "Stay Buried: the wind over a graveyard";
+            case "air_ruins" -> "Stay Buried: the wind in ruins";
+            case "air_swamp" -> "Stay Buried: crickets and frogs in a swamp";
+            case "air_rain" -> "Stay Buried: rain";
+            case "far_tomb" -> "Stay Buried: something far off in a tomb";
+            case "far_catacomb" -> "Stay Buried: something far off in a catacomb";
+            case "far_chapel" -> "Stay Buried: something far off in a chapel";
+            case "far_cistern" -> "Stay Buried: something far off in a flooded tomb";
+            case "far_yard" -> "Stay Buried: something far off in a graveyard";
+            case "far_swamp" -> "Stay Buried: something far off in a swamp";
+            case "far_rain" -> "Stay Buried: thunder, far off";
+            case "fire" -> "Stay Buried: an open fire";
+            case "thud" -> "Stay Buried: something heavy falls shut";
+            case "gate" -> "Stay Buried: a door's slab sinks into the floor";
+            case "creaks" -> "Stay Buried: an iron gate swings open";
+            case "door" -> "Stay Buried: a door rises";
+            case "beyond" -> "Stay Buried: the draught through an open door";
+            case "shrine" -> "Stay Buried: the shrine rises";
+            case "shrine_hums" -> "Stay Buried: the shrine";
+            case "lid" -> "Stay Buried: a box of ammo falls shut";
+            case "ammo" -> "Stay Buried: a box of ammo opened";
+            case "take" -> "Stay Buried: a gun picked up";
+            case "coins" -> "Stay Buried: ammo and coins";
+            case "wave" -> "Stay Buried: more monsters are coming";
+            case "clear" -> "Stay Buried: a room is cleared";
+            case "tick" -> "Stay Buried: a second before a door takes you along";
+            case "go" -> "Stay Buried: through the door";
+            case "over" -> "Stay Buried: the run is over";
+            case "score_clear" -> "Stay Buried music: a room is cleared";
+            case "score_comes" -> "Stay Buried music: a boss appears";
+            case "score_fallen" -> "Stay Buried music: a boss has fallen";
+            case "score_over" -> "Stay Buried music: the run is over";
+            case "crawler" -> "Stay Buried: a crawler rattles on its way";
+            case "crawler_leaps" -> "Stay Buried: a crawler about to leap";
+            case "crawler_dies" -> "Stay Buried: a crawler's end";
+            case "scrabbles" -> "Stay Buried: a crawler's hands on the ground";
+            case "mummy" -> "Stay Buried: a mummy breathes";
+            case "mummy_strikes" -> "Stay Buried: a mummy about to strike";
+            case "mummy_dies" -> "Stay Buried: a mummy's end";
+            case "treads" -> "Stay Buried: a heavy step of one of the dead";
+            case "growls" -> "Stay Buried: a grave hound growls";
+            case "barks" -> "Stay Buried: a grave hound about to leap";
+            case "snaps" -> "Stay Buried: a grave hound snaps";
+            case "yelps" -> "Stay Buried: a grave hound is hit";
+            case "hound_dies" -> "Stay Buried: a grave hound's end";
+            case "paws" -> "Stay Buried: a grave hound runs";
+            case "chain" -> "Stay Buried: a grave hound's chain";
+            case "gurgles" -> "Stay Buried: a bloated corpse gurgles";
+            case "swells" -> "Stay Buried: a bloated corpse about to burst";
+            case "splits" -> "Stay Buried: a bloated corpse bursts";
+            case "giant" -> "Stay Buried: a gravedigger breathes";
+            case "giant_strikes" -> "Stay Buried: a gravedigger about to strike";
+            case "giant_grunts" -> "Stay Buried: a gravedigger is hit, or flings earth";
+            case "giant_dies" -> "Stay Buried: a gravedigger's end";
+            case "swings" -> "Stay Buried: a gravedigger's shovel comes through the air";
+            case "shovel" -> "Stay Buried: a gravedigger's shovel goes into the ground";
+            case "lantern" -> "Stay Buried: a gravedigger's lantern swings";
+            case "topples" -> "Stay Buried: something as heavy as a horse falls down";
+            case "teeth" -> "Stay Buried: a skeleton's teeth chatter";
+            case "rifle" -> "Stay Buried: a skeleton's rifle fired";
+            case "stabs" -> "Stay Buried: a skeleton about to stab";
+            case "bones" -> "Stay Buried: a skeleton's step";
+            case "bones_fall" -> "Stay Buried: a skeleton falls apart";
+            case "iron_falls" -> "Stay Buried: a gun or a shovel falls to the ground";
+            case "guard" -> "Stay Buried: a risen guard breathes in its helmet";
+            case "guard_shouts" -> "Stay Buried: a risen guard about to fire";
+            case "guard_dies" -> "Stay Buried: a risen guard's end";
+            case "armor" -> "Stay Buried: a risen guard's step";
+            case "armor_falls" -> "Stay Buried: a risen guard's armor falls to the ground";
+            case "spectre" -> "Stay Buried: a spectre hums";
+            case "spectre_throws" -> "Stay Buried: a spectre about to throw";
+            case "spectre_dies" -> "Stay Buried: a spectre's end";
+            case "crown" -> "Stay Buried: a spectre's crown falls and rolls away";
+            case "wraith" -> "Stay Buried: a wraith whispers";
+            case "wraith_cries" -> "Stay Buried: a wraith takes hold";
+            case "drinks" -> "Stay Buried: a wraith drinks";
+            case "wraith_dies" -> "Stay Buried: a wraith's end";
+            case "weeps" -> "Stay Buried: a banshee weeps";
+            case "draws_breath" -> "Stay Buried: a banshee about to scream";
+            case "screams" -> "Stay Buried: a banshee screams";
+            case "banshee_dies" -> "Stay Buried: a banshee's end";
+            case "reaper" -> "Stay Buried: the Pale Reaper breathes";
+            case "reaper_roars" -> "Stay Buried: the Pale Reaper roars";
+            case "scythe" -> "Stay Buried: the Pale Reaper's scythe comes through the air";
+            case "scythe_bites" -> "Stay Buried: the Pale Reaper's scythe goes into the ground";
+            case "reaper_sinks" -> "Stay Buried: the Pale Reaper sinks into the ground";
+            case "reaper_rises" -> "Stay Buried: the Pale Reaper rises";
+            case "reaper_throws" -> "Stay Buried: the Pale Reaper about to throw";
+            case "reaper_dies" -> "Stay Buried: the Pale Reaper's end";
+            case "hooves" -> "Stay Buried: the Barrow Beast's step";
+            case "snorts" -> "Stay Buried: the Barrow Beast snorts";
+            case "beast_roars" -> "Stay Buried: the Barrow Beast roars";
+            case "jaws" -> "Stay Buried: the Barrow Beast about to bite";
+            case "ribs" -> "Stay Buried: the Barrow Beast's ribs clap";
+            case "crashes" -> "Stay Buried: the Barrow Beast runs into a wall";
+            case "stamps" -> "Stay Buried: a boss stamps";
+            case "beast_moans" -> "Stay Buried: the Barrow Beast is dizzy";
+            case "breaks_ground" -> "Stay Buried: a boss breaks out of the ground";
+            case "beast_dies" -> "Stay Buried: the Barrow Beast's end";
+            case "great_heart" -> "Stay Buried: the Barrow Beast's heart";
+            case "iron_foot" -> "Stay Buried: the Iron Sexton's step";
+            case "bell" -> "Stay Buried: the Iron Sexton's bell";
+            case "whistle" -> "Stay Buried: the Iron Sexton's steam whistle";
+            case "winds_up" -> "Stay Buried: the Iron Sexton's gun begins to turn";
+            case "great_gun" -> "Stay Buried: the Iron Sexton's gun fired";
+            case "drill" -> "Stay Buried: the Iron Sexton's drill";
+            case "drill_bites" -> "Stay Buried: the Iron Sexton's drill goes into something";
+            case "vents" -> "Stay Buried: the Iron Sexton lets off steam";
+            case "iron_doors" -> "Stay Buried: the Iron Sexton's furnace falls shut";
+            case "seethes" -> "Stay Buried: the Iron Sexton about to burst";
+            case "iron_rain" -> "Stay Buried: what is left of the Iron Sexton comes down";
+            case "engine" -> "Stay Buried: the Iron Sexton's engine";
             default -> s;
         };
     }
@@ -659,7 +713,8 @@ public final class SoundKeys {
     public static boolean isLooping(String key) {
         if (key == null) return false;
         String[] parts = key.split("/");
-        return parts[0].equals("music") || parts.length == 2 && parts[0].equals(SHOOTER) && SHOOTER_HELD.contains(parts[1]);
+        return parts[0].equals("music") || parts.length == 2 && parts[0].equals(SHOOTER)
+                && (SHOOTER_HELD.contains(parts[1]) || parts[1].startsWith(SCORE) && !SCORE_ONCE.contains(parts[1]));
     }
 
     /** Join key segments {@code [from, to)} with {@code sep}. */

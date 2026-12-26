@@ -9,6 +9,48 @@ A host lets in only players with the same version as its own: share a new zip
 with everyone when the number changes. The last number goes up for fixes, the
 middle one for new things to do, the first for a big change.
 
+## 0.24.0
+
+**Cabinet 3 has its game: Stay Buried, the looter-shooter, finished. Its own
+cabinet, an orchestra, wagers and high scores.**
+
+- **Stay Buried** is its name now, and it plays at **cabinet 3** for good, instead
+  of Lucky Draw: walk up, press **E**, and you are in. The host has nothing to
+  open any more.
+- **A cabinet of its own** stands there: black oak bound with iron, a lit sign,
+  two pistols on chains, and a little graveyard on top. Its screen is alive: the
+  game's title, pictures of it, the high scores, and, while somebody plays, who
+  is out there and how they are doing.
+- **A title screen.** Its sign on the front screen leads there, and so does the
+  lobby's menu: play, how many bots come along, a challenge, the high scores,
+  four rooms to walk round in, and the speed test.
+- **Music, by an orchestra that follows the fight**: a tune while nothing moves, a
+  beat as soon as something does, drums as it comes close, and the brass when
+  there is hardly a way out. Each kind of place has its own piece and so has
+  each of the three bosses, with short ones for a cleared room, a boss that
+  appears or falls, and the end of a run. All of it was written for this game.
+- **Every place sounds like what it is.** A crypt, a chapel, a flooded tomb and
+  a graveyard each have their own echo and their own air: water dripping,
+  rain on the roof, thunder, crickets and frogs.
+- **Wagers.** At the bookmaker's stand in the gatehouse you put tokens on the
+  run, as at the other cabinets, and see what everyone has put down and what
+  each place would win. When the run is over the places go by score.
+- **High scores.** The five best runs of a lobby are kept with its accounts and
+  stand on the cabinet's screen, on the title screen and at the bookmaker's.
+- **No waiting about.** Monsters that are far off run until they are near, the
+  waves in the largest rooms come closer together, and as many of the last
+  monsters are pointed out as there are players: sixteen of you clear a stadium
+  in about a fifth less time than before. When most of you have run dry, a box
+  of ammo turns up nearby, in any run. The banshee's scream hurts a little less.
+- **The speed test** sends all twelve kinds of the dead at the camera now, 23 in
+  each room, instead of zombies and ghosts alone. So its numbers cannot be
+  compared with those of earlier versions.
+- **Less memory.** A run keeps a third less of it than before, about 500 MB.
+- **Fixed:** with many players in a large room the number of monsters left stood
+  still at 255 for a while, the roofs of the gatehouse's corner towers were open
+  from below, and the line of keys at the foot of the screen there was cut off
+  before it said how to leave.
+
 ## 0.23.0
 
 **The looter-shooter's dead are complete: twelve kinds of monsters and three

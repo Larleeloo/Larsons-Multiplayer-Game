@@ -301,6 +301,83 @@ class MatchTest {
     }
 
     @Test
+    void aGameThatBeginsItselfAsksNobodyWhetherTheyAreReady() {
+        Match m = new Match("cabinet_3", "Cabinet 3", new HighestId() {
+            @Override
+            public boolean beginsItself() {
+                return true;
+            }
+        }, new SplittableRandom(5));
+        for (int id = 1; id <= 4; id++) {
+            bank.tokens.put(id, 100L);
+            assertNull(m.join(id));
+            assertEquals(10, m.wager(id, 10, bank));
+            m.ready(id, true);
+        }
+        for (int i = 0; i < 200; i++) m.update(0.05, bank);
+        assertEquals(Match.Phase.GATHERING, m.phase(), "it began without the game's word");
+        // the game says so, for three of them and somebody who is not here
+        m.begin(List.of(1, 2, 4, 9), bank);
+        assertEquals(Match.Phase.PLAYING, m.phase());
+        assertEquals(3, m.players());
+        assertEquals(10, m.seat(4).staked);
+        assertEquals(List.of(0L, 10L), List.of(m.seat(4).wager, m.seat(3).wager), "a wager is good for one round where nobody says that they are ready");
+        assertFalse(m.seat(3).playing);
+        assertEquals(100, bank.tokens(3), "whoever stays behind stakes nothing");
+        for (int i = 0; i < 25; i++) m.update(0.05, bank);
+        assertEquals(Match.Phase.RESULTS, m.phase());
+        assertEquals(Map.of(4, 1, 2, 2, 1, 3), bank.places);
+        assertEquals(100, bank.tokens(4), "1st of 3: 1 x 10");
+        // the next one may begin while the results are still shown
+        m.wager(3, 30, bank);
+        m.begin(List.of(3, 4), bank);
+        assertEquals(Match.Phase.PLAYING, m.phase());
+        assertEquals(2, m.players());
+        assertEquals(70, bank.tokens(3));
+        assertFalse(m.seat(1).playing);
+        assertEquals(0, m.seat(1).place, "what the last one came to is over with");
+        // with everybody gone from it, it is over, and whoever waited can begin the next
+        m.leave(3);
+        m.leave(4);
+        m.begin(List.of(1, 2), bank);
+        assertEquals(2, m.seats().size());
+        assertEquals(List.of(3, 2), List.of(m.round(), m.players()));
+        m.begin(List.of(9), bank);
+        assertEquals(Match.Phase.GATHERING, m.phase(), "nobody to play it");
+    }
+
+    @Test
+    void whoeverLeavesARoundAndComesBackWaitsForTheNext() {
+        sit(new int[]{1, 2}, new long[]{10, 10});
+        readyAll();
+        run(Match.COUNTDOWN + 0.2);
+        match.leave(1);
+        assertTrue(match.seat(1).forfeited);
+        assertNull(match.join(1));
+        assertFalse(match.seat(1).forfeited || match.seat(1).playing);
+        run(1.1);
+        assertEquals(Match.Phase.RESULTS, match.phase());
+        assertEquals(90, bank.tokens(1), "the stake is gone all the same");
+        assertEquals(Map.of(2, 1), bank.places);
+        run(Match.RESULTS + 0.1);
+        assertEquals(Match.Phase.GATHERING, match.phase());
+        assertNotNull(match.seat(1), "they sit here again");
+    }
+
+    @Test
+    void thereAreNeverMoreSeatsThanThereCanBePlayers() {
+        for (int id = 1; id <= Match.MAX_SEATS; id++) assertNull(match.join(id));
+        readyAll();
+        run(Match.COUNTDOWN + 0.2);
+        assertEquals(Match.Phase.PLAYING, match.phase());
+        for (int id = 1; id <= 3; id++) match.leave(id);
+        for (int id = 21; id <= 23; id++) assertNull(match.join(id));
+        assertNotNull(match.join(24));
+        assertEquals(Match.MAX_SEATS, match.seats().size());
+        for (int id = 21; id <= 23; id++) assertNotNull(match.seat(id));
+    }
+
+    @Test
     void aFullCabinetSaysSo() {
         for (int i = 1; i <= Match.MAX_SEATS; i++) assertNull(match.join(i));
         assertNotNull(match.join(Match.MAX_SEATS + 1));

@@ -146,7 +146,7 @@ public enum Action {
     /** The Controls page's sections. */
     public enum Group {
         MOVING("Moving"), FIGHTING("Fighting"), THINGS("Things"), CAMERA("Camera"), LOBBY("In the arcade"),
-        SHOOTER("In the looter-shooter"), OTHER("Other");
+        SHOOTER("In Stay Buried"), OTHER("Other");
 
         private final String label;
 
