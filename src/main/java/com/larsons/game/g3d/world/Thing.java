@@ -17,6 +17,9 @@ public final class Thing {
     public final float[] taken = new float[4];
     /** Its own colour, for what of it is {@link Surface#dyed}. */
     public final float[] dye = {1, 1, 1};
+    /** What one sees through it, if it is a {@link Surface#veil} (null: only a passage full of light), and how far that has cleared up, 0 to 1. */
+    public Glimpse through;
+    public float clears;
     /** Where it stands in this frame, and where it stood in the last one ({@link #look}). */
     private final float[] is = new float[16];
     final float[] was = new float[16];

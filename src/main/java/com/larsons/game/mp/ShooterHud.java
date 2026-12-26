@@ -52,7 +52,7 @@ final class ShooterHud {
     /** Seconds a hit is marked in the middle, where one was hit from, a number over a monster, its health, and what is noted for everyone. */
     private static final double MARKED = 0.28, HURTS = 1.3, NUMBERS = 0.85, BARS = 2.6, NOTES = 3.6;
     /** How far off a name, a sign and what an item is are still written, metres; and how many of the last monsters are pointed out. */
-    private static final double NAMES = 90, SIGNS = 34, ITEMS = 7;
+    private static final double NAMES = 90, SIGNS = 27, ITEMS = 7;
     static final int LAST = 5;
     /** In a challenge: with less ammo than this the nearest boxes of it are pointed out, and so many of them. */
     private static final int SCARCE = 100, BOXES = 3;

@@ -337,9 +337,51 @@ class MotionTest {
         }
     }
 
+    /** A floor and blocks on it: least x, y and z, most x, y and z of each. */
+    private static Ground blocks(double[]... all) {
+        Maker m = new Maker();
+        m.flat(-9, 0, -9, -9, 0, 9, 9, 0, 9, 9, 0, -9);
+        for (double[] b : all) m.block(b[0], b[1], b[2], b[3], b[4], b[5], true);
+        return new Ground(List.of(m.part("blocks", Ground.Kind.STONE)));
+    }
+
+    @Test
+    void aNarrowGapIsSqueezedThrough() {
+        // half as wide as the shoulders
+        Ground g = blocks(new double[]{-3, 0, 1, -0.15, 4, 1.4}, new double[]{0.15, 0, 1, 3, 4, 1.4});
+        Course c = new Course(g, 0.03, 0, 0).run(30, 0, 1, 0, 0);
+        assertEquals(0.75, c.body.z, 0.04);
+        c.run(60, 0, 1, 0, 0);
+        assertTrue(c.body.z > 2, "held up at " + c.body);
+        // but not one through which nobody fits, nor is a wall one
+        for (double gap : new double[]{0.08, 0}) {
+            c = new Course(blocks(new double[]{-3, 0, 1, -gap, 4, 1.4}, new double[]{gap, 0, 1, 3, 4, 1.4}), 0, 0, 0).run(400, 0, 1, 0, 0);
+            assertTrue(c.body.z < 0.72, "through " + gap + " to " + c.body);
+        }
+    }
+
+    @Test
+    void whoeverFellInBehindSomethingClimbsOutOverIt() {
+        // a corner of two walls, and a box with a pointed lid that stands off both by less than anybody is wide
+        Maker m = new Maker();
+        m.flat(-9, 0, -9, -9, 0, 9, 9, 0, 9, 9, 0, -9);
+        m.block(-1, 0, -9, 0, 5, 9, true);
+        m.block(-9, 0, -1, 9, 5, 0, true);
+        double a = 0.45, b = 2.2, mid = (a + b) / 2;
+        m.block(a, 0, a, b, 1.5, b, true);
+        double[][] at = {{a, a}, {a, b}, {b, b}, {b, a}};
+        for (int i = 0; i < 4; i++) m.flat(at[i][0], 1.5, at[i][1], mid, 2.6, mid, at[(i + 1) % 4][0], 1.5, at[(i + 1) % 4][1]);
+        Ground g = new Ground(List.of(m.part("corner", Ground.Kind.STONE)));
+        for (double yaw : new double[]{0.6, 0.785, 1}) {
+            Course c = new Course(g, 0.3, 0.3, yaw);
+            c.run(300, t -> keys(0, 1, yaw, t % 60 < 4 ? Keys.JUMP : 0));
+            assertTrue(c.body.x > 1.5 || c.body.z > 1.5, "still in the corner: " + c.body);
+        }
+    }
+
     @Test
     void theSameKeysLeadToTheSameBitsAndABodySurvivesAPacket() {
-        Course a = new Course(3, -2, 0).with(HEAVY), b = new Course(new Gatehouse(Site.GATEHOUSE).ground(), 3, -2, 0).with(HEAVY);
+        Course a = new Course(3, -2, 0).with(HEAVY), b = new Course(new Grounds().ground(), 3, -2, 0).with(HEAVY);
         a.body.guns[1] = b.body.guns[1] = Gun.BASIC;
         Random n = new Random(5);
         Keys[] all = new Keys[4000];

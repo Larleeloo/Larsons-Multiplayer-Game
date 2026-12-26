@@ -8,6 +8,8 @@ import java.util.Arrays;
  */
 final class LampCells {
 
+    /** The most entries all cells together may have. */
+    final int most;
     // (cell, lamp) pairs as they are found, then sorted by cell
     private int[] pairCell = new int[1 << 14], pairLamp = new int[1 << 14];
     private int pairs;
@@ -17,6 +19,10 @@ final class LampCells {
     private float tanX, tanY;
     private float[] k;
     private final float[] edge = new float[Lamps.DEEP + 1];
+
+    LampCells(int most) {
+        this.most = most;
+    }
 
     /** Begin a frame: half the picture's width and height a metre off, and how far cells are told apart. */
     void begin(float tanX, float tanY, float far) {
@@ -66,7 +72,7 @@ final class LampCells {
     }
 
     private void pair(int cell, int lamp) {
-        if (pairs >= Lamps.ENTRIES) return;
+        if (pairs >= most) return;
         if (pairs == pairCell.length) {
             pairCell = Arrays.copyOf(pairCell, pairs * 2);
             pairLamp = Arrays.copyOf(pairLamp, pairs * 2);

@@ -37,6 +37,12 @@ final class Simpler {
     /** How far off each copy may be, metres; how many a piece has at most, itself counted. */
     private static final float[] OFF = {0.008f, 0.03f, 0.10f, 0.35f};
     static final int MOST = OFF.length + 1;
+
+    /** How far off copy {@code i} of anything may be, metres. */
+    static float most(int i) {
+        return i == 0 ? 0 : OFF[i - 1];
+    }
+
     /** Fewer triangles than this are not worth a copy; a copy is only worth it when it saves this much of the one before. */
     private static final int FEW = 90;
     private static final float SAVES = 0.7f;

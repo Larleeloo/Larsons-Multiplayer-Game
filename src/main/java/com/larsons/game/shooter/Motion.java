@@ -59,6 +59,14 @@ public final class Motion {
     static final int LATE = 6, EARLY = 7, DUCK = 12;
     /** In the air and going nowhere for so long, one stands. */
     private static final int STUCK = 6;
+    /**
+     * Pushing on for so long without getting anywhere, and every so often after that, one looks for a way out: sideways through a gap too narrow for
+     * the shoulders (half as wide as one is then, and how far one gets like that), or over whatever is in the way, however steep its top.
+     */
+    private static final int PRESSED = 24, AGAIN = 8;
+    private static final double SLIM = 0.10, THROUGH = 1.25;
+    /** However deep somebody has slipped in between things, this deep in them is as deep as they squeeze on. */
+    private static final double WEDGED = 0.265;
 
     /** The eyes go up and down after the body by this share of the way in a tick, and never lag farther than this. */
     private static final double EYES = 0.22, LAG = 0.5;
@@ -120,9 +128,10 @@ public final class Motion {
         // what may matter this tick
         double speed = s.speed(), most = Math.max(speed + 1, !s.ground && jump ? DASH_SPEED : 0) * TICK;
         boolean grabs = moving && (jump || !s.ground) && !s.down;
-        double wide = Math.max(most + WIDE + 0.65, grabs ? IN[IN.length - 1] + FOOT + 0.1 : 0);
+        boolean tight = moving && !s.down && s.dash == 0 && s.press >= PRESSED && (s.press - PRESSED) % AGAIN == 0;
+        double wide = Math.max(most + WIDE + 0.65, grabs || tight ? IN[IN.length - 1] + FOOT + 0.1 : 0);
         g.near(f, s.x - wide, s.y - 0.7 - Math.max(0, -s.vy * TICK * 1.1), s.z - wide,
-                s.x + wide, s.y + (grabs ? CLIMB + LOW + 0.3 : TALL + 0.5) + Math.max(0, s.vy * TICK), s.z + wide);
+                s.x + wide, s.y + (grabs || tight ? CLIMB + LOW + 0.3 : TALL + 0.5) + Math.max(0, s.vy * TICK), s.z + wide);
 
         // what one stands on: mud holds the feet, and going up a hill takes longer
         Ground.Kind kind = Ground.Kind.STONE;
@@ -172,7 +181,8 @@ public final class Motion {
             toward(s, dx * want, dz * want, AIR_GAINS * TICK);
         }
 
-        if (grabs && s.slide == 0 && ledge(g, f, s, moving, dx, dz, jump ? 0.35 : 0.12)) return;
+        if (grabs && s.slide == 0 && ledge(g, f, s, dx, dz, jump ? 0.35 : 0.12)) return;
+        if (tight && (s.ground && squeeze(g, f, s, dx, dz) || (!s.ground || in.has(Keys.JUMP)) && over(g, f, s, dx, dz))) return;
         if (s.leap > 0 && s.dash == 0 && (s.ground || s.air <= LATE)) {
             s.vy = s.has(Item.JUMP) ? LEAP * HIGHER : LEAP;
             s.ground = false;
@@ -190,7 +200,10 @@ public final class Motion {
         }
         if (!s.ground && s.dash == 0) s.vy = Math.max(-MOST_FALL, s.vy - GRAVITY * TICK);
 
-        go(g, f, s, others);
+        double x = s.x, z = s.z;
+        boolean held = go(g, f, s, others);
+        // (whoever pushes against somebody else waits until they are gone)
+        s.press = !moving || held || (s.x - x) * (s.x - x) + (s.z - z) * (s.z - z) > 1e-4 ? 0 : s.press < 255 ? s.press + 1 : PRESSED;
 
         if (s.dash > 0) {
             s.dash--;
@@ -259,8 +272,8 @@ public final class Motion {
     /** How far into another one may press before going no farther, metres; and how fast one is eased out of them again, metres a tick. */
     private static final double GIVES = 0.12, EASES = 0.035;
 
-    /** A tick's way through the room, a piece at a time. */
-    private static void go(Ground g, Ground.Feel f, Body s, Posts others) {
+    /** A tick's way through the room, a piece at a time. Whether any of {@code others} is in the way. */
+    private static boolean go(Ground g, Ground.Feel f, Body s, Posts others) {
         double tall = s.tall(), x0 = s.x, y0 = s.y, z0 = s.z, outX = 0, outZ = 0;
         // (a dash goes between them)
         if (others != null && s.dash == 0) {
@@ -330,6 +343,7 @@ public final class Motion {
             s.y = g.under(f, s.x, s.z, g.highest + 1, g.lowest - 1, FOOT) ? f.height : g.highest;
             s.vx = s.vy = s.vz = 0;
         }
+        return outX != 0 || outZ != 0;
     }
 
     /** Over the ground by (dx, dz), along what is in the way. Whether something was. */
@@ -439,7 +453,7 @@ public final class Motion {
      * Pushing along (dx, dz) against something no more than {@link #CLIMB} high from where one last stood, with room on top of
      * it: begin to pull oneself up. {@code near}: how far away it may still be.
      */
-    private static boolean ledge(Ground g, Ground.Feel f, Body s, boolean moving, double dx, double dz, double near) {
+    private static boolean ledge(Ground g, Ground.Feel f, Body s, double dx, double dz, double near) {
         double step = s.ground ? STEP : AIR_STEP;
         g.aside(f, s.x + dx * near, s.z + dz * near, s.y + step, s.y + s.tall(), WIDE);
         double wx = -f.px, wz = -f.pz;
@@ -450,30 +464,76 @@ public final class Motion {
             wx = -f.nx / l;
             wz = -f.nz / l;
         }
-        if (wx * dx + wz * dz < 0.35) return false;
-        double most = Math.min(s.y, s.stood) + CLIMB + 0.03;
+        return wx * dx + wz * dz >= 0.35 && up(g, f, s, wx, wz, step, false);
+    }
+
+    /** ... up onto what stands the way (wx, wz), if there is anything not too high; {@code steep}: even if one cannot stay up there. */
+    private static boolean up(Ground g, Ground.Feel f, Body s, double wx, double wz, double step, boolean steep) {
+        // (whoever is wedged in has less room than they need already, and gets by with it)
+        double most = Math.min(s.y, s.stood) + CLIMB + 0.03, less = steep ? Math.min(0.17, g.deep(f, s.x, s.z, s.y + step, s.y + LOW, WIDE) + SLACK) : SLACK;
         for (double in : IN) {
             double x = s.x + wx * in, z = s.z + wz * in;
             if (x < g.minX + WIDE || x > g.maxX - WIDE || z < g.minZ + WIDE || z > g.maxZ - WIDE) return false;
-            if (!g.under(f, x, z, most, s.y + step, FOOT) || f.steep) continue;
+            if (!g.under(f, x, z, most, s.y + step, FOOT) || f.steep && !steep) continue;
             double top = f.height;
             // room above oneself, room up there, and nothing in between
-            boolean room = g.free(f, s.x, s.z, s.y + step, top + LOW, WIDE, SLACK);
-            for (double d = in; d > 0 && room; d -= WIDE) room = g.free(f, s.x + wx * d, s.z + wz * d, top + STEP, top + LOW, WIDE, SLACK);
+            boolean room = g.free(f, s.x, s.z, s.y + step, top + LOW, WIDE, less) && g.free(f, x, z, top + STEP, top + LOW, WIDE, SLACK);
+            for (double d = in - WIDE; d > 0 && room; d -= WIDE) room = g.free(f, s.x + wx * d, s.z + wz * d, top + STEP, top + LOW, WIDE, less);
             if (!room) continue;
-            s.climb = 1;
-            s.climbs = (int) Math.round((0.2 + 0.2 * (top - s.y)) * RATE);
-            s.fromX = s.x;
-            s.fromY = s.y;
-            s.fromZ = s.z;
-            s.toX = x;
-            s.toY = top;
-            s.toZ = z;
-            s.vx = s.vy = s.vz = 0;
-            s.ground = s.sprinting = false;
-            s.dash = s.slide = s.leap = s.air = s.stuck = 0;
-            s.dashes = DASHES;
+            to(s, x, top, z, 0.2 + 0.2 * (top - s.y));
+            s.crouching = true;
             return true;
+        }
+        return false;
+    }
+
+    /** Be on one's way to (x, y, z), whatever is in between, and there in {@code seconds}. */
+    private static void to(Body s, double x, double y, double z, double seconds) {
+        s.climb = 1;
+        s.climbs = (int) Math.round(seconds * RATE);
+        s.fromX = s.x;
+        s.fromY = s.y;
+        s.fromZ = s.z;
+        s.toX = x;
+        s.toY = y;
+        s.toZ = z;
+        s.vx = s.vy = s.vz = 0;
+        s.ground = s.sprinting = false;
+        s.dash = s.slide = s.leap = s.air = s.stuck = s.press = 0;
+        s.dashes = DASHES;
+    }
+
+    /**
+     * Sideways through a gap too narrow for the shoulders, to where there is room for them again: the way one pushes, or nearly so. Whoever has slipped
+     * in deeper than one could walk in gets by with the room they have; and whoever hangs in it, above the ground, comes out of it at that height.
+     */
+    private static boolean squeeze(Ground g, Ground.Feel f, Body s, double dx, double dz) {
+        double tall = s.tall(), in = g.deep(f, s.x, s.z, s.y + STEP, s.y + tall, WIDE);
+        boolean deep = in > WIDE - SLIM, hangs = s.stuck >= STUCK;
+        for (int i = 0; i < 5; i++) {
+            double turn = (i + 1) / 2 * (i % 2 == 0 ? 0.35 : -0.35), c = StrictMath.cos(turn), n = StrictMath.sin(turn), wx = dx * c - dz * n, wz = dz * c + dx * n;
+            for (int k = 1; k * 0.05 <= THROUGH; k++) {
+                double on = k * 0.05, x = s.x + wx * on, z = s.z + wz * on;
+                if (x < g.minX + WIDE || x > g.maxX - WIDE || z < g.minZ + WIDE || z > g.maxZ - WIDE) break;
+                // (looked at so often that nobody gets through a wall, however thin it is)
+                if (!g.free(f, x, z, s.y + STEP, s.y + tall, deep ? WIDE : SLIM, deep ? Math.min(WEDGED, in + SLACK) : 0)) break;
+                if (on < 0.25) continue;
+                boolean stands = g.under(f, x, z, s.y + STEP + SLACK, s.y - DOWN, FOOT);
+                if (stands ? f.steep : !hangs) continue;
+                double h = stands ? f.height : s.y;
+                if (!g.free(f, x, z, h + STEP, h + tall, WIDE, SLACK)) continue;
+                to(s, x, h, z, 0.15 + 0.25 * on);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Over what is in the way, though one cannot stay up there: whoever got in between things that way gets out that way too. */
+    private static boolean over(Ground g, Ground.Feel f, Body s, double dx, double dz) {
+        for (int i = 0; i < 5; i++) {
+            double turn = (i + 1) / 2 * (i % 2 == 0 ? 0.35 : -0.35), c = StrictMath.cos(turn), n = StrictMath.sin(turn);
+            if (up(g, f, s, dx * c - dz * n, dz * c + dx * n, s.ground ? STEP : AIR_STEP, true)) return true;
         }
         return false;
     }
@@ -487,7 +547,6 @@ public final class Motion {
         s.y = s.fromY + (s.toY - s.fromY) * up;
         s.z = s.fromZ + (s.toZ - s.fromZ) * over;
         s.leap = s.duck = 0;
-        s.crouching = true;
         if (s.climb < s.climbs) return;
         // on top: on one's way, if one pushes on
         double wx = s.toX - s.fromX, wz = s.toZ - s.fromZ, l = Math.sqrt(wx * wx + wz * wz);

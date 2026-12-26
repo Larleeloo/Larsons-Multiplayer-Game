@@ -12,7 +12,7 @@ class LampCellsTest {
     @Test
     void noLampIsLeftOut() {
         Random r = new Random(5);
-        LampCells cells = new LampCells();
+        LampCells cells = new LampCells(Lamps.ENTRIES);
         float tanX = 1.0f, tanY = 0.5625f, far = 120;
         float[] k = Lamps.slices(far);
         int inside = 0, entries = 0;
@@ -43,12 +43,12 @@ class LampCellsTest {
             }
         }
         assertTrue(inside > 30_000, inside + " places looked at");
-        assertTrue(entries < 40 * Lamps.ENTRIES);
+        assertTrue(entries < 40 * (1 << 16), "about " + entries / 40 + " entries a view");
     }
 
     @Test
     void whatIsBehindOrOutOfReachIsNowhere() {
-        LampCells cells = new LampCells();
+        LampCells cells = new LampCells(Lamps.ENTRIES);
         cells.begin(1, 0.5625f, 120);
         cells.add(0, 0, 0, -5, 3);
         cells.add(1, 60, 0, 10, 4);

@@ -22,8 +22,8 @@ public final class Body {
     public int slide, dash, dashes = 1;
     /** Ticks ago a jump and a crouch were asked for still count. */
     public int leap, duck;
-    /** Ticks in the air that led nowhere: wedged between two slopes. */
-    public int stuck;
+    /** Ticks in the air that led nowhere: wedged between two slopes. And ticks of pushing on without getting anywhere (at most 255). */
+    public int stuck, press;
     /** The height at which one last stood. */
     public double stood;
     /** Pulling oneself up: which tick of how many, from where, to where. */
@@ -92,6 +92,7 @@ public final class Body {
         leap = o.leap;
         duck = o.duck;
         stuck = o.stuck;
+        press = o.press;
         stood = o.stood;
         climb = o.climb;
         climbs = o.climbs;
@@ -211,7 +212,7 @@ public final class Body {
         pitch = 0;
         ground = true;
         crouching = sprinting = false;
-        air = slide = dash = leap = duck = stuck = climb = climbs = 0;
+        air = slide = dash = leap = duck = stuck = press = climb = climbs = 0;
         dashes = 1;
         high = Motion.EYE;
         lift = rise = 0;
@@ -276,7 +277,7 @@ public final class Body {
         w.f32((float) high).f32((float) lift).f32((float) rise);
         w.i16(Wire.packAngle(yaw)).i16(Wire.packPitch(pitch));
         w.u8((ground ? GROUND : 0) | (crouching ? CROUCHING : 0) | (sprinting ? SPRINTING : 0) | (climb > 0 ? CLIMBING : 0) | (down ? DOWN : 0) | (all ? CARRIES : 0) | (boosted() ? BOOSTED : 0));
-        w.u8(air).u8(slide).u8(dash).u8(dashes).u8(leap).u8(duck).u8(stuck);
+        w.u8(air).u8(slide).u8(dash).u8(dashes).u8(leap).u8(duck).u8(stuck).u8(press);
         w.i16(buttons).u8(gun).u8(change).u8(raised).u8(wait).i16(shots).u8(shove);
         w.i16(reload).u8(creep).u8(uses).u8(using).u8(asked).u8(wish).u8(wishes).u8(launched);
         for (int n : ammo) w.i16(n);
@@ -329,6 +330,7 @@ public final class Body {
         b.leap = r.u8();
         b.duck = r.u8();
         b.stuck = r.u8();
+        b.press = r.u8();
         b.buttons = r.u16();
         b.gun = r.u8();
         b.change = r.u8();
@@ -371,7 +373,7 @@ public final class Body {
     public boolean same(Body o) {
         return near(x, o.x) && near(y, o.y) && near(z, o.z) && near(vx, o.vx) && near(vy, o.vy) && near(vz, o.vz) && near(stood, o.stood)
                 && near(high, o.high) && near(lift, o.lift) && near(rise, o.rise) && ground == o.ground && crouching == o.crouching && sprinting == o.sprinting && air == o.air && slide == o.slide
-                && dash == o.dash && dashes == o.dashes && leap == o.leap && duck == o.duck && stuck == o.stuck && buttons == o.buttons
+                && dash == o.dash && dashes == o.dashes && leap == o.leap && duck == o.duck && stuck == o.stuck && press == o.press && buttons == o.buttons
                 && climb == o.climb && (climb == 0 || climbs == o.climbs && near(toX, o.toX) && near(toY, o.toY) && near(toZ, o.toZ))
                 && gun == o.gun && change == o.change && raised == o.raised && wait == o.wait && shots == o.shots && launched == o.launched && shove == o.shove
                 && down == o.down && reload == o.reload && creep == o.creep && uses == o.uses && (uses == 0 || using == o.using)

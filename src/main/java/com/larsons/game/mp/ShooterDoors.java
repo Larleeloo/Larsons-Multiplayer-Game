@@ -1,6 +1,7 @@
 package com.larsons.game.mp;
 
 import com.larsons.game.g3d.M4;
+import com.larsons.game.g3d.world.Glimpse;
 import com.larsons.game.g3d.world.Lamp;
 import com.larsons.game.g3d.world.Scene;
 import com.larsons.game.g3d.world.Thing;
@@ -16,15 +17,17 @@ import java.util.List;
 /**
  * What opens, sinks and rises in a room of the looter-shooter: the slabs the dead push up from below, the doors that open once a
  * room is won, the shrine that comes up. In a finished room the doors are its own ({@link ShooterLook#at}): a slab of stone that
- * sinks out of its arch, or the two wings of an iron gate, and then the arch is full of light. In a gray one they come up out of
- * the ground.
+ * sinks out of its arch, or the two wings of an iron gate, and then one sees the next room through the arch ({@link ShooterGlimpses}), which is
+ * full of light as long as there is no picture of that. In a gray one they come up out of the ground.
  */
 final class ShooterDoors {
 
     /** How long a door takes to rise out of the ground, and how long a finished room's own takes to open, seconds. */
     private static final double RISES = 1.5, OPENS = 2.6;
-    /** How strong the light of a door and of the shrine is. */
-    private static final double DOOR_WATTS = 60, PASSAGE_WATTS = 120, SHRINE_WATTS = 70;
+    /** How strong the light of a door and of the shrine is; what is left of it once one sees through, and how much of the light behind it comes in. */
+    private static final double DOOR_WATTS = 60, PASSAGE_WATTS = 120, SHRINE_WATTS = 70, HINT_WATTS = 22, COMES_IN = 210;
+    /** How long it takes until one sees through, if that was not so from the first, seconds. */
+    private static final double CLEARS = 0.8;
     /** How far a slab is turned up, and how far a gate's leaf sinks. */
     private static final double UP = 1.42, SINKS = 4.45;
     /** How far from the middle of a gate its wings hang, and how far they swing, radians. */
@@ -53,10 +56,10 @@ final class ShooterDoors {
     private record Rising(Thing thing, double x, double y, double z, double yaw, double high, double watts, double since) {}
 
     /**
-     * A finished room's own door: what closes it (one slab, or two wings), where its middle is, the light it then is full of, the
+     * A finished room's own door: where it leads, what closes it (one slab, or two wings), where its middle is, the light it then is full of, the
      * sign that hangs in it, the draught that comes through it (null: it is not heard), since when it opens.
      */
-    private record Opening(ShooterLook.Fixed[] leaves, double x, double y, double z, Thing veil, Thing sign, ShooterEars.Heard draught, Layout.Gate at, double since, boolean[] open) {}
+    private record Opening(Door door, ShooterLook.Fixed[] leaves, double x, double y, double z, Thing veil, Thing sign, ShooterEars.Heard draught, Layout.Gate at, double since, boolean[] open) {}
 
     /** The slab over a grave: where that is, how far it is up (radians) and how fast it falls, toward which side it opens, and whether somebody holds it. */
     private static final class Lid {
@@ -248,7 +251,7 @@ final class ShooterDoors {
         sign.stand(x + Math.sin(g.yaw()) * 0.10, y + SIGN, z + Math.cos(g.yaw()) * 0.10, null, g.yaw());
         scene.things.add(veil);
         scene.things.add(sign);
-        openings.add(new Opening(wings ? new ShooterLook.Fixed[]{left, right} : new ShooterLook.Fixed[]{leaf}, x, y, z, veil, sign, cast.ears.goesOn("beyond", x, y + 1.4, z, 0), g, since, new boolean[1]));
+        openings.add(new Opening(d, wings ? new ShooterLook.Fixed[]{left, right} : new ShooterLook.Fixed[]{leaf}, x, y, z, veil, sign, cast.ears.goesOn("beyond", x, y + 1.4, z, 0), g, since, new boolean[1]));
     }
 
     /** Put something that rises where it is now; how far up it is, 0 to 1. */
@@ -272,9 +275,27 @@ final class ShooterDoors {
         }
         double light = smooth((t - 0.15) / 0.9);
         o.veil.shown = o.sign.shown = light > 0;
-        o.veil.lamp.watts = (float) (PASSAGE_WATTS * light * beat);
+        Glimpse seen = o.veil.through = cast.behind.apply(o.door.to());
+        if (seen == null) o.veil.clears = 0;
+        else o.veil.clears = light < 0.02 ? 1 : (float) Math.min(1, o.veil.clears + dt / CLEARS);
+        shines(o, seen, o.veil.clears, light * beat);
         if (o.draught != null) o.draught.at(o.x, o.y + 1.4, o.z, light);
         o.sign.matrix[13] = (float) (o.y + SIGN + 0.04 * Math.sin(time * 1.1 + o.at.z()));
+    }
+
+    /** The light in a door is that of what lies behind it, as far as one sees that ({@code clears}), and a little of the door's own colour. */
+    private void shines(Opening o, Glimpse seen, double clears, double light) {
+        double[] c = ShooterProps.MORE[o.door.more()], w = new double[3];
+        double most = 1e-6, own = PASSAGE_WATTS * (1 - clears) + HINT_WATTS * clears;
+        for (int k = 0; k < 3; k++) {
+            w[k] = c[k] * own + (seen == null ? 0 : COMES_IN * clears * seen.light(k) / scene.room.file.exposure);
+            most = Math.max(most, w[k]);
+        }
+        Lamp l = o.veil.lamp;
+        l.r = (float) (w[0] / most);
+        l.g = (float) (w[1] / most);
+        l.b = (float) (w[2] / most);
+        l.watts = (float) (most * light);
     }
 
     private void sinks(Opening o, double k, double dt) {

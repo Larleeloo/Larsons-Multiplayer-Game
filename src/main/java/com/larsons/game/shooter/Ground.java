@@ -80,7 +80,13 @@ public final class Ground {
     /** The way out of each triangle, turned up. */
     private final float[] ways;
 
+    /** All of it is played in. */
     public Ground(List<Part> parts) {
+        this(parts, null);
+    }
+
+    /** ... or only what lies between {@code limits}, least x and z, most x and z: nobody gets over the last wall, and yet shots and looks do. */
+    public Ground(List<Part> parts, double[] limits) {
         int corners = 0, count = 0;
         for (Part p : parts) {
             corners += p.places.length;
@@ -110,10 +116,10 @@ public final class Ground {
             ways[i + 2] = (float) (z * l);
         }
         rays = Bvh.of(places, triangles);
-        minX = rays.min[0];
-        minZ = rays.min[2];
-        maxX = rays.max[0];
-        maxZ = rays.max[2];
+        minX = limits == null ? rays.min[0] : limits[0];
+        minZ = limits == null ? rays.min[2] : limits[1];
+        maxX = limits == null ? rays.max[0] : limits[2];
+        maxZ = limits == null ? rays.max[2] : limits[3];
         lowest = rays.min[1];
         highest = rays.max[1];
     }
@@ -129,6 +135,7 @@ public final class Ground {
     public int sum() {
         int h = Arrays.hashCode(places);
         h = h * 31 + Arrays.hashCode(triangles);
+        h = h * 31 + Arrays.hashCode(new double[]{minX, minZ, maxX, maxZ});
         return h * 31 + Arrays.hashCode(kinds);
     }
 

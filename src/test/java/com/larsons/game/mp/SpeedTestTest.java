@@ -72,7 +72,7 @@ class SpeedTestTest {
     void theReportHasEveryWalk() {
         String s = run(4, 6, 10, 30).report(List.of("Larson's Arcade 1.2.3", "Graphics: a card"));
         assertTrue(s.startsWith("Larson's Arcade 1.2.3\nGraphics: a card\n"));
-        for (Quality q : Quality.values()) assertEquals(4, s.split(q.label, -1).length - 1, q.label + " is there twice a room");
+        for (Quality q : Quality.values()) assertEquals(2 * TestRoomScreen.Place.values().length, s.split(q.label, -1).length - 1, q.label + " is there twice a room");
         assertTrue(s.contains("1920 x 1080") && s.contains("400,000") && s.contains("5.75 in all, shadows 1.50, surfaces 4.25"), s);
         assertFalse(s.contains("\r"));
     }

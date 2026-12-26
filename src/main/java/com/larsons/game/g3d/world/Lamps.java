@@ -12,13 +12,14 @@ import static org.lwjgl.opengl.GL33C.*;
  * Which lamps light what. What the camera sees is cut into cells - {@link #ACROSS} by {@link #DOWN} on the screen,
  * {@link #DEEP} in depth, longer the farther off - and each cell keeps the numbers of the lamps that reach into it. A
  * pixel then looks only at its own cell's, so a room can have hundreds of lamps for the price of the few near each
- * thing. The cells are filled here, once a frame, in a fraction of a millisecond.
+ * thing. The cells are filled here, once a frame, in a fraction of a millisecond. Where there are more than it has room for
+ * the last ones are left out, so whoever hands them over puts those first that count most.
  */
 final class Lamps implements AutoCloseable {
 
     static final int ACROSS = 16, DOWN = 9, DEEP = 24, CELLS = ACROSS * DOWN * DEEP;
-    /** The most lamps a frame, and the most cell entries. */
-    static final int MOST = 512, ENTRIES = 1 << 16;
+    /** The most lamps a frame, and the most cell entries (fewer on a card that has no room for so many). */
+    static final int MOST = 1024, ENTRIES = 1 << 18;
     /** What the shader reads of a lamp: five times four numbers. */
     private static final int TEXELS = 5;
     private static final float[] NONE = new float[4];
@@ -27,14 +28,18 @@ final class Lamps implements AutoCloseable {
 
     private final int lampBuffer, lampTexture, cellBuffer, cellTexture;
     private final FloatBuffer lampData = MemoryUtil.memAllocFloat(MOST * TEXELS * 4);
-    private final IntBuffer cellData = MemoryUtil.memAllocInt(CELLS + ENTRIES);
-    private final LampCells cells = new LampCells();
+    private final IntBuffer cellData;
+    private final LampCells cells;
+    private final long cellBytes;
 
     Lamps() {
+        cells = new LampCells(Math.min(ENTRIES, glGetInteger(GL_MAX_TEXTURE_BUFFER_SIZE) - CELLS));
+        cellData = MemoryUtil.memAllocInt(CELLS + cells.most);
+        cellBytes = (CELLS + cells.most) * 4L;
         lampBuffer = glGenBuffers();
         cellBuffer = glGenBuffers();
         lampTexture = texture(lampBuffer, MOST * TEXELS * 16L, GL_RGBA32F);
-        cellTexture = texture(cellBuffer, (CELLS + ENTRIES) * 4L, GL_R32UI);
+        cellTexture = texture(cellBuffer, cellBytes, GL_R32UI);
     }
 
     private static int texture(int buffer, long bytes, int format) {
@@ -56,8 +61,8 @@ final class Lamps implements AutoCloseable {
 
     /**
      * Sort {@code lamps} into the cells of a camera: {@code view} its matrix, {@code tanX}, {@code tanY} half its picture's
-     * width and height a metre off, {@code far} how far it sees; at most {@code most} lamps a cell. {@code shadows}: where
-     * the lamps' shadows are, or null for none.
+     * width and height a metre off, {@code far} how far off cells are still told apart; at most {@code most} lamps a cell, the
+     * first ones. {@code shadows}: where the lamps' shadows are, or null for none.
      */
     void sort(List<Lamp> lamps, float[] view, float tanX, float tanY, float far, int most, Shadows shadows) {
         int n = Math.min(MOST, lamps.size());
@@ -87,7 +92,7 @@ final class Lamps implements AutoCloseable {
         glBufferData(GL_TEXTURE_BUFFER, MOST * TEXELS * 16L, GL_STREAM_DRAW);
         glBufferSubData(GL_TEXTURE_BUFFER, 0, lampData);
         glBindBuffer(GL_TEXTURE_BUFFER, cellBuffer);
-        glBufferData(GL_TEXTURE_BUFFER, (CELLS + ENTRIES) * 4L, GL_STREAM_DRAW);
+        glBufferData(GL_TEXTURE_BUFFER, cellBytes, GL_STREAM_DRAW);
         glBufferSubData(GL_TEXTURE_BUFFER, 0, cellData);
         glBindBuffer(GL_TEXTURE_BUFFER, 0);
     }

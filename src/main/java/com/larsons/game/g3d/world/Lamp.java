@@ -39,10 +39,10 @@ public final class Lamp {
      */
     public float wayX, wayY = -1, wayZ, cone = ALL_ROUND;
     public static final float ALL_ROUND = -3, AHEAD = -2, LANTERN = -4;
-    /** Its place in the shadow map ({@link Shadows}), and that of what moves in its light; less than 0: none. */
-    int tile = NOT_YET, moving = -1;
-    /** No place yet ({@link WorldRenderer} finds it one, and draws what stands still into it). */
-    static final int NOT_YET = -2;
+    /** Its place in the shadow map ({@link LampPlaces}), and that of what moves in its light; less than 0: none. */
+    int tile = -1, moving = -1;
+    /** How much it counts from where the player is. */
+    float counts;
     /** How bright it burns just now (1: as given). */
     float now = 1;
 
@@ -55,6 +55,23 @@ public final class Lamp {
         b = colour[2];
         this.watts = (float) watts;
         return faint(FAINT);
+    }
+
+    /** One like it, there. */
+    Lamp moved(float x, float y, float z) {
+        Lamp l = new Lamp().set(x, y, z, new float[]{r, g, b}, watts);
+        l.reach = reach;
+        l.whole = whole;
+        l.inSoft = inSoft;
+        l.flicker = flicker;
+        l.shadow = shadow;
+        l.size = size;
+        l.wayX = wayX;
+        l.wayY = wayY;
+        l.wayZ = wayZ;
+        l.cone = cone;
+        l.now = now;
+        return l;
     }
 
     /** Let it reach as far as its light is stronger than {@code least}. */

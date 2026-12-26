@@ -27,6 +27,10 @@ public final class Run {
     /** From this room on one in about three has fog and mud. */
     private static final int FOUL_FROM = 4;
     private static final double FOUL = 0.35;
+    /** How many rooms they remember, and out of how many that might come next the one is taken that reminds them least of those. */
+    private static final int REMEMBERS = 8, TRIES = 8;
+    /** How often a door leads to one of the two rooms that were built whole in the workshop, if they have not been there lately. */
+    private static final double FINISHED = 0.10;
     /** When everyone is down: so long until they are back in the gatehouse. */
     private static final int LOST_FOR = 9 * Motion.RATE;
     /** Of the coins on a player this share comes home when a run ends. */
@@ -90,6 +94,8 @@ public final class Run {
     private Arena room;
     private int visits, ticks;
     private List<Next> next = List.of();
+    /** Where they have been lately, the last room first; from one run to the next. */
+    private final List<Site> been = new ArrayList<>();
     /** The doors have been told as they are to be, and where they rose. */
     private boolean told, risen;
     /** Whether the next run is to be a challenge, and whether this one is. */
@@ -266,16 +272,11 @@ public final class Run {
         Collections.shuffle(more, random);
         int n = 2 + (random.nextDouble() < 0.6 ? 1 : 0) + (at > 2 && random.nextDouble() < 0.25 ? 1 : 0);
         List<Next> all = new ArrayList<>();
-        Site.Size last = null;
+        List<Site> offered = new ArrayList<>();
         n = Math.min(n, number == 0 ? 3 : 4);
-        int finished = random.nextInt(n);
         for (int i = 0; i < n; i++) {
-            // (one door always leads to one of the rooms that are finished, and never twice to the same)
-            Site.Size here = room == null ? null : room.room.site.size();
-            Site.Size size = i != finished ? size(at, Math.max(1, party), last) : here == Site.Size.TOMB || here != Site.Size.GRAVEYARD && random.nextBoolean() ? Site.Size.GRAVEYARD : Site.Size.TOMB;
-            if (only != null) size = only;
-            last = size;
-            Site site = size.finished() ? new Site(size, random.nextInt(4), false) : new Site(size, random.nextInt(1 << 30), at >= FOUL_FROM && random.nextDouble() < FOUL);
+            Site site = choose(at, Math.max(1, party), offered);
+            offered.add(site);
             all.add(new Next(more.get(i % more.size()), CompletableFuture.supplyAsync(() -> build(site), maker)));
         }
         next = all;
@@ -286,6 +287,35 @@ public final class Run {
             gate.doors(List.of());
             for (Hero h : heroes) if (h != null && gate.seat(h.number) != null) h.guest.doors(gate.visit, List.of(), null);
         }
+    }
+
+    /**
+     * What is behind the next door: of a few rooms there could be, the one that is least like those they were in last ({@link #been}), and like those behind
+     * the other doors ({@code offered}), so that there is something to choose.
+     */
+    Site choose(int at, int party, List<Site> offered) {
+        boolean foul = at >= FOUL_FROM && random.nextDouble() < FOUL;
+        Site.Size whole = random.nextBoolean() ? Site.Size.TOMB : Site.Size.GRAVEYARD, last = offered.isEmpty() ? null : offered.get(offered.size() - 1).size();
+        if (only == null && random.nextDouble() < FINISHED && been.stream().noneMatch(s -> s.size() == whole) && offered.stream().noneMatch(s -> s.size() == whole)) return new Site(whole, random.nextInt(4), false);
+        Site best = null;
+        double least = Double.MAX_VALUE;
+        for (int t = 0; t < TRIES; t++) {
+            Site.Size size = only != null ? only : size(at, party, last);
+            Site s = size.finished() ? new Site(size, random.nextInt(4), false) : new Site(size, random.nextInt(1 << 30), foul);
+            double like = 0;
+            for (int j = 0; j < been.size(); j++) like += s.like(been.get(j)) / (1 + j);
+            for (Site o : offered) like += 1.2 * s.like(o);
+            if (like >= least) continue;
+            least = like;
+            best = s;
+        }
+        return best;
+    }
+
+    /** They have come into this one. */
+    void remember(Site s) {
+        been.add(0, s);
+        if (been.size() > REMEMBERS) been.remove(REMEMBERS);
     }
 
     /** How large a room may be: the smallest are there for everyone, the largest take a party. Not twice the same if it can be helped. */
@@ -311,7 +341,9 @@ public final class Run {
             Layout l = Layout.of(site);
             Paths p = Paths.of(l);
             if (i > 6 || fit(l, p)) return new Built(l, p);
-            site = new Site(site.size(), site.number() + 7919, site.foul());
+            Site.Style style = site.style();
+            do site = new Site(site.size(), site.number() + 7919, site.foul());
+            while (site.style() != style);
         }
     }
 
@@ -378,6 +410,7 @@ public final class Run {
         if (hard) to.stock(all.size());
         Arena before = room;
         room = to;
+        remember(to.room.site);
         number = to.number;
         told = false;
         for (Hero h : all) {

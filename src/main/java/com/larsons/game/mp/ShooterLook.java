@@ -1,6 +1,9 @@
 package com.larsons.game.mp;
 
 import com.larsons.game.g3d.world.Bvh;
+import com.larsons.game.g3d.world.Copies;
+import com.larsons.game.g3d.world.Kit;
+import com.larsons.game.g3d.world.Prop;
 import com.larsons.game.g3d.world.Room;
 import com.larsons.game.g3d.world.RoomFile;
 import com.larsons.game.g3d.world.Scene;
@@ -21,11 +24,10 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * What a room of the looter-shooter looks like ({@link Layout}). A finished one looks the way it was built in the workshop, and
- * that is read from the game's files. All the others are in gray, ruled into metres so that one sees how far, how high and how
- * steep things are, in the light of its lamps, and out of doors under a bright moon; a foul one is full of fog. Those are put
- * together here, so there are no files to them. What stands and moves in a room comes from elsewhere ({@link ShooterProps},
- * {@link ShooterCast}).
+ * What a room of the looter-shooter looks like ({@link Layout}). Most are put together out of the workshop's pieces ({@link Kit}), just as the
+ * rules did it, in a light and an air of their own ({@link ShooterMood}). Two were built whole in the workshop, and are read from the game's
+ * files. If a copy of the game has no such files, a room is gray, ruled into metres, in the light of its lamps or under a bright moon. What stands
+ * and moves in a room comes from elsewhere ({@link ShooterProps}, {@link ShooterCast}).
  */
 final class ShooterLook {
 
@@ -53,8 +55,9 @@ final class ShooterLook {
      * What {@code room} looks like (any thread: it takes from some hundredths of a second to a few seconds). {@code folder}: where the
      * finished ones are, and {@code textures} what they are made of; if a copy of the game has none of it, they are gray like the rest.
      */
-    static ShooterLook of(Layout room, Path folder, Textures textures) throws IOException {
+    static ShooterLook of(Layout room, Path folder, Textures textures, Kit kit) throws IOException {
         String name = room.site.size().name().toLowerCase(Locale.ROOT);
+        if (!room.copies.isEmpty() && kit != null && room.copies.stream().allMatch(c -> kit.get(c.piece()) != null)) return new ShooterLook(room, folder, textures, kit);
         if (!room.site.size().finished() || !Files.isRegularFile(folder.resolve("rooms").resolve(name + ".shapes"))) return new ShooterLook(room);
         return new ShooterLook(room, Scene.load(folder.resolve("rooms"), name, folder.resolve("things"), textures));
     }
@@ -112,7 +115,129 @@ final class ShooterLook {
         return first;
     }
 
-    /** In gray. */
+    /** Put together out of the kit. */
+    private ShooterLook(Layout room, Path folder, Textures textures, Kit kit) throws IOException {
+        this.room = room;
+        seen = Integer.MAX_VALUE;
+        ShooterMood mood = ShooterMood.of(room);
+        List<RoomFile.Lamp> lamps = new ArrayList<>();
+        List<Copies.Copy> copies = new ArrayList<>();
+        Map<String, Object> json = new LinkedHashMap<>(mood.air());
+        boolean roofed = room.site.size().roofed();
+        // what light each piece brings along, where that then is; the widest hole in the roof has a beam of its own
+        record Lit(RoomFile.Lamp lamp, double[] rows, boolean above) {}
+        List<Lit> all = new ArrayList<>();
+        List<Layout.Copy> stand = new ArrayList<>(room.copies);
+        stand.addAll(room.beyond);
+        for (Layout.Copy c : stand) {
+            double[] r = c.rows();
+            float[] rows = new float[12];
+            for (int i = 0; i < 12; i++) rows[i] = (float) r[i];
+            copies.add(new Copies.Copy(c.piece(), rows, (float) c.shade(), 1));
+            for (RoomFile.Lamp l : kit.get(c.piece()).file.lamps) all.add(new Lit(l, r, c.piece().contains("vault")));
+        }
+        double most = 100;
+        Lit best = null;
+        for (Lit l : all) if (roofed && l.above && l.lamp.kind().equals("glow") && l.lamp.watts() > most) {
+            most = l.lamp.watts();
+            best = l;
+        }
+        double[] c = mood.cold();
+        if (best != null) {
+            double[] at = at(best.rows, best.lamp.x(), best.lamp.y(), best.lamp.z()), to = {at[0] - 0.9, room.height(at[0], at[2]), at[2] - 0.6};
+            double up = 17.5 / (at[1] - to[1]);
+            json.put("beam", map("from", List.of(to[0] + (at[0] - to[0]) * up, to[1] + 17.5, to[2] + (at[2] - to[2]) * up), "to", List.of(to[0], to[1], to[2]),
+                    "colour", List.of(c[0], c[1], c[2]), "watts", 110 * most * mood.colds(), "cone", 26.0, "soft", 0.35, "shaft", 0.0045 * Math.sqrt(most)));
+            // (what the lit floor under it sends out all round: from the middle of the vault, as near to no wall as it can be)
+            lamps.add(new RoomFile.Lamp((float) best.rows[3], (float) (to[1] + 2.3), (float) best.rows[11], new float[]{(float) c[0], (float) c[1], (float) c[2]}, (float) (most * 0.22 * mood.colds()), "glow", 0.6f, null));
+        }
+        for (Lit l : all) {
+            if (l == best) continue;
+            boolean cold = roofed && l.lamp.kind().equals("glow");
+            double[] at = at(l.rows, l.lamp.x(), l.lamp.y(), l.lamp.z());
+            float[] to = null;
+            if (l.lamp.to() != null) {
+                double[] far = at(l.rows, l.lamp.x() + l.lamp.to()[0], l.lamp.y() + l.lamp.to()[1], l.lamp.z() + l.lamp.to()[2]);
+                to = new float[]{(float) (far[0] - at[0]), (float) (far[1] - at[1]), (float) (far[2] - at[2])};
+            }
+            lamps.add(new RoomFile.Lamp((float) at[0], (float) at[1], (float) at[2], cold ? new float[]{(float) c[0], (float) c[1], (float) c[2]} : l.lamp.colour(),
+                    (float) (l.lamp.watts() * (cold ? mood.colds() : mood.fires())), l.lamp.kind(), l.lamp.size(), to));
+        }
+        double[] g0 = room.light();
+        if (g0 != null) json.put("area", map("from", List.of(g0[0], g0[1], g0[2]), "to", List.of(g0[3], g0[4], g0[5]), "step", g0[6]));
+        if (!roofed) json.put("surfaces", ShooterLand.surfaces(kit));
+        RoomFile f = RoomFile.made("room", json), plain = RoomFile.made("room", with(json, "surfaces", with(STAND_IN, STAND_INS.getOrDefault(room.site.style(), Map.of()))));
+        f.lamps.addAll(lamps);
+        plain.lamps.addAll(lamps);
+        if (room.land() != null) ShooterLand.into(f, room.land());
+        for (Layout.Copy a : stand) {
+            double[] r = a.rows();
+            RoomFile p = kit.get(a.piece()).file;
+            for (RoomFile.Flame l : p.flames) {
+                double[] at = at(r, l.x(), l.y(), l.z());
+                f.flames.add(new RoomFile.Flame((float) at[0], (float) at[1], (float) at[2], (float) (l.height() * a.size()), l.fire()));
+            }
+            for (RoomFile.Card q : p.cards) f.cards.add(new RoomFile.Card(moved(r, q.from(), true), moved(r, q.side(), false), moved(r, q.up(), false), q.picture(), q.glow()));
+        }
+        for (Ground.Part p : room.parts) plain.shape(p.name(), STAND_IN.containsKey(p.name()) ? p.name() : STAND_IN.containsKey(p.kind().name()) ? p.kind().name() : "STONE", p.places(), p.ways(), p.triangles());
+        scene = new Scene(Room.built(folder.resolve("rooms"), f, kit, copies, plain, textures, room.site.size() == Site.Size.FIVE ? 25.2f : room.site.size() == Site.Size.STADIUM ? 12.6f : 8.4f));
+        List<Fixed> all2 = new ArrayList<>();
+        if (roofed && !room.graves.isEmpty()) {
+            Prop slab = scene.keep(Prop.load(folder.resolve("things"), SLAB, textures));
+            for (double[] g : room.graves) stand(all2, slab, g[0], g[1], g[2], g[3]);
+        }
+        Prop leaf = scene.keep(Prop.load(folder.resolve("things"), LEAF, textures));
+        for (Layout.Gate g : room.gates) stand(all2, leaf, g.x() - BEHIND * Math.sin(g.yaw()), g.y(), g.z() - BEHIND * Math.cos(g.yaw()), g.yaw());
+        fixed = List.copyOf(all2);
+    }
+
+    /** How far behind a gate's foot the slab stands that closes it. */
+    private static final double BEHIND = 0.50;
+
+    /** What the plain shapes of a room are taken for when its soft light is worked out: by what they are part of, or by their kind. */
+    private static final Map<String, Object> STAND_IN = map("STONE", map("texture", "stone", "tint", List.of(0.9, 0.98, 1.1)), "floor", map("texture", "flags", "tint", List.of(0.72, 0.78, 0.9)),
+            "vault", map("texture", "blocks", "tint", List.of(0.75, 0.79, 0.87)), "WOOD", map("texture", "wood"), "METAL", map("texture", "iron"), "EARTH", map("texture", "soil"), "MUD", map("texture", "mud"),
+            "pool", map("texture", "mud", "tint", List.of(0.25, 0.30, 0.32)));
+
+    /** ... where it is cut out of the rock, and where its walls are plastered. */
+    private static final Map<Site.Style, Map<String, Object>> STAND_INS = Map.of(
+            Site.Style.CATACOMB, map("STONE", map("texture", "hewn", "tint", List.of(0.96, 0.98, 1.02)), "vault", map("texture", "hewn", "tint", List.of(0.96, 0.98, 1.02)),
+                    "floor", map("texture", "trodden", "tint", List.of(0.98, 0.98, 0.98))),
+            Site.Style.CHAPEL, map("STONE", map("texture", "plaster"), "vault", map("texture", "plaster"), "floor", map("texture", "tiles")),
+            Site.Style.CISTERN, map("STONE", map("texture", "brick", "tint", List.of(0.80, 0.90, 0.92)), "vault", map("texture", "brick", "tint", List.of(0.80, 0.90, 0.92))));
+
+    private void stand(List<Fixed> into, Prop p, double x, double y, double z, double yaw) {
+        Thing t = new Thing(p).stand(x, y, z, null, yaw);
+        scene.things.add(t);
+        into.add(new Fixed(t, t.matrix.clone()));
+    }
+
+    private static Map<String, Object> with(Map<String, Object> m, String key, Object value) {
+        Map<String, Object> all = new LinkedHashMap<>(m);
+        all.put(key, value);
+        return all;
+    }
+
+    private static Map<String, Object> with(Map<String, Object> m, Map<String, Object> more) {
+        Map<String, Object> all = new LinkedHashMap<>(m);
+        all.putAll(more);
+        return all;
+    }
+
+    /** Where a point is that a copy's rows ({@link Layout.Copy#rows}) put there. */
+    private static double[] at(double[] r, double x, double y, double z) {
+        return new double[]{r[0] * x + r[1] * y + r[2] * z + r[3], r[4] * x + r[5] * y + r[6] * z + r[7], r[8] * x + r[9] * y + r[10] * z + r[11]};
+    }
+
+    private static float[] moved(double[] r, float[] p, boolean place) {
+        double[] a = at(r, p[0], p[1], p[2]), o = place ? new double[3] : new double[]{r[3], r[7], r[11]};
+        return new float[]{(float) (a[0] - o[0]), (float) (a[1] - o[1]), (float) (a[2] - o[2])};
+    }
+
+    /** A lamp of a gray room: where, how bright, and whether its light is cold. */
+    private record Bulb(double x, double y, double z, double bright, boolean cold) {}
+
+    /** In gray: there are no pictures of the kit. */
     private ShooterLook(Layout room) throws IOException {
         this.room = room;
         fixed = List.of();
@@ -128,14 +253,13 @@ final class ShooterLook {
                 "frame", map("colour", List.of(0.05, 0.05, 0.055), "rough", 0.5, "casts", false),
                 "warm", bulb(WARM), "cool", bulb(COOL));
         List<Object> lamps = new ArrayList<>();
-        List<Layout.Lamp> hang = new ArrayList<>(room.lamps);
-        // (the lamps of a finished room are with its pictures; where those are missing one hangs at each of its gates and here and there)
-        if (hang.isEmpty()) {
-            for (Layout.Gate g : room.gates) hang.add(new Layout.Lamp(g.x() + 1.5 * Math.sin(g.yaw()), g.y() + 2.2, g.z() + 1.5 * Math.cos(g.yaw()), 1.2, 0));
-            for (int i = 0; i < room.graves.size(); i += 3) hang.add(new Layout.Lamp(room.graves.get(i)[0], room.graves.get(i)[1] + 2.2, room.graves.get(i)[2], 0.8, i / 3 % 2));
-        }
-        for (Layout.Lamp l : hang) {
-            double[] c = l.cold() > 0.5 ? COOL : WARM;
+        List<Bulb> hang = new ArrayList<>();
+        // (its lamps are with its pictures, and those are missing: so one hangs at each of its gates and here and there)
+        for (Layout.Gate g : room.gates) hang.add(new Bulb(g.x() + 1.5 * Math.sin(g.yaw()), g.y() + 2.2, g.z() + 1.5 * Math.cos(g.yaw()), 1.2, false));
+        for (double[] s : room.starts.subList(0, Math.min(1, room.starts.size()))) hang.add(new Bulb(s[0], s[1] + 3.2, s[2], 1.2, true));
+        for (int i = 0; i < room.graves.size(); i += 3) hang.add(new Bulb(room.graves.get(i)[0], room.graves.get(i)[1] + 2.2, room.graves.get(i)[2], 0.8, i / 3 % 2 == 1));
+        for (Bulb l : hang) {
+            double[] c = l.cold() ? COOL : WARM;
             lamps.add(map("at", List.of(l.x(), l.y(), l.z()), "colour", List.of(c[0], c[1], c[2]), "watts", l.bright() * (roofed ? INSIDE : OUTSIDE), "kind", "steady", "size", 0.12));
         }
         Map<String, Object> json = map("surfaces", surfaces, "lamps", lamps, "exposure", 1.35, "saturation", 1.06, "faint", 0.03);
@@ -160,9 +284,9 @@ final class ShooterLook {
         seen = n;
         if (!hang.isEmpty()) {
             Shaper s = new Shaper("lamps", map("surfaces", surfaces));
-            for (Layout.Lamp l : hang) {
+            for (Bulb l : hang) {
                 double r = 0.07 + 0.045 * l.bright();
-                s.of(l.cold() > 0.5 ? "cool" : "warm").box(l.x(), l.y(), l.z(), 1.5 * r, 1.8 * r, 1.5 * r, 0.4 * r);
+                s.of(l.cold() ? "cool" : "warm").box(l.x(), l.y(), l.z(), 1.5 * r, 1.8 * r, 1.5 * r, 0.4 * r);
                 s.of("frame").box(l.x(), l.y() + 1.1 * r, l.z(), 2.1 * r, 0.35 * r, 2.1 * r, 0.1 * r).box(l.x(), l.y() - 1.05 * r, l.z(), 2.0 * r, 0.25 * r, 2.0 * r, 0.08 * r);
             }
             for (RoomFile.Shape a : s.file().shapes) f.shape(a.name, a.name, a.places, a.ways, a.triangles);
@@ -189,6 +313,22 @@ final class ShooterLook {
         Map<String, Object> m = new LinkedHashMap<>();
         for (int i = 0; i < all.length; i += 2) m.put((String) all[i], all[i + 1]);
         return m;
+    }
+
+    /** As it is when nobody is in it: whoever was here before - in the gatehouse one is again and again - took nothing along. */
+    void empties() {
+        scene.figures.clear();
+        scene.things.clear();
+        scene.lamps.clear();
+        scene.streaks.clear();
+        scene.puffs.clear();
+        scene.stains.clear();
+        scene.bubbles.clear();
+        for (Fixed f : fixed) {
+            System.arraycopy(f.lies, 0, f.thing.matrix, 0, 16);
+            f.thing.shown = true;
+            scene.things.add(f.thing);
+        }
     }
 
     /** Put it on the card (the window's thread). */

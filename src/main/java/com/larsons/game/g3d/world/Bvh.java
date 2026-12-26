@@ -13,7 +13,7 @@ import java.util.function.IntConsumer;
  * for a room of 400,000 triangles; asked afterwards from any number of threads at once, each with a {@link Hit} of its
  * own.
  */
-public final class Bvh {
+public final class Bvh implements Rays {
 
     /** Where a ray stopped, and the scratch it needs: one for each thread that asks. */
     public static final class Hit {
@@ -260,12 +260,13 @@ public final class Bvh {
         return count;
     }
 
-    /** Whether anything stands in the way within {@code max} metres of (ox, oy, oz) along the unit vector (dx, dy, dz). */
+    @Override
     public boolean blocked(float ox, float oy, float oz, float dx, float dy, float dz, float max, Hit h) {
         return walk(ox, oy, oz, dx, dy, dz, max, h, true);
     }
 
-    /** Every triangle that may lie in the box from {@code lo} to {@code hi}, by its place in the list (none that does is left out). */
+    /** {@inheritDoc} A triangle's number is its place in the list the tree was made from. */
+    @Override
     public void within(float[] lo, float[] hi, IntConsumer each) {
         int[] stack = new int[96];
         int top = 1;
@@ -291,7 +292,7 @@ public final class Bvh {
         return true;
     }
 
-    /** The first triangle met within {@code max} metres of (ox, oy, oz) along the unit vector (dx, dy, dz), into {@code h}. */
+    @Override
     public boolean hit(float ox, float oy, float oz, float dx, float dy, float dz, float max, Hit h) {
         if (!walk(ox, oy, oz, dx, dy, dz, max, h, false)) return false;
         int i = h.triangle * 9;

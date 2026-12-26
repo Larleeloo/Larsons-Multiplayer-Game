@@ -319,6 +319,8 @@ public final class Arcade implements AutoCloseable, Host {
             case "looter" -> show(new ShooterPage(this, new LaunchScreen(this)));
             case "tomb" -> TestRoomScreen.open(this, TestRoomScreen.Place.TOMB, false);
             case "graveyard" -> TestRoomScreen.open(this, TestRoomScreen.Place.GRAVEYARD, false);
+            case "flooded" -> TestRoomScreen.open(this, TestRoomScreen.Place.CISTERN, false);
+            case "abbey" -> TestRoomScreen.open(this, TestRoomScreen.Place.ABBEY, false);
             case "speedtest" -> {
                 TestRoomScreen.open(this, TestRoomScreen.Place.TOMB, true);
                 if (screen instanceof TestRoomScreen t) t.startTest();

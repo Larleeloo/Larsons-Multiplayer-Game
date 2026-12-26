@@ -2,16 +2,14 @@ package com.larsons.game.g3d.world;
 
 import com.larsons.game.g3d.M4;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.lwjgl.opengl.GL33C.*;
 
 /**
  * The shadows of every lamp in a room, in one big picture of distances cut into tiles. A lamp has six, one for each way
  * it can shine; one that is aimed has a single larger one, and so has the moon. What does not move - the room - is drawn into them once, as the player walks in, and
  * stays; what moves is drawn every frame into tiles of its own for the few lamps where it shows most, and a surface is
- * in shadow when either says so. So a room may have dozens of lamps with shadows for the price of the moving few.
+ * in shadow when either says so. So a room may have dozens of lamps with shadows for the price of the moving few. Where it
+ * has more than there is room for, those near the player have them ({@link LampPlaces}).
  */
 final class Shadows implements AutoCloseable {
 
@@ -28,15 +26,12 @@ final class Shadows implements AutoCloseable {
     final int size;
     final int texture;
     private final int fbo;
-    private final Tiles free;
-    /** Each block given out: x, y of its first tile and a tile's width, in texture units; how many texels that is (below 0: it is one tile). */
-    private final List<float[]> boxes = new ArrayList<>();
-    /** The blocks given back. */
-    private final List<Integer> spare = new ArrayList<>();
+    /** Who has which part of it. */
+    final LampPlaces places;
 
     Shadows(int size) {
         this.size = size;
-        free = new Tiles(size);
+        places = new LampPlaces(size);
         texture = glGenTextures();
         glBindTexture(GL_TEXTURE_2D, texture);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, size, size, 0, GL_DEPTH_COMPONENT, GL_FLOAT, 0L);
@@ -55,54 +50,16 @@ final class Shadows implements AutoCloseable {
         int ok = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         if (ok != GL_FRAMEBUFFER_COMPLETE) throw new IllegalStateException("the shadow map is not usable: " + ok);
-        clear();
-    }
-
-    /** Give everything back: another room. */
-    void clear() {
-        free.clear();
-        boxes.clear();
-        spare.clear();
     }
 
     /** A free corner {@code w} by {@code h}: its place, or null when there is no room left. */
     int[] take(int w, int h) {
-        return free.take(w, h);
+        return places.take(w, h);
     }
 
-    /** A block of six tiles for a lamp, each {@code tile} texels wide (smaller if that is all there is): its number, or -1. */
-    int lamp(int tile) {
-        for (int n = tile; n >= 64; n = n * 3 / 4 / 32 * 32) {
-            for (int i = 0; i < spare.size(); i++) if (boxes.get(spare.get(i))[3] == n) return spare.remove(i);
-            int[] at = take(n * 3, n * 2);
-            if (at == null) continue;
-            boxes.add(new float[]{at[0] / (float) size, at[1] / (float) size, n / (float) size, n});
-            return boxes.size() - 1;
-        }
-        return -1;
-    }
-
-    /** A single tile for an aimed lamp, {@code texels} wide or as wide as there is room for: its number, or -1. */
-    int aimed(int texels) {
-        for (int n = texels; n >= 128; n = n * 3 / 4 / 32 * 32) {
-            for (int i = 0; i < spare.size(); i++) if (boxes.get(spare.get(i))[3] == -n) return spare.remove(i);
-            int[] at = take(n, n);
-            if (at == null) continue;
-            boxes.add(new float[]{at[0] / (float) size, at[1] / (float) size, n / (float) size, -n});
-            return boxes.size() - 1;
-        }
-        return -1;
-    }
-
-    /** Give a block back: its lamp has gone out. */
-    void free(int number) {
-        spare.add(number);
-    }
-
-    /** A block's place, as the shader wants it. An aimed lamp in a block of six has a tile twice as wide in it. */
+    /** A block's place, as the shader wants it ({@link LampPlaces#box}). */
     float[] box(int number, boolean aimed) {
-        float[] b = boxes.get(number);
-        return aimed && b[3] > 0 ? new float[]{b[0], b[1], b[2] * 2, -b[3] * 2} : b;
+        return places.box(number, aimed);
     }
 
     /** Ready to draw distances; {@link #end} when done. */

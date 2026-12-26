@@ -21,7 +21,9 @@ final class Glsl {
     /** The second texture of what is made of two, in programs that have neither a picture nor bones. */
     static final int COLOUR_2 = 13, BUMPS_2 = 14, ROUGH_2 = 15;
     private static final String[] SAMPLERS = {"uColour", "uBumps", "uRough", "uNoise", "uShadows", "uLamps", "uCells",
-            "uProbes", "uFog", "uDepth", "uContact", "uLast", "uClouds", "uPicture", "uMorphs", "uBones", "uColour2", "uBumps2", "uRough2"};
+            "uProbes", "uFog", "uDepth", "uContact", "uLast", "uClouds", "uPicture", "uMorphs", "uBones", "uColour2", "uBumps2", "uRough2",
+            // (Copies: programs for what stands in many places have neither a picture nor morphs)
+            "uWhich", "uCopies"};
     /** Where the frame's numbers are bound. */
     static final int FRAME_BLOCK = 1;
 
@@ -29,7 +31,7 @@ final class Glsl {
     static Shader link(String name, String defines, String vertex, String fragment) {
         Shader s = new Shader(name, "#version 330 core\n" + defines + vertex, "#version 330 core\n" + defines + fragment);
         s.use();
-        for (int i = 0; i < SAMPLERS.length; i++) s.set(SAMPLERS[i], i < 16 ? i : i - 16 + COLOUR_2);
+        for (int i = 0; i < SAMPLERS.length; i++) s.set(SAMPLERS[i], i < 16 ? i : COLOUR_2 + (i - 16) % 3);
         int block = glGetUniformBlockIndex(s.id(), "Frame");
         if (block >= 0) glUniformBlockBinding(s.id(), block, FRAME_BLOCK);
         glUseProgram(0);
@@ -310,10 +312,10 @@ final class Glsl {
                 q = clamp(q, vec3(0.0), uProbeGrid.xyz - 1.0) + 0.5;
                 vec3 s = q / vec3(uProbeGrid.xy, uProbeGrid.z * 3.0);
                 float third = 1.0 / 3.0;
+                vec4 r = textureLod(uProbes, s, 0.0), g = textureLod(uProbes, s + vec3(0.0, 0.0, third), 0.0), b = textureLod(uProbes, s + vec3(0.0, 0.0, 2.0 * third), 0.0);
                 vec4 way = vec4(1.0, n);
-                vec3 c = vec3(dot(textureLod(uProbes, s, 0.0), way), dot(textureLod(uProbes, s + vec3(0.0, 0.0, third), 0.0), way),
-                              dot(textureLod(uProbes, s + vec3(0.0, 0.0, 2.0 * third), 0.0), way));
-                return max(c, vec3(0.0)) * uProbeStep.w;
+                // (what faces away from a strong light would get less than nothing: a wall is never as dark as that where there is any light at all)
+                return max(vec3(dot(r, way), dot(g, way), dot(b, way)), max(vec3(r.x, g.x, b.x), vec3(0.0)) * 0.24) * uProbeStep.w;
             }
             // and on the whole, from every side
             vec3 softAll(vec3 p) {
@@ -422,23 +424,40 @@ final class Glsl {
 
     /** What a wet floor mirrors: the picture of a frame ago, found by following a ray through this frame's depth. */
     static final String MIRRORS = """
+            // what was at this place on the screen a moment ago, mirrored in p; and how much to trust it
+            vec4 lately(vec2 q, vec3 p, float rough, float far) {
+                float zb = textureLod(uDepth, q, 0.0).r;
+                vec4 at = uInvViewProj * vec4(vec3(q, zb) * 2.0 - 1.0, 1.0);
+                at /= at.w;
+                vec4 l = uLastViewProj * at;
+                vec2 u = l.xy / l.w * 0.5 + 0.5;
+                vec2 in_ = smoothstep(vec2(0.0), vec2(0.08), u) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - u);
+                // the rougher the floor and the farther what it mirrors, the more it is smeared
+                float off = length(at.xyz - p), wide = off * rough * rough * 1.1 / metres(zb) * uScreen.y * 0.6;
+                vec3 c = textureLod(uLast, u, clamp(log2(max(wide, 1.0)), 0.0, 6.0)).rgb;
+                return vec4(min(c, vec3(30.0)), in_.x * in_.y * (1.0 - smoothstep(0.7 * far, 0.98 * far, off)));
+            }
             // p: a place z metres off, R: the way its mirror looks; the colour found there, and how much to trust it
             vec4 mirror(vec3 p, vec3 R, float rough, float z) {
+                const float FAR = 32.0;
                 float ahead = -dot(vec3(uView[0].z, uView[1].z, uView[2].z), R);
-                float far = 24.0;
+                float far = FAR;
                 if (ahead < -1e-4) far = min(far, (z - uClip.x * 2.0) / -ahead * 0.96);
                 vec4 a = uViewProj * vec4(p, 1.0), b = uViewProj * vec4(p + R * far, 1.0);
                 // on the screen, with one over the depth: what changes evenly along a line there
                 vec3 s = vec3(a.xy / a.w * 0.5 + 0.5, 1.0 / a.w), e = vec3(b.xy / b.w * 0.5 + 0.5, 1.0 / b.w) - s;
                 vec2 edge = (step(vec2(0.0), e.xy) - s.xy) / (abs(e.xy) + 1e-6) * sign(e.xy + 1e-9);
                 float most = clamp(min(edge.x, edge.y), 0.0, 1.0);
-                float start = grain(gl_FragCoord.xy), was = 0.0;
+                float start = grain(gl_FragCoord.xy), was = 0.0, beside = -1.0;
+                bool hidden = false;
                 for (int i = 0; i < MIRROR_STEPS + uNoUnroll; i++) {
-                    float t = (float(i) + start) / float(MIRROR_STEPS);
+                    // (the last of them at the end of it, wherever the first one was, or what is there comes and goes from pixel to pixel)
+                    float t = min((float(i) + start) / float(MIRROR_STEPS - 1), 1.0);
                     t = most * t * t + 0.002;
                     vec3 q = s + e * t;
                     float zr = 1.0 / q.z, zs = metres(textureLod(uDepth, q.xy, 0.0).r);
-                    if (zr > zs * 1.002 + 0.01) {
+                    bool behind = zr > zs * 1.002 + 0.01;
+                    if (behind) {
                         // behind something: between here and the step before; or passing behind it at a distance
                         float lo = was, hi = t;
                         for (int k = 0; k < 5; k++) {
@@ -449,21 +468,14 @@ final class Glsl {
                         }
                         q = s + e * hi;
                         zs = metres(textureLod(uDepth, q.xy, 0.0).r);
-                        if (1.0 / q.z - zs < 0.25 + 0.03 * zs) {
-                            vec4 at = uInvViewProj * vec4(q.xy * 2.0 - 1.0, textureLod(uDepth, q.xy, 0.0).r * 2.0 - 1.0, 1.0);
-                            at /= at.w;
-                            vec4 l = uLastViewProj * at;
-                            vec2 u = l.xy / l.w * 0.5 + 0.5;
-                            vec2 in_ = smoothstep(vec2(0.0), vec2(0.08), u) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - u);
-                            // the rougher the floor and the farther what it mirrors, the more it is smeared
-                            float wide = length(at.xyz - p) * rough * rough * 1.1 / zs * uScreen.y * 0.6;
-                            vec3 c = textureLod(uLast, u, clamp(log2(max(wide, 1.0)), 0.0, 6.0)).rgb;
-                            return vec4(min(c, vec3(30.0)), in_.x * in_.y);
-                        }
+                        if (1.0 / q.z - zs < 0.25 + 0.03 * zs) return lately(q.xy, p, rough, FAR);
+                        if (!hidden) beside = lo;
                     }
+                    hidden = behind;
                     was = t;
                 }
-                return vec4(0.0);
+                // (it was lost behind something that stands nearer: what is hidden there looks much like what one sees right beside that)
+                return beside < 0.0 ? vec4(0.0) : lately(s.xy + e.xy * beside, p, rough, FAR * 1.5);
             }
             """;
 
@@ -630,7 +642,7 @@ final class Glsl {
 
             #ifdef GROUND
             uniform sampler2D uColour2, uBumps2, uRough2;
-            uniform vec4 uOver;         // the mud's: turns a metre, bump
+            uniform vec4 uOver;         // the mud's: turns a metre, bump; how much wetter it all is than as a rule
 
             Made surface(vec3 p, vec3 n, vec3 at, vec3 way, vec2 uv, vec4 marks, float corner) {
                 Made m;
@@ -644,7 +656,7 @@ final class Glsl {
                 // mud wins where people walk, sooner where it stands higher than the turf
                 float t = clamp((marks.z - 0.55 * (turfs.g - muds.g) - 0.32) / 0.30, 0.0, 1.0), k = t * t * (3.0 - 2.0 * t);
                 vec2 slope = mix(b, d, k) - (muds.g - turfs.g) * (6.0 * t * (1.0 - t) / 0.30) * 0.55 * (b - d);
-                float cloud = slowly(at * 0.8), wet = smoothstep(0.30, 0.62, cloud) * k;
+                float cloud = slowly(at * 0.8), wet = smoothstep(0.30 - 0.35 * uOver.z, 0.62 - 0.35 * uOver.z, cloud) * k;
                 // the grain of the earth, as long as it can be seen
                 vec3 g = at * (38.0 / 16.0);
                 float fine = 1.0 - smoothstep(0.3, 1.2, length(fwidth(at)) * 38.0), gone = 1.0 - fine;
@@ -654,7 +666,7 @@ final class Glsl {
                 }
                 m.colour = mix(turf.rgb * mix(vec3(0.60, 0.66, 0.42), vec3(0.95, 0.88, 0.62), smoothstep(0.35, 0.65, cloud)),
                                mud.rgb * vec3(0.72, 0.70, 0.68) * (1.0 - 0.5 * wet), k);
-                m.rough = clamp(mix(turfs.a, muds.a * (1.0 - 0.64 * wet), k), 0.03, 1.0);
+                m.rough = clamp(mix(turfs.a * (1.0 - 0.45 * max(uOver.z, 0.0)), muds.a * (1.0 - 0.64 * wet), k), 0.03, 1.0);
                 m.bumps = min(mix(sq(turfs.b * turfs.b) * uLay.z * uLay.z, sq(muds.b * muds.b) * uOver.y * uOver.y, k) + 0.02 * gone, 1.0);
                 vec3 s = vec3(slope.x, 0.0, -slope.y);
                 m.way = normalize(way - (s - way * dot(way, s)));
@@ -853,7 +865,7 @@ final class Glsl {
                 col *= 1.0 + worn * vec3(1.3, 1.2, 1.05);
                 col *= 1.0 - (1.0 - smoothstep(0.25, 0.85, corner)) * uAge.w * vec3(0.76, 0.78, 0.81);
                 if (uMore.y > 0.0) {
-                    float damp = (1.0 - smoothstep(-0.35, 0.45, at.y - 0.9 * cloud)) * uMore.y;
+                    float damp = (1.0 - smoothstep(-0.35, 0.45, p.y - 0.9 * cloud)) * uMore.y;
                     col *= 1.0 - damp * vec3(0.62, 0.64, 0.70);
                     rough *= 1.0 - 0.45 * damp;
                 }

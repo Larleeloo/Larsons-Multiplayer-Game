@@ -9,7 +9,6 @@ import com.larsons.game.g3d.world.Tour;
 import com.larsons.game.shooter.Ground;
 import com.larsons.game.shooter.Layout;
 import com.larsons.game.shooter.Monster;
-import com.larsons.game.shooter.Site;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -64,13 +63,12 @@ final class TestCrowd {
     TestCrowd(Kin kin, Scene scene, TestRoomScreen.Place place) {
         this.kin = kin;
         this.scene = scene;
-        ground = Layout.of(new Site(place == TestRoomScreen.Place.TOMB ? Site.Size.TOMB : Site.Size.GRAVEYARD, 0, false)).ground();
+        ground = Layout.of(place.site).ground();
     }
 
-    /** All of them along the way the speed test's camera takes. */
-    void gather() {
+    /** All of them along {@code tour}, the way the speed test's camera takes. */
+    void gather(Tour tour) {
         leave();
-        Tour tour = new Tour(scene.room.file);
         Camera c = new Camera();
         way.clear();
         for (int i = 0; i <= 4000; i++) {

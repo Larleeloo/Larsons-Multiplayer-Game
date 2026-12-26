@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
@@ -737,6 +738,36 @@ class RunTest {
         p.tick(3);
         assertEquals(82, p.hero(0).stash.coins);
         assertEquals(2, p.hero(0).stash.guns.size());
+    }
+
+    @Test
+    void theNextRoomIsUnlikeTheLast() {
+        int rooms = 0, alike = 0, foul = 0;
+        Set<Site.Style> styles = EnumSet.noneOf(Site.Style.class);
+        Set<Site.Size> sizes = EnumSet.noneOf(Site.Size.class);
+        for (int r = 0; r < 20; r++) {
+            Run run = new Run(Layout.of(Site.GATEHOUSE), t -> {}, 900 + r);
+            Random n = new Random(r);
+            Site was = null;
+            int party = r % 2 == 0 ? 1 : 8;
+            for (int i = 1; i <= 50; i++, rooms++) {
+                List<Site> offered = new ArrayList<>();
+                for (int k = 0; k < 3; k++) offered.add(run.choose(i, party, offered));
+                // there is something to choose, and nothing too large for so few
+                assertFalse(offered.get(0).style() == offered.get(1).style() && offered.get(1).style() == offered.get(2).style() && offered.get(0).size() == offered.get(1).size(), "all doors lead to the same: " + offered);
+                for (Site s : offered) assertTrue(s.size().players <= party && (i >= 4 || !s.foul()), s + " as room " + i + " for " + party);
+                Site s = offered.get(n.nextInt(3));
+                if (was != null && s.style() == was.style()) alike++;
+                if (s.foul()) foul++;
+                styles.add(s.style());
+                sizes.add(s.size());
+                run.remember(was = s);
+            }
+        }
+        assertTrue(alike < rooms * 0.04, alike + " of " + rooms + " were of the same kind as the one before");
+        assertEquals(EnumSet.allOf(Site.Style.class), styles);
+        assertEquals(EnumSet.complementOf(EnumSet.of(Site.Size.GATEHOUSE)), sizes);
+        assertTrue(foul > rooms * 0.22 && foul < rooms * 0.40, foul + " of " + rooms + " had fog and mud");
     }
 
     @Test

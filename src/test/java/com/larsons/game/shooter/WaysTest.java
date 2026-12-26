@@ -26,7 +26,11 @@ class WaysTest {
         int hurts, thrown;
 
         Scene(Site site, long seed) {
-            room = Layout.of(site);
+            this(Layout.of(site), seed);
+        }
+
+        Scene(Layout room, long seed) {
+            this.room = room;
             paths = Paths.of(room);
             arena = new Arena(1, 1, room, -1, false, seed);
             arena.join(new Hero(0, "Ann", new Stash(), Pretend.guest(w -> {})));
@@ -82,7 +86,7 @@ class WaysTest {
         double[][] tall = {{0, 2.7, 17}, {-31, 3, 0}, {-31, 3, -12}, {21, 3.3, 24}, {24, 3.3, 29.5}};
         for (double[] at : tall) {
             assertTrue(at[1] > Motion.CLIMB, "this one could be climbed");
-            Scene s = new Scene(Site.GATEHOUSE, 3).stand(at[0], at[1], at[2]);
+            Scene s = new Scene(Grounds.ALL, 3).stand(at[0], at[1], at[2]);
             Random n = new Random(4);
             for (int i = 0; i < 6; i++) s.put(Monster.Kind.ZOMBIE, s.from(n, 12, 34, 0.3));
             for (Monster m : s.ours) assertTrue(m.y < 0.3);
@@ -99,7 +103,7 @@ class WaysTest {
     @Test
     void theyStayUpOnANarrowEdgeAndComeDownFromItWhenTheyMean() {
         // up out of the gap between two slopes, along the very edge of one of them
-        Scene s = new Scene(Site.GATEHOUSE, 7).stand(-31, 3, -12);
+        Scene s = new Scene(Grounds.ALL, 7).stand(-31, 3, -12);
         Monster m = s.put(Monster.Kind.ZOMBIE, s.paths.at(-26.8, 0, -7.2));
         boolean up = false;
         for (int t = 0; t < 12 * RATE && !s.near(m); t++) {
@@ -109,7 +113,7 @@ class WaysTest {
         }
         assertTrue(s.near(m), "it is at " + m.x + ", " + m.y + ", " + m.z);
         // and down from there the shortest way, over the edge
-        Scene o = new Scene(Site.GATEHOUSE, 7).stand(-31, 0, 26);
+        Scene o = new Scene(Grounds.ALL, 7).stand(-31, 0, 26);
         Monster d = o.put(Monster.Kind.ZOMBIE, o.paths.at(-31, 3, 10));
         assertTrue(d.y > 2.9);
         o.run(4 * RATE);
@@ -157,7 +161,7 @@ class WaysTest {
     @Test
     void whereNobodyCanWalkToThingsAreThrown() {
         // (the ledge in the yard that is too high to climb)
-        Scene s = new Scene(Site.GATEHOUSE, 3).stand(15, 2.6, 12.5);
+        Scene s = new Scene(Grounds.ALL, 3).stand(15, 2.6, 12.5);
         assertEquals(2.6, s.arena.body(0).y, 0.01);
         assertTrue(s.arena.seat(0).apart, "somebody can walk there");
         Random n = new Random(5);
@@ -167,7 +171,7 @@ class WaysTest {
         assertTrue(s.thrown > 6, "they threw only " + s.thrown + " stones");
         assertTrue(s.hurts > 3, "of " + s.thrown + " stones " + s.hurts + " hit somebody who stands still");
         // somebody within reach has nothing thrown at them by a zombie
-        Scene o = new Scene(Site.GATEHOUSE, 3).stand(0, 2.7, 17);
+        Scene o = new Scene(Grounds.ALL, 3).stand(0, 2.7, 17);
         assertFalse(o.arena.seat(0).apart);
         for (int i = 0; i < 3; i++) o.put(Monster.Kind.ZOMBIE, o.from(n, 6, 20, 0.3));
         o.run(20 * RATE);
@@ -178,7 +182,7 @@ class WaysTest {
     @Test
     void ghostsFloatUpToWhereverSomebodyIsAndKeepTheirDistance() {
         for (double[] at : new double[][]{{0, 2.7, 17}, {15, 2.6, 12.5}, {0, 0, 0}}) {
-            Scene s = new Scene(Site.GATEHOUSE, 6).stand(at[0], at[1], at[2]);
+            Scene s = new Scene(Grounds.ALL, 6).stand(at[0], at[1], at[2]);
             Random n = new Random(7);
             for (int i = 0; i < 3; i++) s.put(Monster.Kind.GHOST, s.from(n, 15, 30, 0.3));
             s.run(25 * RATE);

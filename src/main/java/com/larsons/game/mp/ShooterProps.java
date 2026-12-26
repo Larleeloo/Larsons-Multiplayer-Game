@@ -102,7 +102,7 @@ final class ShooterProps {
         for (Gun.Kind k : Gun.Kind.values()) pieces.put(k, Pieces.load(things, k.label.replace(' ', '_').toLowerCase(Locale.ROOT), textures, ShooterProps::beside));
         monsters.put(Monster.Kind.ZOMBIE, zombie());
         monsters.put(Monster.Kind.GHOST, ghost());
-        monsters.put(Monster.Kind.DUMMY, strawMan());
+        monsters.put(Monster.Kind.DUMMY, Prop.load(things, "straw_man", textures));
         all.addAll(monsters.values());
         for (int i = 0; i < doors.length; i++) all.add(doors[i] = door(i));
         for (int i = 0; i < signs.length; i++) all.add(signs[i] = Prop.load(things, "sign_" + SIGNS[i], textures));
@@ -121,7 +121,7 @@ final class ShooterProps {
             niches[i] = numbers(middles.get(i));
         }
         nicheWide = Json.num(shop.says, "wide", 0.8);
-        all.add(chest = chest());
+        all.add(chest = Prop.load(things, "chest", textures));
         all.add(stone = stone());
         for (int i = 0; i < ice.length; i++) all.add(ice[i] = ice(i));
         all.add(coin = coin());
@@ -255,21 +255,6 @@ final class ShooterProps {
         return s.prop();
     }
 
-    /** A sack of straw on a post, arms out, a mark painted on its chest. */
-    private static Prop strawMan() throws IOException {
-        Shaper s = new Shaper("straw man", map("surfaces", map(
-                "straw", map("colour", List.of(0.40, 0.29, 0.12), "rough", 0.95),
-                "wood", map("colour", List.of(0.20, 0.12, 0.065), "rough", 0.8),
-                "white", map("colour", List.of(0.62, 0.60, 0.55), "rough", 0.9),
-                "red", map("colour", List.of(0.45, 0.05, 0.03), "rough", 0.9))));
-        s.of("wood").post(0, -0.2, 0, 0, 1.45, 0, 0.040, 0.034, 0).box(0, 0.03, 0, 0.60, 0.06, 0.10, 0.010).box(0, 0.03, 0, 0.10, 0.06, 0.60, 0.010).post(-0.62, 1.34, 0, 0.62, 1.34, 0, 0.026, 0.026, 0);
-        s.of("straw").post(0, 0.66, 0, 0, 1.40, 0, 0.195, 0.215, 0.7).ball(0, 1.585, 0, 0.140, 0.165, 0.140);
-        for (int side = -1; side <= 1; side += 2) s.post(side * 0.20, 1.34, 0, side * 0.56, 1.34, 0, 0.070, 0.055, 0.6);
-        s.of("wood").post(0, 0.700, 0, 0, 0.730, 0, 0.205, 0.205, 0).post(0, 1.425, 0, 0, 1.450, 0, 0.100, 0.100, 0);
-        s.of("white").post(0, 1.10, 0.150, 0, 1.10, 0.2230, 0.120, 0.120, 0).of("red").post(0, 1.10, 0.150, 0, 1.10, 0.2260, 0.080, 0.080, 0).of("white").post(0, 1.10, 0.150, 0, 1.10, 0.2290, 0.038, 0.038, 0);
-        return s.prop();
-    }
-
     private static void eyes(Shaper s, double apart, double y, double z, double size) {
         s.of("eyes").ball(apart, y, z, size, size, size * 0.7).ball(-apart, y, z, size, size, size * 0.7);
     }
@@ -344,18 +329,6 @@ final class ShooterProps {
         }
         RoomFile f = RoomFile.made("veil", map("casts", false, "surfaces", map("veil", map("colour", List.of(1.0, 1.0, 1.0), "veil", true, "strength", 0.20, "casts", false))));
         return Prop.made(f.shape("veil", "veil", at, way, marks, of));
-    }
-
-    private static Prop chest() throws IOException {
-        Shaper s = new Shaper("chest", map("surfaces", map(
-                "wood", map("colour", List.of(0.22, 0.125, 0.06), "rough", 0.65, "hit", "wood"),
-                "iron", map("colour", List.of(0.13, 0.135, 0.15), "rough", 0.38, "metal", 0.8, "hit", "metal"),
-                "light", map("colour", List.of(0.0, 0.0, 0.0), "rough", 1.0, "glow", List.of(1.0, 0.62, 0.20, 5.0)))));
-        s.of("wood").box(0, 0.30, 0, 1.24, 0.56, 0.72, 0.020).post(-0.62, 0.615, 0, 0.62, 0.615, 0, 0.350, 0.350, 0);
-        s.of("light").box(0, 0.592, 0.004, 1.250, 0.022, 0.730, 0.004);
-        for (int i = -1; i <= 1; i++) s.of("iron").box(i * 0.44, 0.30, 0, 0.075, 0.575, 0.745, 0.010).post(i * 0.44 - 0.037, 0.615, 0, i * 0.44 + 0.037, 0.615, 0, 0.362, 0.362, 0);
-        s.of("iron").box(0, 0.585, 0.375, 0.150, 0.185, 0.030, 0.012).of("light").box(0, 0.565, 0.392, 0.022, 0.050, 0.004, 0.001);
-        return s.prop();
     }
 
     private static Prop ice(int which) throws IOException {

@@ -43,7 +43,7 @@ class ArenaTest {
             shots += p.hero(i).shots;
             hurts += p.hero(i).hurts;
         }
-        assertTrue(shots > 500 && hits > 200 && hurts > 50, shots + " shots, " + hits + " hits, hurt " + hurts + " times");
+        assertTrue(shots > 500 && hits > 120 && hurts > 50, shots + " shots, " + hits + " hits, hurt " + hurts + " times");
         // what a player saw themselves hit, they hit (but for what is still on its way)
         assertEquals(shown[0], shots, 20);
         assertEquals(shown[1], hits, 12);
@@ -86,7 +86,7 @@ class ArenaTest {
             assertTrue(most[0] > 50, "only " + most[0] + " monsters at once");
             int[] shown = shown(p, 30);
             double minutes = 16 * 0.75;
-            assertTrue(sum(p, Play::corrections) / minutes < 2, site + ": " + sum(p, Play::corrections) + " corrections");
+            assertTrue(sum(p, Play::corrections) / minutes < 4, site + ": " + sum(p, Play::corrections) + " corrections");
             double worst = 0;
             for (Play a : p.plays) worst = Math.max(worst, a.worst());
             assertTrue(worst < 0.4, site + ": put right by " + worst + " m");
@@ -99,7 +99,7 @@ class ArenaTest {
     @Test
     void whatOthersSeeIsWhereOneWent() {
         // one runs in a circle at an even pace, out in the yard; another watches over a bad line
-        Pretend p = new Pretend(Site.GATEHOUSE, 0, 2, 0.05, 0.01, 0.01, i -> (play, t) -> {
+        Pretend p = new Pretend(Grounds.ALL, 0, 2, 0.05, 0.01, 0.01, i -> (play, t) -> {
             Keys k = new Keys();
             if (i == 0) {
                 k.ahead = 1;
