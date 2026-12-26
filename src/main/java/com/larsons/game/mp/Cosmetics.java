@@ -15,7 +15,7 @@ import java.util.Set;
  * of the character model's parts that means.
  *
  * <p>Both character models ({@code assets/models/lobby_feminine.glb} and
- * {@code lobby_masculine.glb}, made from Larson's v2 models) carry every
+ * {@code lobby_masculine.glb}: 3D-Modeling's {@code player_bodies_v3}) carry every
  * cosmetic as an item named {@code <slot>_<style>} ({@code hair_bob}, {@code
  * shirt_hoodie}, {@code facialhair_goatee}), the eyes in each colour ({@code
  * eyes_hazel} ...), the eyebrows ({@code brows}) and the body ({@code body},
@@ -29,14 +29,14 @@ import java.util.Set;
  * shirt, ...): every cosmetic has its own.
  *
  * <p>The face's shapes - the eyes', the eyebrows', the nose's, the mouth's,
- * the ears' and the chin's - are not parts but the models' morph targets
- * ({@code EyeShape_03_...}, {@code Jaw_02_...}): five of each beside the
- * model's own, blended in as the look picks them ({@link #morphs}).
+ * the ears' and the chin's - are not parts: they are places for the sliders
+ * of a face to start from, five of each beside the model's own ({@link
+ * Sliders}).
  *
- * <p>An {@link Appearance} names a style for each slot ({@code shirt=hoodie},
- * {@code chin=2}), a colour for each tint ({@code shirt.color=2f6fd6}) and
- * the eyes' colour ({@code eyes.color=sapphire}); this turns it into the
- * parts to draw, the shapes to blend in and the colours to draw them in. A
+ * <p>An {@link Appearance} names a style for each slot ({@code shirt=hoodie}),
+ * a colour for each tint ({@code shirt.color=2f6fd6}), the eyes' colour
+ * ({@code eyes.color=sapphire}) and where the sliders are; this turns it into the
+ * parts to draw and the colours to draw them in. A
  * shirt, trousers or shoes with no colour picked are in the ones they were
  * made in ({@link Style#natural}), a tartan and its shades included.
  */
@@ -67,66 +67,66 @@ public final class Cosmetics {
     /** What can be worn, one of each. */
     public enum Slot {
         // (the v2 models' own hair, one for each body, then the earlier styles, moved onto them as they were)
-        HAIR("hair", "Hair", "hair", "Bald", null, forBody("longpart", "Long side part", FEM),
+        HAIR("hair", "Hair", "hair", "Bald", false, forBody("longpart", "Long side part", FEM),
                 forBody("shortpart", "Short side part", MASC), option("bob", "Bob"), option("ponytail", "Ponytail"),
                 option("braids", "Braids"), option("long", "Long curls"), option("waves", "Long waves"),
                 option("pixie", "Pixie"), option("crew", "Crew cut"), option("sidepart", "Side part"),
                 option("undercut", "Undercut")),
-        // the face: the shapes Larson made for each body, five beside its own (named as the v2 models name them);
-        // the eyes' colour is picked with their shape, the eyebrows have a colour of their own, the nose, mouth,
-        // ears and chin are skin
-        EYES("eyes", "Eyes", null, "Default", "EyeShape", shapes(
+        // the face: five shapes of each part of it beside the body's own (named as Larson's v2 models named theirs), each a
+        // place for that part's sliders to start from (Sliders); the eyes' colour is picked with their shape, the eyebrows have a
+        // colour of their own, the nose, mouth, ears and chin are skin
+        EYES("eyes", "Eyes", null, "Default", true, shapes(
                 new String[]{"Almond upturned", "Doe round", "Hooded sultry", "Wide-set bright", "Soft downturned"},
                 new String[]{"Sharp hunter", "Open expressive", "Deep hooded", "Wide-set alert", "Soft warm"})),
-        BROWS("brows", "Eyebrows", "brows", "Default", "Brow", shapes(
+        BROWS("brows", "Eyebrows", "brows", "Default", true, shapes(
                 new String[]{"Straight natural", "High arch", "Full feathered", "Slender delicate", "Soft rounded"},
                 new String[]{"Straight strong", "Angled defined", "Thick rugged", "Trim clean", "Soft arched"})),
-        NOSE("nose", "Nose", null, "Default", "Nose", shapes(
+        NOSE("nose", "Nose", null, "Default", true, shapes(
                 new String[]{"Button upturned", "Classic straight", "Soft rounded", "Slender sculpted",
                         "Subtle aquiline"},
                 new String[]{"Classic straight", "Strong aquiline", "Broad athletic", "Refined narrow",
                         "Short upturned"})),
-        MOUTH("mouth", "Mouth", null, "Default", "Mouth", shapes(
+        MOUTH("mouth", "Mouth", null, "Default", true, shapes(
                 new String[]{"Full plush", "Heart cupid", "Wide warm", "Delicate thin", "Soft pout"},
                 new String[]{"Full defined", "Classic sculpted", "Wide confident", "Firm trim", "Soft relaxed"})),
-        EARS("ears", "Ears", null, "Default", "Ear", shapes(
+        EARS("ears", "Ears", null, "Default", true, shapes(
                 new String[]{"Petite tucked", "Full drop lobe", "Tall slender oval", "Flared out-turned",
                         "Elven pointed"},
                 new String[]{"Compact tucked", "Full drop lobe", "Tall slender oval", "Flared out-turned",
                         "Elven pointed"})),
-        CHIN("chin", "Chin", null, "Default", "Jaw", shapes(
+        CHIN("chin", "Chin", null, "Default", true, shapes(
                 new String[]{"Delicate V-heart", "Soft round oval", "Sculpted angular", "Classic soft-square",
                         "Elongated oval"},
                 new String[]{"Chiseled square", "Strong broad", "Tapered athletic", "Soft oval", "Long angular"})),
-        FACIALHAIR("facialhair", "Facial hair", "facialhair", "None", null, option("stubble", "Stubble"),
+        FACIALHAIR("facialhair", "Facial hair", "facialhair", "None", false, option("stubble", "Stubble"),
                 option("shortbeard", "Short beard"), option("longbeard", "Long beard"), option("mustache", "Mustache"),
                 option("goatee", "Goatee")),
-        HAT("hat", "Hat", "hat", "None", null, option("cap", "Cap"), option("beanie", "Beanie"),
+        HAT("hat", "Hat", "hat", "None", false, option("cap", "Cap"), option("beanie", "Beanie"),
                 option("bucket", "Bucket hat"), option("headphones", "Headphones"),
                 option("tophat", "Glowing tophat"), option("tengallon", "10 gallon hat")),
-        GLASSES("glasses", "Glasses", "glasses", "None", null, option("round", "Round"), option("square", "Square"),
+        GLASSES("glasses", "Glasses", "glasses", "None", false, option("round", "Round"), option("square", "Square"),
                 option("aviator", "Aviators"), option("visor", "Visor")),
-        EARRINGS("earrings", "Earrings", "earrings", "None", null, option("hoops", "Hoops"), option("studs", "Studs")),
-        NECKLACE("necklace", "Necklace", "necklace", "None", null, option("chain", "Chain"),
+        EARRINGS("earrings", "Earrings", "earrings", "None", false, option("hoops", "Hoops"), option("studs", "Studs")),
+        NECKLACE("necklace", "Necklace", "necklace", "None", false, option("chain", "Chain"),
                 option("pendant", "Pendant"), option("badge", "Sheriff's badge")),
-        WRIST("wrist", "Wrist", "wrist", "None", null, option("watch", "Watch"), option("bangle", "Bangle")),
+        WRIST("wrist", "Wrist", "wrist", "None", false, option("watch", "Watch"), option("bangle", "Bangle")),
         // (Larson's v2 clothes, then what the prize counter has, made from them)
-        SHIRT("shirt", "Top", "shirt", "None", null, made("crewtee", "Pocket tee", 0x2f6370),
+        SHIRT("shirt", "Top", "shirt", "None", false, made("crewtee", "Pocket tee", 0x2f6370),
                 made("buttondown", "Oxford shirt", 0xbde0ff), made("hoodie", "Fleece hoodie", 0x3d4c42),
                 made("flannel", "Flannel shirt", 0x982025), made("henley", "Sleeveless henley", 0xe4d7c1),
                 made("mesh", "Glowing mesh shirt", 0x2f6fd6), made("sheriff", "Sheriff's shirt", 0xc5ad78)),
         // (the v2 models' own underwear first)
-        UNDERTOP("undertop", "Undershirt", "undertop", "None", null, forBody("bralette", "Bralette", FEM),
+        UNDERTOP("undertop", "Undershirt", "undertop", "None", false, forBody("bralette", "Bralette", FEM),
                 option("bandeau", "Bandeau"), option("tank", "Vest")),
-        PANTS("pants", "Bottoms", "pants", "None", null, made("classicjeans", "Classic jeans", 0x283e65),
+        PANTS("pants", "Bottoms", "pants", "None", false, made("classicjeans", "Classic jeans", 0x283e65),
                 made("chinos", "Dress chinos", 0xc6ae8b), made("cargo", "Cargo pants", 0x35383b),
                 made("athleticjoggers", "Fleece joggers", 0x83868d), made("corduroy", "Wide corduroys", 0x7f4426),
                 made("mesh", "Glowing mesh pants", 0x2f6fd6)),
-        UNDERWEAR("underwear", "Underwear", "underwear", null, null, forBody("fittedbriefs", "Fitted briefs", FEM),
+        UNDERWEAR("underwear", "Underwear", "underwear", null, false, forBody("fittedbriefs", "Fitted briefs", FEM),
                 forBody("boxerbriefs", "Boxer briefs", MASC), option("briefs", "Briefs"), option("boxers", "Boxers")),
-        SOCKS("socks", "Socks", "socks", "None", null, option("ankle", "Ankle socks"), option("crew", "Crew socks"),
+        SOCKS("socks", "Socks", "socks", "None", false, option("ankle", "Ankle socks"), option("crew", "Crew socks"),
                 option("knee", "Knee socks")),
-        SHOES("shoes", "Shoes", "shoes", "Barefoot", null, made("athletic", "Running shoes", 0xedf3fd),
+        SHOES("shoes", "Shoes", "shoes", "Barefoot", false, made("athletic", "Running shoes", 0xedf3fd),
                 made("loafers", "Penny loafers", 0x5a1e18), made("laceup", "Lace-up boots", 0x4a2c1c),
                 made("canvas", "Canvas high-tops", 0x292a2c), made("sandals", "Buckle sandals", 0x9a592c),
                 made("lightup", "Light-up sneakers", 0x2b2e36), made("clown", "Clown shoes", 0xd33022));
@@ -141,16 +141,15 @@ public final class Cosmetics {
         public final String tint;
         /** What wearing nothing here is called (for the face's shapes: the model's own); null: something must be worn. */
         public final String none;
-        /** For the face's shapes, how its morph targets' names start ({@code EyeShape}); null: it is worn as parts. */
-        public final String morph;
+        private final boolean shape;
         public final List<Style> styles;
 
-        Slot(String key, String label, String tint, String none, String morph, Style... styles) {
+        Slot(String key, String label, String tint, String none, boolean shape, Style... styles) {
             this.key = key;
             this.label = label;
             this.tint = tint;
             this.none = none;
-            this.morph = morph;
+            this.shape = shape;
             this.styles = List.of(styles);
         }
 
@@ -190,9 +189,9 @@ public final class Cosmetics {
             return none == null || (this == UNDERTOP && Appearance.FEMININE.equals(body));
         }
 
-        /** Whether it is one of the face's shapes (morph targets, no parts). */
+        /** Whether it is a part of the face, whose styles are places for its sliders (no parts of the model). */
         public boolean shape() {
-            return morph != null;
+            return shape;
         }
 
         public static Slot of(String key) {
@@ -444,9 +443,10 @@ public final class Cosmetics {
      * is not a colour dropped. What a player sends is shown only after this.
      */
     public static Appearance clean(Appearance look) {
-        Appearance out = upgrade(look);
+        Appearance out = Sliders.clean(upgrade(look));
         String body = out.body();
         for (Slot s : Slot.values()) {
+            if (s.shape()) continue;
             String v = out.get(s.key);
             if (v != null && s.style(v, body) == null) {
                 String other = COUNTERPART.get(s.key + "=" + v);
@@ -483,7 +483,8 @@ public final class Cosmetics {
      * undershirt took the underwear's and the eyebrows the hair's - each now starts as that colour, then is
      * its own. (The earlier face's features are not the v2 models': they are left for the model's own.) From
      * before the v2 clothes (0.16.0): a shirt, trousers or shoes that are no more become the nearest of the new
-     * ones, dyed if a colour had been picked for them.
+     * ones, dyed if a colour had been picked for them. From before the sliders (0.25.0): a face's shapes were styles
+     * ({@code chin=2}); each is where those sliders start now.
      */
     static Appearance upgrade(Appearance look) {
         Appearance out = look;
@@ -491,6 +492,14 @@ public final class Cosmetics {
         if (eyes != null && eyeColour(eyes) != null) {
             if (out.get(EYE_COLOUR) == null) out = out.with(EYE_COLOUR, eyes);
             out = out.with("eyes", null);
+        }
+        for (Slot s : FACE) {
+            String v = out.get(s.key);
+            if (v == null) continue;
+            out = out.with(s.key, null);
+            if (s.style(v, out.body()) != null && !Sliders.moved(out, Sliders.Group.of(s))) {
+                out = Sliders.with(out, Sliders.preset(out.body(), s, v));
+            }
         }
         String jewellery = out.get("jewelry.color");
         if (jewellery != null) {
@@ -523,8 +532,9 @@ public final class Cosmetics {
 
     /**
      * A look on {@code body} picked at random: a style for each slot (the
-     * extras - hats, glasses, jewellery - often none; the face often its own
-     * shape; facial hair more often on the masculine body), colours from the
+     * extras - hats, glasses, jewellery - often none; facial hair more often on
+     * the masculine body), a body and a face of its own ({@link Sliders#random},
+     * parts of the face now and then one of the five shapes), colours from the
      * swatches (the eyebrows and facial hair mostly the hair's; the shirt,
      * trousers and shoes mostly as they were made), a natural skin tone from
      * {@link #SKIN}, any eye colour.
@@ -532,15 +542,17 @@ public final class Cosmetics {
     public static Appearance random(String body, java.util.Random r) {
         boolean fem = !Appearance.MASCULINE.equals(body);
         Appearance a = defaults(body).with("skin", String.format("%06x", SKIN.get(r.nextInt(NATURAL_SKINS)).rgb()));
+        a = Sliders.random(a, r);
         for (Slot s : Slot.values()) {
             double bare = switch (s) {
                 case HAT, GLASSES, EARRINGS, NECKLACE, WRIST -> 0.55;
                 case FACIALHAIR -> fem ? 0.95 : 0.5;
-                default -> s.shape() ? 0.35 : 0.08;
+                default -> s.shape() ? 0.6 : 0.08;
             };
             List<Style> free = s.free(body);
             String style = !s.required(body) && r.nextDouble() < bare ? null : free.get(r.nextInt(free.size())).key();
-            a = a.with(s.key, style);
+            if (!s.shape()) a = a.with(s.key, style);
+            else if (style != null) a = Sliders.with(a, Sliders.preset(body, s, style));
         }
         a = a.with(EYE_COLOUR, EYE_COLOURS.get(r.nextInt(EYE_COLOURS.size())).key());
         for (String t : TINTS) {
@@ -554,23 +566,16 @@ public final class Cosmetics {
         return clean(a);
     }
 
-    /** The style {@code look} wears in {@code slot}, or null (for the face's shapes: the model's own). */
+    /** The style {@code look} wears in {@code slot}, or null (for the face's shapes: the model's own, or one of the player's making). */
     public static String worn(Appearance look, Slot slot) {
+        if (slot.shape()) return Sliders.shape(look, slot);
         String v = look.get(slot.key);
         return v == null || slot.style(v, look.body()) == null ? null : v;
     }
 
-    /**
-     * How the morph targets' names start that {@code look} blends in fully ({@code EyeShape_03_}, {@code
-     * Jaw_02_} ...): one for each of the face's shapes it picks (none for the model's own).
-     */
-    public static List<String> morphs(Appearance look) {
-        List<String> out = new ArrayList<>();
-        for (Slot s : FACE) {
-            String v = worn(look, s);
-            if (v != null) out.add(String.format(java.util.Locale.ROOT, "%s_%02d_", s.morph, Integer.parseInt(v)));
-        }
-        return out;
+    /** {@code look} with {@code style} in {@code slot} (null: nothing there; for the face's shapes: the model's own). */
+    public static Appearance wear(Appearance look, Slot slot, String style) {
+        return clean(slot.shape() ? Sliders.with(look, Sliders.preset(look.body(), slot, style)) : look.with(slot.key, style));
     }
 
     /**

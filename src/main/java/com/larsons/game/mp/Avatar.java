@@ -1,6 +1,7 @@
 package com.larsons.game.mp;
 
 import com.larsons.game.g3d.Clip;
+import com.larsons.game.g3d.Form;
 import com.larsons.game.g3d.M4;
 import com.larsons.game.g3d.Model;
 import com.larsons.game.g3d.Renderer;
@@ -27,7 +28,13 @@ import java.util.function.Predicate;
  *
  * <p>The body turns toward where the player moves (walking backward, it
  * keeps facing ahead and the walk plays in reverse), and when the player
- * stands and looks far enough round, it turns on the spot to follow.
+ * stands and looks far enough round, it turns on the spot to follow. The
+ * head and the eyes are there first ({@link Face}); hair swings after
+ * ({@link Sway}).
+ *
+ * <p>Its body and face are shaped as the player's sliders say ({@link
+ * Sliders}, {@link Form}), and it is drawn as tall as they are: everything
+ * worked out in the model's own space is that much larger in the room.
  */
 public final class Avatar {
 
@@ -99,13 +106,24 @@ public final class Avatar {
     private enum Mode { MOVE, CROUCH, AIR, EMOTE, SIT }
 
     private final Body body;
-    private final Skeleton sk;
+    /** Its bones, hung as its shoulders and hips are wide. */
+    private Skeleton sk;
+    /** Its own shape. */
+    private final Form form = new Form();
+    /** How large it is drawn (1: as the model is). */
+    private double scale = 1;
     private Appearance look;
     private Set<String> show = Set.of();
     private final Map<String, float[]> tints = new HashMap<>();
-    /** How the face's morph targets that are on start ({@link Cosmetics#morphs}). */
-    private List<String> morphs = List.of();
-    private final float[] pose, target, from, world, skin;
+    private final Face face;
+    private final Sway sway;
+    /** How much the head goes where the player looks: less while the whole body says something. */
+    private double looks = 1;
+    /** Which way it stands whatever its player looks at (before a mirror), or null. */
+    private Double stands;
+    /** As its clips have it; and that with the head turned, the hands where they reach. */
+    private final float[] pose, posed;
+    private final float[] target, from, world, skin;
     private final float[] matrix = new float[16];
     /** Where in the sitting loop this one is (so a table of them does not breathe as one). */
     private final double sitOffset = Math.random() * 4;
@@ -148,6 +166,9 @@ public final class Avatar {
         this.sk = body.model.skeleton;
         int n = sk == null ? 0 : sk.size();
         pose = sk == null ? null : sk.newPose();
+        posed = sk == null ? null : sk.newPose();
+        face = sk == null ? null : new Face(sk);
+        sway = sk == null ? null : new Sway(sk);
         target = sk == null ? null : sk.newPose();
         gait = sk == null ? null : new Gait(sk);
         from = sk == null ? null : sk.newPose();
@@ -184,7 +205,10 @@ public final class Avatar {
         if (clean.equals(this.look)) return;
         this.look = clean;
         show = Cosmetics.parts(clean, body.parts, body.covers);
-        morphs = Cosmetics.morphs(clean);
+        Map<String, Double> sliders = Sliders.values(clean);
+        form.set(body.model, show::contains, k -> sliders.getOrDefault(k, 0.0));
+        if (sk != null) sk = body.model.skeleton.hung(form.hang());
+        scale = Sliders.scale(clean);
         tints.clear();
         tints.putAll(tints(clean));
         String shoes = Cosmetics.worn(clean, Cosmetics.Slot.SHOES);
@@ -227,10 +251,14 @@ public final class Avatar {
         return (float) (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
     }
 
-    /** How far the morph target {@code name} is on: fully if the look picks the shape it is, else not at all. */
+    /** How far the face's shape {@code name} is on now. */
     double morph(String name) {
-        for (String m : morphs) if (name.startsWith(m)) return 1;
-        return 0;
+        return face == null ? 0 : face.morph(name);
+    }
+
+    /** Stand facing {@code yaw} and nowhere else, the head with the body: before a mirror. */
+    public void stand(double yaw) {
+        stands = yaw;
     }
 
     /** Whether the part named {@code name} is drawn (worn, or skin nothing covers). */
@@ -306,28 +334,57 @@ public final class Avatar {
         boolean backward = speed > 0.3 && Math.abs(wrap(moveYaw - s.yaw)) > Math.toRadians(100);
         sk.rest(target);
         switch (mode) {
-            case MOVE -> gait.play(dt, speed, backward, body.idle, idleTime, new Clip[]{body.walk, body.run, body.sprint},
-                    new double[]{Move.WALK_SPEED, Move.RUN_SPEED, Move.SPRINT_SPEED}, target);
-            case CROUCH -> gait.play(dt, speed, backward, body.crouchIdle != null ? body.crouchIdle : body.idle, crouchTime,
-                    new Clip[]{body.crouchWalk != null ? body.crouchWalk : body.walk},
-                    new double[]{Move.CROUCH_SPEED}, target);
+            case MOVE -> {
+                // (longer legs take longer steps)
+                gait.play(dt, speed / scale, backward, body.idle, idleTime, new Clip[]{body.walk, body.run, body.sprint},
+                        new double[]{Move.WALK_SPEED, Move.RUN_SPEED, Move.SPRINT_SPEED}, target);
+                double hard = Math.max(0, Math.min(1, (speed - Move.WALK_SPEED) / (Move.SPRINT_SPEED - Move.WALK_SPEED)));
+                face.play(body.idle, idleTime, true, 1 - 0.7 * hard);
+                face.play("open", 0.22 * hard);
+                face.play("brow_down", 0.30 * hard);
+            }
+            case CROUCH -> {
+                Clip c = body.crouchIdle != null ? body.crouchIdle : body.idle;
+                gait.play(dt, speed / scale, backward, c, crouchTime,
+                        new Clip[]{body.crouchWalk != null ? body.crouchWalk : body.walk},
+                        new double[]{Move.CROUCH_SPEED}, target);
+                face.play(c, crouchTime, true, 1);
+            }
             case AIR -> air();
             case SIT -> {
                 // in a chair: sitting, each player at their own point in the loop (no table of them breathing as one)
                 Clip c = body.sit != null ? body.sit : body.idle;
                 if (c != null) c.sample((float) (sitTime + sitOffset), true, target);
+                face.play(c, sitTime + sitOffset, true, 1);
             }
             case EMOTE -> {
                 Clip c = body.emotes.get(emote);
                 boolean loop = c.duration < emote.seconds - 0.05;
                 c.sample((float) emoteTime, loop, target);
+                face.play(c, emoteTime, loop, 1);
             }
         }
         float w = (float) (1 - fade / FADE);
         Skeleton.blend(from, target, w * w * (3 - 2 * w), pose);
-        sk.skin(pose, world, skin);
+        System.arraycopy(pose, 0, posed, 0, pose.length);
+        double much = mode != Mode.EMOTE ? s.atTable ? 0.5 : 1 : emote == Emote.TALK ? 0.6 : 0.15;
+        looks += (much - looks) * Math.min(1, dt * 6);
+        if (stands != null) face.look(dt, posed, 0, 0, 1);
+        else face.look(dt, posed, wrap(s.yaw - bodyYaw), s.pitch, looks);
+        sk.skin(posed, world, skin);
         reach(dt, s);
+        if (sway.any()) {
+            place(0, 0, scale);
+            sway.swing(dt, sk, posed, world, skin, matrix);
+        }
         if (lightUp) lights(dt);
+    }
+
+    /** Where it stands, into {@link #matrix}: moved {@code (dx, dz)} along the floor, {@code large} times as large as the model. */
+    private void place(double dx, double dz, double large) {
+        // (sitting, half of how much higher or lower a seat would be for it: the other half its legs and the seat share)
+        double seat = mode == Mode.SIT ? 0.26 * (1 - large) : 0;
+        M4.placement(x + dx + offX, y + lift * large + seat, z + dz + offZ, bodyYaw, large, matrix, 0);
     }
 
     /**
@@ -365,17 +422,17 @@ public final class Avatar {
         }
         if (!reach.able()) return;
         // the target in the model's own space: from where the body is drawn, turned back by the way it faces
-        double dx = reachAt[0] - (x + offX), dy = reachAt[1] - (y + lift), dz = reachAt[2] - (z + offZ);
+        double dx = (reachAt[0] - (x + offX)) / scale, dy = (reachAt[1] - (y + lift * scale)) / scale, dz = (reachAt[2] - (z + offZ)) / scale;
         double c = Math.cos(bodyYaw), sn = Math.sin(bodyYaw);
         double mx = dx * c - dz * sn, mz = dx * sn + dz * c;
         // bowing over the table no faster than a body would
         double want = on && !upright ? reach.leanFor(world, mx, dy, mz) : 0;
         lean += Math.max(-dt * 2.5, Math.min(dt * 2.5, (want - lean) * Math.min(1, dt * 10)));
-        reach.apply(sk, pose, world, skin, mx, dy, mz, smooth(reachWeight), lean);
+        reach.apply(sk, posed, world, skin, mx, dy, mz, smooth(reachWeight), lean);
         if (reachAt.length >= 6 && rest.able()) {
             // the other hand on the rail, the body already bowed
-            double lx = reachAt[3] - (x + offX), ly = reachAt[4] - (y + lift), lz = reachAt[5] - (z + offZ);
-            rest.apply(sk, pose, world, skin, lx * c - lz * sn, ly, lx * sn + lz * c, smooth(reachWeight), 0);
+            double lx = (reachAt[3] - (x + offX)) / scale, ly = (reachAt[4] - (y + lift * scale)) / scale, lz = (reachAt[5] - (z + offZ)) / scale;
+            rest.apply(sk, posed, world, skin, lx * c - lz * sn, ly, lx * sn + lz * c, smooth(reachWeight), 0);
         }
     }
 
@@ -419,8 +476,10 @@ public final class Avatar {
     private void air() {
         if (body.jump != null && airTime < body.jump.duration * 0.55) {
             body.jump.sample((float) (body.jump.duration * 0.25 + airTime), false, target);
+            face.play(body.jump, body.jump.duration * 0.25 + airTime, false, 1);
         } else if (body.fall != null) {
             body.fall.sample((float) airTime, true, target);
+            face.play(body.fall, airTime, true, 1);
         } else if (body.idle != null) {
             body.idle.sample((float) idleTime, true, target);
         }
@@ -433,6 +492,10 @@ public final class Avatar {
 
     /** Which way the body faces: where it moves (backward: ahead), or, standing, where it looks once that is far round. */
     private void turn(double dt, PlayerState s) {
+        if (stands != null) {
+            bodyYaw = wrap(stands);
+            return;
+        }
         if (s.seated || s.atTable) {
             // the way the chair faces (or down the air hockey table), at once (they were put there)
             bodyYaw = wrap(s.seatYaw);
@@ -483,9 +546,22 @@ public final class Avatar {
         if (sk == null) return null;
         int i = sk.bone(name);
         if (i < 0) return null;
-        M4.placement(x + offX, y + lift, z + offZ, bodyYaw, 1, matrix, 0);
+        place(0, 0, scale);
         float[] p = M4.transform(matrix, world[i * 16 + 12], world[i * 16 + 13], world[i * 16 + 14]);
         return new double[]{p[0], p[1], p[2]};
+    }
+
+    /** How high its eyes are over where it stands, metres. */
+    public double eyes() {
+        double[] l = bone("eye.L"), r = bone("eye.R");
+        if (l != null && r != null) return (l[1] + r[1]) / 2 - y;
+        double[] head = bone("Head");
+        return head == null ? Move.EYE : head[1] + 0.1 * scale - y;
+    }
+
+    /** How large it is drawn (1: as its model is). */
+    public double scale() {
+        return scale;
     }
 
     // ------------------------------------------------------------------ drawing
@@ -515,12 +591,15 @@ public final class Avatar {
         return z;
     }
 
-    /** {@link #draw(Renderer, Predicate, float)}, moved {@code (dx, dz)} along the floor (the body under a first-person camera). */
+    /**
+     * {@link #draw(Renderer, Predicate, float)}, moved {@code (dx, dz)} along the floor: the body under a first-person camera (which is as high over the
+     * floor for everyone, so nobody is taller here than it takes to stay under it).
+     */
     public void draw(Renderer r, Predicate<String> also, float alpha, double dx, double dz) {
         if (!placed) return;
-        M4.placement(x + dx + offX, y + lift, z + dz + offZ, bodyYaw, 1, matrix, 0);
+        place(dx, dz, also != null && (dx != 0 || dz != 0) ? Math.min(1, scale) : scale);
         r.draw(body.model, matrix, sk == null ? null : skin,
-                p -> show.contains(p.name) && (also == null || also.test(p.name)), tints::get, alpha, this::morph);
-        r.shadow(x + offX, y, z + offZ, 0.42, 0.55);
+                p -> show.contains(p.name) && (also == null || also.test(p.name)), tints::get, alpha, this::morph, form);
+        r.shadow(x + offX, y, z + offZ, 0.42 * scale, 0.55);
     }
 }

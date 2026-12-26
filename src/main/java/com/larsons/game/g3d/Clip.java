@@ -7,6 +7,9 @@ package com.larsons.game.g3d;
  *
  * <p>A bone the animation leaves still keeps no frames: it holds whatever the
  * pose had (the rest, or the clip underneath).
+ *
+ * <p>A clip may move a face, too: how far each of its shapes is on, frame by
+ * frame ({@link #shapes}, {@link #shape}).
  */
 public final class Clip {
 
@@ -19,12 +22,17 @@ public final class Clip {
     private final int frames;
     /** Per bone: frames x 10 floats (see {@link Skeleton}), or null where nothing moves. */
     private final float[][] data;
+    /** The shapes it moves, by name ({@code smile}), and frames x as many numbers. */
+    public final java.util.List<String> shapes;
+    private final float[] shape;
 
-    private Clip(String name, float duration, int frames, float[][] data) {
+    private Clip(String name, float duration, int frames, float[][] data, java.util.List<String> shapes, float[] shape) {
         this.name = name;
         this.duration = duration;
         this.frames = frames;
         this.data = data;
+        this.shapes = shapes;
+        this.shape = shape;
     }
 
     /** Animation {@code a} of model {@code g}, for skeleton {@code sk}. */
@@ -34,7 +42,26 @@ public final class Clip {
         float[][] data = new float[sk.size()][];
         float[] rest = sk.restPose();
         float[] tmp = new float[4];
+        java.util.List<String> shapes = java.util.List.of();
+        float[] shape = null;
         for (Gltf.Channel ch : a.channels) {
+            if (ch.path.equals("weights")) {
+                int mesh = ch.node < 0 ? -1 : g.nodes.get(ch.node).mesh;
+                if (mesh < 0 || shape != null || ch.times.length == 0) continue;
+                int each = ch.values.length / ch.times.length;
+                shapes = java.util.List.copyOf(g.meshes.get(mesh).targetNames);
+                if (each != shapes.size() || each == 0) {
+                    shapes = java.util.List.of();
+                    continue;
+                }
+                shape = new float[frames * each];
+                float[] row = new float[each];
+                for (int f = 0; f < frames; f++) {
+                    sample(ch, Math.min(f / RATE, duration), each, row, false);
+                    System.arraycopy(row, 0, shape, f * each, each);
+                }
+                continue;
+            }
             int bone = sk.boneOfNode(ch.node);
             if (bone < 0) continue;
             float[] d = data[bone];
@@ -47,7 +74,7 @@ public final class Clip {
             int n = ch.path.equals("rotation") ? 4 : 3;
             int at = ch.path.equals("translation") ? Skeleton.T : ch.path.equals("rotation") ? Skeleton.R : Skeleton.S;
             for (int f = 0; f < frames; f++) {
-                sample(ch, Math.min(f / RATE, duration), n, tmp);
+                sample(ch, Math.min(f / RATE, duration), n, tmp, n == 4);
                 System.arraycopy(tmp, 0, d, f * Skeleton.STRIDE + at, n);
             }
         }
@@ -73,11 +100,11 @@ public final class Clip {
                 else data[b] = java.util.Arrays.copyOf(d, Skeleton.STRIDE * 2);   // one held value (twice, for sampling)
             }
         }
-        return new Clip(a.name, duration, frames, data);
+        return new Clip(a.name, duration, frames, data, shapes, shape);
     }
 
-    /** Channel {@code ch} at time {@code t} into {@code out} ({@code n} values). */
-    private static void sample(Gltf.Channel ch, float t, int n, float[] out) {
+    /** Channel {@code ch} at time {@code t} into {@code out} ({@code n} values; {@code turn}: they are a quaternion). */
+    private static void sample(Gltf.Channel ch, float t, int n, float[] out, boolean turn) {
         float[] times = ch.times, v = ch.values;
         boolean cubic = ch.interpolation.equals("CUBICSPLINE");
         int stride = cubic ? n * 3 : n, mid = cubic ? n : 0;
@@ -108,8 +135,8 @@ public final class Clip {
                 float p1 = v[hi * stride + n + c], m1 = v[hi * stride + c] * span;
                 out[c] = h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1;
             }
-            if (n == 4) M4.normalizeQ(out, 0);
-        } else if (n == 4) {
+            if (turn) M4.normalizeQ(out, 0);
+        } else if (turn) {
             M4.slerp(v, lo * 4, v, hi * 4, u, out, 0);
         } else {
             for (int c = 0; c < n; c++) out[c] = v[lo * n + c] * (1 - u) + v[hi * n + c] * u;
@@ -153,6 +180,18 @@ public final class Clip {
             pose[o + 8] = d[a + 8] * v + d[c + 8] * u;
             pose[o + 9] = d[a + 9] * v + d[c + 9] * u;
         }
+    }
+
+    /** How far on each of {@link #shapes} is at {@code time} seconds (wrapped round when {@code loop}), into {@code out}; false: this clip has no face. */
+    public boolean shape(float time, boolean loop, float[] out) {
+        if (shape == null) return false;
+        float t = loop ? time % duration : Math.max(0, Math.min(duration, time));
+        if (t < 0) t += duration;
+        float x = t * RATE;
+        int f0 = Math.min(frames - 1, (int) x), f1 = f0 == frames - 1 ? loop ? 0 : f0 : f0 + 1, n = shapes.size();
+        float u = x - f0;
+        for (int k = 0; k < n; k++) out[k] = shape[f0 * n + k] * (1 - u) + shape[f1 * n + k] * u;
+        return true;
     }
 
     /** Whether this clip moves bone {@code b}. */

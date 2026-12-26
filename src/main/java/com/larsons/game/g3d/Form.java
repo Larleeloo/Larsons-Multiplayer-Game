@@ -31,7 +31,23 @@ public final class Form implements AutoCloseable {
     /** How far off the cage hair always stays, metres. */
     private static final float LEAST = 0.0025f;
 
-    private int buffer, texture;
+    /** What is on the graphics card for one: its buffer and that one's texture. */
+    private static final class Held implements Runnable {
+        private int buffer, texture;
+
+        /** Nobody has the form any more (or it is closed): what it held goes with the next one's upload, on the GL thread. */
+        @Override
+        public void run() {
+            if (buffer != 0) GONE.add(new int[]{buffer, texture});
+            buffer = texture = 0;
+        }
+    }
+
+    private static final java.lang.ref.Cleaner CLEANER = java.lang.ref.Cleaner.create();
+    private static final java.util.concurrent.ConcurrentLinkedQueue<int[]> GONE = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    private final Held card = new Held();
+    private final java.lang.ref.Cleaner.Cleanable end = CLEANER.register(this, card);
     private long held;
     /** What the texture is to hold (null: it does). */
     private float[] made;
@@ -41,7 +57,7 @@ public final class Form implements AutoCloseable {
     /** Its texture, or 0: everything is as the model has it. On the GL thread. */
     public int texture() {
         if (made != null) upload();
-        return at.isEmpty() ? 0 : texture;
+        return at.isEmpty() ? 0 : card.texture;
     }
 
     /** Where part {@code p}'s first texel is, or -1: it is as the model has it. */
@@ -112,6 +128,10 @@ public final class Form implements AutoCloseable {
     }
 
     private void upload() {
+        for (int[] g = GONE.poll(); g != null; g = GONE.poll()) {
+            glDeleteTextures(g[1]);
+            glDeleteBuffers(g[0]);
+        }
         long texels = made.length / 4;
         if (texels > glGetInteger(GL_MAX_TEXTURE_BUFFER_SIZE)) {
             made = null;
@@ -122,16 +142,16 @@ public final class Form implements AutoCloseable {
         try {
             out.put(made).flip();
             made = null;
-            if (buffer == 0) {
-                buffer = glGenBuffers();
-                texture = glGenTextures();
+            if (card.buffer == 0) {
+                card.buffer = glGenBuffers();
+                card.texture = glGenTextures();
             }
-            glBindBuffer(GL_TEXTURE_BUFFER, buffer);
+            glBindBuffer(GL_TEXTURE_BUFFER, card.buffer);
             if (texels > held || texels * 2 < held) {
                 glBufferData(GL_TEXTURE_BUFFER, out, GL_DYNAMIC_DRAW);
                 held = texels;
-                glBindTexture(GL_TEXTURE_BUFFER, texture);
-                glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, buffer);
+                glBindTexture(GL_TEXTURE_BUFFER, card.texture);
+                glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, card.buffer);
                 glBindTexture(GL_TEXTURE_BUFFER, 0);
             } else {
                 glBufferSubData(GL_TEXTURE_BUFFER, 0, out);
@@ -248,11 +268,10 @@ public final class Form implements AutoCloseable {
         }
     }
 
+    /** What it holds on the graphics card is let go; so it is when nobody has it any more. */
     @Override
     public void close() {
-        if (texture != 0) glDeleteTextures(texture);
-        if (buffer != 0) glDeleteBuffers(buffer);
-        texture = buffer = 0;
+        end.clean();
         held = 0;
         made = null;
         at.clear();

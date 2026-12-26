@@ -263,6 +263,16 @@ public final class Skeleton {
         roll(world, skin);
     }
 
+    /** Bone {@code b}'s own matrix {@code local}, on the bone above it, with how much farther it hangs added. */
+    public void hangs(int b, float[] local) {
+        if (hang != null) for (int k = 0; k < 3; k++) local[12 + k] += hang[b * 3 + k];
+    }
+
+    /** Each bone's inverse bind matrix, 16 floats a bone (not to be changed). */
+    public float[] inverseBind() {
+        return inverseBind;
+    }
+
     // ------------------------------------------------------------------ poses
 
     /** {@code a} toward {@code b} by {@code w}, into {@code out} (may be {@code a}). */

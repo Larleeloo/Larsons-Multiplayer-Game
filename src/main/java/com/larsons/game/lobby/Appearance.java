@@ -17,9 +17,9 @@ import java.util.Map;
  */
 public final class Appearance {
 
-    public static final int MAX_LENGTH = 800;
+    public static final int MAX_LENGTH = 1000;
     public static final int MAX_ENTRIES = 64;
-    private static final int MAX_KEY = 24, MAX_VALUE = 32;
+    private static final int MAX_KEY = 24, MAX_VALUE = 96;
 
     /** The body every model is built on. */
     public static final String FEMININE = "feminine", MASCULINE = "masculine";

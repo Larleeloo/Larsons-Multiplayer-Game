@@ -189,6 +189,7 @@ final class ShopScreen extends Screen {
             pose.z = az;
             pose.onGround = true;
             pose.yaw = (float) (face + spin);
+            avatar.stand(face + spin);
             emote(item, look, dt);
             avatar.update(dt, pose);
             stage.portrait(ax, az, face);

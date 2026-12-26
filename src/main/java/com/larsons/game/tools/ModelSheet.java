@@ -160,7 +160,7 @@ public final class ModelSheet {
             Appearance asked = rest.isEmpty() ? Cosmetics.defaults(tile.body)
                     : Appearance.parse("body=" + tile.body + ";" + rest);
             Appearance look = Cosmetics.clean(asked);
-            List<String> morphs = Cosmetics.morphs(look);
+            for (Map.Entry<String, Double> e : com.larsons.game.mp.Sliders.values(look).entrySet()) slide.putIfAbsent(e.getKey(), e.getValue());
             Set<String> show = new HashSet<>(Cosmetics.parts(look, body.parts, body.covers));
             show.removeIf(p -> hide.stream().anyMatch(h -> p.equals(h) || Cosmetics.item(p).equals(h)
                     || h.equals("body") && Cosmetics.item(p).equals(Cosmetics.HEAD)));
@@ -204,7 +204,7 @@ public final class ModelSheet {
             r.light(new Renderer.Light().set((float) (aim[0] - Math.sin(yaw) * 3), (float) (aim[1] + 1.5),
                     (float) (aim[2] - Math.cos(yaw) * 3), 22, 22, 26, 0));
             r.draw(model, M4.identity(), skin, p -> show.contains(p.name), tints::get, 1,
-                    name -> slide.containsKey(name) ? slide.get(name) : morphs.stream().anyMatch(name::startsWith) ? 1 : 0, form);
+                    name -> slide.getOrDefault(name, 0.0), form);
             r.end(tw, th);
             form.close();
             grab(sheet, g, buf, tile, i, cols, tw, th);

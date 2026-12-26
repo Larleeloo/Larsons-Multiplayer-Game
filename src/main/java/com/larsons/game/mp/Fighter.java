@@ -167,17 +167,11 @@ final class Fighter {
         Appearance clean = Cosmetics.clean(look);
         Set<String> parts = Cosmetics.parts(clean, body.parts, body.covers);
         Map<String, float[]> tints = Avatar.tints(clean);
-        List<String> shapes = Cosmetics.morphs(clean);
         List<Figure.Worn> worn = new ArrayList<>(), seen = new ArrayList<>();
         for (Model.Part p : body.model.parts) {
             if (!parts.contains(p.name)) continue;
             Model.Material m = p.material >= 0 && p.material < body.model.materials.size() ? body.model.materials.get(p.material) : null;
-            int[] on = new int[p.morphs.size()];
-            int n = 0;
-            for (int t = 0; t < on.length; t++) if (shapes.stream().anyMatch(p.morphs.get(t)::startsWith)) on[n++] = t;
-            float[] by = new float[n];
-            java.util.Arrays.fill(by, 1);
-            Figure.Worn w = new Figure.Worn(p, m == null || m.tint == null ? null : tints.get(m.tint), java.util.Arrays.copyOf(on, n), by);
+            Figure.Worn w = new Figure.Worn(p, m == null || m.tint == null ? null : tints.get(m.tint), new int[0], new float[0]);
             worn.add(w);
             if (!own || !Avatar.headPart(p.name)) seen.add(w);
         }

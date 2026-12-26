@@ -43,7 +43,7 @@ public final class ModelView {
         List<String> hide = new ArrayList<>(), show = new ArrayList<>();
         String lookLine = null;
         Map<String, float[]> tints = new HashMap<>();
-        java.util.List<String> morphs = new java.util.ArrayList<>();
+        com.larsons.game.g3d.Form form = new com.larsons.game.g3d.Form();
         tint(tints, "skin:c58c6e,hair:3b2a1e,brows:3b2a1e,facialhair:3b2a1e,shirt:2f6fd6,pants:33466b,shoes:f2f2f2,"
                 + "socks:ffffff,underwear:3a3a3a,undertop:3a3a3a,hat:c0392b,glasses:222222,earrings:e0b040,"
                 + "necklace:e0b040,wrist:e0b040");
@@ -94,7 +94,8 @@ public final class ModelView {
             show.clear();
             show.addAll(com.larsons.game.mp.Cosmetics.parts(look, b.parts, b.covers));
             tints.putAll(com.larsons.game.mp.Avatar.tints(look));
-            morphs.addAll(com.larsons.game.mp.Cosmetics.morphs(look));
+            Map<String, Double> sliders = com.larsons.game.mp.Sliders.values(look);
+            form.set(model, show::contains, k -> sliders.getOrDefault(k, 0.0));
             System.out.println("look " + look + " -> " + show);
         }
         Clip clip = clipName == null ? null : model.clip(clipName);
@@ -178,7 +179,7 @@ public final class ModelView {
             }
             r.draw(model, M4.identity(), skin,
                     p -> (show.isEmpty() || show.contains(p.name)) && !hide.contains(p.name), tints::get, 1,
-                    name -> morphs.stream().anyMatch(name::startsWith) ? 1 : 0);
+                    name -> 0, form);
             r.end(fw[0], fh[0]);
             frames++;
             if (shot != null && frames >= 3) {

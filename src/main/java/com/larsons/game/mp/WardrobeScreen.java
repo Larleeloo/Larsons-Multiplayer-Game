@@ -23,7 +23,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT;
 
 /**
  * The wardrobe, at the arcade's mirror: the body (feminine or masculine),
- * the skin, and each thing that can be worn - its style and its colour -
+ * the skin, how the body and the face are shaped ({@link Sliders}), and each
+ * thing that can be worn - its style and its colour -
  * with the character turning in front of the mirror as it changes. Drag
  * (or the right stick) to turn them, the wheel (or the triggers) to look
  * closer. Done keeps the look and shows it to everyone in the lobby.
@@ -43,8 +44,46 @@ final class WardrobeScreen extends Screen {
     private boolean dragging;
     private final Random random = new Random();
 
-    /** What the list down the side holds: the body's skin, then each slot, then the nameplate. */
-    private static final int SKIN = 0, PLATE = Cosmetics.Slot.values().length + 1;
+    /** What the list down the side holds: the skin, the body's sliders, the whole face's, then each slot, then the nameplate. */
+    private static final int SKIN = 0, SHAPE = 1, HEAD = 2, FIRST = 3, PLATE = Cosmetics.Slot.values().length + FIRST;
+    /** The list's sections, in four pages: what a body is, a face, what is worn, the nameplate. */
+    private enum Page {
+        BODY("Body", SKIN, SHAPE, of(Cosmetics.Slot.HAIR)),
+        FACE("Face", HEAD, of(Cosmetics.Slot.EYES), of(Cosmetics.Slot.BROWS), of(Cosmetics.Slot.NOSE), of(Cosmetics.Slot.MOUTH),
+                of(Cosmetics.Slot.EARS), of(Cosmetics.Slot.CHIN), of(Cosmetics.Slot.FACIALHAIR)),
+        WORN("Clothes", of(Cosmetics.Slot.HAT), of(Cosmetics.Slot.GLASSES), of(Cosmetics.Slot.EARRINGS), of(Cosmetics.Slot.NECKLACE),
+                of(Cosmetics.Slot.WRIST), of(Cosmetics.Slot.SHIRT), of(Cosmetics.Slot.UNDERTOP), of(Cosmetics.Slot.PANTS),
+                of(Cosmetics.Slot.UNDERWEAR), of(Cosmetics.Slot.SOCKS), of(Cosmetics.Slot.SHOES)),
+        NAME("Name", PLATE);
+
+        final String label;
+        final int[] sections;
+        /** Which of them was looked at last. */
+        int last;
+
+        Page(String label, int... sections) {
+            this.label = label;
+            this.sections = sections;
+            last = sections[0];
+        }
+
+        private static int of(Cosmetics.Slot s) {
+            return s.ordinal() + FIRST;
+        }
+
+        static Page with(int section) {
+            for (Page p : values()) for (int s : p.sections) if (s == section) return p;
+            return BODY;
+        }
+
+        /** The section {@code by} places after {@code section}, page after page, round and round. */
+        static int after(int section, int by) {
+            java.util.List<Integer> all = new java.util.ArrayList<>();
+            for (Page p : values()) for (int s : p.sections) all.add(s);
+            return all.get(Math.floorMod(all.indexOf(section) + by, all.size()));
+        }
+    }
+
     /**
      * How close the camera comes: 0 is all of the character, 1 the head and shoulders, {@code FACE} the
      * face alone (where a section of the face - the eyes to the facial hair - takes it).
@@ -76,11 +115,12 @@ final class WardrobeScreen extends Screen {
         return this;
     }
 
-    /** Whether section {@code s} of the list is one of the face's: the eyes, brows, nose, mouth, ears, chin or facial hair. */
+    /** Whether section {@code s} of the list is looked at close: the face's shape, eyes, brows, nose, mouth, ears, chin or facial hair, and hair. */
     private static boolean face(int s) {
-        if (s <= SKIN || s >= PLATE) return false;
-        Cosmetics.Slot slot = Cosmetics.Slot.values()[s - 1];
-        return slot.shape() || slot == Cosmetics.Slot.FACIALHAIR;
+        if (s == HEAD) return true;
+        if (s < FIRST || s >= PLATE) return false;
+        Cosmetics.Slot slot = Cosmetics.Slot.values()[s - FIRST];
+        return slot.shape() || slot == Cosmetics.Slot.FACIALHAIR || slot == Cosmetics.Slot.HAIR;
     }
 
     /** The camera comes to the face for a section of the face, and goes back to where it was after. */
@@ -112,7 +152,7 @@ final class WardrobeScreen extends Screen {
         Input in = ui.input();
         int tab = in.takeTab();
         if (tab != 0) {
-            section = Math.floorMod(section + tab, PLATE + 1);
+            section = Page.after(section, tab);
             Sounds.play(SoundKeys.ui("tab"));
         }
         // turning the character: the right stick, or dragging beside the panel
@@ -143,9 +183,8 @@ final class WardrobeScreen extends Screen {
         if (zoomShown > 1) {
             // closer still, the face alone, level with the eyes (the head's height is the body's own)
             double f = (zoomShown - 1) / (FACE - 1);
-            double[] head = avatar == null ? null : avatar.bone("Head");
-            double faceY = head == null ? 1.62 : head[1] + 0.1;
-            halfH += (0.2 - halfH) * f;
+            double faceY = (avatar == null ? 1.62 : avatar.eyes()) - 0.02;
+            halfH += (0.18 - halfH) * f;
             height += (faceY - height) * f;
             eyeY += (faceY - eyeY) * f;
             want += (1.0 - want) * f;
@@ -177,6 +216,7 @@ final class WardrobeScreen extends Screen {
             pose.z = az;
             pose.onGround = true;
             pose.yaw = (float) (face + spin);
+            avatar.stand(face + spin);
             avatar.update(dt, pose);
             stage.portrait(ax, az, face);
             avatar.draw(stage.renderer(), null, 1);
@@ -219,23 +259,28 @@ final class WardrobeScreen extends Screen {
         if (ui.button("Masculine", cx + 90 + bw + 8, cy, bw, 36, !fem, true) && fem) setBody(Appearance.MASCULINE);
         cy += 48;
 
-        // the list of what can be changed, and the chosen one's styles and colours
+        // the list of what can be changed, page by page, and the chosen one's styles and colours
+        Page page = Page.with(section);
+        page.last = section;
+        float pw4 = (cw - 3 * 6) / Page.values().length;
+        for (Page p : Page.values()) {
+            if (ui.button(p.label, cx + p.ordinal() * (pw4 + 6), cy, pw4, 32, p == page, true) && p != page) section = p.last;
+        }
+        page = Page.with(section);
+        cy += 44;
         float listW = 150, footH = 64, listH = y + h - footH - cy;
-        Cosmetics.Slot[] slots = Cosmetics.Slot.values();
         float ly = cy;
-        float rowH = Math.min(34, (listH - 6) / (slots.length + 2));
-        if (ui.button("Skin", cx, ly, listW, rowH - 4, section == SKIN, true)) section = SKIN;
-        ly += rowH;
-        for (int i = 0; i < slots.length; i++) {
-            Cosmetics.Slot s = slots[i];
-            String worn = Cosmetics.worn(look, s);
-            String label = s.label + (worn == null ? "" : "");
-            if (ui.button(label, cx, ly, listW, rowH - 4, section == i + 1, true)) section = i + 1;
-            if (worn != null) ui.disc(cx + listW - 10, ly + (rowH - 4) / 2, 3, Theme.BRASS_LIGHT);
+        float rowH = Math.min(36, (listH - 6) / 11);
+        for (int i : page.sections) {
+            Cosmetics.Slot slot = i < FIRST || i == PLATE ? null : Cosmetics.Slot.values()[i - FIRST];
+            String label = i == SKIN ? "Skin" : i == SHAPE ? "Body shape" : i == HEAD ? "Face shape" : i == PLATE ? "Nameplate" : slot.label;
+            boolean on = i != SKIN && (i == PLATE ? look.get(Unlockables.PLATE) != null : i == SHAPE ? Sliders.moved(look, Sliders.Group.BODY)
+                    : i == HEAD ? Sliders.moved(look, Sliders.Group.FACE) : slot.shape() ? Sliders.moved(look, Sliders.Group.of(slot))
+                    : Cosmetics.worn(look, slot) != null);
+            if (ui.button(label, cx, ly, listW, rowH - 4, section == i, true)) section = i;
+            if (on) ui.disc(cx + listW - 10, ly + (rowH - 4) / 2, 3, Theme.BRASS_LIGHT);
             ly += rowH;
         }
-        if (ui.button("Nameplate", cx, ly, listW, rowH - 4, section == PLATE, true)) section = PLATE;
-        if (look.get(Unlockables.PLATE) != null) ui.disc(cx + listW - 10, ly + (rowH - 4) / 2, 3, Theme.BRASS_LIGHT);
         float ox = cx + listW + 16, ow = cw - listW - 16;
         options(ox, cy, ow, listH);
 
@@ -296,7 +341,17 @@ final class WardrobeScreen extends Screen {
             for (int c : swatches(Cosmetics.SKIN, now, x, cy, w)) look = look.with("skin", hex(c));
             return;
         }
-        Cosmetics.Slot slot = Cosmetics.Slot.values()[section - 1];
+        if (section == SHAPE) {
+            sliders(Sliders.Group.BODY, "Body shape", x, cy, w);
+            return;
+        }
+        if (section == HEAD) {
+            cy += sliders(Sliders.Group.FACE, "Face shape", x, cy, w);
+            Neon.note(ui, "The eyes, eyebrows, nose, mouth, ears and chin have their own sliders, each under its name.", x, cy + 8, w);
+            return;
+        }
+        Cosmetics.Slot slot = Cosmetics.Slot.values()[section - FIRST];
+        Sliders.Group shapes = Sliders.Group.of(slot);
         String worn = Cosmetics.worn(look, slot);
         Owned owned = owned();
         ui.text(ui.body, slot == Cosmetics.Slot.EYES ? "Eye shape" : slot.label, x, cy, Theme.TITLE);
@@ -304,18 +359,18 @@ final class WardrobeScreen extends Screen {
         List<Cosmetics.Style> styles = slot.styles(look.body());
         boolean none = !slot.required(look.body());
         int n = styles.size() + (none ? 1 : 0);
-        float sw = (w - 8) / 2, sh = 34;
+        float sw = (w - 8) / 2, sh = shapes == null ? 34 : 30;
         for (int i = 0; i < n; i++) {
             float bx = x + (i % 2) * (sw + 8), by = cy + (i / 2) * (sh + 6);
             boolean isNone = none && i == 0;
             Cosmetics.Style st = isNone ? null : styles.get(i - (none ? 1 : 0));
             String label = isNone ? (slot.none == null ? "None" : slot.none) : st.label();
-            boolean on = isNone ? worn == null : st.key().equals(worn);
+            boolean on = isNone ? worn == null && (shapes == null || !Sliders.moved(look, shapes)) : st.key().equals(worn);
             Unlockables.Item locked = isNone ? null : Unlockables.style(slot.key, st.key());
             boolean have = locked == null || owned.has(locked.id());
             if (ui.button(label, bx, by, sw, sh, on, true) && !on) {
                 if (have) {
-                    look = Cosmetics.clean(look.with(slot.key, isNone ? null : st.key()));
+                    look = Cosmetics.wear(look, slot, isNone ? null : st.key());
                     Sounds.play(SoundKeys.ui("wear"));
                 } else {
                     notYours(locked);
@@ -323,17 +378,18 @@ final class WardrobeScreen extends Screen {
             }
             if (!have) lock(ui, bx + sw - 16, by + 9, Theme.ITEM_DISABLED);
         }
-        cy += ((n + 1) / 2) * (sh + 6) + 16;
+        cy += ((n + 1) / 2) * (sh + 6) + (shapes == null ? 16 : 8);
+        if (shapes != null) cy += sliders(shapes, null, x, cy, w) + 10;
         if (slot == Cosmetics.Slot.EYES) {
             // the eyes' colour, with their shape
             String key = Cosmetics.eyes(look);
             Cosmetics.EyeColour now = Cosmetics.eyeColour(key);
-            ui.text(ui.body, "Eye colour", x, cy, Theme.TITLE);
-            ui.text(ui.small, now.label(), x + ui.body.width("Eye colour") + 12, cy + 4, Theme.HINT);
-            cy += 30;
+            ui.text(ui.small, "Colour", x, cy, Theme.ITEM);
+            ui.text(ui.small, now.label(), x + ui.small.width("Colour") + 10, cy, Theme.HINT);
+            cy += 24;
             List<Cosmetics.Swatch> list = new java.util.ArrayList<>();
             for (Cosmetics.EyeColour c : Cosmetics.EYE_COLOURS) list.add(new Cosmetics.Swatch(c.rgb(), c.label()));
-            for (int c : swatches(list, now.rgb(), x, cy, w)) {
+            for (int c : swatches(list, now.rgb(), x, cy, w, 27)) {
                 for (Cosmetics.EyeColour e : Cosmetics.EYE_COLOURS) {
                     if (e.rgb() == c) look = look.with(Cosmetics.EYE_COLOUR, e.key());
                 }
@@ -365,6 +421,40 @@ final class WardrobeScreen extends Screen {
         }
         int now = original ? -1 : Cosmetics.color(look, tint);
         for (int c : swatches(Cosmetics.swatches(tint), now, x, cy, w)) look = look.withColor(tint, c);
+    }
+
+    /**
+     * The sliders of {@code g}, two beside each other, under {@code title} (null: none), and back to the middle with all of them at once; how much room
+     * they took. The middle is marked: a slider let go close to it is in it.
+     */
+    private float sliders(Sliders.Group g, String title, float x, float y, float w) {
+        float cy = y, gap = 18, sw = (w - gap) / 2, rowH = 42;
+        if (title != null) {
+            ui.text(ui.body, title, x, cy, Theme.TITLE);
+            if (Sliders.moved(look, g) && ui.button("Reset", x + w - 84, cy - 4, 84, 28)) {
+                look = Sliders.without(look, g);
+                Sounds.play(SoundKeys.ui("undo"));
+            }
+            cy += 32;
+        }
+        List<Sliders.Slider> list = Sliders.of(g);
+        for (int i = 0; i < list.size(); i++) {
+            Sliders.Slider s = list.get(i);
+            float sx = x + (i % 2) * (sw + gap), sy = cy + (i / 2) * rowH;
+            double now = Sliders.at(look, s.key());
+            ui.text(ui.small, s.label(), sx, sy, now == 0 ? Theme.HINT : Theme.ITEM);
+            if (now != 0) {
+                String much = (now > 0 ? "+" : "\u2212") + Math.round(Math.abs(now) * 100);
+                ui.text(ui.tiny, much, sx + sw - ui.tiny.width(much), sy + 3, Theme.HINT);
+            }
+            ui.rect(sx + sw / 2 - 1, sy + 20, 2, 16, Theme.withAlpha(Theme.BRASS_LIGHT, 0.7f));
+            double at = 0.5 + now / 2, v = ui.slider(sx + 6, sy + 20, sw - 12, 16, at);
+            if (v == at) continue;
+            double to = Math.round((v * 2 - 1) * 100) / 100.0;
+            if (Math.abs(to) < 0.04) to = 0;
+            if (to != now) look = Sliders.with(look, s.key(), to);
+        }
+        return cy - y + (list.size() + 1) / 2 * rowH;
     }
 
     /** The nameplates: the plain one, and those the player has won or unlocked (the rest shown locked). */
@@ -425,7 +515,11 @@ final class WardrobeScreen extends Screen {
 
     /** A grid of colours, {@code now} marked (-1: none); the one clicked this frame (none: empty). */
     private int[] swatches(List<Cosmetics.Swatch> list, int now, float x, float y, float w) {
-        float size = 38, gap = 8;
+        return swatches(list, now, x, y, w, 38);
+    }
+
+    private int[] swatches(List<Cosmetics.Swatch> list, int now, float x, float y, float w, float size) {
+        float gap = 8;
         int per = Math.max(1, (int) ((w + gap) / (size + gap)));
         int[] picked = new int[0];
         for (int i = 0; i < list.size(); i++) {

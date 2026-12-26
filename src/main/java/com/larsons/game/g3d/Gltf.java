@@ -115,10 +115,10 @@ public final class Gltf {
         public float[] inverseBind;
     }
 
-    /** One animated property of one node: TRS keys over time. */
+    /** One animated property of one node, as keys over time: where it is, how it is turned, or how far each of its mesh's shapes is on. */
     public static final class Channel {
         public int node;
-        /** "translation", "rotation" or "scale" ("weights", animating morph targets, is skipped). */
+        /** "translation", "rotation" or "scale"; or "weights": as many numbers a key as the node's mesh has shapes. */
         public String path;
         public float[] times;
         public float[] values;
@@ -445,7 +445,7 @@ public final class Gltf {
                 Map<String, Object> target = obj(c, "target");
                 if (target == null || !target.containsKey("node")) continue;
                 String path = str(target, "path", "");
-                if (!path.equals("translation") && !path.equals("rotation") && !path.equals("scale")) continue;
+                if (!path.equals("translation") && !path.equals("rotation") && !path.equals("scale") && !path.equals("weights")) continue;
                 Map<String, Object> s = Json.asObject(samplers.get(num(c, "sampler", 0)));
                 Channel ch = new Channel();
                 ch.node = num(target, "node", -1);
